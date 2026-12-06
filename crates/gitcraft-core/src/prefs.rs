@@ -356,7 +356,8 @@ mod tests {
     fn git_installations_list_path_then_installed_copies_once() {
         // Preferences offer these Git executables in a dropdown on Windows (#74).
         let root = tempfile::tempdir().unwrap();
-        let dir = |name: &str| root.path().join(name);
+        // Join each component so the expected paths use the platform's separator, as detection does.
+        let dir = |name: &str| name.split('/').fold(root.path().to_path_buf(), |path, part| path.join(part));
         let add = |folder: &Path| { fs::create_dir_all(folder).unwrap(); fs::write(folder.join("git.exe"), b"").unwrap(); };
         add(&dir("mingit/cmd"));
         add(&dir("Git/cmd"));
