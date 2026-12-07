@@ -210,6 +210,8 @@ This file records notable changes to GitCraft. It follows [Keep a Changelog](htt
 
 ### Fixed
 
+- The Stage All and Unstage All buttons no longer cover the Working Changes headings, and a long heading ends in an ellipsis. Compose with AI shows only its icon when its label would cover Commit options, and an agent card's status no longer runs into its session count.
+- Preferences shows “Checking for saved HTTPS credentials…” and “Forgetting…” with an ellipsis instead of a question mark.
 - Counts of one read in the singular, such as “Cloned 1 of 1 repository”, “Created 1 commit” and “1 file changed”. Gitflow errors name the branch type correctly in each sentence. ([#194](https://github.com/ThyMystifiedSky/GitCraft/pull/194))
 - Chinese, Japanese and Korean text in commit messages, file names and other repository content uses the regional character forms of your system's language, so Simplified and Traditional Chinese no longer mix in Japanese-style characters drawn on an uneven baseline. ([#193](https://github.com/ThyMystifiedSky/GitCraft/pull/193))
 - Hovering the first branch or tag label of a commit with several refs no longer shows a tooltip over the stack that lists the others. ([#173](https://github.com/ThyMystifiedSky/GitCraft/pull/173))
