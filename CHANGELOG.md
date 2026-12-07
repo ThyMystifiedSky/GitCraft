@@ -6,6 +6,7 @@ This file records notable changes to GitCraft. It follows [Keep a Changelog](htt
 
 ### Added
 
+- GitCraft is available in Spanish. Choose **Español** under **Preferences > UI Customization > Language**, or keep **System language** to use it when Spanish is your system's preferred language.
 - Choose the interface language under **Preferences > UI Customization > Language**. **System language** follows your system's preferred languages, and spell checking in the commit message follows the chosen language. `--language <code>` picks a language for one run, and `--language pseudo` marks every translated message so text that isn't translated yet stands out. ([#194](https://github.com/ThyMystifiedSky/GitCraft/pull/194))
 - Contributors add interface text to Fluent catalogs in `crates/gitcraft-l10n`. [docs/TRANSLATING.md](docs/TRANSLATING.md) explains how to add text, translate and add a language. The tests fail when a message is missing from English, unused, given the wrong values, or when English text is left in the code. ([#194](https://github.com/ThyMystifiedSky/GitCraft/pull/194))
 - Hovering an author picture or initials in the graph shows the author's name and email. ([#172](https://github.com/ThyMystifiedSky/GitCraft/pull/172))
