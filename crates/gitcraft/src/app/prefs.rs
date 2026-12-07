@@ -523,7 +523,7 @@ impl App {
             for i in shown {
                 let n = &mut self.notices[i];
                 if let Some((path, name)) = &n.repository {
-                    let label = format!("{} in {name}", n.action.unwrap_or(tr!("prefs-git-operation")));
+                    let label = tr!("app-action-in-repository", action = n.action.unwrap_or(tr!("prefs-git-operation")), repository = name);
                     if widgets::link(ui, &label, 12.5).on_hover_text(path).clicked() {
                         n.read = true;
                         open_repo = Some(path.clone());

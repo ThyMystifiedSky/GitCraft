@@ -189,6 +189,8 @@ app-workspaces = Workspaces
 app-new-tab-2 = New tab ({ $shortcut })
 app-preferences-2 = Preferences
 app-notifications = Notifications
+# The title of a notification about a failed Git operation. $action is the operation, such as "Pushing…".
+app-action-in-repository = { $action } in { $repository }
 app-notifications-unread = Notifications ({ $badge } unread)
 app-tabs-list = Tabs list
 app-tabs-list-2 = Tabs list ({ $shortcut })

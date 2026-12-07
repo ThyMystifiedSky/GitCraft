@@ -240,6 +240,25 @@ core-git-choose-an-existing-remote = Choose an existing remote.
 core-git-this-fetch-option-is-no-longer = This fetch option is no longer available for the selected remote.
 core-git-fetched-repository-history = Fetched repository history
 core-git-fetched = Fetched { $remote }: { $changes }
+# Part of the result of a fetch, in a list after "Fetched origin:". $change is updated, added or deleted.
+core-git-fetched-branch-changes =
+    { $change ->
+        [updated]
+            { $count ->
+                [one] { $count } branch updated
+               *[other] { $count } branches updated
+            }
+        [added]
+            { $count ->
+                [one] { $count } branch added
+               *[other] { $count } branches added
+            }
+       *[deleted]
+            { $count ->
+                [one] { $count } branch deleted
+               *[other] { $count } branches deleted
+            }
+    }
 core-git-fetched-remote-branches-already-up-to = Fetched { $remote }: remote branches already up to date
 core-git-fetched-2 = Fetched { $remote }
 core-git-remote-updated = Remote updated

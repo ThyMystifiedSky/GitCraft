@@ -41,6 +41,7 @@ gitcraft-core/src/ai.rs: {}\n\nDiff to describe:\n{}
 gitcraft-core/src/ai.rs: Summarize the main themes of this change set. This
 gitcraft-core/src/ai.rs: Write a short commit message based on this file su
 gitcraft-core/src/ai.rs: Update {count} {files}
+gitcraft-core/src/ai.rs: file
 gitcraft-core/src/ai.rs: You name git stashes. Give a short title (under 60
 gitcraft-core/src/ai.rs: Changes being stashed:\n{diff}
 gitcraft-core/src/ai.rs: You explain code changes to someone who may not be
@@ -360,3 +361,7 @@ gitcraft/src/main.rs: GitCraft: a graphical Git client
 gitcraft/src/main.rs: Unknown language {code}. Try --help.
 gitcraft/src/main.rs: Unknown option {other}. Try --help.
 gitcraft/src/main.rs: GitCraft already started
+
+# Unit symbols shown with numbers, the same in every language: pixels and milliseconds.
+gitcraft/src/app/diff.rs: {width} × {height} px
+gitcraft/src/app/manage.rs: {ms} ms

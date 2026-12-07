@@ -526,18 +526,17 @@ impl App {
         });
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
-            let noun = if repos.len() == 1 { "repository" } else { "repositories" };
-            ui.label(RichText::new(format!("{} {noun}", repos.len())).size(12.5).color(c.fg2));
-            let mut note = |count: usize, one: &str, many: &str, color| {
+            ui.label(RichText::new(tr!("workspaces-repository-count", count = repos.len())).size(12.5).color(c.fg2));
+            let mut note = |count: usize, status: &str, color| {
                 if count > 0 {
                     ui.label(RichText::new("·").size(12.0).color(c.fg3));
-                    ui.label(RichText::new(format!("{count} {}", if count == 1 { one } else { many })).size(12.0).color(color));
+                    ui.label(RichText::new(tr!("repo-workspace-status-count", status = status, count = count)).size(12.0).color(color));
                 }
             };
-            note(conflicts, "conflict", "conflicts", BAD);
-            note(changes, "changed", tr!("repo-with-changes"), WARN);
-            note(behind, "behind", "behind", ACCENT);
-            note(missing, "missing", "missing", c.fg3);
+            note(conflicts, "conflicts", BAD);
+            note(changes, "changes", WARN);
+            note(behind, "behind", ACCENT);
+            note(missing, "missing", c.fg3);
         });
         ui.add_space(10.0);
         ui.horizontal_wrapped(|ui| {

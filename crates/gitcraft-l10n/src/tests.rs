@@ -242,7 +242,7 @@ fn interface_text_is_in_the_catalogs() {
             let literal = &code[range.clone()];
             let text = literal.trim_start_matches('r').trim_matches('#');
             let text = text.strip_prefix('"').and_then(|text| text.strip_suffix('"')).unwrap_or(text).trim_start();
-            if !reads_as_english(text) && !(drawn(line) && text.chars().filter(|c| c.is_alphabetic()).count() >= 2) && !(line.trim_end().ends_with("format!(") && formats_a_word(text)) {
+            if !reads_as_english(text) && !(drawn(line) && text.chars().filter(|c| c.is_alphabetic()).count() >= 2) && !(line.trim_end().ends_with("format!(") && formats_a_word(text)) && !plural_by_hand(line, text) {
                 continue;
             }
             let mut listed = false;
@@ -320,7 +320,13 @@ fn formats_a_word(text: &str) -> bool {
     }
     // Ref names, URLs, keys and file names have no spaces; a word stands between spaces.
     plain.len() < text.len() && !text.contains("://") && plain.contains(' ')
-        && plain.split_whitespace().any(|word| word.chars().count() >= 3 && word.trim_matches(|c: char| !c.is_alphanumeric()).chars().all(char::is_alphabetic) && word.chars().any(char::is_alphabetic))
+        && plain.split_whitespace().any(|word| word.chars().count() >= 2 && word.trim_matches(|c: char| !c.is_alphanumeric()).chars().all(char::is_alphabetic) && word.chars().any(char::is_alphabetic))
+}
+
+/// A word the code picks by count, as in `if count == 1 { "file" } else { "files" }`. Only English
+/// works that way; a message with plural variants chooses the word instead.
+fn plural_by_hand(line: &str, text: &str) -> bool {
+    line.contains("== 1 {") && text.chars().any(char::is_alphabetic) && text.chars().all(|c| c.is_alphabetic() || c == ' ')
 }
 
 /// Text that reads as English words: it starts with a capital letter and has two words.

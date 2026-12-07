@@ -152,7 +152,7 @@ impl App {
         if !self.notice_enabled(category) {
             return;
         }
-        let title = action.zip(repository.as_ref()).map(|(action, (_, name))| format!("{action} in {name}"));
+        let title = action.zip(repository.as_ref()).map(|(action, (_, name))| tr!("app-action-in-repository", action = action, repository = name));
         self.notices.push(super::Notice { text: text.to_owned(), repository, action, at: chrono::Local::now().timestamp(), read: false, category });
         if self.notices.len() > 100 {
             self.notices.remove(0);

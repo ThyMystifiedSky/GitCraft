@@ -82,7 +82,7 @@ Some text must not be translated. The guard test reads [english-in-code.txt](../
 - Terminal output: `--help`, command-line errors and logs.
 - The diagnostics report, which maintainers read.
 
-The guard flags a string literal outside test code when it reads as a sentence (a capital letter and two words), when it is passed straight to something that draws it (`RichText::new`, `.label`, `.button`, `.tip`, `widgets::button`, a dialog or a left panel section heading), even as one word, or when it is a `format!` string with a word next to its values, such as `"{} files changed"`. Text that reaches the window another way, such as through a variable or a table, is only found by looking: check new screens with `--language pseudo`.
+The guard flags a string literal outside test code when it reads as a sentence (a capital letter and two words), when it is passed straight to something that draws it (`RichText::new`, `.label`, `.button`, `.tip`, `widgets::button`, a dialog or a left panel section heading), even as one word, when it is a `format!` string with a word next to its values, such as `"{} files changed"`, or when the code picks it by count, as in `if count == 1 { "file" } else { "files" }`. Plurals belong in the message's variants. Text that reaches the window another way, such as through a variable or a table, is only found by looking: check new screens with `--language pseudo`.
 
 If the guard test names a literal that people read in the window, move it into a catalog. If it is one of the cases above, add it to `english-in-code.txt` under the reason, as `file: start of the text`.
 

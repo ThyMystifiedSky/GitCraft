@@ -1864,7 +1864,7 @@ impl Engine {
                         let mut changes = Vec::new();
                         for (count, operation) in [(updated, "updated"), (added, "added"), (removed, "deleted")] {
                             if count > 0 {
-                                changes.push(format!("{count} {} {operation}", if count == 1 { "branch" } else { "branches" }));
+                                changes.push(tr!("core-git-fetched-branch-changes", change = operation, count = count));
                             }
                         }
                         if changes.is_empty() { tr!("core-git-fetched-remote-branches-already-up-to", remote = remote) } else { tr!("core-git-fetched", remote = remote, changes = changes.join(", ")) }

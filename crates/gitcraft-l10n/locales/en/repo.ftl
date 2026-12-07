@@ -402,7 +402,18 @@ repo-export = Export
 repo-save-this-workspace-as-a-file = Save this workspace as a file to share or back up
 repo-add-a-folder-a-remote-url = Add a folder, a remote URL or a hosted repository
 repo-add-repositories = Add repositories
-repo-with-changes = with changes
+# Beside the repository count of a workspace. $status is conflicts, changes, behind or missing.
+repo-workspace-status-count =
+    { $status ->
+        [conflicts]
+            { $count ->
+                [one] { $count } conflict
+               *[other] { $count } conflicts
+            }
+        [changes] { $count } with changes
+        [behind] { $count } behind
+       *[missing] { $count } missing
+    }
 repo-read-branch-and-working-copy-status = Read branch and working-copy status again
 repo-refresh = Refresh
 repo-fetch-every-cloned-repository = Fetch every cloned repository

@@ -106,7 +106,26 @@ graph-previous-shift-enter = Previous (Shift+Enter)
 graph-next-enter = Next (Enter)
 graph-close-esc = Close (Esc)
 graph-history-filters = History filters
-graph-loaded-matches = loaded matches
+# How many commits match the search in the graph. $scope is loaded while older history can still be searched, otherwise all.
+graph-search-match-count =
+    { $scope ->
+        [loaded]
+            { $count ->
+                [one] { $count } loaded match
+               *[other] { $count } loaded matches
+            }
+       *[all]
+            { $count ->
+                [one] { $count } match
+               *[other] { $count } matches
+            }
+    }
+# The selected search result and how many commits match. $scope is loaded or all, as above.
+graph-search-match-position =
+    { $scope ->
+        [loaded] { $position } of { $count } loaded matches
+       *[all] { $position } of { $count } matches
+    }
 graph-searching-older-commits = Searching older commits…
 graph-search-older-commits = Search older commits
 graph-could-not-load-older-commits = Could not load older commits

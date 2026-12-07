@@ -1889,8 +1889,8 @@ impl App {
                         ui.add_space(8.0);
                         if !r.ui.search.trim().is_empty() && !changed {
                             let position = current.and_then(|i| matches.binary_search(&i).ok()).map_or(0, |i| i + 1);
-                            let count = if v.data.has_more { tr!("graph-loaded-matches") } else { "matches" };
-                            let progress = if position == 0 { format!("{} {count}", matches.len()) } else { format!("{position} of {} {count}", matches.len()) };
+                            let scope = if v.data.has_more { "loaded" } else { "all" };
+                            let progress = if position == 0 { tr!("graph-search-match-count", scope = scope, count = matches.len()) } else { tr!("graph-search-match-position", scope = scope, position = position, count = matches.len()) };
                             ui.label(egui::RichText::new(progress).size(11.5).color(c.fg2));
                             if r.ui.search_advance.is_some() && (r.page_loading || r.loading) {
                                 ui.label(egui::RichText::new(tr!("graph-searching-older-commits")).size(11.5).color(c.fg2));
