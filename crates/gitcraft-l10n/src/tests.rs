@@ -268,12 +268,12 @@ fn interface_text_is_in_the_catalogs() {
 fn drawn(line: &str) -> bool {
     let line = line.trim_end();
     // Calls whose first argument is text.
-    const FIRST: [&str; 16] = ["RichText::new(", ".label(", ".button(", ".heading(", "on_hover_text(", ".tip(", "small_button(", "hint_text(", "Button::new(", "Label::new(", "menu_button(", ".placeholder(", ".help(", ".cancel_label(", "Dialog::info(", "Dialog::new("];
+    const FIRST: [&str; 17] = ["RichText::new(", "toast_category(", ".label(", ".button(", ".heading(", "on_hover_text(", ".tip(", "small_button(", "hint_text(", "Button::new(", "Label::new(", "menu_button(", ".placeholder(", ".help(", ".cancel_label(", "Dialog::info(", "Dialog::new("];
     // Calls with text after other arguments; only a literal after a comma counts.
-    const LATER: [&str; 22] = [
+    const LATER: [&str; 24] = [
         "section(ui,", "section_inner(ui,", "section_head(ui,", "widgets::checkbox(", "widgets::button(", "button_labeled(", "widgets::small(", "icon_button(", "widgets::link(",
         "widgets::fit(", "widgets::field(", "Field::new(", ".choice(", ".retry_choice(", "Dialog::confirm(", "Dialog::confirm_with(", "Dialog::prompt(", "Dialog::form(",
-        "Dialog::choice_list(", "confirm_act(", "selectable_label(", "Align2::",
+        "Dialog::choice_list(", "confirm_act(", "selectable_label(", "Align2::", ".toast(", "status_button(",
     ];
     FIRST.iter().any(|call| argument_of(line, call).is_some()) || LATER.iter().any(|call| argument_of(line, call).is_some_and(|index| index > 0))
 }

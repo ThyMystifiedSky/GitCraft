@@ -157,7 +157,7 @@ impl Jobs {
         self.running.lock().unwrap().remove(id);
         let stdout = out_rx.recv_timeout(Duration::from_secs(2)).unwrap_or_default();
         let cancelled = running.cancelled.load(Ordering::Acquire);
-        if cancelled { stderr = "Cancelled".into(); }
+        if cancelled { stderr = tr!("core-git-cancelled").into(); }
         let ok = !cancelled && status.is_some_and(|status| status.success());
         if let Some(l) = &listener {
             l(id, "", None); // finished

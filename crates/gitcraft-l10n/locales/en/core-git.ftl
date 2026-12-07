@@ -77,6 +77,8 @@ core-git-operation-undo = Undo
 core-git-operation-working-changes = Working changes
 core-git-operation-worktree = Worktree
 core-git-save-undo-history = Save undo history
+# The result of a Git operation that was stopped before it finished.
+core-git-cancelled = Cancelled
 core-git-finish-or-abort-the-current-merge = Finish or abort the current merge, rebase or replay before stashing. Its conflict state was kept.
 core-git-choose-how-to-handle-your-uncommitted = Choose how to handle your uncommitted changes before checkout.
 core-git-could-not-save-local-changes-in =

@@ -698,7 +698,7 @@ impl Engine {
     pub fn job(&self, repo: &str, kind: &str, dir: &Path, args: &[&str]) -> git::GitOut {
         let started = std::time::Instant::now();
         let o = self.jobs.run(&format!("{repo}|{kind}"), dir, args);
-        let o = if !o.ok && o.stderr.trim().is_empty() { git::GitOut { ok: false, stdout: o.stdout, stderr: "Cancelled".into() } } else { o };
+        let o = if !o.ok && o.stderr.trim().is_empty() { git::GitOut { ok: false, stdout: o.stdout, stderr: tr!("core-git-cancelled").into() } } else { o };
         self.record_timed(Some(dir), activity_operation(args), &format!("git {}", args.join(" ")), &o, started);
         o
     }
