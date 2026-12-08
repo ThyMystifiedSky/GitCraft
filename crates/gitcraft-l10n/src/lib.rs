@@ -71,6 +71,7 @@ macro_rules! mentions {
 pub enum Language {
     English,
     Spanish,
+    French,
     SimplifiedChinese,
     TraditionalChinese,
     /// English with every letter accented and each message in ⟦ ⟧, for finding text that
@@ -81,14 +82,15 @@ pub enum Language {
 
 impl Language {
     /// The languages Preferences offers, in the order it lists them.
-    pub const OFFERED: &[Language] = &[Language::English, Language::Spanish, Language::SimplifiedChinese, Language::TraditionalChinese];
-    const ALL: [Language; 5] = [Language::English, Language::Spanish, Language::SimplifiedChinese, Language::TraditionalChinese, Language::Pseudo];
+    pub const OFFERED: &[Language] = &[Language::English, Language::Spanish, Language::French, Language::SimplifiedChinese, Language::TraditionalChinese];
+    const ALL: [Language; 6] = [Language::English, Language::Spanish, Language::French, Language::SimplifiedChinese, Language::TraditionalChinese, Language::Pseudo];
 
     /// The code saved in the `language` setting and used for its catalog directory.
     pub fn code(self) -> &'static str {
         match self {
             Language::English => "en",
             Language::Spanish => "es",
+            Language::French => "fr",
             Language::SimplifiedChinese => "zh-Hans",
             Language::TraditionalChinese => "zh-Hant",
             Language::Pseudo => "pseudo",
@@ -100,6 +102,7 @@ impl Language {
         match self {
             Language::English => "English",
             Language::Spanish => "Español",
+            Language::French => "Français",
             Language::SimplifiedChinese => "简体中文",
             Language::TraditionalChinese => "繁體中文",
             Language::Pseudo => "Pseudo",

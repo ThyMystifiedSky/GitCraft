@@ -92,8 +92,16 @@ If the guard test names a literal that people read in the window, move it into a
 
 1. Copy the English file you want to translate from `locales/en/` to `locales/<code>/`. A message you leave out shows in English.
 2. Translate each message's text. Keep the id, the variables and the message references (`{ core-ai-settings }`) as they are. Translator comments explain what a message is for; you don't need to copy them.
-3. Give each plural message the categories your language uses. Spanish uses `one`, `many` and `other`, while Chinese uses only `other`. See the [CLDR plural rules](https://www.unicode.org/cldr/charts/latest/supplemental/language_plural_rules.html). Keep the `*` on the default variant, which covers a category you leave out, such as Spanish `many` for round millions. A translation may add a select that English doesn't need, when a count changes another word in your language: Spanish writes `1 preparado` but `2 preparados`, where English has `1 staged` and `2 staged`. When a count would change too many words, a label such as `preparados: { $staged }` avoids the agreement.
+3. Give each plural message the categories your language uses. Spanish uses `one`, `many` and `other`, French `one` and `other`, while Chinese uses only `other`. See the [CLDR plural rules](https://www.unicode.org/cldr/charts/latest/supplemental/language_plural_rules.html). Keep the `*` on the default variant, which covers a category you leave out, such as Spanish `many` for round millions. A translation may add a select that English doesn't need, when a count changes another word in your language: Spanish writes `1 preparado` but `2 preparados`, where English has `1 staged` and `2 staged`. When a count would change too many words, a label such as `preparados: { $staged }` avoids the agreement.
 4. Keep Git's terms consistent within your language, and record the choices in a glossary comment at the top of your `app.ftl` so the next translator follows them.
+
+### French
+
+French writes about a fifth longer than English, so check the toolbar, the tabs, the left panel headings and Preferences for text that no longer fits. Address the reader as **vous** and write imperatives in that form (Choisissez, Ouvrez). The glossary at the top of `fr/app.ftl` records the Git terms; keep them consistent in every file.
+
+- French uses `one` for 0 and 1 and `other` for the rest. Add `many` only for the round millions the [CLDR plural rules](https://www.unicode.org/cldr/charts/latest/supplemental/language_plural_rules.html) put there, and keep `*` on the default variant.
+- French puts a space before `;`, `:`, `!` and `?`, and inside « guillemets ». Use a non-breaking space (U+00A0) so the punctuation never starts a line.
+- Translate month and weekday names, but leave the date format patterns such as `MM/DD/YYYY` as they are.
 
 ### Chinese
 

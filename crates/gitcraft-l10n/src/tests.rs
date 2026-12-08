@@ -455,7 +455,8 @@ fn language_codes_and_system_tags_pick_offered_languages() {
         assert_eq!(Language::for_tag(tag), Some(language), "{tag}");
     }
     assert_eq!(Language::from_code("ZH-hant"), Some(Language::TraditionalChinese));
-    assert_eq!(Language::for_tag("fr-FR"), None);
+    assert_eq!(Language::for_tag("fr-FR"), Some(Language::French));
+    assert_eq!(Language::for_tag("fr_CA.UTF-8"), Some(Language::French));
     assert_eq!(Language::for_tag(""), None);
 }
 

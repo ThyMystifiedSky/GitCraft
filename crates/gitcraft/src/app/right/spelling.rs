@@ -10,6 +10,7 @@ use std::time::Duration;
 pub(super) enum Language {
     English,
     Spanish,
+    French,
 }
 
 #[derive(Default)]
@@ -29,6 +30,10 @@ impl Language {
                 include_str!("../../../assets/dictionaries/es_ES.aff"),
                 include_str!("../../../assets/dictionaries/es_ES.dic"),
             ),
+            Self::French => (
+                include_str!("../../../assets/dictionaries/fr_FR.aff"),
+                include_str!("../../../assets/dictionaries/fr_FR.dic"),
+            ),
         };
         Dictionary::new(aff, dic)
     }
@@ -42,9 +47,14 @@ impl Language {
             started: OnceLock::new(),
             dictionary: OnceLock::new(),
         };
+        static FRENCH: DictionarySlot = DictionarySlot {
+            started: OnceLock::new(),
+            dictionary: OnceLock::new(),
+        };
         let slot = match self {
             Self::English => &ENGLISH,
             Self::Spanish => &SPANISH,
+            Self::French => &FRENCH,
         };
         if let Some(dictionary) = slot.dictionary.get() {
             return dictionary.as_ref();
@@ -269,4 +279,8 @@ fn headless_commit_spelling_preserves_unicode_and_suggests_corrections() {
     // Affix flags are single characters: each rule keeps its own, so one rule's suffix never leaks into another.
     assert!(spanish.check("telepáticamente"));
     assert!(!spanish.check("telepáticísimo"));
+    let french = Language::French.load().expect("French dictionary");
+    assert!(french.check("dépôt"));
+    assert!(french.check("modifications"));
+    assert!(!french.check("déppôt"));
 }
