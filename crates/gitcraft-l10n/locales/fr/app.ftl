@@ -176,6 +176,7 @@ app-file-history-blame = Historique du fichier / blame…
 app-preferences = Préférences…
 app-sign-out = Se déconnecter
 app-exit = Quitter
+app-quit = Quitter
 app-redo = Refaire
 app-undo = Annuler
 app-show-left-panel = Afficher le panneau de gauche

@@ -213,6 +213,7 @@ This file records notable changes to GitCraft. It follows [Keep a Changelog](htt
 
 ### Fixed
 
+- The File menu's Quit or Exit item follows the interface language instead of always showing English. ([#200](https://github.com/ThyMystifiedSky/GitCraft/pull/200))
 - Release builds keep the versions of all GitCraft workspace crates in sync. ([#199](https://github.com/ThyMystifiedSky/GitCraft/pull/199))
 - Detecting Git installations in Windows Preferences skips network shares and mapped network drives, and the Experimental page refreshes Git's version after you choose another executable in General. ([#191](https://github.com/ThyMystifiedSky/GitCraft/pull/191))
 - Spell checking in the commit message no longer marks Chinese, Japanese or Korean text as misspelled, and still checks English words written next to it. ([#196](https://github.com/ThyMystifiedSky/GitCraft/pull/196))

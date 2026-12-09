@@ -130,6 +130,7 @@ app-file-history-blame = 檔案歷史 / 追溯...
 app-preferences = 偏好設定...
 app-sign-out = 退出登入
 app-exit = 退出
+app-quit = 退出
 app-redo = 重做
 app-undo = 復原
 app-show-left-panel = 顯示左側面板
