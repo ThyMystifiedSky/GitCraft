@@ -422,7 +422,7 @@ core-system-runtime-directory-not-private = The runtime directory { $path } must
 
 core-system-storage-directory-changed = The storage directory { $path } changed. Restart GitCraft before saving to it.
 core-system-storage-entry-not-file = The storage entry { $path } is not a regular file.
-core-system-storage-source-not-owned = The migration source { $path } must belong to the current user and must not be writable by other users.
+core-system-storage-entry-not-owned = The storage entry { $path } must belong to the current user and must not be writable by other users.
 core-system-storage-record-invalid = The storage metadata at { $path } is invalid or incompatible. Recover it before continuing.
 core-system-storage-lock-not-owned = The storage lock { $path } must belong to the current user.
 core-system-storage-directory-not-owned = The storage directory { $path } must belong to the current user.

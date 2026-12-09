@@ -76,7 +76,7 @@ Archiving an Undo JSON file does not remove its Git refs. Legacy refs deliberate
 
 An in-place executable update keeps installed hook commands pointing at the updated program. A separate old executable continues writing to its old location. Open the desired GitCraft build and use **Preferences > External Tools > Live Status Hooks > Set up** for Claude Code and Codex after a side-by-side upgrade or downgrade. The new build checks the executable in its installed hook commands, so a stale command is shown as **Not set up** and can be rebound without removing unrelated hooks or settings. Claude commands sharing an entry retain their sibling commands and metadata. Codex setup/removal owns only the top-level GitCraft `notify` value; profile notifications, standalone comments, and other settings are preserved, and invalid TOML is left untouched. Removal uses parser spans to retain the original surrounding bytes, including CRLF and a BOM. The GUI and hook processes must still receive the same runtime environment.
 
-For an isolated profile, set `HOME`, all three persistent XDG variables, and a private `XDG_RUNTIME_DIR` before starting the built executable with `--new-window`. Give agent hooks the same environment. Merely overriding `HOME` does not isolate an inherited absolute XDG path.
+For an isolated profile, unset `LOCALAPPDATA` (an absolute value is chosen as the legacy source before `HOME`), set `HOME`, all three persistent XDG variables, and a private `XDG_RUNTIME_DIR` before starting the built executable with `--new-window`. Give agent hooks the same environment. Merely overriding `HOME` does not isolate an inherited absolute XDG path.
 
 ## Windows and macOS
 

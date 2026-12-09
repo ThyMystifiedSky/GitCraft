@@ -174,7 +174,8 @@ fn explicit_legacy_pin_retirement_preserves_active_and_supported_owners() {
     assert_eq!(git(&repo, &["rev-parse", &supported_pin]), supported);
     // `cat-file -e` exits 1 for an absent object; any other status is a Git failure, not a prune.
     let probe = Command::new("git").current_dir(&repo).args(["cat-file", "-e", &obsolete])
-        .env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1").env_remove("GIT_DIR").env_remove("GIT_WORK_TREE").output().unwrap();
+        .env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1").env_remove("GIT_DIR").env_remove("GIT_WORK_TREE").env_remove("GIT_INDEX_FILE")
+        .env_remove("GIT_COMMON_DIR").env_remove("GIT_OBJECT_DIRECTORY").output().unwrap();
     assert_eq!(probe.status.code(), Some(1), "{}", String::from_utf8_lossy(&probe.stderr));
     launch(root, "retirement-replay");
     assert_eq!(git(&repo, &["rev-parse", "refs/tags/retirement-target"]), active);

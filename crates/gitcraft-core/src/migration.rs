@@ -350,6 +350,9 @@ pub(crate) fn migrate_with(config_path: &Path, state_path: &Path, legacy: Option
             }
             checkpoint(&copy.output)?;
         }
+        // The completion marker must never become durable before the Undo entries it describes,
+        // including entries a previous interrupted run published but did not sync.
+        if role == 1 { if let Some(undo) = &undo { undo.sync()?; } }
         directory.write(marker, &serde_json::to_vec(&Completion { version: 1, transaction: name.clone() }).map_err(io::Error::other)?, false)?;
         if completed(directory, marker)? != Some(Some(name.clone())) { return Err(conflict(&directory.path.join(marker))); }
         checkpoint(if role == 0 { "config-complete" } else { "state-complete" })?;

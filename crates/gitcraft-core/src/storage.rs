@@ -66,6 +66,9 @@ impl Directory {
         Ok(())
     }
 
+    /// Make entries published in this directory durable.
+    pub fn sync(&self) -> io::Result<()> { self.file.sync_all() }
+
     pub fn verify_path(&self) -> io::Result<()> {
         if Self::open(&self.path).map(|now| now.id).ok() != Some(self.id) {
             return Err(io::Error::other(tr!("core-system-storage-directory-changed", path = self.path.display())));
@@ -217,7 +220,7 @@ fn check_owner(file: &File, path: &Path, owner: u32) -> io::Result<()> {
     let metadata = file.metadata()?;
     if metadata.uid() != owner || metadata.mode() & 0o022 != 0 {
         return Err(io::Error::new(io::ErrorKind::PermissionDenied,
-            tr!("core-system-storage-source-not-owned", path = path.display())));
+            tr!("core-system-storage-entry-not-owned", path = path.display())));
     }
     Ok(())
 }
