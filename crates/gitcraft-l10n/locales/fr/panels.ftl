@@ -140,7 +140,7 @@ panels-remote = Distant
 panels-pull-requests-2 = Pull requests
 panels-teams = Équipes
 panels-expand-panel-ctrl-j = Déplier le panneau (Ctrl+J)
-panels-focus-section = Mettre le focus sur la section { $section }
+panels-focus-section = Aller à la section { $section }
 panels-restore-sidebar-sections = Restaurer les sections de la barre latérale
 
 ## right.rs
@@ -176,7 +176,7 @@ panels-stash-pop-stopped-on-conflicts = La réapplication du stash s’est arrê
 panels-stash-apply-stopped-on-conflicts = L’application du stash s’est arrêtée sur des conflits
 panels-resolve-the-files-on-the-new = Résolvez les fichiers sur la nouvelle branche.
 panels-stash-branch-stopped-on-conflicts = La création de branche depuis le stash s’est arrêtée sur des conflits
-panels-pull-completed-with-autostash-conflicts = Tirage terminé avec des conflits d’autostash
+panels-pull-completed-with-autostash-conflicts = Pull terminé avec des conflits d’autostash
 panels-the-upstream-changes-are-on-the = Les modifications de l’upstream sont sur la branche. Résolvez les modifications locales que Git a réappliquées.
 panels-other-conflicts-remain = D’autres conflits subsistent
 panels-stash-conflicts-resolved = Conflits de stash résolus
@@ -304,7 +304,7 @@ panels-skip-git-hooks = Ignorer les hooks Git
 panels-add-a-signed-off-by-trailer = Ajouter une ligne Signed-off-by avec votre identité Git
 panels-sign-off-dco = Signer (DCO)
 panels-amend-message-only = Amender uniquement le message
-panels-staged-unstaged-stay = { $staged } indexés · { $unstaged } non indexés restent
+panels-staged-unstaged-stay = { $staged } indexé(s) · { $unstaged } non indexé(s) restent
 panels-commit-includes-the-staged-changes-unstaged = Le commit inclut les modifications indexées. Les modifications non indexées et les fichiers non suivis restent dans le dossier de travail.
 panels-scope = Portée
 panels-waiting-for-git = En attente de Git
@@ -349,7 +349,7 @@ panels-this-path-contains-bytes-outside-utf = Ce chemin contient des octets hors
 panels-loading-commit = Chargement du commit…
 # At the top of the commit details, before the short commit SHA.
 panels-commit-label = commit :
-panels-copy-commit-sha = Copier le sha du commit
+panels-copy-commit-sha = Copier le SHA du commit
 panels-close-esc = Fermer (Échap)
 panels-explain-this-commit-with-ai = Expliquer ce commit avec l’IA
 panels-verified-signature = Signature vérifiée

@@ -33,7 +33,7 @@ dialogs-custom-flags = Options personnalisées
 dialogs-blobless-clone = Clone sans blobs
 dialogs-fetch-file-contents-as-git-needs = Récupérer le contenu des fichiers au fur et à mesure des besoins de Git.
 dialogs-sparse-checkout = Extraction partielle
-dialogs-one-path-per-line-only-these = Un chemin par ligne. Seuls ces chemins sont extraits ; sans aucun, uniquement les fichiers du dossier racine.
+dialogs-one-path-per-line-only-these = Un chemin par ligne. Seuls ces chemins sont extraits ; si aucun n’est indiqué, seuls les fichiers du dossier racine sont extraits.
 dialogs-paths-to-include = Chemins à inclure
 # Placeholder in the box for the paths a sparse checkout includes, one per line. Translate only "e.g.".
 dialogs-sparse-paths-example =

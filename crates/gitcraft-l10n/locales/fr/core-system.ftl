@@ -119,7 +119,7 @@ core-system-this-history-position-is-invalid = Cette position dans l’historiqu
 core-system-choose-a-commit-to-blame = Choisissez un commit pour le blame.
 core-system-could-not-read-this-file-for = Impossible de lire ce fichier pour le blame
 core-system-this-file-exceeds-the-2-mb = Ce fichier dépasse la limite de blame de 2 Mo. Ouvrez-le dans un éditeur externe.
-core-system-this-file-exceeds-the-100-000 = Ce fichier dépasse la limite de blame de 100 000 lignes.
+core-system-this-file-exceeds-the-100-000 = Ce fichier dépasse la limite de blame de 100 000 lignes.
 core-system-is-not-a-file-in-this = « { $file } » n’est pas un fichier de ce dépôt
 core-system-could-not-read-this-file-it = Impossible de lire ce fichier. Il a peut-être été déplacé ou supprimé.
 core-system-this-file-is-too-large-to = Ce fichier est trop volumineux pour être copié.
@@ -131,7 +131,7 @@ core-system-git-version-check-timed-out = La vérification de la version de Git 
 core-system-git-could-not-start-requirement = GitCraft requiert Git 2.38 ou une version plus récente. Git n’a pas pu démarrer. Vérifiez Préférences > Expérimental > Exécutable Git.
 core-system-git-is-too-old = GitCraft requiert Git 2.38 ou une version plus récente. L’exécutable configuré signale Git { $version }.
 core-system-git-reported-no-version = GitCraft requiert Git 2.38 ou une version plus récente. L’exécutable configuré n’a signalé aucune version de Git.
-core-system-history-filters-must-be-at-most = Les filtres d’historique doivent faire au plus 4 096 octets et ne peuvent pas contenir de caractères NUL.
+core-system-history-filters-must-be-at-most = Les filtres d’historique doivent faire au plus 4 096 octets et ne peuvent pas contenir de caractères NUL.
 core-system-enter-dates-in-yyyy-mm-dd = Saisissez les dates au format AAAA-MM-JJ.
 core-system-the-end-date-must-be-on = La date de fin doit être égale ou postérieure à la date de début.
 core-system-choose-a-supported-content-search-mode = Choisissez un mode de recherche de contenu pris en charge.
@@ -274,10 +274,10 @@ core-system-git-output-exceeded-the-read-budget = La sortie de Git a dépassé l
 
 core-system-these-commits-include-a-merge-interactive = Ces commits incluent une fusion. Le rebase interactif sur des commits de fusion n’est pas pris en charge.
 core-system-could-not-locate-the-repositorys-git = Impossible de localiser le dossier Git du dépôt.
-core-system-finish-or-abort-the-current-replay = Terminez ou abandonnez la relecture en cours avant d’en démarrer une autre.
-core-system-each-replay-step-must-identify-a = Chaque étape de relecture doit identifier un commit par son hash complet.
-core-system-a-replay-command-must-be-one = Une commande de relecture doit être une seule ligne non vide d’au plus 8 192 octets.
-core-system-the-replay-plan-contains-a-merge = Le plan de relecture contient un commit de fusion. Appliquez-le individuellement avec cherry-pick pour choisir un parent.
+core-system-finish-or-abort-the-current-replay = Terminez ou abandonnez le rejeu en cours avant d’en démarrer un autre.
+core-system-each-replay-step-must-identify-a = Chaque étape de rejeu doit identifier un commit par son hash complet.
+core-system-a-replay-command-must-be-one = Une commande de rejeu doit être une seule ligne non vide d’au plus 8 192 octets.
+core-system-the-replay-plan-contains-a-merge = Le plan de rejeu contient un commit de fusion. Appliquez-le individuellement avec cherry-pick pour choisir un parent.
 
 ## sample.rs
 

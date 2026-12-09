@@ -11,7 +11,7 @@ agents-this-session-has-an-invalid-resume = Cette session a un identifiant de re
 agents-choose-powershell-in-terminal-preferences-to = Choisissez PowerShell dans les préférences du terminal pour utiliser ce chemin d’exécutable.
 agents-no-saved-sessions = Aucune session enregistrée
 agents-recent-saved-activity = Activité récente enregistrée
-agents-saved-turn-completed = Tour enregistré terminé
+agents-saved-turn-completed = Échange enregistré terminé
 agents-older-saved-activity = Activité plus ancienne enregistrée
 agents-agent = Agent
 agents-new-branch-name = Nom de la nouvelle branche
@@ -79,7 +79,7 @@ agents-resume-session = Reprendre la session
 agents-browse-all-sessions =
     { $count ->
         [one] Parcourir { $count } session
-       *[other] Parcourir les { $count } sessions
+       *[other] Parcourir { $count } sessions
     }
 agents-show-recent-sessions = Afficher les sessions récentes
 

@@ -102,9 +102,9 @@ diff-ignore-leading-trailing-whitespace = Ignorer les espaces de début et de fi
 diff-preview-the-markdown = Prévisualiser le Markdown
 diff-show-the-markdown-code = Afficher le code Markdown
 diff-find-in-file = Rechercher dans le fichier
-diff-lfs-locked-by-you = Verrouillé LFS par vous
+diff-lfs-locked-by-you = Verrou LFS détenu par vous
 diff-another-user = un autre utilisateur
-diff-lfs-locked-by = Verrouillé LFS par { $owner }
+diff-lfs-locked-by = Verrou LFS détenu par { $owner }
 diff-could-not-verify-lfs-lock = Impossible de vérifier le verrou LFS
 diff-checking-lfs-lock = Vérification du verrou LFS…
 diff-lfs-read-only = LFS en lecture seule
@@ -148,11 +148,11 @@ diff-unstage-lines =
         [one] Désindexer { $count } ligne
        *[other] Désindexer { $count } lignes
     }
-diff-revert-hunk-in-working-tree = Rétablir le bloc dans l’arbre de travail
+diff-revert-hunk-in-working-tree = Inverser le bloc dans l’arbre de travail
 diff-revert-lines-in-working-tree =
     { $count ->
-        [one] Rétablir { $count } ligne dans l’arbre de travail
-       *[other] Rétablir { $count } lignes dans l’arbre de travail
+        [one] Inverser { $count } ligne dans l’arbre de travail
+       *[other] Inverser { $count } lignes dans l’arbre de travail
     }
 diff-apply-the-inverse-of-this-hunk = Appliquer l’inverse de ce bloc à votre dossier de travail
 diff-discard-lines-confirm =
@@ -162,7 +162,7 @@ diff-discard-lines-confirm =
     }
 diff-discard-this-hunk = Abandonner ce bloc ?
 diff-discard = Abandonner
-diff-these-changes-are-removed-from-the = Ces modifications sont retirées du dossier de travail. Vous pouvez les rétablir avec Annuler.
+diff-these-changes-are-removed-from-the = Ces modifications sont retirées du dossier de travail. Vous pouvez les restaurer avec Annuler.
 # What a screen reader says for the fold button in the margin. $action is fold or unfold; $line is the line number.
 diff-fold-line =
     { $action ->
@@ -177,7 +177,7 @@ diff-fit = Ajuster
 diff-actual-size = Taille réelle
 diff-show-one-image-pixel-per-screen = Afficher un pixel d’image par pixel d’écran
 diff-linked-zoom = Zoom lié
-diff-after-opacity = Opacité de l’après
+diff-after-opacity = Opacité de l’image modifiée
 diff-drag-to-pan-both-images = Faites glisser pour déplacer les deux images
 diff-no-image = Aucune image
 diff-loading-image = Chargement de l’image…
@@ -207,7 +207,7 @@ diff-invalid-regular-expression = Expression régulière non valide
 diff-no-matches = Aucun résultat
 diff-close-find = Fermer la recherche
 diff-replace = Remplacer
-diff-show-replacement-controls = Afficher les contrôles de remplacement
+diff-show-replacement-controls = Afficher les options de remplacement
 diff-replace-with = Remplacer par
 diff-replace-match = Remplacer le résultat
 diff-replace-all = Tout remplacer
@@ -224,7 +224,7 @@ diff-diff-overview = Aperçu du diff
 
 ## unicode_highlight.rs
 
-diff-more-unicode-characters-in-this-file = D’autres caractères Unicode dans ce fichier. Affichage des 1 000 premières correspondances.
+diff-more-unicode-characters-in-this-file = D’autres caractères Unicode dans ce fichier. Affichage des 1 000 premières correspondances.
 diff-invisible-unicode-character-u = Caractère Unicode invisible U+{ $code }
 diff-unicode-character-u-resembles = Le caractère Unicode U+{ $code } ressemble à { $other }
 diff-unicode-character-u-resembles-u = Le caractère Unicode U+{ $code } ressemble à U+{ $other }

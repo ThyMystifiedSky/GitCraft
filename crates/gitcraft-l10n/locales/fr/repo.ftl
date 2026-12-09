@@ -126,7 +126,7 @@ repo-copy-commit-sha = Copier le SHA du commit
 
 ## local_work.rs
 
-repo-detached = Détachée { $sha }
+repo-detached = HEAD détachée { $sha }
 repo-no-remote = Aucun distant
 repo-last-fetch-failed = La dernière récupération a échoué
 repo-auto-fetch-off = Récupération automatique désactivée
@@ -143,13 +143,13 @@ repo-open-a-git-repository = Ouvrir un dépôt Git
 repo-merge-in-progress = Fusion en cours
 repo-rebase-in-progress = Rebase en cours
 repo-cherry-pick-in-progress = Cherry-pick en cours
-repo-revert-in-progress = Rétablissement en cours
+repo-revert-in-progress = Inversion en cours
 repo-git-operation-in-progress = Opération Git en cours
 repo-repository-unavailable = Dépôt indisponible
 repo-repository-unavailable-showing-last-known-detail = Dépôt indisponible. Affichage des derniers détails connus.
 repo-working-tree-clean = Arbre de travail propre
 # How many changes are staged and not staged in a repository.
-repo-staged-and-unstaged = { $staged } indexés · { $unstaged } non indexés
+repo-staged-and-unstaged = { $staged } indexé(s) · { $unstaged } non indexé(s)
 repo-linked-worktrees =
     { $count ->
         [one] { $count } worktree lié
@@ -193,12 +193,12 @@ repo-drop-commits-confirm =
         [one] Voulez-vous vraiment abandonner { $count } commit ?
        *[other] Voulez-vous vraiment abandonner { $count } commits ?
     }
-repo-pick-commits-next-to-each-other = Choisissez des commits consécutifs sur la branche extraite pour les écraser ensemble.
-repo-pick-commits-next-to-each-other-2 = Choisissez des commits consécutifs pour les écraser ensemble.
-repo-there-is-no-older-commit-to = Il n’y a pas de commit plus ancien dans lequel écraser.
+repo-pick-commits-next-to-each-other = Choisissez des commits consécutifs sur la branche extraite pour les squasher ensemble.
+repo-pick-commits-next-to-each-other-2 = Choisissez des commits consécutifs pour les squasher ensemble.
+repo-there-is-no-older-commit-to = Il n’y a pas de commit plus ancien dans lequel squasher.
 repo-pick = Choisir
 repo-reword = Reformuler
-repo-squash = Écraser
+repo-squash = Squasher
 repo-fixup = Corriger
 repo-edit = Modifier
 repo-drop = Abandonner
@@ -220,7 +220,7 @@ repo-rebasing-commits-onto-root =
        *[other] Rebasage de { $count } commits sur le début de l’historique
     }
 repo-cancel-esc = Annuler (Échap)
-repo-newest-at-the-top-drag-rows = Le plus récent en haut. Faites glisser les lignes ou utilisez Ctrl+↑ ↓ pour les réordonner. Écraser combine les messages, Corriger conserve le message précédent et Modifier met en pause pour modifier.
+repo-newest-at-the-top-drag-rows = Le plus récent en haut. Faites glisser les lignes ou utilisez Ctrl+↑ ↓ pour les réordonner. Squash combine les messages, Corriger conserve le message précédent et Modifier met en pause pour modifier.
 repo-skip-checks-that-git-allows-rewording = Ignorer les vérifications que Git permet de contourner en reformulant
 repo-move-down-ctrl = Descendre (Ctrl+↓)
 repo-move-up-ctrl = Monter (Ctrl+↑)
@@ -282,7 +282,7 @@ repo-unstaging-all-changes = Désindexation de toutes les modifications…
 repo-updating = Mise à jour…
 repo-fetching = Récupération…
 repo-fetching-history = Récupération de l’historique…
-repo-pulling = Tirage…
+repo-pulling = Pull…
 repo-pushing = Push en cours…
 repo-pushing-tag = Push de l’étiquette…
 repo-deleting-remote-tag = Suppression de l’étiquette distante…
@@ -303,7 +303,7 @@ repo-choose-what-to-do-with-your = Choisissez quoi faire de vos modifications no
 repo-bring-changes-carry-compatible-edits-over =
     { "" }
 
-    Conserver les modifications : reporter les modifications compatibles et laisser les fichiers indexés indexés.
+    Conserver les modifications : reporter les modifications compatibles et laisser les fichiers indexés tels quels.
 repo-stash-save-staged-unstaged-and-untracked =
     { "" }
 
@@ -341,7 +341,7 @@ repo-review-the-servers-reason-and-use =
 
     { $details }
 repo-open-terminal = Ouvrir un terminal
-repo-local-changes-block-the-pull = Les modifications locales bloquent le tirage
+repo-local-changes-block-the-pull = Les modifications locales bloquent le pull
 repo-temporarily-stash-your-tracked-changes-pull = Remisez temporairement vos modifications suivies, tirez, puis réappliquez-les. Si la réapplication cause des conflits, GitCraft affichera les fichiers à résoudre et conservera le stash. Vérifiez ensuite l’indexation de vos modifications.
 repo-stash-and-pull = Remiser et tirer
 repo-ssh-found-a-different-key-than = SSH a trouvé une clé différente de celle enregistrée pour cet hôte. Demandez à l’administrateur du serveur de confirmer la nouvelle empreinte. Une fois vérifiée, mettez à jour l’entrée de l’hôte dans votre fichier known_hosts SSH et relancez la commande Git.
@@ -362,7 +362,7 @@ repo-removed-orig-backup-files =
         [one] { $count } fichier de sauvegarde .orig supprimé
        *[other] { $count } fichiers de sauvegarde .orig supprimés
     }
-repo-squash-merge-into = Écraser et fusionner { $branch } dans { $into }
+repo-squash-merge-into = Squash et fusionner { $branch } dans { $into }
 
 ## workspace.rs
 

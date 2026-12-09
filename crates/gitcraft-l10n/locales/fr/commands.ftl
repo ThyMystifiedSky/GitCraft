@@ -162,7 +162,7 @@ commands-the-git-link-is-missing-the =
     { $path }
 commands-unresolved-conflicts = { " " }· Conflits non résolus
 commands-staged-unstaged-untracked-deleting-these-changes =
-    { $staged } indexés · { $unstaged } non indexés · { $untracked } non suivis{ $conflicts }
+    { $staged } indexé(s) · { $unstaged } non indexé(s) · { $untracked } non suivi(s){ $conflicts }
 
     Supprimer ces modifications nécessite une confirmation distincte de suppression forcée.
 commands-no-staged-unstaged-or-untracked-changes = Aucune modification indexée, non indexée ou non suivie. Le dossier et ses fichiers, y compris les fichiers ignorés, seront supprimés.
@@ -205,7 +205,7 @@ commands-changing-these-prefixes-will-cause-any = Changer ces préfixes fera ign
 commands-gitflow-name =
     { $kind ->
         [feature] Nom de la fonctionnalité
-        [release] Version de la release
+        [release] Version à publier
        *[hotfix] Version du correctif
     }
 # $kind is the Gitflow branch type: feature, release or hotfix.
@@ -339,7 +339,7 @@ commands-open-the-pull-request-form-with = Ouvrir le formulaire de pull request 
 commands-branch-actions-2 = Actions de branche…
 commands-checkout-2 = Extraire { $name }
 commands-open-worktree-for = Ouvrir le worktree de { $name }
-commands-squash-merge-into = Écraser et fusionner { $branch } dans { $into }
+commands-squash-merge-into = Squash et fusionner { $branch } dans { $into }
 commands-interactive-rebase-onto = Rebase interactif de { $branch } sur { $onto }
 commands-push-3 = Pousser { $name }
 commands-compare-with-upstream-2 = Comparer avec l’upstream · { $upstream }
@@ -358,7 +358,7 @@ commands-remove-worktree-and-delete = Supprimer le worktree et { $name }…
 commands-delete = Supprimer { $name }
 commands-delete-2 = Supprimer { $n } ?
 commands-delete-3 = Supprimer
-commands-the-branch-label-is-removed-you = L’étiquette de branche est retirée. Vous pouvez annuler avec Annuler.
+commands-the-branch-label-is-removed-you = Le libellé de la branche est retiré. Vous pouvez annuler avec Annuler.
 commands-delete-and = Supprimer { $branch } et { $upstream }…
 commands-delete-and-2 = Supprimer { $branch } et { $upstream } ?
 commands-the-local-branch-is-removed-undo = La branche locale est supprimée (Annuler la restaure) et { $upstream } est supprimée sur le serveur distant pour tout le monde.
@@ -373,7 +373,7 @@ commands-pin-to-left = Épingler à gauche
 commands-unpin-from-left = Désépingler de la gauche
 commands-stop-soloing-all-branches = Arrêter d’isoler toutes les branches
 commands-copy-branch-name = Copier le nom de la branche
-commands-copy-commit-sha = Copier le sha du commit
+commands-copy-commit-sha = Copier le SHA du commit
 commands-copy-link-to-branch = Copier le lien vers la branche
 commands-checkout-the-commit-at = Extraire le commit de { $name }
 commands-stop-solo = Arrêter l’isolation
@@ -388,13 +388,13 @@ commands-delete-locally = Supprimer { $name } localement
 commands-copy-tag-name = Copier le nom de l’étiquette
 commands-copy-link-to-this-tag = Copier le lien vers cette étiquette
 commands-cherry-pick-commit = Appliquer le commit avec cherry-pick
-commands-revert-commit = Rétablir le commit
+commands-revert-commit = Inverser le commit
 commands-relative-to-parent = Par rapport au parent { $number } : { $sha }{ $summary }
 commands-relative-to-parent-2 = { $action } par rapport au parent { $number } ?
 commands-cherry-pick-merge-against-parent = Appliquer les modifications de la fusion par rapport au parent { $number } ({ $parent }).
 commands-revert-merge-against-parent = Annuler les modifications de la fusion par rapport au parent { $number } ({ $parent }).
 commands-cherry-pick = Cherry-pick
-commands-revert = Rétablir
+commands-revert = Inverser
 commands-bisect = Recherche dichotomique
 commands-mark-this-commit-good = Marquer ce commit comme bon
 commands-mark-this-commit-bad = Marquer ce commit comme mauvais
@@ -404,8 +404,8 @@ commands-known-good-commit-branch-or-tag = Commit, branche ou étiquette connu c
 commands-start-bisect = Démarrer la recherche dichotomique
 commands-squash-commits =
     { $count ->
-        [one] Écraser { $count } commit
-       *[other] Écraser { $count } commits
+        [one] Squasher { $count } commit
+       *[other] Squasher { $count } commits
     }
 commands-cherry-pick-commits =
     { $count ->
@@ -445,7 +445,7 @@ commands-recompose-commits-with-ai =
         [one] Recomposer { $count } commit à partir d’ici avec l’IA
        *[other] Recomposer { $count } commits à partir d’ici avec l’IA
     }
-commands-squash-into-the-commit-below = Écraser dans le commit du dessous
+commands-squash-into-the-commit-below = Squasher dans le commit du dessous
 commands-drop-commit = Abandonner le commit
 commands-move-commit-up = Déplacer le commit vers le haut
 commands-move-commit-down = Déplacer le commit vers le bas
@@ -455,7 +455,7 @@ commands-edit-stash-message = Modifier le message du stash
 commands-stash-message = Message du stash
 commands-delete-stash = Supprimer le stash
 commands-delete-this-stash = Supprimer ce stash ?
-commands-copy-stash-sha = Copier le sha du stash
+commands-copy-stash-sha = Copier le SHA du stash
 commands-apply-stashed-file = Appliquer le fichier remisé
 commands-restore-file-from-this-commit = Restaurer le fichier depuis ce commit
 commands-replace-in-the-working-folder-with = Remplacer { $file } dans le dossier de travail par sa version de { $sha } ? Ses modifications actuelles sont conservées comme sauvegarde restaurable depuis Actions.
@@ -517,7 +517,7 @@ commands-discard-all-changes = Abandonner toutes les modifications
 commands-reset-hard-all = réinitialisation stricte tout
 commands-undo = Annuler
 commands-redo = Refaire
-commands-focus-commit-message = Mettre le focus sur le message de commit
+commands-focus-commit-message = Aller au message de commit
 commands-view-working-directory-changes-wip = voir les modifications du dossier de travail wip
 commands-search-commits = Rechercher des commits
 commands-review-commit-ai-context = Vérifier le contexte IA du commit
@@ -662,7 +662,7 @@ commands-click-then-press-the-new-keys = Cliquez, puis appuyez sur les nouvelles
 commands-same-scope-conflict = Conflit de même portée
 commands-context-overlap = Chevauchement de contexte
 commands-available-throughout-gitcraft-including-its-text = Disponible dans tout GitCraft, y compris ses champs de texte.
-commands-available-throughout-gitcraft-when-a-text = Disponible dans tout GitCraft quand un champ de texte n’a pas le focus.
+commands-available-throughout-gitcraft-when-a-text = Disponible dans tout GitCraft quand aucun champ de texte n’est actif.
 commands-requires-an-open-repository-editor-shortcuts = Nécessite un dépôt ouvert. Les raccourcis de l’éditeur sont prioritaires quand leur panneau gère la touche.
 commands-controls-the-built-in-terminal-for = Contrôle le terminal intégré du dépôt actif.
 commands-also-assigned-to =

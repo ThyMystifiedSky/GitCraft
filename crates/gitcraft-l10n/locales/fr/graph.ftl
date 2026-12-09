@@ -25,7 +25,7 @@ graph-column-width =
         [message] Largeur de la colonne Description du commit
         [author] Largeur de la colonne Auteur
         [date] Largeur de la colonne Date / heure du commit
-        [sha] Largeur de la colonne Sha
+        [sha] Largeur de la colonne SHA
        *[changes] Largeur de la colonne Modifications
     }
 graph-drag-or-use-the-left-and = Faites glisser, ou utilisez les flèches gauche et droite, pour redimensionner. Double-cliquez ou appuyez sur Suppr pour réinitialiser.
@@ -42,7 +42,7 @@ graph-changes = Modifications
 graph-commit-date-time = Date / heure du commit
 graph-commit-description = Description du commit
 graph-graph = Graphe
-graph-sha = Sha
+graph-sha = SHA
 graph-reset-column-widths = Réinitialiser la largeur des colonnes
 graph-reset-columns-to-default-layout = Réinitialiser les colonnes à la disposition par défaut
 graph-reset-columns-to-compact-layout = Réinitialiser les colonnes à la disposition compacte
@@ -78,7 +78,7 @@ graph-soloing-branches =
        *[other] Isolation de { $count } branches : { $names }
     }
 graph-stop-soloing = Arrêter l’isolation
-graph-first-bad-commit = Premier commit mauvais { $sha }
+graph-first-bad-commit = Premier mauvais commit { $sha }
 graph-bisect-in-progress-marked-testing = Recherche dichotomique en cours · { $count } marqués · test de { $sha }
 graph-reset-bisect = Réinitialiser la recherche dichotomique
 graph-no-commits-yet-make-the-first = Aucun commit pour l’instant — créez le premier à droite.
@@ -92,8 +92,8 @@ graph-search-branches-and-tags-on-this = Rechercher les branches et étiquettes 
 graph-remote-branch = Branche distante : { $name }
 graph-worktree-uncommitted-changes =
     { $count ->
-        [one] { $count } modification non validée dans le worktree à { $path }. Cliquez pour l’ouvrir.
-       *[other] { $count } modifications non validées dans le worktree à { $path }. Cliquez pour l’ouvrir.
+        [one] { $count } modification non validée dans le worktree { $path }. Cliquez pour l’ouvrir.
+       *[other] { $count } modifications non validées dans le worktree { $path }. Cliquez pour l’ouvrir.
     }
 # How many files a commit changes, beside it in the graph.
 graph-file-count =
@@ -101,7 +101,7 @@ graph-file-count =
         [one] { $count } fichier
        *[other] { $count } fichiers
     }
-graph-search-commits-by-message-author-or = Rechercher des commits par message, auteur ou sha
+graph-search-commits-by-message-author-or = Rechercher des commits par message, auteur ou SHA
 graph-previous-shift-enter = Précédent (Maj+Entrée)
 graph-next-enter = Suivant (Entrée)
 graph-close-esc = Fermer (Échap)
@@ -158,7 +158,7 @@ graph-rebase-in-progress = Rebase en cours
 graph-operation-in-progress =
     { $state ->
         [cherry-picking] Cherry-pick en cours
-        [reverting] Rétablissement en cours
+        [reverting] Inversion en cours
         [applying-mailbox] Import de patch en cours
        *[other] Opération Git en cours
     }
@@ -169,7 +169,7 @@ graph-abort-merge = Abandonner la fusion
 graph-abort-operation =
     { $operation ->
         [cherry-pick] Abandonner le cherry-pick
-        [revert] Abandonner le rétablissement
+        [revert] Abandonner l’inversion
         [am] Abandonner l’import de patch
        *[other] Abandonner le rebase
     }
@@ -177,7 +177,7 @@ graph-abort-operation =
 graph-continue-operation =
     { $operation ->
         [cherry-pick] Poursuivre le cherry-pick
-        [revert] Poursuivre le rétablissement
+        [revert] Poursuivre l’inversion
         [am] Poursuivre l’import de patch
        *[other] Poursuivre le rebase
     }

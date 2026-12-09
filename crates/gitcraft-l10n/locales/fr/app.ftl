@@ -27,15 +27,17 @@
 #   hunk             bloc
 #   issue            ticket
 #   merge            fusionner, fusion
-#   pull             tirer
+#   pull (n.)        pull (m.) ; pull (v.) tirer
 #   pull request     pull request (f.) ; merge request (f.) pour GitLab
 #   push             pousser, push (m.)
 #   rebase           rebase (m.), rebaser
 #   remote           distant (m.)
 #   repository       dépôt
 #   reset            réinitialiser
-#   revert           rétablir
+#   revert           inverser
+#   squash           squash (m.), squasher
 #   stage / unstage  indexer / désindexer ; staged = indexé, unstaged = non indexé
+#   stage (roadmap)  étape
 #   stash (n.)       stash (m.), stashes
 #   stash (v.)       remiser ; the toolbar button is Stash, Pop is Réappliquer
 #   submodule        sous-module
@@ -69,7 +71,7 @@ app-activity-log = Journal d’activité
 app-install-gitcraft-and-restart = Installer GitCraft { $version } et redémarrer
 app-update-ready-restart-gitcraft = Mise à jour prête (redémarrer GitCraft)
 app-downloading-update = Téléchargement de la mise à jour…
-app-downloading-update-2 = Téléchargement de la mise à jour { $percent } %
+app-downloading-update-2 = Téléchargement de la mise à jour { $percent } %
 app-repositories = Dépôts
 app-open = Ouvrir
 app-clone = Cloner
@@ -201,7 +203,7 @@ app-edit = Édition
 app-view = Affichage
 app-help = Aide
 app-diagnostics-copied = Diagnostics copiés
-app-version-stage-6 = Version { $version } · Stage 6
+app-version-stage-6 = Version { $version } · Étape 6
 app-a-graphical-git-client-built-with = Un client Git graphique écrit en Rust. Chaque action exécute la véritable ligne de commande Git.
 
 ## mod.rs
@@ -237,7 +239,7 @@ app-preferences-2 = Préférences
 app-notifications = Notifications
 # The title of a notification about a failed Git operation. $action is the operation, such as "Pushing…".
 app-action-in-repository = { $action } dans { $repository }
-app-notifications-unread = Notifications ({ $badge } non lues)
+app-notifications-unread = Notifications ({ $badge } à lire)
 app-tabs-list = Liste des onglets
 app-tabs-list-2 = Liste des onglets ({ $shortcut })
 app-close-2 = Fermer { $title }
@@ -294,13 +296,13 @@ app-undo-2 = Annuler { $action }
 app-nothing-to-redo = Rien à refaire
 app-redo-2 = Refaire { $action }
 app-pull = Tirer
-app-pull-is-not-available-when-in = Le tirage n’est pas disponible en état HEAD détachée
+app-pull-is-not-available-when-in = Le pull n’est pas disponible lorsque HEAD est détachée
 app-fetch = Récupérer
-app-pull-options = Options de tirage
-app-select-the-default-pull-fetch-operation = Sélectionnez l’opération de tirage/récupération par défaut à exécuter en cliquant sur ce bouton
+app-pull-options = Options de pull
+app-select-the-default-pull-fetch-operation = Sélectionnez l’opération de pull/récupération par défaut à exécuter en cliquant sur ce bouton
 app-set-as-default = Définir par défaut
 app-push = Pousser
-app-push-is-not-available-when-in = Le push n’est pas disponible en état HEAD détachée
+app-push-is-not-available-when-in = Le push n’est pas disponible lorsque HEAD est détachée
 app-branch = Branche
 app-create-branch-b-2 = Créer une branche ({ $menu }+B)
 app-stash = Stash
@@ -413,11 +415,13 @@ app-time-hours-ago =
 app-time-days-ago =
     { $count ->
         [1] hier
+        [one] il y a { $count } jour
        *[other] il y a { $count } jours
     }
 app-time-weeks-ago =
     { $count ->
         [1] il y a une semaine
+        [one] il y a { $count } semaine
        *[other] il y a { $count } semaines
     }
 app-time-months-ago =
@@ -428,6 +432,7 @@ app-time-months-ago =
 app-time-years-ago =
     { $count ->
         [1] il y a un an
+        [one] il y a { $count } an
        *[other] il y a { $count } ans
     }
 app-time-years-or-more-ago = il y a { $count } ans ou plus

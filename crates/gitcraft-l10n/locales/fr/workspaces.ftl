@@ -36,7 +36,7 @@ workspaces-filter-discovered-repositories = Filtrer les dépôts découverts
 workspaces-select-visible = Sélectionner les visibles
 workspaces-clear-visible = Désélectionner les visibles
 # How many repositories are selected.
-workspaces-selected-count = { $count } sélectionnés
+workspaces-selected-count = Sélection : { $count }
 workspaces-no-git-working-directories-found = Aucun dossier de travail Git trouvé.
 workspaces-no-repositories-match-the-filter = Aucun dépôt ne correspond au filtre.
 workspaces-already-in-favorites = Déjà dans les favoris
@@ -62,7 +62,7 @@ workspaces-has-upstream = A un upstream
 workspaces-doesnt-have-upstream = N’a pas d’upstream
 workspaces-upstream-gone = Upstream disparu
 workspaces-compare-patches-against-the-default-branch = Comparent les patches à la branche par défaut. Des patches équivalents peuvent avoir des commits différents.
-workspaces-include-squash-and-rebase-merged-changes = Inclure les modifications fusionnées par écrasement et rebase
+workspaces-include-squash-and-rebase-merged-changes = Inclure les modifications fusionnées par squash et rebase
 workspaces-enter-the-age-in-whole-days = Saisissez l’âge en jours entiers.
 workspaces-eligible-branches-shown =
     { $total ->
@@ -148,12 +148,12 @@ workspaces-change-count =
 workspaces-repository-management = Gestion des dépôts
 workspaces-no-repositories-to-fetch = Aucun dépôt à récupérer
 workspaces-no-repositories-to-pull = Aucun dépôt à tirer
-workspaces-wait-for-the-repositories-being-pulled = Attendez la fin du tirage ou de la récupération des dépôts en cours
-workspaces-wait-for-the-current-repository-operation = Attendez la fin de l’opération de dépôt en cours avant de tirer ou récupérer cette sélection
+workspaces-wait-for-the-repositories-being-pulled = Attendez la fin du pull ou de la récupération des dépôts en cours
+workspaces-wait-for-the-current-repository-operation = Attendez la fin de l’opération de dépôt en cours avant de tirer ou de récupérer cette sélection
 # While pulling or fetching every repository in a workspace. $action is pull or fetch.
 workspaces-bulk-progress =
     { $action ->
-        [pull] Tirage des dépôts ({ $done } sur { $total } terminés)…
+        [pull] Pull des dépôts ({ $done } sur { $total } terminés)…
        *[fetch] Récupération des dépôts ({ $done } sur { $total } terminés)…
     }
 workspaces-skipped-the-folder-no-longer-contains = { $path } ignoré. Le dossier ne contient plus le dépôt de l’espace de travail.
@@ -206,23 +206,23 @@ workspaces-open-conflict = Ouvrir le conflit
 workspaces-review-stash = Vérifier le stash
 workspaces-activity-log = Journal d’activité
 workspaces-main-window-and-everyday-git-done = Fenêtre principale et Git du quotidien — terminé
-workspaces-stage-1 = Stage 1
+workspaces-stage-1 = Étape 1
 workspaces-tabs-toolbar-panels-commit-graph-stage = Onglets, barre d’outils, panneaux, graphe des commits · Indexer, valider, amender, abandonner · Branches, étiquettes, stashes · Récupérer, tirer, pousser · Annuler / refaire, rechercher, journal d’activité
 workspaces-deeper-graph-and-diffs-done = Graphe et diffs plus poussés — terminé
 workspaces-hunk-inline-split-diffs-line-staging = Diffs par blocs / en ligne / côte à côte, indexation par ligne, modification et enregistrement · Historique et blame des fichiers · Plus de colonnes de graphe, isoler / masquer des branches · Comparer des commits, charger plus d’historique, diffs d’images
-workspaces-stage-2 = Stage 2
-workspaces-interactive-rebase-merge-conflict-tool-reword = Rebase interactif · Outil de conflits de fusion · Reformuler, écraser, abandonner
+workspaces-stage-2 = Étape 2
+workspaces-interactive-rebase-merge-conflict-tool-reword = Rebase interactif · Outil de conflits de fusion · Reformuler, squasher, abandonner
 workspaces-rewriting-history-and-conflicts = Réécriture de l’historique et conflits
-workspaces-stage-3 = Stage 3
+workspaces-stage-3 = Étape 3
 workspaces-remotes-worktrees-submodules-gitflow-lfs-credent = Distants, worktrees, sous-modules · Gitflow, LFS · Gestionnaire d’identifiants, SSH, GPG · File de tâches avec progression
 workspaces-repository-management-and-accounts = Gestion des dépôts et comptes
-workspaces-stage-4 = Stage 4
+workspaces-stage-4 = Étape 4
 workspaces-command-palette-built-in-terminal-workspaces = Palette de commandes · Terminal intégré · Espaces de travail, profils, préférences · Thèmes
 workspaces-productivity = Productivité
-workspaces-stage-5 = Stage 5
+workspaces-stage-5 = Étape 5
 workspaces-online-services-ai-and-shipping = Services en ligne, IA et distribution
 workspaces-pull-requests-issues-launchpad-cloud-patches = Pull requests, tickets, Launchpad · Patches cloud, équipes · Assistants IA, vue Agents · Programmes d’installation et mises à jour
-workspaces-stage-6 = Stage 6
+workspaces-stage-6 = Étape 6
 workspaces-gitcraft-feature-plan = Plan des fonctionnalités GitCraft
 
 ## workspace.rs
