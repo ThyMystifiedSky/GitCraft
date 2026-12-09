@@ -104,31 +104,25 @@ fn misspellings(dictionary: &Dictionary, text: &str) -> Vec<Range<usize>> {
         regex::Regex::new(r"(?:[[\p{L}\p{M}\p{N}_]--[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]]+(?:['’][\p{L}\p{M}--[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]]+)*)(?:[-\u{2011}][[\p{L}\p{M}\p{N}_]--[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]]+(?:['’][\p{L}\p{M}--[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]]+)*)*").unwrap()
     });
     let text = &text[..text.floor_char_boundary(32 * 1024)];
-    // Links are never checked, even when a hyphen joins one to the word before it.
-    let urls: Vec<Range<usize>> = URLS
-        .get_or_init(|| regex::Regex::new(r"https?://[^\s]+").unwrap())
-        .find_iter(text)
-        .map(|m| m.range())
-        .collect();
-    // Words and their parts come in text order, so one pass over the sorted links finds the
-    // link each one might overlap.
-    let next_url = std::cell::Cell::new(0);
-    let in_url = |r: &Range<usize>| {
-        let mut i = next_url.get();
-        while urls.get(i).is_some_and(|u| u.end <= r.start) {
-            i += 1;
-        }
-        next_url.set(i);
-        urls.get(i).is_some_and(|u| u.start < r.end)
-    };
+    // Links are never checked, so words are only looked for in the text between them, even
+    // when a hyphen joins a link to the word before it.
+    let urls = URLS.get_or_init(|| regex::Regex::new(r"https?://[^\s]+").unwrap());
+    let mut gaps = Vec::new();
+    let mut from = 0;
+    for url in urls.find_iter(text) {
+        gaps.push(from..url.start());
+        from = url.end();
+    }
+    gaps.push(from..text.len());
     let checked = |word: &str| {
         word.len() <= spellbook::MAX_WORD_LEN
             && !word.chars().any(|c| c == '_' || c.is_numeric())
             && !word.chars().all(char::is_uppercase)
     };
     let mut marked = Vec::new();
-    for m in words.find_iter(text) {
+    for (gap, m) in gaps.into_iter().flat_map(|gap| words.find_iter(&text[gap.clone()]).map(move |m| (gap.start, m))) {
         let word = m.as_str();
+        let m_start = gap + m.start();
         // A compound the dictionary knows is right even when a part isn't a word on its own,
         // as "pêle" isn't, and when a number follows it ("pêle-mêle-2"). Otherwise each part
         // is checked, so a typo inside it still shows.
@@ -138,17 +132,16 @@ fn misspellings(dictionary: &Dictionary, text: &str) -> Vec<Range<usize>> {
         {
             compound = &compound[..at];
         }
-        if compound.contains(HYPHENS) && !in_url(&m.range()) {
+        if compound.contains(HYPHENS) {
             let joined = compound.replace('\u{2011}', "-");
             if checked(&joined) && dictionary.check(&joined) {
                 continue;
             }
         }
         for part in word.split(HYPHENS) {
-            let start = m.start() + (part.as_ptr() as usize - word.as_ptr() as usize);
-            let range = start..start + part.len();
-            if !in_url(&range) && checked(part) && !dictionary.check(part) {
-                marked.push(range);
+            let start = m_start + (part.as_ptr() as usize - word.as_ptr() as usize);
+            if checked(part) && !dictionary.check(part) {
+                marked.push(start..start + part.len());
             }
         }
     }
@@ -334,7 +327,7 @@ fn headless_commit_spelling_preserves_unicode_and_suggests_corrections() {
     assert_eq!(marked, ["pêle", "mêel"]);
     // The non-breaking hyphen joins a compound too, and a link joined to a word by a hyphen
     // is still left alone.
-    let message = "Voir pêle\u{2011}mêle, pêle-mêle-2, pêle\u{2011}mêel et Voir-https://exemple.test/déppôt http://a.test mal-ecrit";
+    let message = "Voir pêle\u{2011}mêle, pêle-mêle-2, pêle\u{2011}mêel et Voir-https://exemple.test/déppôt http://a.test mal-ecrit pêle-mêle-https://exemple.test/déppôt";
     let marked: Vec<&str> = misspellings(&french, message)
         .into_iter()
         .map(|r| &message[r])
