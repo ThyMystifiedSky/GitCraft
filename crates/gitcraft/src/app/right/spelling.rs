@@ -133,24 +133,23 @@ fn misspellings(dictionary: &Dictionary, text: &str) -> Vec<Range<usize>> {
             continue;
         }
         // A compound the dictionary knows is right even when a part isn't a word on its own,
-        // as "pêle" isn't, and when a number follows it ("pêle-mêle-2"). Otherwise each part
-        // is checked, so a typo inside it still shows.
-        let mut compound = word;
-        while let Some(at) = compound.rfind(HYPHENS)
-            && compound[at..].chars().skip(1).all(char::is_numeric)
-        {
-            compound = &compound[..at];
-        }
-        if compound.contains(HYPHENS) {
-            let joined = compound.replace('\u{2011}', "-");
-            if checked(&joined) && dictionary.check(&joined) {
-                continue;
+        // as "pêle" isn't. A part with a number ends a compound, so "pêle-mêle-2-final" is
+        // checked as "pêle-mêle" and "final". When the dictionary doesn't know a compound,
+        // each of its parts is checked, so a typo inside it still shows.
+        let parts: Vec<&str> = word.split(HYPHENS).collect();
+        let offset = |part: &str| part.as_ptr() as usize - word.as_ptr() as usize;
+        for run in parts.split(|part| part.chars().any(char::is_numeric)) {
+            if let [first, .., last] = run {
+                let joined = word[offset(first)..offset(last) + last.len()].replace('\u{2011}', "-");
+                if checked(&joined) && dictionary.check(&joined) {
+                    continue;
+                }
             }
-        }
-        for part in word.split(HYPHENS) {
-            let start = m_start + (part.as_ptr() as usize - word.as_ptr() as usize);
-            if checked(part) && !dictionary.check(part) {
-                marked.push(start..start + part.len());
+            for part in run {
+                let start = m_start + offset(part);
+                if checked(part) && !dictionary.check(part) {
+                    marked.push(start..start + part.len());
+                }
             }
         }
     }
@@ -336,12 +335,12 @@ fn headless_commit_spelling_preserves_unicode_and_suggests_corrections() {
     assert_eq!(marked, ["pêle", "mêel"]);
     // The non-breaking hyphen joins a compound too, and a link joined to a word by a hyphen
     // is still left alone.
-    let message = "Voir pêle\u{2011}mêle, pêle-mêle-2, pêle\u{2011}mêel et Voir-https://exemple.test/déppôt http://a.test mal-ecrit pêle-mêle-https://exemple.test/déppôt";
+    let message = "Voir pêle\u{2011}mêle, pêle-mêle-2, 3-pêle-mêle-2-final, pêle-mêle-2-finel,pêle\u{2011}mêel et Voir-https://exemple.test/déppôt http://a.test mal-ecrit pêle-mêle-https://exemple.test/déppôt";
     let marked: Vec<&str> = misspellings(&french, message)
         .into_iter()
         .map(|r| &message[r])
         .collect();
-    assert_eq!(marked, ["pêle", "mêel", "ecrit"]);
+    assert_eq!(marked, ["finel", "pêle", "mêel", "ecrit"]);
     // A word the 32 KiB limit cuts off is left alone; a whole word ending at the limit isn't.
     let mut long = " ".repeat(32 * 1024 - 5);
     long.push_str("pêle-mêle");

@@ -54,15 +54,26 @@ macro_rules! msg {
     };
 }
 
-/// Whether some text contains a message made earlier, in the current language, whatever the
-/// values of the variables named after the id: `mentions!(error, "ai-settings")` or
-/// `mentions!(line, "file-mode-changed", old, new)`. Code uses it to recognize its own message,
-/// such as an error passed back from another thread, without comparing English text. A
-/// variable that chooses a variant can't be matched this way.
+/// Whether some text contains a message made earlier, in any language loaded in this run,
+/// whatever the values of the variables named after the id: `mentions!(error, "ai-settings")`
+/// or `mentions!(line, "file-mode-changed", old, new)`. Code uses it to recognize its own
+/// message, such as an error passed back from another thread, without comparing English text.
+/// A variable that chooses a variant can't be matched this way.
 #[macro_export]
 macro_rules! mentions {
     ($text:expr, $id:literal $(, $name:ident)* $(,)?) => {
         $crate::mentions($text, $id, &[$(stringify!($name)),*])
+    };
+}
+
+/// Whether some text is exactly a message without variables, in any language loaded in this
+/// run: `is_message!(error, "core-git-set-an-upstream-branch-before-pulling")`. Unlike
+/// [`mentions!`], a longer text that only contains the message, such as Git output quoting it,
+/// doesn't match.
+#[macro_export]
+macro_rules! is_message {
+    ($text:expr, $id:literal $(,)?) => {
+        $crate::is_message($text, $id)
     };
 }
 
@@ -209,6 +220,19 @@ fn format_in(current: &Catalog, id: &'static str, args: &FluentArgs) -> String {
     id.to_owned()
 }
 
+/// The catalogs to recognize a message in: the current language's, then any other loaded in
+/// this run. The catalog a message was written from is always loaded.
+fn loaded_catalogs() -> impl Iterator<Item = &'static Catalog> {
+    let current = catalog(language());
+    std::iter::once(current).chain(CATALOGS.iter().filter_map(OnceLock::get).filter(move |loaded| loaded.language != current.language))
+}
+
+/// What [`is_message!`] calls; use the macro, which the catalog tests check.
+#[doc(hidden)]
+pub fn is_message(text: &str, id: &'static str) -> bool {
+    loaded_catalogs().any(|catalog| format_in(catalog, id, &FluentArgs::new()) == text)
+}
+
 /// What [`mentions!`] calls; use the macro, which the catalog tests check.
 ///
 /// The text may come from before a change of language, such as a result another thread
@@ -221,9 +245,7 @@ pub fn mentions(text: &str, id: &'static str, variables: &[&'static str]) -> boo
     for name in variables {
         args.set(*name, FluentValue::from(SLOT));
     }
-    let current = catalog(language());
-    let loaded = CATALOGS.iter().filter_map(OnceLock::get).filter(|loaded| loaded.language != current.language);
-    std::iter::once(current).chain(loaded).any(|catalog| {
+    loaded_catalogs().any(|catalog| {
         let message = format_in(catalog, id, &args);
         let message = message.strip_prefix('⟦').and_then(|message| message.strip_suffix('⟧')).unwrap_or(&message);
         let mut rest = text;

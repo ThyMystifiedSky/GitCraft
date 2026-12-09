@@ -50,7 +50,8 @@ Every string a person reads in the window goes through a catalog. Text written t
    | Text with values | `tr!("core-git-deleted-branches", count = names.len())`, a `String`. A number chooses the plural form. Anything else that implements `Display` is shown as text. |
    | A table built at compile time | Store `msg!("panels-stash")` and show it with `gitcraft_l10n::text(id)` when drawn, so a change of language shows on the next frame |
    | Search that also matches English | `gitcraft_l10n::english(id)` next to `text(id)` |
-   | Recognizing a message made earlier | `gitcraft_l10n::mentions!(&error, "core-ai-settings")`, naming the message's variables after the id: `mentions!(&line, "core-system-file-mode-changed", old, new)` |
+   | Recognizing a message made earlier | `gitcraft_l10n::mentions!(&error, "core-ai-settings")`, naming the message's variables after the id: `mentions!(&line, "core-system-file-mode-changed", old, new)`. Both match the message in any language loaded in this run, so a result made just before the language changed still matches |
+   | Recognizing a whole message without variables | `gitcraft_l10n::is_message!(&error, "core-git-set-an-upstream-branch-before-pulling")`, which, unlike `mentions!`, doesn't match longer text that only contains it |
 
 3. Run `cargo test --locked -p gitcraft-l10n -- --test-threads=1`. The tests check that every id the code uses is in the English catalog with the same variables, that every English message is used, that every message formats, and that no new English text was left in the code.
 
@@ -71,7 +72,7 @@ Name variables for what they hold (`$branch`, `$count`, `$error`), not `$s` or `
 
 Leave room for longer text. Translations often run a third longer than English. When a place has a long and a short label, choose by measuring the text, as `widgets::section_head_fits` does, not by a width tuned for English. Let text that can't fit end in an ellipsis rather than run under the next control.
 
-Never compare text that a person reads. Code that needs to know what happened compares an enum, an id or a key, or uses `mentions!` on a message it made, because the text is different in every language. Output from Git is the exception: GitCraft runs Git in English and may match its wording.
+Never compare text that a person reads. Code that needs to know what happened compares an enum, an id or a key, or uses `mentions!` or `is_message!` on a message it made, because the text is different in every language. Output from Git is the exception: GitCraft runs Git in English and may match its wording.
 
 ## What stays in English
 
