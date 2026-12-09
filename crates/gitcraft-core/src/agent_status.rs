@@ -210,9 +210,14 @@ fn claude_settings(config_dir: Option<&str>) -> PathBuf {
 
 const CLAUDE_EVENTS: [&str; 7] = ["SessionStart", "UserPromptSubmit", "PreToolUse", "Notification", "Stop", "SessionEnd", "PermissionRequest"];
 
-/// Whether GitCraft's hooks are in Claude Code's settings.
+/// Whether all supported events call this executable, rather than a side-by-side older install.
 pub fn claude_installed(config_dir: Option<&str>) -> bool {
-    std::fs::read_to_string(claude_settings(config_dir)).is_ok_and(|s| s.contains(MARKER))
+    let Ok(command) = hook_command("claude") else { return false };
+    let settings = std::fs::read(claude_settings(config_dir)).ok().and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+    let Some(settings) = settings else { return false };
+    CLAUDE_EVENTS.iter().all(|event| settings["hooks"][*event].as_array().is_some_and(|entries| entries.iter().any(|entry| {
+        entry["hooks"].as_array().is_some_and(|hooks| hooks.iter().any(|hook| hook["type"] == "command" && hook["command"] == command))
+    })))
 }
 
 /// Add GitCraft's status hooks to Claude Code's `settings.json`, keeping everything else in it.
@@ -270,9 +275,19 @@ fn codex_config(config_dir: Option<&str>) -> PathBuf {
     .join("config.toml")
 }
 
-/// Whether GitCraft is Codex's notify program.
+/// The top-level notify line written by GitCraft for this executable.
+fn codex_notify() -> Result<String, String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let quoted = |s: &str| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""));
+    Ok(format!("notify = [{}, {}, {}]", quoted(&exe.to_string_lossy()), quoted(MARKER), quoted("codex")))
+}
+
+/// Whether this executable is Codex's top-level notify program.
 pub fn codex_installed(config_dir: Option<&str>) -> bool {
-    std::fs::read_to_string(codex_config(config_dir)).is_ok_and(|s| s.lines().any(|l| l.trim_start().starts_with("notify") && l.contains(MARKER)))
+    let Ok(expected) = codex_notify() else { return false };
+    std::fs::read_to_string(codex_config(config_dir)).is_ok_and(|s| {
+        s.lines().map(str::trim).take_while(|line| !line.starts_with('[')).any(|line| line == expected)
+    })
 }
 
 /// Make GitCraft Codex's notify program. Codex has one; another program already there is left in place.
@@ -282,9 +297,7 @@ pub fn install_codex(config_dir: Option<&str>) -> Result<(), String> {
     if text.lines().any(|l| l.trim_start().starts_with("notify") && !l.contains(MARKER)) {
         return Err(tr!("core-ai-codex-already-runs-another-notify-program").into());
     }
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let quoted = |s: &str| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""));
-    let line = format!("notify = [{}, {}, {}]", quoted(&exe.to_string_lossy()), quoted(MARKER), quoted("codex"));
+    let line = codex_notify()?;
     // A top-level key belongs before the first table.
     let kept: Vec<&str> = text.lines().filter(|l| !(l.trim_start().starts_with("notify") && l.contains(MARKER))).collect();
     let body = format!("{line}\n{}", kept.join("\n"));
@@ -365,6 +378,36 @@ mod tests {
         assert_eq!(v["model"], "x");
         assert_eq!(v["hooks"]["Stop"][0]["hooks"][0]["command"], "say done");
         assert!(v["hooks"].get("PermissionRequest").is_none());
+    }
+
+    #[test]
+    fn stale_hook_executables_need_setup_and_can_be_rebound() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().to_str().unwrap();
+        let file = dir.path().join("settings.json");
+        std::fs::write(&file, r#"{"model":"keep","hooks":{"Stop":[{"hooks":[{"type":"command","command":"say done"}]}]}}"#).unwrap();
+        install_claude(Some(config)).unwrap();
+        let mut settings: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        settings["hooks"]["SessionStart"][0]["hooks"][0]["command"] = json!("\"/old/gitcraft\" --agent-event claude");
+        std::fs::write(&file, serde_json::to_vec(&settings).unwrap()).unwrap();
+        assert!(!claude_installed(Some(config)), "an old executable must not appear as reporting to this instance");
+        install_claude(Some(config)).unwrap();
+        assert!(claude_installed(Some(config)));
+        let settings: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(settings["model"], "keep");
+        assert_eq!(settings["hooks"]["Stop"][0]["hooks"][0]["command"], "say done");
+        assert_eq!(settings["hooks"]["SessionStart"][0]["hooks"][0]["command"], hook_command("claude").unwrap());
+
+        let file = dir.path().join("config.toml");
+        std::fs::write(&file, "notify = [\"/old/gitcraft\", \"--agent-event\", \"codex\"]\nmodel = \"keep\"\n").unwrap();
+        assert!(!codex_installed(Some(config)));
+        install_codex(Some(config)).unwrap();
+        assert!(codex_installed(Some(config)));
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.contains("model = \"keep\""));
+        assert!(!text.contains("/old/gitcraft"));
+        std::fs::write(&file, format!("[profiles.other]\n{text}")).unwrap();
+        assert!(!codex_installed(Some(config)), "a profile's notify entry is not a top-level hook");
     }
 
     #[test]

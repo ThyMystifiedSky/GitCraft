@@ -362,6 +362,7 @@ gitcraft/src/instance.rs: could not lock {}: {e}
 
 # Command-line help and errors in the terminal.
 gitcraft-core/src/paths.rs: not a regular file:
+gitcraft-core/src/paths.rs: migration source must be owned by the current user and not writable by other users:
 gitcraft/src/main.rs: GitCraft: a graphical Git client
 gitcraft/src/main.rs: Unknown language {code}. Try --help.
 gitcraft/src/main.rs: Unknown option {other}. Try --help.

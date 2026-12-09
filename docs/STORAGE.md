@@ -19,14 +19,26 @@ The runtime directory must belong to the current user and have mode `0700`. When
 
 On the first normal launch, GitCraft copies its existing preferences and persistent state into the appropriate XDG directories. If `LOCALAPPDATA` was set for an earlier Linux build, that build's `LOCALAPPDATA/GitCraft` directory is the source instead.
 
+Automatic import requires an explicit absolute `LOCALAPPDATA` or `HOME`. An absent, empty, or relative source root does not select the working directory or the old shared temporary `GitCraft` folder. Source directories and opened files must belong to the current user and must not be writable by group or other users. An unsuitable source stops migration with an error identifying it; originals remain intact. For recovery from an ambiguous old location, close GitCraft, inspect the files, and copy the wanted preferences and state into the appropriate XDG destinations manually.
+
 - Existing destination files take precedence. An existing settings backup also takes precedence when the primary file is missing.
 - The primary settings file and its backup are copied together as a recoverable import. The usual settings loader handles a damaged primary and restores a readable backup.
 - `egui-window.json`, the earlier native window file, is recognized as well as `window.json`. The existing import from the old web-view release remains available.
-- Copies are published atomically without replacing destination files. Migration locks coordinate simultaneous launches. Separate completion records in the config and state directories prevent later launches from importing stale files again.
+- Copies are published atomically without replacing destination files. Migration locks coordinate simultaneous launches. A shared read lock waits for an existing legacy preference writer while allowing other readers, including on network filesystems that require write access for an exclusive lock. Separate completion records in the config and state directories prevent later launches from importing stale files again.
 - An interrupted import is retried. A failed import stops startup and reports the error on stderr instead of proceeding with an incomplete profile.
 - Original files are retained. Existing sample repositories also stay in place: saved repository paths, working changes, local remotes, and undo identities remain valid. Opening a new bundled sample uses the XDG data directory.
 
-Close older GitCraft versions before upgrading. Original and migrated files are not synchronized afterward. To return to an older release, its original files are still present; any newer preference changes must be transferred separately while both versions are closed. The migration does not delete `~/GitCraft` automatically.
+Close older GitCraft versions before upgrading. Original and migrated files are not synchronized afterward. Newer preference changes must be transferred separately while both versions are closed. The migration does not delete `~/GitCraft` automatically.
+
+### Undo and switching versions
+
+Each Linux XDG state directory has its own Git object-retention refs, separate from the legacy Undo refs. Saving one profile's history cannot release another profile's object pins. In the new build, Undo and Redo also check the recorded tag object atomically before deleting a tag; a replacement tag is retained.
+
+Preserved pre-upgrade Undo files are an archive, not a validated rollback history: the repository can change after they were copied. An older executable does not gain the new replay checks. Before downgrading, close both versions and archive both active Undo directories (`~/GitCraft/undo` and `$XDG_STATE_HOME/gitcraft/undo`, defaulting to `~/.local/state/gitcraft/undo`) outside their active locations. Start the chosen version with empty Undo/Redo histories. Do the same before returning to the newer version after using the older one. Keep the archives for inspection; do not restore a stale snapshot as live Undo history. Use `LOCALAPPDATA/GitCraft/undo` instead of `~/GitCraft/undo` if that was the earlier Linux build's location.
+
+### Agent hooks after a side-by-side upgrade
+
+An in-place executable update keeps installed hook commands pointing at the updated program. A separate old executable continues writing to its old location. Open the desired GitCraft build and use **Preferences > External Tools > Live Status Hooks > Set up** for Claude Code and Codex after a side-by-side upgrade or downgrade. The new build checks the executable in its installed hook commands, so a stale command is shown as **Not set up** and can be rebound without removing unrelated hooks or settings. The GUI and hook processes must still receive the same runtime environment.
 
 For an isolated profile, set `HOME`, all three persistent XDG variables, and a private `XDG_RUNTIME_DIR` before starting the built executable with `--new-window`. Give agent hooks the same environment. Merely overriding `HOME` does not isolate an inherited absolute XDG path.
 

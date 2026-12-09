@@ -482,7 +482,15 @@ impl UndoStore {
         let path = Path::new(dir.stdout.trim()).canonicalize().ok()?;
         let key = crate::files::content_token(Some(path.to_string_lossy().as_bytes()));
         let local = if cfg!(test) { path } else { crate::paths::state_dir().join("undo") };
-        Some(Self { file: local.join(format!("gitcraft-undo-{key}.json")), refs: format!("refs/gitcraft/undo/{key}/") })
+        // An XDG profile and a retained pre-XDG snapshot can diverge. Each store must only
+        // release its own object pins, including when two XDG_STATE_HOME values are used.
+        let refs = if cfg!(target_os = "linux") && !cfg!(test) {
+            let owner = crate::files::content_token(Some(local.as_os_str().as_encoded_bytes()));
+            format!("refs/gitcraft/undo/xdg-{owner}/{key}/")
+        } else {
+            format!("refs/gitcraft/undo/{key}/")
+        };
+        Some(Self { file: local.join(format!("gitcraft-undo-{key}.json")), refs })
     }
 
     fn read(&self) -> Option<Stacks> {
@@ -2903,7 +2911,10 @@ impl Engine {
                 }
                 self.git(dir, &["reset", "-q", mode, if undo { before } else { after }])
             }
-            (UndoRec::CreateTag { name, .. }, true) | (UndoRec::DeleteTag { name, .. }, false) => self.git(dir, &["tag", "-d", name]),
+            (UndoRec::CreateTag { name, sha }, true) | (UndoRec::DeleteTag { name, sha }, false) => {
+                if !valid_undo_oid(sha) { return git::GitOut::failed(tr!("core-git-saved-tag-target-invalid")); }
+                self.git(dir, &["update-ref", "--no-deref", "-d", &format!("refs/tags/{name}"), sha])
+            }
             (UndoRec::CreateTag { name, sha }, false) | (UndoRec::DeleteTag { name, sha }, true) => self.git(dir, &["tag", name, sha]),
             (UndoRec::Discard { stash, .. }, true) => self.git(dir, &["stash", "apply", "--index", "-q", stash]),
             (UndoRec::Discard { paths, redo_state, .. }, false) => {

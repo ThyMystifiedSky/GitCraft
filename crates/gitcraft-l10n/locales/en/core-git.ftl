@@ -471,3 +471,4 @@ core-git-nothing-to-redo = Nothing to redo
 core-git-redo-successful = Redo Successful: { $label }
 core-git-redo-failed = Redo Failed: { $message }
 core-git-cannot-safely-verify-a-non-utf = Cannot safely verify a non-UTF-8 file name for Redo.
+core-git-saved-tag-target-invalid = The saved tag target is invalid. The tag was not changed.
