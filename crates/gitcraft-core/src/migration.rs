@@ -331,6 +331,8 @@ pub(crate) fn migrate_with(config_path: &Path, state_path: &Path, legacy: Option
     checkpoint("first-journal")?;
     if state_done.is_none() && read_plan(&state, &name)?.is_none() { state.write(&name, &bytes, false)?; }
     if get_plan()?.as_ref() != Some(&plan) { return Err(conflict(&config.path.join(&name))); }
+    // Make the state journal's directory entry durable before config can complete.
+    if state_done.is_none() { state.sync()?; }
     checkpoint("selected")?;
     let undo = match plan.undo_target {
         Some(expected) => {

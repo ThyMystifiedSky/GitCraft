@@ -13,7 +13,7 @@ use std::process::{Child, Command, Output, Stdio};
 fn git(repo: &Path, args: &[&str]) -> String {
     let result = Command::new("git").current_dir(repo).args(args)
         .env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1")
-        .env_remove("GIT_DIR").env_remove("GIT_WORK_TREE").env_remove("GIT_INDEX_FILE")
+        .env_remove("GIT_DIR").env_remove("GIT_WORK_TREE").env_remove("GIT_CONFIG_COUNT").env_remove("GIT_CONFIG_PARAMETERS").env_remove("GIT_INDEX_FILE")
         .env_remove("GIT_COMMON_DIR").env_remove("GIT_OBJECT_DIRECTORY").output().unwrap();
     assert!(result.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&result.stderr));
     String::from_utf8(result.stdout).unwrap().trim().to_owned()
@@ -42,7 +42,7 @@ fn command(root: &Path, phase: &str) -> Command {
         .env("TMPDIR", root.join("tmp"))
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env_remove("GIT_DIR").env_remove("GIT_WORK_TREE").env_remove("GIT_INDEX_FILE")
+        .env_remove("GIT_DIR").env_remove("GIT_WORK_TREE").env_remove("GIT_CONFIG_COUNT").env_remove("GIT_CONFIG_PARAMETERS").env_remove("GIT_INDEX_FILE")
         .env_remove("GIT_COMMON_DIR").env_remove("GIT_OBJECT_DIRECTORY");
     if phase == "rootless" { command.env_remove("HOME"); }
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -174,7 +174,7 @@ fn explicit_legacy_pin_retirement_preserves_active_and_supported_owners() {
     assert_eq!(git(&repo, &["rev-parse", &supported_pin]), supported);
     // `cat-file -e` exits 1 for an absent object; any other status is a Git failure, not a prune.
     let probe = Command::new("git").current_dir(&repo).args(["cat-file", "-e", &obsolete])
-        .env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1").env_remove("GIT_DIR").env_remove("GIT_WORK_TREE").env_remove("GIT_INDEX_FILE")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1").env_remove("GIT_DIR").env_remove("GIT_WORK_TREE").env_remove("GIT_CONFIG_COUNT").env_remove("GIT_CONFIG_PARAMETERS").env_remove("GIT_INDEX_FILE")
         .env_remove("GIT_COMMON_DIR").env_remove("GIT_OBJECT_DIRECTORY").output().unwrap();
     assert_eq!(probe.status.code(), Some(1), "{}", String::from_utf8_lossy(&probe.stderr));
     launch(root, "retirement-replay");

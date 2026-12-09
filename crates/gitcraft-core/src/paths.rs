@@ -90,7 +90,12 @@ pub fn runtime_dir() -> std::io::Result<PathBuf> {
         // Choose again on every call, exactly as a hook launched later does. Remembering a
         // fallback would keep this process on it after XDG_RUNTIME_DIR becomes usable while
         // new hooks already write there.
-        let (root, fallback) = linux::runtime_root(directories().runtime.as_deref(), &temporary_dir(), uid);
+        let (mut root, mut fallback) = linux::runtime_root(directories().runtime.as_deref(), &temporary_dir(), uid);
+        // A private XDG_RUNTIME_DIR whose gitcraft child is unusable (wrong owner or mode) should
+        // not disable the agent channel while the private fallback works.
+        if !fallback && linux::ensure_runtime(&root, uid).is_err() {
+            (root, fallback) = linux::runtime_root(None, &temporary_dir(), uid);
+        }
         if fallback {
             WARNED.get_or_init(|| eprintln!("GitCraft: XDG_RUNTIME_DIR is unavailable or not private; using {}.", root.display()));
         }
