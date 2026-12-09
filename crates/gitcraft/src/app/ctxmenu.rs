@@ -856,6 +856,24 @@ impl App {
         items.push(item(tr!("commands-blame"), move |app| app.open_history_at(tab, &f2, super::repo::HistoryMode::Blame, start)));
         items
     }
+
+    /// The menu of a folder in the working changes tree: ignore everything in it.
+    pub(crate) fn folder_menu(&self, tab: u64, repo: &RepoView, dir: &str) -> Vec<Entry> {
+        let (pattern, untrack) = folder_ignore(&repo.data.status, dir);
+        let label = if untrack.is_empty() { tr!("commands-ignore") } else { tr!("commands-ignore-and-stop-tracking") };
+        let folder = format!("{}/", dir.trim_end_matches('/'));
+        vec![sub(label, vec![item(tr!("commands-ignore-all-files-in", folder = folder), act(tab, Action::Ignore { pattern, untrack }))])]
+    }
+}
+
+/// How ignoring a folder of the changed-files tree works: the .gitignore pattern for everything in it,
+/// and the folder to stop tracking when Git already tracks or stages something inside it.
+pub fn folder_ignore(status: &gitcraft_core::git::WorkStatus, dir: &str) -> (String, Vec<String>) {
+    let folder = format!("{}/", dir.trim_end_matches('/'));
+    let inside = |path: &str| path.starts_with(&folder);
+    let tracked = status.staged.iter().any(|x| inside(&x.path)) || status.unstaged.iter().any(|x| inside(&x.path) && x.status != '?');
+    let untrack = if tracked { vec![folder.clone()] } else { Vec::new() };
+    (literal_ignore_path(&folder), untrack)
 }
 
 /// A .gitignore pattern that matches exactly this path (special characters escaped).
@@ -878,6 +896,18 @@ mod tests {
     fn ignore_patterns_are_literal() {
         assert_eq!(literal_ignore_path("src/a*.rs"), "/src/a\\*.rs");
         assert_eq!(literal_ignore_path("#my notes"), "/\\#my\\ notes");
+    }
+
+    #[test]
+    fn ignoring_a_folder_stops_tracking_it_only_when_git_tracks_something_inside() {
+        use gitcraft_core::git::{FileChange, WorkStatus};
+        let fc = |path: &str, status| FileChange { path: path.into(), original_path: None, status };
+        let build_output = WorkStatus { unstaged: vec![fc("app/bin/a.dll", '?'), fc("app/binary.txt", 'M')], ..Default::default() };
+        assert_eq!(folder_ignore(&build_output, "app/bin"), ("/app/bin/".to_string(), Vec::<String>::new()));
+        let tracked = WorkStatus { unstaged: vec![fc("app/bin/a.dll", 'M')], ..Default::default() };
+        assert_eq!(folder_ignore(&tracked, "app/bin"), ("/app/bin/".to_string(), vec!["app/bin/".to_string()]));
+        let staged = WorkStatus { staged: vec![fc("my dir/x", 'A')], ..Default::default() };
+        assert_eq!(folder_ignore(&staged, "my dir"), ("/my\\ dir/".to_string(), vec!["my dir/".to_string()]));
     }
 
     #[test]

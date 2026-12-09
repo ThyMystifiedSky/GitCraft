@@ -340,7 +340,7 @@ impl App {
     }
 
     /// Draw a file list in path or tree view; returns what was clicked.
-    fn file_list(&self, ui: &mut Ui, id: egui::Id, rows: FileRows, closed: &mut std::collections::HashSet<String>, menu: &dyn Fn(&FileChange) -> Vec<ctxmenu::Entry>, later: &mut Vec<Later>) -> Option<FileEvent> {
+    fn file_list(&self, ui: &mut Ui, id: egui::Id, rows: FileRows, closed: &mut std::collections::HashSet<String>, menu: &dyn Fn(&FileChange) -> Vec<ctxmenu::Entry>, folder_menu: Option<&dyn Fn(&str) -> Vec<ctxmenu::Entry>>, later: &mut Vec<Later>) -> Option<FileEvent> {
         let c = p();
         let tree = self.settings.string("fileView", "tree") == "tree";
         let by_status = self.settings.string("fileSort", "path") == "status";
@@ -472,6 +472,10 @@ impl App {
                 }
                 if resp.clicked() {
                     toggle = Some(d.path.clone());
+                }
+                if let Some(folder_menu) = folder_menu {
+                    let dir = d.path.clone();
+                    ctxmenu::attach(&resp, later, || folder_menu(&dir));
                 }
             } else if let Some(f) = file {
                 let name = f.path.rsplit('/').next().unwrap_or(&f.path).to_owned();
@@ -875,7 +879,8 @@ impl App {
                     ui.add_space(8.0);
                 }
                 let menu = |f: &FileChange| self.file_menu(tab, v, &f.path, false, false, None, None);
-                if let Some(e) = self.file_list(ui, ui.scope_id().with("unstaged"), FileRows { files: &unstaged, active: active_unstaged.as_deref(), button: Some((tr!("panels-stage-file"), Kind::Success)), partially_staged: Some(&partially_staged) }, &mut wu.closed, &menu, later) {
+                let folder_menu = |dir: &str| self.folder_menu(tab, v, dir);
+                if let Some(e) = self.file_list(ui, ui.scope_id().with("unstaged"), FileRows { files: &unstaged, active: active_unstaged.as_deref(), button: Some((tr!("panels-stage-file"), Kind::Success)), partially_staged: Some(&partially_staged) }, &mut wu.closed, &menu, Some(&folder_menu), later) {
                     events.push((false, e));
                 }
             }
@@ -892,7 +897,8 @@ impl App {
             }
             if !wu.staged_closed && !staged.is_empty() {
                 let menu = |f: &FileChange| self.file_menu(tab, v, &f.path, true, false, None, None);
-                if let Some(e) = self.file_list(ui, ui.scope_id().with("staged"), FileRows { files: &staged, active: active_staged.as_deref(), button: Some((tr!("panels-unstage-file"), Kind::Danger)), partially_staged: Some(&partially_staged) }, &mut wu.closed, &menu, later) {
+                let folder_menu = |dir: &str| self.folder_menu(tab, v, dir);
+                if let Some(e) = self.file_list(ui, ui.scope_id().with("staged"), FileRows { files: &staged, active: active_staged.as_deref(), button: Some((tr!("panels-unstage-file"), Kind::Danger)), partially_staged: Some(&partially_staged) }, &mut wu.closed, &menu, Some(&folder_menu), later) {
                     events.push((true, e));
                 }
             } else if !wu.staged_closed && filtered && staged_count > 0 {
@@ -1673,7 +1679,7 @@ impl App {
                         let rev = if fc.status == 'D' { parent } else { Some(commit.sha.as_str()) };
                         self.file_menu(tab, v, &fc.path, false, true, rev, storage.get(&fc.path).map(String::as_str))
                     };
-                    if let Some(FileEvent::Open(fc)) = self.file_list(ui, ui.scope_id().with("commit_files"), FileRows { files: f, active: active.as_deref(), button: None, partially_staged: None }, &mut r.work.closed, &menu, later) {
+                    if let Some(FileEvent::Open(fc)) = self.file_list(ui, ui.scope_id().with("commit_files"), FileRows { files: f, active: active.as_deref(), button: None, partially_staged: None }, &mut r.work.closed, &menu, None, later) {
                         open = Some(fc);
                     }
                 }
@@ -1807,7 +1813,7 @@ impl App {
                         let rev = if fc.status == 'D' { Some(from.to_owned()) } else if to == WORKDIR { None } else { Some(to.to_owned()) };
                         self.file_menu(tab, v, &fc.path, false, true, rev.as_deref(), None)
                     };
-                    if let Some(FileEvent::Open(fc)) = self.file_list(ui, ui.scope_id().with("range"), FileRows { files: f, active: active.as_deref(), button: None, partially_staged: None }, &mut r.work.closed, &menu, later) {
+                    if let Some(FileEvent::Open(fc)) = self.file_list(ui, ui.scope_id().with("range"), FileRows { files: f, active: active.as_deref(), button: None, partially_staged: None }, &mut r.work.closed, &menu, None, later) {
                         open = Some(fc);
                     }
                 }
