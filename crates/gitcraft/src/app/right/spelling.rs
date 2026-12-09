@@ -106,9 +106,10 @@ fn misspellings(dictionary: &Dictionary, text: &str) -> Vec<Range<usize>> {
     let full = text;
     let text = &text[..text.floor_char_boundary(32 * 1024)];
     // A word the limit cuts off, "pêle-" of "pêle-mêle" for one, isn't checked: its end is unknown.
+    // The limit may also fall just after a hyphen, as in "pêle-".
     let cut_off = |end: usize| {
-        end == text.len()
-            && full[end..].chars().next().is_some_and(|c| c.is_alphanumeric() || c == '_' || HYPHENS.contains(&c) || c == '\'' || c == '’')
+        text[end..].chars().all(|c| HYPHENS.contains(&c))
+            && full[text.len()..].chars().next().is_some_and(|c| c.is_alphanumeric() || c == '_' || HYPHENS.contains(&c) || c == '\'' || c == '’')
     };
     // Links are never checked, so words are only looked for in the text between them, even
     // when a hyphen joins a link to the word before it.
@@ -342,9 +343,11 @@ fn headless_commit_spelling_preserves_unicode_and_suggests_corrections() {
         .collect();
     assert_eq!(marked, ["finel", "pêle", "mêel", "ecrit"]);
     // A word the 32 KiB limit cuts off is left alone; a whole word ending at the limit isn't.
-    let mut long = " ".repeat(32 * 1024 - 5);
-    long.push_str("pêle-mêle");
-    assert!(misspellings(&french, &long).is_empty());
+    for cut in ["pêle".len(), "pêle-".len()] {
+        let mut long = " ".repeat(32 * 1024 - cut);
+        long.push_str("pêle-mêle");
+        assert!(misspellings(&french, &long).is_empty(), "cut after {cut} bytes");
+    }
     let mut long = " ".repeat(32 * 1024 - "mêel".len());
     long.push_str("mêel suite");
     assert_eq!(misspellings(&french, &long).into_iter().map(|r| &long[r]).collect::<Vec<_>>(), ["mêel"]);
