@@ -320,18 +320,23 @@ pub(crate) fn migrate_with(config_path: &Path, state_path: &Path, legacy: Option
         None => match legacy { Some(path) => OpenSource::open(path, owner, None, need_undo)?, None => None },
     };
     checkpoint("source-opened")?;
+    let fresh_selection = existing.is_none();
     let plan = match existing {
         Some(plan) => plan,
         None => make_plan(&config, &state, source.as_ref(), [config_done.is_some(), state_done.is_some()], owner)?,
     };
     if plan.config != config.id || plan.state != state.id { return Err(conflict(&config.path)); }
     check_completion(&plan, &config_done, &state_done, &config.path)?;
+    // A new selection that cannot succeed is rejected before it is journaled, so restoring the
+    // missing file and retrying considers the repaired source. Resumed plans validate below.
+    if fresh_selection && config_done.is_none() { validate_preferences(&plan, source.as_ref(), &config, &state, owner)?; }
     let bytes = serde_json::to_vec(&plan).map_err(io::Error::other)?;
     if config_done.is_none() && read_plan(&config, &name)?.is_none() { config.write(&name, &bytes, false)?; }
     checkpoint("first-journal")?;
     if state_done.is_none() && read_plan(&state, &name)?.is_none() { state.write(&name, &bytes, false)?; }
     if get_plan()?.as_ref() != Some(&plan) { return Err(conflict(&config.path.join(&name))); }
     // Make the state journal's directory entry durable before config can complete.
+    if config_done.is_none() { config.sync()?; }
     if state_done.is_none() { state.sync()?; }
     checkpoint("selected")?;
     let undo = match plan.undo_target {

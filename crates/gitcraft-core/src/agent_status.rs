@@ -409,12 +409,16 @@ mod tests {
             std::thread::sleep(Duration::from_millis(50));
         };
         assert_eq!(request.detail, "rm -rf build");
-        std::fs::write(d.join("abc.answer"), json!({ "id": request.id, "allow": false }).to_string()).unwrap();
+        // Created private from the start: the waiter may remove the reply the moment it appears.
+        let reply = json!({ "id": request.id, "allow": false }).to_string();
         #[cfg(unix)]
         {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(d.join("abc.answer"), std::fs::Permissions::from_mode(0o600)).unwrap();
+            use std::io::Write;
+            use std::os::unix::fs::OpenOptionsExt;
+            std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(d.join("abc.answer")).unwrap().write_all(reply.as_bytes()).unwrap();
         }
+        #[cfg(not(unix))]
+        std::fs::write(d.join("abc.answer"), reply).unwrap();
         let out = waiter.join().unwrap().unwrap();
         assert!(out.contains("\"deny\""));
         let end = json!({ "session_id": "abc", "hook_event_name": "SessionEnd" }).to_string();

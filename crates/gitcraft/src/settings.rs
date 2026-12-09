@@ -363,6 +363,11 @@ impl Store {
                 self.due = None;
                 self.seen = modified(&path);
                 self.reload_pending = false;
+                // A backup restored under this save is reported once, not kept in the document.
+                let mut merged = merged;
+                if let Some(warning) = merged.as_object_mut().and_then(|root| root.remove("recoveryWarning")).and_then(|w| w.as_str().map(str::to_owned)) {
+                    self.warning.get_or_insert(warning);
+                }
                 // What other windows saved meanwhile is now part of this copy too.
                 if merged != self.doc {
                     self.doc = merged;
