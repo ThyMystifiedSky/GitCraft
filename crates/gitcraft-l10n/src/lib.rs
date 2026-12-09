@@ -192,13 +192,17 @@ pub fn format(id: &'static str, args: impl IntoIterator<Item = (&'static str, Ar
     for (name, Arg(value)) in args {
         fluent_args.set(name, value);
     }
-    let current = catalog(language());
+    format_in(catalog(language()), id, &fluent_args)
+}
+
+/// A message with arguments in the catalog's language, English if it has no translation.
+fn format_in(current: &Catalog, id: &'static str, args: &FluentArgs) -> String {
     for catalog in [current, catalog(Language::English)] {
         let Some(pattern) = catalog.bundle.get_message(id).and_then(|message| message.value()) else {
             continue;
         };
         let mut errors = Vec::new();
-        let text = catalog.bundle.format_pattern(pattern, Some(&fluent_args), &mut errors);
+        let text = catalog.bundle.format_pattern(pattern, Some(args), &mut errors);
         debug_assert!(errors.is_empty(), "message {id}: {errors:?}");
         return mark(current.language, text).into_owned();
     }
@@ -206,21 +210,33 @@ pub fn format(id: &'static str, args: impl IntoIterator<Item = (&'static str, Ar
 }
 
 /// What [`mentions!`] calls; use the macro, which the catalog tests check.
+///
+/// The text may come from before a change of language, such as a result another thread
+/// formatted just as the person picked a new language, so every catalog loaded in this run is
+/// tried, the current one first. The catalog a message was written from is always loaded.
 #[doc(hidden)]
 pub fn mentions(text: &str, id: &'static str, variables: &[&'static str]) -> bool {
     const SLOT: &str = "\u{1}";
-    let message = format(id, variables.iter().map(|name| (*name, Arg(FluentValue::from(SLOT)))));
-    let message = message.strip_prefix('⟦').and_then(|message| message.strip_suffix('⟧')).unwrap_or(&message);
-    let mut rest = text;
-    let mut found = false;
-    for part in message.split(SLOT).filter(|part| !part.trim().is_empty()) {
-        let Some(at) = rest.find(part) else {
-            return false;
-        };
-        rest = &rest[at + part.len()..];
-        found = true;
+    let mut args = FluentArgs::new();
+    for name in variables {
+        args.set(*name, FluentValue::from(SLOT));
     }
-    found
+    let current = catalog(language());
+    let loaded = CATALOGS.iter().filter_map(OnceLock::get).filter(|loaded| loaded.language != current.language);
+    std::iter::once(current).chain(loaded).any(|catalog| {
+        let message = format_in(catalog, id, &args);
+        let message = message.strip_prefix('⟦').and_then(|message| message.strip_suffix('⟧')).unwrap_or(&message);
+        let mut rest = text;
+        let mut found = false;
+        for part in message.split(SLOT).filter(|part| !part.trim().is_empty()) {
+            let Some(at) = rest.find(part) else {
+                return false;
+            };
+            rest = &rest[at + part.len()..];
+            found = true;
+        }
+        found
+    })
 }
 
 /// A value for a message argument: a number (which also picks the plural form) or text.

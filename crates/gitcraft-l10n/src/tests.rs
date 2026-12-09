@@ -473,6 +473,16 @@ fn mentions_finds_a_message_whatever_its_values() {
         let error = crate::tr!("core-ai-set-the-api-endpoint-url-in");
         assert!(crate::mentions!(error, "core-ai-settings"), "{error}");
     }
+    // A result formatted just before the person picks another language still matches.
+    for (from, to) in [(Language::English, Language::French), (Language::French, Language::SimplifiedChinese), (Language::TraditionalChinese, Language::Spanish)] {
+        set_language(from);
+        let made = crate::tr!("core-git-your-local-changes-are-saved-in", name = "stash@{0}");
+        let plain = crate::tr!("core-git-choose-how-to-handle-your-uncommitted");
+        set_language(to);
+        assert!(crate::mentions!(&made, "core-git-your-local-changes-are-saved-in", name), "{made}");
+        assert!(crate::mentions!(plain, "core-git-choose-how-to-handle-your-uncommitted"), "{plain}");
+        assert!(!crate::mentions!(plain, "core-git-set-an-upstream-branch-before-pulling"));
+    }
     set_language(before);
 }
 

@@ -103,7 +103,13 @@ fn misspellings(dictionary: &Dictionary, text: &str) -> Vec<Range<usize>> {
     let words = WORDS.get_or_init(|| {
         regex::Regex::new(r"(?:[[\p{L}\p{M}\p{N}_]--[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]]+(?:['’][\p{L}\p{M}--[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]]+)*)(?:[-\u{2011}][[\p{L}\p{M}\p{N}_]--[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]]+(?:['’][\p{L}\p{M}--[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]]+)*)*").unwrap()
     });
+    let full = text;
     let text = &text[..text.floor_char_boundary(32 * 1024)];
+    // A word the limit cuts off, "pêle-" of "pêle-mêle" for one, isn't checked: its end is unknown.
+    let cut_off = |end: usize| {
+        end == text.len()
+            && full[end..].chars().next().is_some_and(|c| c.is_alphanumeric() || c == '_' || HYPHENS.contains(&c) || c == '\'' || c == '’')
+    };
     // Links are never checked, so words are only looked for in the text between them, even
     // when a hyphen joins a link to the word before it.
     let urls = URLS.get_or_init(|| regex::Regex::new(r"https?://[^\s]+").unwrap());
@@ -123,6 +129,9 @@ fn misspellings(dictionary: &Dictionary, text: &str) -> Vec<Range<usize>> {
     for (gap, m) in gaps.into_iter().flat_map(|gap| words.find_iter(&text[gap.clone()]).map(move |m| (gap.start, m))) {
         let word = m.as_str();
         let m_start = gap + m.start();
+        if cut_off(gap + m.end()) {
+            continue;
+        }
         // A compound the dictionary knows is right even when a part isn't a word on its own,
         // as "pêle" isn't, and when a number follows it ("pêle-mêle-2"). Otherwise each part
         // is checked, so a typo inside it still shows.
@@ -333,6 +342,13 @@ fn headless_commit_spelling_preserves_unicode_and_suggests_corrections() {
         .map(|r| &message[r])
         .collect();
     assert_eq!(marked, ["pêle", "mêel", "ecrit"]);
+    // A word the 32 KiB limit cuts off is left alone; a whole word ending at the limit isn't.
+    let mut long = " ".repeat(32 * 1024 - 5);
+    long.push_str("pêle-mêle");
+    assert!(misspellings(&french, &long).is_empty());
+    let mut long = " ".repeat(32 * 1024 - "mêel".len());
+    long.push_str("mêel suite");
+    assert_eq!(misspellings(&french, &long).into_iter().map(|r| &long[r]).collect::<Vec<_>>(), ["mêel"]);
     let message = "Use a well-known dependancy";
     let marked: Vec<&str> = misspellings(&dictionary, message)
         .into_iter()

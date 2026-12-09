@@ -214,7 +214,8 @@ This file records notable changes to GitCraft. It follows [Keep a Changelog](htt
 ### Fixed
 
 - The File menu's Quit or Exit item follows the interface language instead of always showing English. ([#200](https://github.com/ThyMystifiedSky/GitCraft/pull/200))
-- Every installer and package includes the licences of the fonts, icons and spelling dictionaries built into GitCraft, in a `licenses` folder beside the app. ([#200](https://github.com/ThyMystifiedSky/GitCraft/pull/200))
+- Changing the interface language while a checkout, pull or push finishes no longer loses its follow-up, such as the choices for uncommitted changes or the notice of where they were saved. ([#200](https://github.com/ThyMystifiedSky/GitCraft/pull/200))
+- Every installer and package includes the licences of the fonts, icons and spelling dictionaries built into GitCraft, in a `licenses` folder beside the app, or in `/usr/share/licenses/git-craft` for the RPM. ([#200](https://github.com/ThyMystifiedSky/GitCraft/pull/200))
 - Release builds keep the versions of all GitCraft workspace crates in sync. ([#199](https://github.com/ThyMystifiedSky/GitCraft/pull/199))
 - Detecting Git installations in Windows Preferences skips network shares and mapped network drives, and the Experimental page refreshes Git's version after you choose another executable in General. ([#191](https://github.com/ThyMystifiedSky/GitCraft/pull/191))
 - Spell checking in the commit message no longer marks Chinese, Japanese or Korean text as misspelled, and still checks English words written next to it. ([#196](https://github.com/ThyMystifiedSky/GitCraft/pull/196))
