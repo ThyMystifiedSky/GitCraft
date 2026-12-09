@@ -61,6 +61,8 @@ Archiving an Undo JSON file does not remove its Git refs. Legacy refs deliberate
    ```
 
    Legacy pins have the form `refs/gitcraft/undo/<repository-key>/<object-id>`; XDG pins include an additional `xdg-<storage-key>` component. Verify that the objects still needed by each active imported history have its XDG pins. Select only legacy refs belonging to the permanently retired history. Retain refs belonging to any supported legacy owner or archive whose recovery objects are still wanted.
+
+   A legacy ref names a repository key and an object ID, not an owner, so several retained histories (an archived copy, another profile, an older executable) can share one ref. The ref list alone cannot show that overlap. For each history you intend to keep, read its record (`gitcraft-undo-<repository-key>.json`, in the archive or in that profile's `undo/` directory) and list the object IDs it mentions. Delete a legacy ref only when no history you are keeping lists its object ID. To map an XDG namespace to its profile, read the token in that profile's `undo/.store-id` (`$XDG_STATE_HOME/gitcraft/undo/.store-id`) and match it to the `xdg-<token>` component of the ref. Confirm every needed object ID has a ref under that token before retiring anything; if one is missing, that profile has not saved yet, so keep the legacy ref.
 4. For each selected legacy ref, set `legacy_ref` and `expected_oid` to the exact full values from the inventory, then remove only that ref:
 
    ```sh

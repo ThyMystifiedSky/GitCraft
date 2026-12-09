@@ -166,13 +166,32 @@ fn permission(dir: &Path, mut state: AgentState, v: &Value, wait: Duration) -> O
     state.state = "permission".into();
     state.request = Some(PermissionRequest { id: id.clone(), tool, detail: detail.chars().take(2000).collect() });
     write_state(dir, &state);
-    let answer_file = dir.join(format!("{}.answer", safe(&state.session)));
+    let answer_name = format!("{}.answer", safe(&state.session));
+    // Hold the validated directory and accept only a regular file we own, so replacing the
+    // pathname (or planting a file) cannot supply an answer for this request.
+    #[cfg(target_os = "linux")]
+    let held = {
+        let uid = rustix::process::geteuid().as_raw();
+        crate::storage::Directory::open(dir).ok().filter(|held| held.check_uid(uid).is_ok())
+    };
     let started = std::time::Instant::now();
     let decision = loop {
-        if let Ok(bytes) = std::fs::read(&answer_file) {
+        #[cfg(target_os = "linux")]
+        let reply = held.as_ref().and_then(|held| {
+            use std::io::Read;
+            let mut bytes = Vec::new();
+            held.source_file(&answer_name, rustix::process::geteuid().as_raw()).ok()?.take(64 * 1024).read_to_end(&mut bytes).ok()?;
+            Some(bytes)
+        });
+        #[cfg(not(target_os = "linux"))]
+        let reply = std::fs::read(dir.join(&answer_name)).ok();
+        if let Some(bytes) = reply {
             let a: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
             if a["id"].as_str() == Some(id.as_str()) {
-                let _ = std::fs::remove_file(&answer_file);
+                #[cfg(target_os = "linux")]
+                if let Some(held) = &held { let _ = held.remove(&answer_name); }
+                #[cfg(not(target_os = "linux"))]
+                let _ = std::fs::remove_file(dir.join(&answer_name));
                 break a["allow"].as_bool();
             }
         }

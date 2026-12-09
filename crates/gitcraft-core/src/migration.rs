@@ -255,7 +255,13 @@ pub(crate) fn migrate_with(config_path: &Path, state_path: &Path, legacy: Option
         config.verify_path()?;
         return state.verify_path();
     }
-    let _locks = lock_all(vec![config.lock_file(".migration.lock")?, state.lock_file(".migration.lock")?, config.lock_file("settings.json.lock")?])?;
+    // Only an unfinished endpoint is written, so a completed one (possibly on a read-only
+    // mount) is neither locked for writing nor given a journal.
+    let mut lock_files = Vec::new();
+    if config_done.is_none() { lock_files.push(config.lock_file(".migration.lock")?); }
+    if state_done.is_none() { lock_files.push(state.lock_file(".migration.lock")?); }
+    if config_done.is_none() { lock_files.push(config.lock_file("settings.json.lock")?); }
+    let _locks = lock_all(lock_files)?;
     config_done = completed(&config, CONFIG_DONE)?;
     state_done = completed(&state, STATE_DONE)?;
     if config_done.is_some() && state_done.is_some() {
@@ -265,7 +271,17 @@ pub(crate) fn migrate_with(config_path: &Path, state_path: &Path, legacy: Option
     }
     check_reservations(&config, &name)?;
     check_reservations(&state, &name)?;
-    let existing = get_plan()?;
+    let mut existing = get_plan()?;
+    if let Some(plan) = &existing {
+        // Payloads are written only after both journals exist, so a journal on one endpoint
+        // alone was interrupted before importing anything. If its other endpoint has since been
+        // claimed by a different transaction, abandon it and plan again.
+        let held = [read_plan(&config, &name)?.is_some(), read_plan(&state, &name)?.is_some()];
+        if held[0] != held[1] && check_completion(plan, &config_done, &state_done, &config.path).is_err() {
+            (if held[0] { &config } else { &state }).remove(&name)?;
+            existing = None;
+        }
+    }
     if existing.is_none() && !(config_done.is_some() && state_done.is_some()) {
         for (directory, old, done) in [(&config, ".legacy-settings-selected", &config_done), (&state, ".legacy-state-selected", &state_done)] {
             if done.is_none() && directory.exists(old)? { return Err(conflict(&directory.path.join(old))); }
@@ -298,9 +314,9 @@ pub(crate) fn migrate_with(config_path: &Path, state_path: &Path, legacy: Option
     if plan.config != config.id || plan.state != state.id { return Err(conflict(&config.path)); }
     check_completion(&plan, &config_done, &state_done, &config.path)?;
     let bytes = serde_json::to_vec(&plan).map_err(io::Error::other)?;
-    if read_plan(&config, &name)?.is_none() { config.write(&name, &bytes, false)?; }
+    if config_done.is_none() && read_plan(&config, &name)?.is_none() { config.write(&name, &bytes, false)?; }
     checkpoint("first-journal")?;
-    if read_plan(&state, &name)?.is_none() { state.write(&name, &bytes, false)?; }
+    if state_done.is_none() && read_plan(&state, &name)?.is_none() { state.write(&name, &bytes, false)?; }
     if get_plan()?.as_ref() != Some(&plan) { return Err(conflict(&config.path.join(&name))); }
     checkpoint("selected")?;
     let undo = match plan.undo_target {

@@ -423,3 +423,4 @@ core-system-storage-lock-not-owned = The storage lock { $path } must belong to t
 core-system-storage-directory-not-owned = The storage directory { $path } must belong to the current user.
 core-system-migration-conflict = The migration recorded at { $path } conflicts with this profile. Restore its original locations or recover the incomplete profile manually.
 core-system-migration-no-readable-preferences = The selected legacy profile has no readable preferences or backup. Recover its settings before starting GitCraft.
+core-system-sample-path-not-utf8 = The data folder { $path } has characters GitCraft cannot pass to Git, so the sample project cannot be created there.

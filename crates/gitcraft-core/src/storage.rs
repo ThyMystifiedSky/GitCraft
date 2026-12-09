@@ -162,6 +162,15 @@ impl Directory {
         Ok(Some(bytes))
     }
 
+    /// Removes an entry relative to this held directory; an absent entry is not an error.
+    pub fn remove(&self, name: &str) -> io::Result<()> {
+        component(name)?;
+        match at::unlinkat(self.file.as_ref(), name, AtFlags::empty()) {
+            Ok(()) | Err(rustix::io::Errno::NOENT) => Ok(()),
+            Err(error) => Err(error.into()),
+        }
+    }
+
     pub fn source_file(&self, name: &str, owner: u32) -> io::Result<File> {
         let file = self.open_file(name, false, false)?;
         check_owner(&file, &self.path.join(name), owner)?;

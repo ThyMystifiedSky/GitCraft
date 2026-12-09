@@ -515,10 +515,25 @@ impl UndoStore {
                 directory.directory.source_file(name, rustix::process::geteuid().as_raw()).map_err(|error| error.to_string())?
             };
             #[cfg(not(target_os = "linux"))]
-            let file = match std::fs::File::open(&self.file) {
-                Ok(file) => file,
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-                Err(error) => return Err(error.to_string()),
+            let file = {
+                // Opening a FIFO with no writer blocks, and repository loading waits for this
+                // read. Reject anything but a regular file before and after opening so a
+                // malformed entry is reported (and never overwritten) instead of hanging.
+                match std::fs::symlink_metadata(&self.file) {
+                    Ok(metadata) if !metadata.is_file() => return Err(tr!("core-git-undo-history-is-not-a-regular-file").into()),
+                    Ok(_) => {}
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+                    Err(error) => return Err(error.to_string()),
+                }
+                let file = match std::fs::File::open(&self.file) {
+                    Ok(file) => file,
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+                    Err(error) => return Err(error.to_string()),
+                };
+                if !file.metadata().map_err(|error| error.to_string())?.is_file() {
+                    return Err(tr!("core-git-undo-history-is-not-a-regular-file").into());
+                }
+                file
             };
             let mut bytes = Vec::new();
             file.take(UNDO_BYTES as u64 + 1).read_to_end(&mut bytes).map_err(|error| error.to_string())?;

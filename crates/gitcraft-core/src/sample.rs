@@ -136,6 +136,9 @@ pub fn ensure_sample() -> Result<PathBuf, String> {
     if repo.join(".git").exists() {
         return Ok(repo);
     }
+    // Git receives these paths as text. Refuse before creating anything, because a partial
+    // clone would be mistaken for a finished sample on the next launch.
+    if root.to_str().is_none() { return Err(tr!("core-system-sample-path-not-utf8", path = root.display())); }
     let _ = fs::remove_dir_all(&repo);
     let origin = root.join("sample-origin.git");
     let _ = fs::remove_dir_all(&origin);

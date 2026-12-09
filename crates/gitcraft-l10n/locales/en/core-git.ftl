@@ -50,6 +50,7 @@ core-git-delete-tag = delete tag { $name }
 # What Undo and Redo name, after "Undo Successful:" and in the Edit menu. Starts in lower case.
 core-git-discard-changes = discard changes
 core-git-undo-history-exceeds-the-storage-limit = Undo history exceeds the storage limit.
+core-git-undo-history-is-not-a-regular-file = Undo history is not a regular file.
 core-git-invalid-undo-storage-path = Invalid undo storage path.
 core-git-operation-branch = Branch
 core-git-operation-checkout = Checkout

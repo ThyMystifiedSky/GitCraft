@@ -85,18 +85,18 @@ pub fn migrate() -> std::io::Result<()> {
 pub fn runtime_dir() -> std::io::Result<PathBuf> {
     #[cfg(target_os = "linux")]
     {
-        static ROOT: OnceLock<PathBuf> = OnceLock::new();
+        static WARNED: OnceLock<()> = OnceLock::new();
         let uid = rustix::process::geteuid().as_raw();
-        let root = ROOT.get_or_init(|| {
-            let (root, fallback) = linux::runtime_root(directories().runtime.as_deref(), &temporary_dir(), uid);
-            if fallback {
-                eprintln!("GitCraft: XDG_RUNTIME_DIR is unavailable or not private; using {}.", root.display());
-            }
-            root
-        });
+        // Choose again on every call, exactly as a hook launched later does. Remembering a
+        // fallback would keep this process on it after XDG_RUNTIME_DIR becomes usable while
+        // new hooks already write there.
+        let (root, fallback) = linux::runtime_root(directories().runtime.as_deref(), &temporary_dir(), uid);
+        if fallback {
+            WARNED.get_or_init(|| eprintln!("GitCraft: XDG_RUNTIME_DIR is unavailable or not private; using {}.", root.display()));
+        }
         // A temporary-directory cleaner may remove the directory while the app is running.
-        linux::ensure_runtime(root, uid)?;
-        Ok(root.clone())
+        linux::ensure_runtime(&root, uid)?;
+        Ok(root)
     }
     #[cfg(not(target_os = "linux"))]
     Ok(data_dir())
@@ -640,6 +640,43 @@ mod linux {
             assert!(d.interrupt("settings.json").is_err());
             d.migrate().unwrap();
             assert_eq!(crate::settings_file::load(&d.config.join("settings.json")).unwrap()["settings"]["zoom"], 1.5);
+        }
+
+        #[test]
+        fn a_journal_on_one_endpoint_is_abandoned_when_another_launch_claimed_the_other() {
+            let home = tempfile::tempdir().unwrap();
+            let first = dirs(home.path());
+            seed(first.legacy(), "A");
+            // Interrupted after the config journal, before the state journal: nothing was imported.
+            assert!(first.interrupt("first-journal").is_err());
+            // A launch with its own config shares the state directory and completes it.
+            let mut second = dirs(home.path());
+            second.config = home.path().join("other-config/gitcraft");
+            second.migrate().unwrap();
+            // The first launch can still finish with its original paths and source.
+            first.migrate().unwrap();
+            assert_eq!(crate::settings_file::load(&first.config.join("settings.json")).unwrap()["profile"], "A");
+            assert!(first.config.join(".legacy-settings-migrated").exists());
+        }
+
+        #[test]
+        fn a_completed_read_only_config_can_be_reused_with_a_fresh_state_directory() {
+            let home = tempfile::tempdir().unwrap();
+            let first = dirs(home.path());
+            seed(first.legacy(), "A");
+            first.migrate().unwrap();
+            for name in [".migration.lock", "settings.json.lock"] {
+                let lock = first.config.join(name);
+                if lock.exists() { fs::set_permissions(&lock, fs::Permissions::from_mode(0o400)).unwrap(); }
+            }
+            fs::set_permissions(&first.config, fs::Permissions::from_mode(0o500)).unwrap();
+            let mut fresh = dirs(home.path());
+            fresh.state = home.path().join("fresh-state/gitcraft");
+            let result = fresh.migrate();
+            fs::set_permissions(&first.config, fs::Permissions::from_mode(0o700)).unwrap();
+            result.unwrap();
+            assert_eq!(fs::read(fresh.state.join("window.json")).unwrap(), b"A");
+            assert!(fresh.state.join(".legacy-state-migrated").exists());
         }
 
         #[test]

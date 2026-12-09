@@ -66,7 +66,9 @@ fn read_optional(path: &Path) -> io::Result<Option<Vec<u8>>> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => match path.symlink_metadata() {
             Err(metadata) if metadata.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(metadata) => Err(metadata),
-            Ok(_) => Err(error),
+            // Another window published the file between the two checks: read the new file
+            // instead of reporting a profile that cannot be read. A dangling symlink still fails.
+            Ok(_) => fs::read(path).map(Some),
         },
         Err(error) => Err(error),
     }
@@ -94,6 +96,12 @@ fn load_inner(path: &Path, deadline: Option<Instant>) -> Result<Value, String> {
     // and rereads both files: another window may have repaired/saved them while we waited.
     let lock = open_lock(path).map_err(|error| error.to_string())?;
     file_lock_within(&lock, deadline)?;
+    recover_locked(path)
+}
+
+/// Reread both files and restore the backup, with the writers' lock already held by the caller.
+fn recover_locked(path: &Path) -> Result<Value, String> {
+    let backup = path.with_extension("json.bak");
     let primary = read_optional(path).map_err(|error| error.to_string())?;
     if let Some(value) = primary.as_deref().and_then(parse) { return Ok(value); }
     let saved_backup = read_optional(&backup).map_err(|error| error.to_string())?;
@@ -217,7 +225,16 @@ pub fn save_changes_within(path: &Path, changes: &Changes, wait: Option<std::tim
                 write_atomic(&path.with_extension("json.bak"), &bytes).map_err(|error| error.to_string())?;
                 doc
             }
-            None => return Err(tr!("core-system-preferences-on-disk-are-invalid-restart").into()),
+            // A pending edit must not leave a damaged primary in place: restore the last
+            // readable backup (keeping the damaged bytes) while holding the lock, then apply it.
+            None => {
+                let mut recovered = recover_locked(path)?;
+                let warning = recovered.as_object_mut().and_then(|root| root.remove("recoveryWarning"));
+                changes.apply(&mut recovered);
+                write_atomic(path, &serde_json::to_vec_pretty(&recovered).map_err(|error| error.to_string())?).map_err(|error| error.to_string())?;
+                if let (Some(warning), Some(root)) = (warning, recovered.as_object_mut()) { root.insert("recoveryWarning".into(), warning); }
+                return Ok(recovered);
+            }
         },
         Err(error) if error.kind() == io::ErrorKind::NotFound => Value::Object(serde_json::Map::new()),
         Err(error) => return Err(error.to_string()),
@@ -289,6 +306,27 @@ mod tests {
         let quarantined = fs::read_dir(temp.path()).unwrap().flatten().find(|entry| entry.file_name().to_string_lossy().starts_with("settings.corrupt-")).unwrap();
         assert_eq!(fs::read(quarantined.path()).unwrap(), b"damaged preferences");
         assert_eq!(load(&path).unwrap(), first);
+    }
+
+    #[test]
+    fn a_pending_edit_restores_the_backup_instead_of_failing_on_a_damaged_primary() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("settings.json");
+        save(&path, &serde_json::json!({"settings": {"zoom": 1.25, "theme": "dark"}})).unwrap();
+        save(&path, &serde_json::json!({"settings": {"zoom": 1.25, "theme": "dark"}})).unwrap();
+        fs::write(&path, b"damaged preferences").unwrap();
+        let mut changes = Changes::default();
+        changes.settings.insert("zoom".into(), Some(serde_json::json!(2)));
+        let merged = save_changes(&path, &changes).unwrap();
+        assert_eq!(merged["settings"], serde_json::json!({"zoom": 2, "theme": "dark"}));
+        assert_eq!(load(&path).unwrap()["settings"], merged["settings"]);
+        let quarantined = fs::read_dir(temp.path()).unwrap().flatten().find(|entry| entry.file_name().to_string_lossy().starts_with("settings.corrupt-")).unwrap();
+        assert_eq!(fs::read(quarantined.path()).unwrap(), b"damaged preferences");
+        // With no readable backup both files stay as they are.
+        fs::write(&path, b"damaged again").unwrap();
+        fs::remove_file(path.with_extension("json.bak")).unwrap();
+        assert!(save_changes(&path, &changes).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"damaged again");
     }
 
     #[test]
