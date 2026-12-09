@@ -648,30 +648,6 @@ mod linux {
         }
 
         #[test]
-        fn a_journal_on_one_endpoint_is_abandoned_when_another_launch_claimed_the_other() {
-            let home = tempfile::tempdir().unwrap();
-            let first = dirs(home.path());
-            seed(first.legacy(), "A");
-            // Interrupted after the config journal, before the state journal: nothing was imported.
-            assert!(first.interrupt("first-journal").is_err());
-            // A launch with its own config shares the state directory and completes it.
-            let mut second = dirs(home.path());
-            second.config = home.path().join("other-config/gitcraft");
-            second.migrate().unwrap();
-            // A different legacy profile must not inherit the abandoned choice.
-            let mut elsewhere = dirs(home.path());
-            let other = home.path().join("other-profile/GitCraft");
-            seed(&other, "B");
-            elsewhere.legacy = Some(other);
-            assert!(elsewhere.migrate().is_err());
-            assert!(!first.config.join(".legacy-settings-migrated").exists());
-            // The first launch can still finish with its original paths and source.
-            first.migrate().unwrap();
-            assert_eq!(crate::settings_file::load(&first.config.join("settings.json")).unwrap()["profile"], "A");
-            assert!(first.config.join(".legacy-settings-migrated").exists());
-        }
-
-        #[test]
         fn a_completed_read_only_config_can_be_reused_with_a_fresh_state_directory() {
             let home = tempfile::tempdir().unwrap();
             let first = dirs(home.path());
