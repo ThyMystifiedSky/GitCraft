@@ -99,7 +99,19 @@ pub fn answer(session: &str, request: &str, allow: bool) -> Result<(), String> {
     let dir = status_dir().map_err(|error| error.to_string())?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let body = json!({ "id": request, "allow": allow });
-    std::fs::write(dir.join(format!("{}.answer", safe(session))), body.to_string()).map_err(|e| e.to_string())
+    let path = dir.join(format!("{}.answer", safe(session)));
+    #[cfg(unix)]
+    {
+        // Private to this user whatever the umask, replacing any earlier reply: the reader rejects
+        // files that others can write.
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let _ = std::fs::remove_file(&path);
+        let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&path).map_err(|e| e.to_string())?;
+        file.write_all(body.to_string().as_bytes()).map_err(|e| e.to_string())
+    }
+    #[cfg(not(unix))]
+    std::fs::write(path, body.to_string()).map_err(|e| e.to_string())
 }
 
 /// `gitcraft --agent-event <agent> [payload]`: what a hook reports. `stdin` is the hook's input (Claude Code); Codex
@@ -398,6 +410,11 @@ mod tests {
         };
         assert_eq!(request.detail, "rm -rf build");
         std::fs::write(d.join("abc.answer"), json!({ "id": request.id, "allow": false }).to_string()).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(d.join("abc.answer"), std::fs::Permissions::from_mode(0o600)).unwrap();
+        }
         let out = waiter.join().unwrap().unwrap();
         assert!(out.contains("\"deny\""));
         let end = json!({ "session_id": "abc", "hook_event_name": "SessionEnd" }).to_string();

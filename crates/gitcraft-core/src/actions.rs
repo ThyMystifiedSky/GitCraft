@@ -606,7 +606,8 @@ impl UndoStore {
 }
 
 fn valid_undo_oid(oid: &str) -> bool {
-    matches!(oid.len(), 40 | 64) && oid.bytes().all(|byte| byte.is_ascii_hexdigit())
+    // An all-zero ID means "no object" to `update-ref`, which would delete a ref unconditionally.
+    matches!(oid.len(), 40 | 64) && oid.bytes().all(|byte| byte.is_ascii_hexdigit()) && !oid.bytes().all(|byte| byte == b'0')
 }
 
 impl UndoRec {

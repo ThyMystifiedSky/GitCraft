@@ -234,6 +234,16 @@ fn validate_preferences(plan: &Plan, source: Option<&OpenSource>, config: &Direc
     Ok(())
 }
 
+/// Whether this launch's legacy root is the one the plan recorded (or, for a recorded
+/// no-import decision, still absent). A different profile never inherits the old choice.
+fn source_matches(plan: &Plan, legacy: Option<&Path>, owner: u32) -> io::Result<bool> {
+    let Some(path) = legacy else { return Ok(plan.source.is_none()) };
+    match &plan.source {
+        Some(expected) => Ok(OpenSource::open(path, owner, Some(expected), false).ok().flatten().is_some()),
+        None => Ok(Directory::optional(path)?.is_none()),
+    }
+}
+
 pub(crate) fn migrate(config_path: &Path, state_path: &Path, legacy: Option<&Path>, owner: u32) -> io::Result<()> {
     migrate_with(config_path, state_path, legacy, owner, |_| Ok(()))
 }
@@ -269,15 +279,18 @@ pub(crate) fn migrate_with(config_path: &Path, state_path: &Path, legacy: Option
         config.verify_path()?;
         return state.verify_path();
     }
-    check_reservations(&config, &name)?;
-    check_reservations(&state, &name)?;
+    // A completed endpoint is only read, so another transaction's unfinished claim on that
+    // directory (for its other role) does not stop this launch from using it.
+    if config_done.is_none() { check_reservations(&config, &name)?; }
+    if state_done.is_none() { check_reservations(&state, &name)?; }
     let mut existing = get_plan()?;
     if let Some(plan) = &existing {
         // Payloads are written only after both journals exist, so a journal on one endpoint
         // alone was interrupted before importing anything. If its other endpoint has since been
         // claimed by a different transaction, abandon it and plan again.
         let held = [read_plan(&config, &name)?.is_some(), read_plan(&state, &name)?.is_some()];
-        if held[0] != held[1] && check_completion(plan, &config_done, &state_done, &config.path).is_err() {
+        if held[0] != held[1] && check_completion(plan, &config_done, &state_done, &config.path).is_err()
+            && source_matches(plan, legacy, owner)? {
             (if held[0] { &config } else { &state }).remove(&name)?;
             existing = None;
         }

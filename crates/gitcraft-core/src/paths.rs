@@ -653,6 +653,13 @@ mod linux {
             let mut second = dirs(home.path());
             second.config = home.path().join("other-config/gitcraft");
             second.migrate().unwrap();
+            // A different legacy profile must not inherit the abandoned choice.
+            let mut elsewhere = dirs(home.path());
+            let other = home.path().join("other-profile/GitCraft");
+            seed(&other, "B");
+            elsewhere.legacy = Some(other);
+            assert!(elsewhere.migrate().is_err());
+            assert!(!first.config.join(".legacy-settings-migrated").exists());
             // The first launch can still finish with its original paths and source.
             first.migrate().unwrap();
             assert_eq!(crate::settings_file::load(&first.config.join("settings.json")).unwrap()["profile"], "A");
