@@ -254,7 +254,14 @@ pub fn uninstall_claude(config_dir: Option<&str>) -> Result<(), String> {
 fn remove_claude_hooks(settings: &mut Value) {
     let Some(hooks) = settings.get_mut("hooks").and_then(Value::as_object_mut) else { return };
     for list in hooks.values_mut().filter_map(Value::as_array_mut) {
-        list.retain(|entry| !entry["hooks"].as_array().is_some_and(|h| h.iter().any(|c| c["command"].as_str().is_some_and(|c| c.contains(MARKER)))));
+        list.retain_mut(|entry| {
+            let Some(commands) = entry.get_mut("hooks").and_then(Value::as_array_mut) else { return true };
+            let before = commands.len();
+            commands.retain(|hook| !hook["command"].as_str().is_some_and(|command| command.contains(MARKER)));
+            // Preserve sibling commands and the entry's matcher/metadata. An unrelated empty
+            // entry is left alone; only remove entries emptied by removing GitCraft commands.
+            commands.len() == before || !commands.is_empty()
+        });
     }
     hooks.retain(|_, list| list.as_array().is_none_or(|l| !l.is_empty()));
 }
@@ -275,57 +282,63 @@ fn codex_config(config_dir: Option<&str>) -> PathBuf {
     .join("config.toml")
 }
 
-/// The top-level notify line written by GitCraft for this executable.
-fn codex_notify() -> Result<String, String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let quoted = |s: &str| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""));
-    Ok(format!("notify = [{}, {}, {}]", quoted(&exe.to_string_lossy()), quoted(MARKER), quoted("codex")))
+fn read_codex(file: &Path) -> Result<Option<toml_edit::DocumentMut>, String> {
+    let text = match std::fs::read_to_string(file) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(tr!("core-ai-could-not-read-codex-config", file = file.display(), error = error)),
+    };
+    text.parse::<toml_edit::DocumentMut>().map(Some).map_err(|error| tr!("core-ai-invalid-codex-config", file = file.display(), error = error))
+}
+
+/// Only GitCraft's top-level command belongs to this integration. Profile tables, similarly
+/// named keys, and another program's top-level notification remain the user's configuration.
+fn codex_notify_program(document: &toml_edit::DocumentMut) -> Option<&str> {
+    let command = document.get("notify")?.as_array()?;
+    if command.len() != 3 || command.get(1)?.as_str() != Some(MARKER) || command.get(2)?.as_str() != Some("codex") {
+        return None;
+    }
+    command.get(0)?.as_str()
 }
 
 /// Whether this executable is Codex's top-level notify program.
 pub fn codex_installed(config_dir: Option<&str>) -> bool {
-    let Ok(expected) = codex_notify() else { return false };
-    std::fs::read_to_string(codex_config(config_dir)).is_ok_and(|s| {
-        s.lines().map(str::trim).take_while(|line| !line.starts_with('[')).any(|line| line == expected)
-    })
+    let Ok(exe) = std::env::current_exe() else { return false };
+    let Ok(Some(document)) = read_codex(&codex_config(config_dir)) else { return false };
+    codex_notify_program(&document) == Some(exe.to_string_lossy().as_ref())
 }
 
 /// Make GitCraft Codex's notify program. Codex has one; another program already there is left in place.
 pub fn install_codex(config_dir: Option<&str>) -> Result<(), String> {
     let file = codex_config(config_dir);
-    let text = std::fs::read_to_string(&file).unwrap_or_default();
-    if text.lines().any(|l| l.trim_start().starts_with("notify") && !l.contains(MARKER)) {
+    let mut document = read_codex(&file)?.unwrap_or_default();
+    if document.contains_key("notify") && codex_notify_program(&document).is_none() {
         return Err(tr!("core-ai-codex-already-runs-another-notify-program").into());
     }
-    let line = codex_notify()?;
-    // A top-level key belongs before the first table.
-    let kept: Vec<&str> = text.lines().filter(|l| !(l.trim_start().starts_with("notify") && l.contains(MARKER))).collect();
-    let body = format!("{line}\n{}", kept.join("\n"));
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().into_owned();
+    if let Some(command) = document.get_mut("notify").and_then(toml_edit::Item::as_array_mut) {
+        let program = command.get_mut(0).expect("validated GitCraft command");
+        let decor = program.decor().clone();
+        *program = toml_edit::Value::from(exe);
+        *program.decor_mut() = decor;
+    } else {
+        let mut command = toml_edit::Array::new();
+        for argument in [exe.as_str(), MARKER, "codex"] { command.push(argument); }
+        document["notify"] = toml_edit::value(command);
+    }
     if let Some(parent) = file.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    crate::files::write_replacing(&file, body.trim_end().to_owned().add_newline().as_bytes()).map_err(|e| e.to_string())
+    crate::files::write_replacing(&file, document.to_string().as_bytes()).map_err(|e| e.to_string())
 }
 
 /// Stop being Codex's notify program.
 pub fn uninstall_codex(config_dir: Option<&str>) -> Result<(), String> {
     let file = codex_config(config_dir);
-    let Ok(text) = std::fs::read_to_string(&file) else { return Ok(()) };
-    let kept: Vec<&str> = text.lines().filter(|l| !(l.trim_start().starts_with("notify") && l.contains(MARKER))).collect();
-    crate::files::write_replacing(&file, kept.join("\n").trim_end().to_owned().add_newline().as_bytes()).map_err(|e| e.to_string())
-}
-
-trait AddNewline {
-    fn add_newline(self) -> String;
-}
-
-impl AddNewline for String {
-    fn add_newline(mut self) -> String {
-        if !self.is_empty() {
-            self.push('\n');
-        }
-        self
-    }
+    let Some(mut document) = read_codex(&file)? else { return Ok(()) };
+    if codex_notify_program(&document).is_none() { return Ok(()); }
+    document.remove("notify");
+    crate::files::write_replacing(&file, document.to_string().as_bytes()).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -411,13 +424,82 @@ mod tests {
     }
 
     #[test]
+    fn claude_rebinding_preserves_sibling_hooks_in_the_same_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().to_str().unwrap();
+        let file = dir.path().join("settings.json");
+        let user_hook = json!({"type": "command", "command": "say done", "timeout": 7});
+        let original = json!({"model": "keep", "hooks": {
+            "Stop": [{"matcher": "*", "description": "keep this entry", "hooks": [
+                user_hook.clone(), {"type": "command", "command": "\"/old/gitcraft\" --agent-event claude"}
+            ]}],
+            "Custom": [{"hooks": []}]
+        }});
+        std::fs::write(&file, serde_json::to_vec(&original).unwrap()).unwrap();
+        install_claude(Some(config)).unwrap();
+        assert!(claude_installed(Some(config)));
+        let saved: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        assert_eq!(saved["hooks"]["Stop"][0], json!({"matcher": "*", "description": "keep this entry", "hooks": [user_hook.clone()]}));
+        assert_eq!(saved["hooks"]["Custom"], original["hooks"]["Custom"]);
+        uninstall_claude(Some(config)).unwrap();
+        let saved: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        assert_eq!(saved["hooks"]["Stop"].as_array().unwrap().len(), 1);
+        assert_eq!(saved["hooks"]["Stop"][0]["hooks"], json!([user_hook]));
+        assert_eq!(saved["model"], "keep");
+    }
+
+    #[test]
+    fn codex_rebinding_changes_only_the_top_level_notify() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().to_str().unwrap();
+        let file = dir.path().join("config.toml");
+        let profiles = "\n[profiles.work]\nnotify = ['profile-notify'] # keep profile command\n\n[profiles.archive]\nnotify = ['/old/gitcraft', '--agent-event', 'codex']\n";
+        let original = format!("# keep header\nnotify = ['/old/gitcraft', '--agent-event', 'codex'] # keep root comment\nnotify_backup = 'keep'\nmodel = 'keep'\n{profiles}");
+        std::fs::write(&file, &original).unwrap();
+        assert!(!codex_installed(Some(config)));
+        install_codex(Some(config)).unwrap();
+        assert!(codex_installed(Some(config)));
+        let saved = std::fs::read_to_string(&file).unwrap();
+        assert!(saved.ends_with(profiles));
+        assert!(saved.contains("# keep header"));
+        assert!(saved.contains("# keep root comment"));
+        assert!(saved.contains("notify_backup = 'keep'"));
+        uninstall_codex(Some(config)).unwrap();
+        let removed = std::fs::read_to_string(&file).unwrap();
+        assert!(!codex_installed(Some(config)));
+        assert!(removed.ends_with(profiles));
+        assert!(removed.contains("notify_backup = 'keep'"));
+        install_codex(Some(config)).unwrap();
+        assert!(codex_installed(Some(config)));
+        assert!(std::fs::read_to_string(&file).unwrap().ends_with(profiles));
+    }
+
+    #[test]
+    fn codex_setup_preserves_foreign_commands_and_invalid_documents() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().to_str().unwrap();
+        let file = dir.path().join("config.toml");
+        let foreign = "notify = ['user-program']\n\n[profiles.x]\nnotify = ['/old/gitcraft', '--agent-event', 'codex']\n";
+        std::fs::write(&file, foreign).unwrap();
+        assert!(install_codex(Some(config)).is_err());
+        uninstall_codex(Some(config)).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), foreign);
+        std::fs::write(&file, "invalid = [").unwrap();
+        assert!(install_codex(Some(config)).is_err());
+        assert!(uninstall_codex(Some(config)).is_err());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "invalid = [");
+    }
+
+    #[test]
     fn codex_notify_is_set_only_when_free() {
         let dir = tempfile::tempdir().unwrap();
         let config = dir.path().to_string_lossy().into_owned();
         std::fs::write(dir.path().join("config.toml"), "model = \"o4\"\n\n[profiles.x]\nmodel = \"y\"\n").unwrap();
         install_codex(Some(&config)).unwrap();
         let text = std::fs::read_to_string(dir.path().join("config.toml")).unwrap();
-        assert!(text.starts_with("notify = ["));
+        let document = text.parse::<toml_edit::DocumentMut>().unwrap();
+        assert!(document.get("notify").is_some());
+        assert_eq!(document["profiles"]["x"]["model"].as_str(), Some("y"));
         assert!(codex_installed(Some(&config)));
         uninstall_codex(Some(&config)).unwrap();
         assert!(!codex_installed(Some(&config)));

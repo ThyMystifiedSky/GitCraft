@@ -25,7 +25,6 @@ gitcraft-core/src/actions.rs: git apply ({verb} {what} of {file})
 # Replies to the coding agent, which reads English, and its configuration.
 gitcraft-core/src/agent_status.rs: Denied in GitCraft.
 gitcraft-core/src/agent_status.rs: \"{}\" {MARKER} {agent}
-gitcraft-core/src/agent_status.rs: notify = [{}, {}, {}]
 
 # Product names, and AI prompts and commit messages: the model works in English and commits are repository data.
 gitcraft-core/src/ai.rs: ChatGPT via Codex
@@ -363,6 +362,8 @@ gitcraft/src/instance.rs: could not lock {}: {e}
 # Command-line help and errors in the terminal.
 gitcraft-core/src/paths.rs: not a regular file:
 gitcraft-core/src/paths.rs: migration source must be owned by the current user and not writable by other users:
+gitcraft-core/src/paths.rs: cannot resume migration with a different or unverified source; see
+gitcraft-core/src/paths.rs: the source of the interrupted migration is unavailable; see
 gitcraft/src/main.rs: GitCraft: a graphical Git client
 gitcraft/src/main.rs: Unknown language {code}. Try --help.
 gitcraft/src/main.rs: Unknown option {other}. Try --help.

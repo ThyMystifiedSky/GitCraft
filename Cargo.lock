@@ -1816,6 +1816,7 @@ dependencies = [
  "tar",
  "tempfile",
  "tokio",
+ "toml_edit",
  "url",
  "windows-sys 0.101.0",
 ]

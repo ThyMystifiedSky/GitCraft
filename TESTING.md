@@ -115,15 +115,26 @@ Run `cargo test --locked -p gitcraft-core paths:: -- --test-threads=1` for direc
 
 The same suites cover shared legacy readers, unsuitable source ownership/write permissions, refusal to import a shared temporary profile when `HOME` is absent, separate profiles' Git object pins surviving garbage collection, and Undo/Redo refusing replaced tags. Run `cargo test --locked -p gitcraft-core agent_status:: -- --test-threads=1` for stale-executable hook detection and rebinding. Benchmark comparisons with `GCBENCH_SETTINGS` seed identical documents at both the XDG and pre-XDG locations inside the disposable home.
 
-After `cargo build --locked -p gitcraft`, test the built executable in a disposable profile. Set `HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `XDG_DATA_HOME`, and `XDG_RUNTIME_DIR` to separate absolute paths beneath a temporary directory; unset `LOCALAPPDATA`. Create the runtime directory with mode `0700`. Use `--new-window` so an existing desktop instance cannot take over the launch.
+After `cargo build --locked -p gitcraft`, test `target/debug/gitcraft` from the checkout root in a disposable profile. Set `HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `XDG_DATA_HOME`, and `XDG_RUNTIME_DIR` to separate absolute paths beneath a temporary directory; unset `LOCALAPPDATA`. Create the runtime directory and a separate `TMPDIR` beneath that fixture with mode `0700`, and pass the same environment to the GUI and hook processes. Use `--new-window` so an existing desktop instance cannot take over the launch.
+
+Allocate a fresh disposable profile for each independent import scenario below; it must start without previous `.legacy-*-migrated` or `.legacy-*-selected` records. Reuse a profile only for a deliberate relaunch/resume check. Give legacy directories mode `0700` and preference/history files mode `0600`, independently of the shell's umask.
 
 1. Seed `HOME/GitCraft/settings.json` with synthetic preferences, profiles, drafts and an unknown JSON field, and keep a byte-for-byte copy. Include a valid `settings.json.bak`, window placement, and undo history from a disposable repository.
 2. Launch and close GitCraft. Verify settings and their backup under the XDG config directory, placement and undo history under the state directory, and unchanged legacy files. Confirm preferences and window placement are restored and Undo still works in the disposable repository.
-3. Modify the new preferences, relaunch, and verify the old files do not replace them. Repeat with existing destination preferences and with only a destination backup; both must take precedence over the legacy profile.
-4. Repeat with a damaged legacy primary and a valid backup, and with only the legacy backup. Verify recovery and preservation of the original bytes.
+3. In that same profile, modify the new preferences, relaunch, and verify the old files do not replace them. Then use two fresh profiles for destination precedence: seed existing destination preferences in one, and only a destination backup in the other, before either first launch. Both must take precedence over their legacy fixtures.
+4. Use a fresh profile for a damaged legacy primary with a valid backup, and another fresh profile for a legacy backup without a primary. Verify recovery and preservation of the original bytes.
 5. In a fresh profile, open the bundled sample and verify it uses the XDG data directory without creating `HOME/GitCraft`.
-6. Run `gitcraft --agent-event claude '{"session_id":"xdg-check","cwd":"/disposable","hook_event_name":"UserPromptSubmit"}'` with the same environment. Verify the event is under the private runtime directory and is visible to the GUI. Repeat without `XDG_RUNTIME_DIR` to check the shared per-user fallback reported on stderr.
-7. Repeat with the persistent XDG variables unset, empty, and relative. Verify the standard paths beneath the disposable `HOME`. Keep the runtime variable valid for these checks.
+6. Open the disposable repository in the GUI and set `REPO` to its absolute path. Send an event using that path and the same built executable/environment:
+
+   ```sh
+   payload=$(python3 -c 'import json,os,sys; print(json.dumps({"session_id":"xdg-check","cwd":os.path.realpath(sys.argv[1]),"hook_event_name":"UserPromptSubmit"}))' "$REPO")
+   target/debug/gitcraft --agent-event claude "$payload"
+   ```
+
+   Verify the event is under the private runtime directory and is visible for that repository in the GUI. For the fallback check, restart both the GUI and the hook with `XDG_RUNTIME_DIR` unset and the same private `TMPDIR`; verify the shared per-user fallback reported on stderr.
+7. Use a fresh profile for each of the unset, empty, and relative persistent XDG-variable cases. Verify the standard paths beneath the disposable `HOME`. Keep the runtime variable valid for these checks.
+
+Run the integration suite with both umask `0022` and `0002`. The fixtures set their own safe permissions; production validation stays enabled. The suite also exercises the explicit legacy-pin retirement procedure from the storage guide and verifies that active Undo and another legacy owner's objects survive garbage collection.
 
 See [storage and migration](docs/STORAGE.md) for the expected layout and rollback behavior. Screenshot mode intentionally skips preference migration.
 

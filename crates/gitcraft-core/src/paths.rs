@@ -115,7 +115,7 @@ mod linux {
                 // A backup alone belongs to the new profile too. A selection record lets an
                 // interrupted import finish its pair, even if it published the primary already.
                 if !exists(&selected)? && (exists(&primary)? || exists(&backup)?) { return Ok(()); }
-                if !source_directory(legacy, owner)? { return Ok(()); }
+                let Some(legacy) = import_source(&selected, legacy, owner)? else { return Ok(()) };
                 if fs::canonicalize(legacy).ok().is_some_and(|old| fs::canonicalize(&self.config).is_ok_and(|new| old == new)) {
                     return Ok(());
                 }
@@ -129,7 +129,7 @@ mod linux {
                 // Recheck under the same lock used by preference writers.
                 if exists(&selected)? || (!exists(&primary)? && !exists(&backup)?) {
                     if exists(&legacy.join("settings.json"))? || exists(&legacy.join("settings.json.bak"))? {
-                        mark(&selected)?;
+                        select_source(&selected, legacy)?;
                     }
                     copy_missing(&legacy.join("settings.json"), &primary, owner)?;
                     copy_missing(&legacy.join("settings.json.bak"), &backup, owner)?;
@@ -137,10 +137,13 @@ mod linux {
                 Ok(())
             })?;
             self.migrate_into(&self.state, ".legacy-state-migrated", |legacy| {
+                let selected = self.state.join(".legacy-state-selected");
+                let legacy = import_source(&selected, legacy, owner)?;
                 let window = self.state.join("window.json");
                 // An older native name already in the destination takes precedence too.
                 copy_missing(&self.state.join("egui-window.json"), &window, owner)?;
-                if !source_directory(legacy, owner)? { return Ok(()); }
+                let Some(legacy) = legacy else { return Ok(()) };
+                select_source(&selected, legacy)?;
                 copy_missing(&legacy.join("window.json"), &window, owner)?;
                 copy_missing(&legacy.join("egui-window.json"), &window, owner)?;
                 for name in ["diagnostics.log", "diagnostics.previous.log"] {
@@ -161,13 +164,13 @@ mod linux {
             })
         }
 
-        fn migrate_into(&self, directory: &Path, marker: &str, import: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<()> {
+        fn migrate_into(&self, directory: &Path, marker: &str, import: impl FnOnce(Option<&Path>) -> io::Result<()>) -> io::Result<()> {
             let marker = directory.join(marker);
             if exists(&marker)? { return Ok(()); }
             private_directory(directory)?;
             let _lock = lock(&directory.join(".migration.lock"))?;
             if exists(&marker)? { return Ok(()); }
-            if let Some(legacy) = &self.legacy { import(legacy)?; }
+            import(self.legacy.as_deref())?;
             mark(&marker)
         }
     }
@@ -189,6 +192,58 @@ mod linux {
         let mut pending = tempfile::NamedTempFile::new_in(path.parent().expect("file has a parent"))?;
         pending.write_all(b"1\n")?;
         publish(pending, path)
+    }
+
+    #[derive(serde::Serialize, serde::Deserialize, PartialEq)]
+    struct ImportSource {
+        version: u32,
+        // Native bytes preserve non-UTF-8 Linux paths. Canonicalization permits aliases of
+        // the same source; device/inode detect a replacement directory at the same path.
+        path: Vec<u8>,
+        device: u64,
+        inode: u64,
+    }
+
+    impl ImportSource {
+        fn at(source: &Path) -> io::Result<Self> {
+            let path = fs::canonicalize(source)?;
+            let metadata = fs::metadata(&path)?;
+            Ok(Self { version: 1, path: path.as_os_str().as_encoded_bytes().to_vec(), device: metadata.dev(), inode: metadata.ino() })
+        }
+
+        fn verify(&self, record: &Path) -> io::Result<()> {
+            let saved = fs::read(record)?;
+            if serde_json::from_slice::<Self>(&saved).ok().as_ref() != Some(self) {
+                return Err(io::Error::new(io::ErrorKind::InvalidData,
+                    format!("cannot resume migration with a different or unverified source; see {}", record.display())));
+            }
+            Ok(())
+        }
+    }
+
+    fn import_source<'a>(record: &Path, source: Option<&'a Path>, owner: u32) -> io::Result<Option<&'a Path>> {
+        let pending = exists(record)?;
+        if let Some(source) = source {
+            if source_directory(source, owner)? {
+                if pending { ImportSource::at(source)?.verify(record)?; }
+                return Ok(Some(source));
+            }
+        }
+        if pending {
+            return Err(io::Error::new(io::ErrorKind::NotFound,
+                format!("the source of the interrupted migration is unavailable; see {}", record.display())));
+        }
+        Ok(None)
+    }
+
+    fn select_source(record: &Path, source: &Path) -> io::Result<()> {
+        let source = ImportSource::at(source)?;
+        if !exists(record)? {
+            let mut pending = tempfile::NamedTempFile::new_in(record.parent().expect("file has a parent"))?;
+            pending.write_all(&serde_json::to_vec(&source).map_err(io::Error::other)?)?;
+            publish(pending, record)?;
+        }
+        source.verify(record)
     }
 
     fn lock(path: &Path) -> io::Result<File> {
@@ -432,16 +487,113 @@ mod linux {
         }
 
         #[test]
+        fn interrupted_settings_import_refuses_a_different_source() {
+            let home = tempfile::tempdir().unwrap();
+            let mut d = dirs(home.path());
+            let original = d.legacy().to_path_buf();
+            put(&original.join("settings.json"), b"damaged source A");
+            let backup = original.join("settings.json.bak");
+            private_directory(&backup).unwrap();
+            assert!(d.migrate().is_err());
+            assert!(d.config.join(".legacy-settings-selected").is_file());
+            let other = home.path().join("other/GitCraft");
+            put(&other.join("settings.json"), b"{\"profile\":\"B\"}");
+            put(&other.join("settings.json.bak"), b"{\"profile\":\"B backup\"}");
+            d.legacy = Some(other);
+            assert!(d.migrate().is_err(), "a partial pair must not take its backup from another profile");
+            assert_eq!(fs::read(d.config.join("settings.json")).unwrap(), b"damaged source A");
+            assert!(!d.config.join("settings.json.bak").exists());
+            assert!(!d.config.join(".legacy-settings-migrated").exists());
+            d.legacy = Some(original);
+            fs::remove_dir(&backup).unwrap();
+            put(&backup, b"{\"profile\":\"A backup\"}");
+            d.migrate().unwrap();
+            assert_eq!(crate::settings_file::load(&d.config.join("settings.json")).unwrap()["profile"], "A backup");
+        }
+
+        #[test]
+        fn interrupted_import_cannot_complete_without_its_source() {
+            for unset in [true, false] {
+                let home = tempfile::tempdir().unwrap();
+                let mut d = dirs(home.path());
+                let original = d.legacy().to_path_buf();
+                put(&original.join("settings.json"), b"{}");
+                private_directory(&original.join("settings.json.bak")).unwrap();
+                assert!(d.migrate().is_err());
+                if unset { d.legacy = None; }
+                else { fs::rename(&original, home.path().join("moved-source")).unwrap(); }
+                assert!(d.migrate().is_err(), "an unavailable source must leave the import pending");
+                assert!(!d.config.join(".legacy-settings-migrated").exists());
+                assert!(!d.config.join("settings.json.bak").exists());
+            }
+        }
+
+        #[test]
+        fn interrupted_state_import_refuses_a_different_source() {
+            let home = tempfile::tempdir().unwrap();
+            let mut d = dirs(home.path());
+            put(&d.legacy().join("window.json"), b"window A");
+            private_directory(&d.legacy().join("undo/gitcraft-undo-bad.json")).unwrap();
+            assert!(d.migrate().is_err());
+            let other = home.path().join("other/GitCraft");
+            put(&other.join("undo/gitcraft-undo-new.json"), b"history B");
+            d.legacy = Some(other);
+            assert!(d.migrate().is_err());
+            assert_eq!(fs::read(d.state.join("window.json")).unwrap(), b"window A");
+            assert!(!d.state.join("undo/gitcraft-undo-new.json").exists());
+            assert!(!d.state.join(".legacy-state-migrated").exists());
+        }
+
+        #[test]
         fn interrupted_settings_pair_still_imports_its_recovery_backup() {
             let home = tempfile::tempdir().unwrap();
             let d = dirs(home.path());
             put(&d.legacy().join("settings.json"), b"damaged");
             put(&d.legacy().join("settings.json.bak"), b"{\"settings\":{\"zoom\":1.5}}");
             // Simulate interruption after publishing the primary but before its backup.
-            put(&d.config.join(".legacy-settings-selected"), b"1\n");
+            private_directory(&d.config).unwrap();
+            select_source(&d.config.join(".legacy-settings-selected"), d.legacy()).unwrap();
             put(&d.config.join("settings.json"), b"damaged");
             d.migrate().unwrap();
             assert_eq!(crate::settings_file::load(&d.config.join("settings.json")).unwrap()["settings"]["zoom"], 1.5);
+        }
+
+        #[test]
+        fn interrupted_import_rejects_a_replacement_directory_at_the_same_path() {
+            let home = tempfile::tempdir().unwrap();
+            let d = dirs(home.path());
+            put(&d.legacy().join("settings.json"), b"source A");
+            private_directory(&d.legacy().join("settings.json.bak")).unwrap();
+            assert!(d.migrate().is_err());
+            fs::rename(d.legacy(), home.path().join("original-source")).unwrap();
+            put(&d.legacy().join("settings.json.bak"), b"{\"profile\":\"B backup\"}");
+            assert!(d.migrate().is_err());
+            assert!(!d.config.join("settings.json.bak").exists());
+            assert!(!d.config.join(".legacy-settings-migrated").exists());
+        }
+
+        #[test]
+        fn source_aliases_resume_and_unverified_selection_records_require_recovery() {
+            let home = tempfile::tempdir().unwrap();
+            let mut d = dirs(home.path());
+            put(&d.legacy().join("settings.json"), b"{}");
+            private_directory(&d.legacy().join("settings.json.bak")).unwrap();
+            assert!(d.migrate().is_err());
+            fs::remove_dir(d.legacy().join("settings.json.bak")).unwrap();
+            put(&d.legacy().join("settings.json.bak"), b"{\"profile\":\"A\"}");
+            let alias = home.path().join("source-alias");
+            std::os::unix::fs::symlink(d.legacy(), &alias).unwrap();
+            d.legacy = Some(alias);
+            d.migrate().unwrap();
+            assert_eq!(fs::read(d.config.join("settings.json.bak")).unwrap(), b"{\"profile\":\"A\"}");
+
+            let home = tempfile::tempdir().unwrap();
+            let d = dirs(home.path());
+            put(&d.legacy().join("settings.json.bak"), b"{\"profile\":\"unverified\"}");
+            put(&d.config.join("settings.json"), b"partial unknown source");
+            put(&d.config.join(".legacy-settings-selected"), b"1\n");
+            assert!(d.migrate().is_err());
+            assert!(!d.config.join("settings.json.bak").exists());
         }
 
         #[test]

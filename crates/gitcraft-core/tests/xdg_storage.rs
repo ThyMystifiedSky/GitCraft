@@ -11,7 +11,8 @@ use std::path::Path;
 use std::process::Command;
 
 fn git(repo: &Path, args: &[&str]) -> String {
-    let result = Command::new("git").current_dir(repo).args(args).output().unwrap();
+    let result = Command::new("git").current_dir(repo).args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1").output().unwrap();
     assert!(result.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&result.stderr));
     String::from_utf8(result.stdout).unwrap().trim().to_owned()
 }
@@ -44,13 +45,18 @@ fn migrated_profile_retains_real_undo_and_is_shared_with_agent_hooks() {
 
     let legacy = root.join("home/GitCraft");
     fs::create_dir(&legacy).unwrap();
+    fs::set_permissions(&legacy, fs::Permissions::from_mode(0o700)).unwrap();
     // Move a real production snapshot into the old location to model an upgrade.
     fs::rename(root.join("old-state/gitcraft/undo"), legacy.join("undo")).unwrap();
+    fs::set_permissions(legacy.join("undo"), fs::Permissions::from_mode(0o700)).unwrap();
     let undo = fs::read_dir(legacy.join("undo")).unwrap().next().unwrap().unwrap().path();
     let original_undo = fs::read(&undo).unwrap();
     let settings = json!({"settings": {"zoom": 1.5}, "drafts": {"/fixture": "keep this draft"}, "future": [1, 2, 3]});
     fs::write(legacy.join("settings.json"), serde_json::to_vec(&settings).unwrap()).unwrap();
     fs::write(legacy.join("settings.json.bak"), b"{\"settings\":{}}").unwrap();
+    for file in ["settings.json", "settings.json.bak"] {
+        fs::set_permissions(legacy.join(file), fs::Permissions::from_mode(0o600)).unwrap();
+    }
     let original_settings = fs::read(legacy.join("settings.json")).unwrap();
 
     launch(root, "migrate");
@@ -109,6 +115,41 @@ fn xdg_undo_does_not_prune_legacy_or_other_profiles_pins() {
 }
 
 #[test]
+fn explicit_legacy_pin_retirement_preserves_active_and_supported_owners() {
+    let fixture = profile();
+    let root = fixture.path();
+    launch(root, "seed");
+    let repo = root.join("repo");
+    let active = git(&repo, &["commit-tree", "HEAD^{tree}", "-m", "Active Undo target"]);
+    let obsolete = git(&repo, &["commit-tree", "HEAD^{tree}", "-m", "Retired legacy target"]);
+    let supported = git(&repo, &["commit-tree", "HEAD^{tree}", "-m", "Supported legacy target"]);
+    git(&repo, &["-c", "tag.gpgsign=false", "tag", "retirement-target", &active]);
+    // A real history save publishes the active profile's pins before legacy retirement.
+    launch(root, "retirement-save");
+    let snapshot = fs::read_dir(root.join("state/gitcraft/undo")).unwrap().next().unwrap().unwrap().file_name();
+    let key = snapshot.to_str().unwrap().strip_prefix("gitcraft-undo-").unwrap().strip_suffix(".json").unwrap();
+    let prefix = format!("refs/gitcraft/undo/{key}/");
+    for oid in [&active, &obsolete] { git(&repo, &["update-ref", &format!("{prefix}{oid}"), oid]); }
+    let other_key = if key == "0000000000000000" { "1111111111111111" } else { "0000000000000000" };
+    let supported_pin = format!("refs/gitcraft/undo/{other_key}/{supported}");
+    git(&repo, &["update-ref", &supported_pin, &supported]);
+    let inventory = git(&repo, &["for-each-ref", "--format=%(refname) %(objectname)", &prefix]);
+    // These are the explicit, expected-object deletes documented in STORAGE.md. Other
+    // owners' namespaces are neither selected nor automatically retired by GitCraft.
+    for line in inventory.lines() {
+        let (reference, expected) = line.split_once(' ').unwrap();
+        git(&repo, &["update-ref", "--no-deref", "-d", reference, expected]);
+    }
+    assert!(git(&repo, &["for-each-ref", "--format=%(refname)", &prefix]).is_empty());
+    git(&repo, &["gc", "--prune=now"]);
+    assert_eq!(git(&repo, &["cat-file", "-t", &active]), "commit");
+    assert_eq!(git(&repo, &["rev-parse", &supported_pin]), supported);
+    assert!(!Command::new("git").current_dir(&repo).args(["cat-file", "-e", &obsolete]).output().unwrap().status.success());
+    launch(root, "retirement-replay");
+    assert_eq!(git(&repo, &["rev-parse", "refs/tags/retirement-target"]), active);
+}
+
+#[test]
 fn undo_and_redo_refuse_replaced_tags() {
     let fixture = profile();
     launch(fixture.path(), "seed");
@@ -123,6 +164,14 @@ fn storage_child() {
     let repo_name = repo.to_str().unwrap();
     let phase = std::env::var("GITCRAFT_TEST_STORAGE_PHASE").unwrap();
     match phase.as_str() {
+        "retirement-save" => {
+            let result = Engine::default().perform(repo_name, Action::DeleteTag { name: "retirement-target".into() });
+            assert!(result.ok, "{}", result.message);
+        }
+        "retirement-replay" => {
+            let result = Engine::default().perform(repo_name, Action::Undo);
+            assert!(result.ok, "{}", result.message);
+        }
         "rootless" => {
             paths::migrate().unwrap();
             assert!(!paths::config_dir().join("settings.json").exists());

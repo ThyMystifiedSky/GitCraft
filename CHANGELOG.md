@@ -213,6 +213,8 @@ This file records notable changes to GitCraft. It follows [Keep a Changelog](htt
 
 ### Fixed
 
+- A resumed Linux migration verifies its original source before importing missing files, preventing settings or history from being mixed across profiles after a source change. ([#204](https://github.com/ThyMystifiedSky/GitCraft/pull/204))
+- Reconnecting or removing agent hooks preserves sibling Claude commands and Codex profile notifications, comments, and other settings. Invalid Codex TOML is left unchanged. ([#204](https://github.com/ThyMystifiedSky/GitCraft/pull/204))
 - Undo and Redo refuse to delete a tag that has been replaced since the recorded action. Linux XDG profiles keep separate Undo object pins, so saving one history does not release another profile's or an older installation's recovery objects. ([#204](https://github.com/ThyMystifiedSky/GitCraft/pull/204))
 - After a side-by-side GitCraft upgrade, Preferences detects agent hooks pointing at a different executable and offers Set up to reconnect them to the current build. ([#204](https://github.com/ThyMystifiedSky/GitCraft/pull/204))
 - On Linux, keep preferences in `~/.config/gitcraft` and application state in `~/.local/state/gitcraft`, honoring XDG directory overrides. Existing preferences, profiles, drafts, window placement and undo history are imported from `~/GitCraft` without replacing newer files or removing the originals. New samples use the XDG data folder, and live agent events use a private runtime folder. ([#204](https://github.com/ThyMystifiedSky/GitCraft/pull/204))
