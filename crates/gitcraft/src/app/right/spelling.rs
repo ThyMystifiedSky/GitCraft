@@ -110,7 +110,17 @@ fn misspellings(dictionary: &Dictionary, text: &str) -> Vec<Range<usize>> {
         .find_iter(text)
         .map(|m| m.range())
         .collect();
-    let in_url = |r: &Range<usize>| urls.iter().any(|u| r.start < u.end && u.start < r.end);
+    // Words and their parts come in text order, so one pass over the sorted links finds the
+    // link each one might overlap.
+    let next_url = std::cell::Cell::new(0);
+    let in_url = |r: &Range<usize>| {
+        let mut i = next_url.get();
+        while urls.get(i).is_some_and(|u| u.end <= r.start) {
+            i += 1;
+        }
+        next_url.set(i);
+        urls.get(i).is_some_and(|u| u.start < r.end)
+    };
     let checked = |word: &str| {
         word.len() <= spellbook::MAX_WORD_LEN
             && !word.chars().any(|c| c == '_' || c.is_numeric())
@@ -120,9 +130,16 @@ fn misspellings(dictionary: &Dictionary, text: &str) -> Vec<Range<usize>> {
     for m in words.find_iter(text) {
         let word = m.as_str();
         // A compound the dictionary knows is right even when a part isn't a word on its own,
-        // as "pêle" isn't. Otherwise each part is checked, so a typo inside it still shows.
-        if word.contains(HYPHENS) && !in_url(&m.range()) {
-            let joined = word.replace('\u{2011}', "-");
+        // as "pêle" isn't, and when a number follows it ("pêle-mêle-2"). Otherwise each part
+        // is checked, so a typo inside it still shows.
+        let mut compound = word;
+        while let Some(at) = compound.rfind(HYPHENS)
+            && compound[at..].chars().skip(1).all(char::is_numeric)
+        {
+            compound = &compound[..at];
+        }
+        if compound.contains(HYPHENS) && !in_url(&m.range()) {
+            let joined = compound.replace('\u{2011}', "-");
             if checked(&joined) && dictionary.check(&joined) {
                 continue;
             }
@@ -317,12 +334,12 @@ fn headless_commit_spelling_preserves_unicode_and_suggests_corrections() {
     assert_eq!(marked, ["pêle", "mêel"]);
     // The non-breaking hyphen joins a compound too, and a link joined to a word by a hyphen
     // is still left alone.
-    let message = "Voir pêle\u{2011}mêle, pêle\u{2011}mêel et Voir-https://exemple.test/déppôt";
+    let message = "Voir pêle\u{2011}mêle, pêle-mêle-2, pêle\u{2011}mêel et Voir-https://exemple.test/déppôt http://a.test mal-ecrit";
     let marked: Vec<&str> = misspellings(&french, message)
         .into_iter()
         .map(|r| &message[r])
         .collect();
-    assert_eq!(marked, ["pêle", "mêel"]);
+    assert_eq!(marked, ["pêle", "mêel", "ecrit"]);
     let message = "Use a well-known dependancy";
     let marked: Vec<&str> = misspellings(&dictionary, message)
         .into_iter()
