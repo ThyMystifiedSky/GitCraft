@@ -65,7 +65,7 @@ workspaces-compare-patches-against-the-default-branch = Comparent les patches à
 workspaces-include-squash-and-rebase-merged-changes = Inclure les modifications fusionnées par squash et rebase
 workspaces-enter-the-age-in-whole-days = Saisissez l’âge en jours entiers.
 workspaces-eligible-branches-shown =
-    { $total ->
+    { $shown ->
         [one] { $shown } branche admissible sur { $total }
        *[other] { $shown } branches admissibles sur { $total }
     }
@@ -153,8 +153,8 @@ workspaces-wait-for-the-current-repository-operation = Attendez la fin de l’op
 # While pulling or fetching every repository in a workspace. $action is pull or fetch.
 workspaces-bulk-progress =
     { $action ->
-        [pull] Pull des dépôts ({ $done } sur { $total } terminés)…
-       *[fetch] Récupération des dépôts ({ $done } sur { $total } terminés)…
+        [pull] Pull des dépôts (terminés : { $done } sur { $total })…
+       *[fetch] Récupération des dépôts (terminés : { $done } sur { $total })…
     }
 workspaces-skipped-the-folder-no-longer-contains = { $path } ignoré. Le dossier ne contient plus le dépôt de l’espace de travail.
 # After pulling or fetching every repository in a workspace. $action is pull or fetch; $failed is how many failed.
@@ -163,12 +163,12 @@ workspaces-bulk-done =
         [0]
             { $action ->
                 [pull]
-                    { $total ->
+                    { $done ->
                         [one] { $done } dépôt tiré sur { $total }
                        *[other] { $done } dépôts tirés sur { $total }
                     }
                *[fetch]
-                    { $total ->
+                    { $done ->
                         [one] { $done } dépôt récupéré sur { $total }
                        *[other] { $done } dépôts récupérés sur { $total }
                     }
@@ -176,12 +176,12 @@ workspaces-bulk-done =
        *[other]
             { $action ->
                 [pull]
-                    { $total ->
+                    { $done ->
                         [one] { $done } dépôt tiré sur { $total } ; { $failed } en échec
                        *[other] { $done } dépôts tirés sur { $total } ; { $failed } en échec
                     }
                *[fetch]
-                    { $total ->
+                    { $done ->
                         [one] { $done } dépôt récupéré sur { $total } ; { $failed } en échec
                        *[other] { $done } dépôts récupérés sur { $total } ; { $failed } en échec
                     }
@@ -194,7 +194,7 @@ workspaces-copy-summary = Copier le résumé
 workspaces-copy-the-time-operation-and-result = Copier l’heure, l’opération et le résultat de chaque entrée correspondante. Les commandes, la sortie et les chemins des dépôts sont omis.
 # How many log entries the filter shows.
 workspaces-entries-shown =
-    { $count ->
+    { $shown ->
         [one] { $shown } entrée sur { $count }
        *[other] { $shown } entrées sur { $count }
     }
@@ -259,8 +259,11 @@ workspaces-repository-count =
 # How many repositories a workspace has, and how many of their folders are missing.
 workspaces-repository-count-missing =
     { $count ->
-        [one] { $count } dépôt · { $missing } manquant
-       *[other] { $count } dépôts · { $missing } manquants
+        [one] { $count } dépôt
+       *[other] { $count } dépôts
+    } · { $missing ->
+        [one] { $missing } manquant
+       *[other] { $missing } manquants
     }
 workspaces-delete-workspace = Supprimer l’espace de travail
 workspaces-export-workspace = Exporter l’espace de travail

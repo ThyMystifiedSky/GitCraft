@@ -183,8 +183,8 @@ panels-stash-conflicts-resolved = Conflits de stash résolus
 # While recovering from a conflict, how many of the paths are in each state. $scope is stash or conflict.
 panels-recovery-summary =
     { $scope ->
-        [stash] Chemins du stash · { $unresolved } non résolus · { $staged } indexés · { $unstaged } non indexés
-       *[conflict] Chemins en conflit · { $unresolved } non résolus · { $staged } indexés · { $unstaged } non indexés
+        [stash] Chemins du stash · non résolus : { $unresolved } · indexés : { $staged } · non indexés : { $unstaged }
+       *[conflict] Chemins en conflit · non résolus : { $unresolved } · indexés : { $staged } · non indexés : { $unstaged }
     }
 panels-retained-stash = Stash conservé · { $sha } · { $message }
 panels-check-stashes-for-the-copy-git = Consultez les stashes pour la copie enregistrée par Git après le conflit.

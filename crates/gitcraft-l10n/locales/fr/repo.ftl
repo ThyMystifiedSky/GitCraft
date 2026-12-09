@@ -244,12 +244,12 @@ repo-cancel-rebase = Annuler le rebase
 repo-reset = Réinitialiser
 repo-autosquash = Autosquash
 repo-commits-kept =
-    { $total ->
+    { $kept ->
         [one] { $kept } commit conservé sur { $total }
        *[other] { $kept } commits conservés sur { $total }
     }
 repo-commits-kept-first-picked =
-    { $total ->
+    { $kept ->
         [one] { $kept } commit conservé sur { $total } · le premier commit sera choisi car il n’a pas de commit antérieur avec lequel le combiner
        *[other] { $kept } commits conservés sur { $total } · le premier commit sera choisi car il n’a pas de commit antérieur avec lequel le combiner
     }
@@ -464,17 +464,17 @@ repo-cloning-repositories =
        *[other] Clonage de { $count } dépôts…
     }
 repo-cloned-but-workspace-changed =
-    { $total ->
+    { $count ->
         [one] { $count } dépôt cloné sur { $total }, mais l’espace de travail a changé entre-temps. Clones : { $locations }
        *[other] { $count } dépôts clonés sur { $total }, mais l’espace de travail a changé entre-temps. Clones : { $locations }
     }
 repo-cloned-of-total =
-    { $total ->
+    { $count ->
         [one] { $count } dépôt cloné sur { $total }
        *[other] { $count } dépôts clonés sur { $total }
     }
 repo-cloned-of-total-with-errors =
-    { $total ->
+    { $count ->
         [one] { $count } dépôt cloné sur { $total }. { $errors }
        *[other] { $count } dépôts clonés sur { $total }. { $errors }
     }

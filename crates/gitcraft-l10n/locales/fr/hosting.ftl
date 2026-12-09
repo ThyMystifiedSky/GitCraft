@@ -218,7 +218,7 @@ hosting-some-workspace-repositories-could-not-be = Certains dépôts de l’espa
 hosting-could-not-read-this-workspace-refresh = Impossible de lire cet espace de travail. Actualisez pour réessayer.
 hosting-matching-workspace-repositories = Dépôts correspondants de l’espace de travail…
 hosting-loaded-results-shown =
-    { $total ->
+    { $shown ->
         [one] { $shown } résultat chargé sur { $total }
        *[other] { $shown } résultats chargés sur { $total }
     }

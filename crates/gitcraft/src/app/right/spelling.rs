@@ -93,33 +93,46 @@ struct Correction {
 
 fn misspellings(dictionary: &Dictionary, text: &str) -> Vec<Range<usize>> {
     static WORDS: OnceLock<regex::Regex> = OnceLock::new();
+    static URLS: OnceLock<regex::Regex> = OnceLock::new();
+    const HYPHENS: [char; 2] = ['-', '\u{2011}'];
     // Chinese and Japanese don't separate words with spaces, and no dictionary here covers
     // them or Korean, so their characters are never checked. They also end a word, as in
-    // "修复Git仓库", so the Latin text beside them is still checked. Hyphens join the parts of
-    // a compound such as "pêle-mêle" or "well-known" into one match.
+    // "修复Git仓库", so the Latin text beside them is still checked. A hyphen, or the
+    // non-breaking hyphen French text may use, joins the parts of a compound such as
+    // "pêle-mêle" or "well-known" into one match.
     let words = WORDS.get_or_init(|| {
-        regex::Regex::new(r"https?://[^\s]+|(?:[[\p{L}\p{M}\p{N}_]--[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]]+(?:['’][\p{L}\p{M}--[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]]+)*)(?:-[[\p{L}\p{M}\p{N}_]--[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]]+(?:['’][\p{L}\p{M}--[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]]+)*)*").unwrap()
+        regex::Regex::new(r"(?:[[\p{L}\p{M}\p{N}_]--[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]]+(?:['’][\p{L}\p{M}--[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]]+)*)(?:[-\u{2011}][[\p{L}\p{M}\p{N}_]--[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]]+(?:['’][\p{L}\p{M}--[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]]+)*)*").unwrap()
     });
+    let text = &text[..text.floor_char_boundary(32 * 1024)];
+    // Links are never checked, even when a hyphen joins one to the word before it.
+    let urls: Vec<Range<usize>> = URLS
+        .get_or_init(|| regex::Regex::new(r"https?://[^\s]+").unwrap())
+        .find_iter(text)
+        .map(|m| m.range())
+        .collect();
+    let in_url = |r: &Range<usize>| urls.iter().any(|u| r.start < u.end && u.start < r.end);
     let checked = |word: &str| {
         word.len() <= spellbook::MAX_WORD_LEN
             && !word.chars().any(|c| c == '_' || c.is_numeric())
             && !word.chars().all(char::is_uppercase)
     };
-    let text = &text[..text.floor_char_boundary(32 * 1024)];
     let mut marked = Vec::new();
     for m in words.find_iter(text) {
         let word = m.as_str();
         // A compound the dictionary knows is right even when a part isn't a word on its own,
         // as "pêle" isn't. Otherwise each part is checked, so a typo inside it still shows.
-        if word.contains("://") || (word.contains('-') && checked(word) && dictionary.check(word)) {
-            continue;
-        }
-        let mut start = m.start();
-        for part in word.split('-') {
-            if checked(part) && !dictionary.check(part) {
-                marked.push(start..start + part.len());
+        if word.contains(HYPHENS) && !in_url(&m.range()) {
+            let joined = word.replace('\u{2011}', "-");
+            if checked(&joined) && dictionary.check(&joined) {
+                continue;
             }
-            start += part.len() + 1;
+        }
+        for part in word.split(HYPHENS) {
+            let start = m.start() + (part.as_ptr() as usize - word.as_ptr() as usize);
+            let range = start..start + part.len();
+            if !in_url(&range) && checked(part) && !dictionary.check(part) {
+                marked.push(range);
+            }
         }
     }
     marked
@@ -301,6 +314,14 @@ fn headless_commit_spelling_preserves_unicode_and_suggests_corrections() {
         .map(|r| &message[r])
         .collect();
     // "pêle" is only a word inside "pêle-mêle", so a misspelled compound marks both parts.
+    assert_eq!(marked, ["pêle", "mêel"]);
+    // The non-breaking hyphen joins a compound too, and a link joined to a word by a hyphen
+    // is still left alone.
+    let message = "Voir pêle\u{2011}mêle, pêle\u{2011}mêel et Voir-https://exemple.test/déppôt";
+    let marked: Vec<&str> = misspellings(&french, message)
+        .into_iter()
+        .map(|r| &message[r])
+        .collect();
     assert_eq!(marked, ["pêle", "mêel"]);
     let message = "Use a well-known dependancy";
     let marked: Vec<&str> = misspellings(&dictionary, message)

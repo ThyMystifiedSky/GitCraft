@@ -30,7 +30,7 @@ prefs-close = Fermer
 prefs-imported-workspace = Espace de travail importé
 prefs-workspace-name = Nom de l’espace de travail
 prefs-of-folders-selected =
-    { $total ->
+    { $count ->
         [one] { $count } dossier sélectionné sur { $total }
        *[other] { $count } dossiers sélectionnés sur { $total }
     }

@@ -123,8 +123,16 @@ graph-search-match-count =
 # The selected search result and how many commits match. $scope is loaded or all, as above.
 graph-search-match-position =
     { $scope ->
-        [loaded] { $position } sur { $count } résultats chargés
-       *[all] { $position } sur { $count } résultats
+        [loaded]
+            { $count ->
+                [one] { $position } sur { $count } résultat chargé
+               *[other] { $position } sur { $count } résultats chargés
+            }
+       *[all]
+            { $count ->
+                [one] { $position } sur { $count } résultat
+               *[other] { $position } sur { $count } résultats
+            }
     }
 graph-searching-older-commits = Recherche dans les commits plus anciens…
 graph-search-older-commits = Rechercher dans les commits plus anciens
