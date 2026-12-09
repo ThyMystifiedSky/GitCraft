@@ -129,7 +129,7 @@ Look at long text in the narrowest places: the toolbar, the tabs, the left panel
 1. Add it to `Language` in [crates/gitcraft-l10n/src/lib.rs](../crates/gitcraft-l10n/src/lib.rs). Set its code, its name in its own language, and its place in `Language::OFFERED`, which sets the order Preferences lists it in. `Language::for_tag` matches a system tag by its language subtag; a language written in more than one script, as Chinese is, also needs the script and region rules there.
 2. Create `locales/<code>/` with at least one translated file.
 3. Check the fonts. The bundled fonts cover Latin, Greek and Cyrillic. [fonts.rs](../crates/gitcraft/src/app/fonts.rs) adds the system's CJK fonts and orders the Han forms by the interface language.
-4. Optionally add a spelling dictionary in [spelling.rs](../crates/gitcraft/src/app/right/spelling.rs).
+4. Optionally add a spelling dictionary in [spelling.rs](../crates/gitcraft/src/app/right/spelling.rs). Put its licence beside it in `assets/dictionaries/`, list it in that folder's README, and add the licence files to the RPM `assets` in [crates/gitcraft/Cargo.toml](../crates/gitcraft/Cargo.toml).
 
 The catalog tests fail when a language directory isn't a language GitCraft knows, or when an offered language has no directory.
 

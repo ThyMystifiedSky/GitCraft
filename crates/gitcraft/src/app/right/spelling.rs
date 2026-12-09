@@ -95,22 +95,34 @@ fn misspellings(dictionary: &Dictionary, text: &str) -> Vec<Range<usize>> {
     static WORDS: OnceLock<regex::Regex> = OnceLock::new();
     // Chinese and Japanese don't separate words with spaces, and no dictionary here covers
     // them or Korean, so their characters are never checked. They also end a word, as in
-    // "修复Git仓库", so the Latin text beside them is still checked.
+    // "修复Git仓库", so the Latin text beside them is still checked. Hyphens join the parts of
+    // a compound such as "pêle-mêle" or "well-known" into one match.
     let words = WORDS.get_or_init(|| {
-        regex::Regex::new(r"https?://[^\s]+|[[\p{L}\p{M}\p{N}_]--[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]]+(?:['’][\p{L}\p{M}--[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]]+)*").unwrap()
+        regex::Regex::new(r"https?://[^\s]+|(?:[[\p{L}\p{M}\p{N}_]--[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]]+(?:['’][\p{L}\p{M}--[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]]+)*)(?:-[[\p{L}\p{M}\p{N}_]--[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]]+(?:['’][\p{L}\p{M}--[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]]+)*)*").unwrap()
     });
+    let checked = |word: &str| {
+        word.len() <= spellbook::MAX_WORD_LEN
+            && !word.chars().any(|c| c == '_' || c.is_numeric())
+            && !word.chars().all(char::is_uppercase)
+    };
     let text = &text[..text.floor_char_boundary(32 * 1024)];
-    words
-        .find_iter(text)
-        .filter_map(|m| {
-            let word = m.as_str();
-            let check = word.len() <= spellbook::MAX_WORD_LEN
-                && !word.contains("://")
-                && !word.chars().any(|c| c == '_' || c.is_numeric())
-                && !word.chars().all(char::is_uppercase);
-            (check && !dictionary.check(word)).then(|| m.range())
-        })
-        .collect()
+    let mut marked = Vec::new();
+    for m in words.find_iter(text) {
+        let word = m.as_str();
+        // A compound the dictionary knows is right even when a part isn't a word on its own,
+        // as "pêle" isn't. Otherwise each part is checked, so a typo inside it still shows.
+        if word.contains("://") || (word.contains('-') && checked(word) && dictionary.check(word)) {
+            continue;
+        }
+        let mut start = m.start();
+        for part in word.split('-') {
+            if checked(part) && !dictionary.check(part) {
+                marked.push(start..start + part.len());
+            }
+            start += part.len() + 1;
+        }
+    }
+    marked
 }
 
 pub(super) enum Field {
@@ -283,4 +295,17 @@ fn headless_commit_spelling_preserves_unicode_and_suggests_corrections() {
     assert!(french.check("dépôt"));
     assert!(french.check("modifications"));
     assert!(!french.check("déppôt"));
+    let message = "Corrige l’arbre et l'index aujourd’hui, qu’il soit pêle-mêle ou pêle-mêel, voir https://exemple.test/mal-ecrit";
+    let marked: Vec<&str> = misspellings(&french, message)
+        .into_iter()
+        .map(|r| &message[r])
+        .collect();
+    // "pêle" is only a word inside "pêle-mêle", so a misspelled compound marks both parts.
+    assert_eq!(marked, ["pêle", "mêel"]);
+    let message = "Use a well-known dependancy";
+    let marked: Vec<&str> = misspellings(&dictionary, message)
+        .into_iter()
+        .map(|r| &message[r])
+        .collect();
+    assert_eq!(marked, ["dependancy"]);
 }

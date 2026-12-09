@@ -162,7 +162,16 @@ commands-the-git-link-is-missing-the =
     { $path }
 commands-unresolved-conflicts = { " " }· Conflits non résolus
 commands-staged-unstaged-untracked-deleting-these-changes =
-    { $staged } indexé(s) · { $unstaged } non indexé(s) · { $untracked } non suivi(s){ $conflicts }
+    { $staged ->
+        [one] { $staged } indexé
+       *[other] { $staged } indexés
+    } · { $unstaged ->
+        [one] { $unstaged } non indexé
+       *[other] { $unstaged } non indexés
+    } · { $untracked ->
+        [one] { $untracked } non suivi
+       *[other] { $untracked } non suivis
+    }{ $conflicts }
 
     Supprimer ces modifications nécessite une confirmation distincte de suppression forcée.
 commands-no-staged-unstaged-or-untracked-changes = Aucune modification indexée, non indexée ou non suivie. Le dossier et ses fichiers, y compris les fichiers ignorés, seront supprimés.
@@ -194,8 +203,8 @@ commands-remote-url = URL distante
 commands-reading-revisions-and-working-tree = Lecture des révisions et de l’arbre de travail…
 commands-initialize-gitflow = Initialiser Gitflow
 commands-update-gitflow-config = Mettre à jour la configuration Gitflow
-commands-main-master = Main/Master
-commands-develop = Develop
+commands-main-master = Branche principale (main/master)
+commands-develop = Branche de développement (develop)
 commands-feature-prefix = Préfixe des fonctionnalités
 commands-release-prefix = Préfixe des versions
 commands-hotfix-prefix = Préfixe des correctifs
@@ -339,7 +348,7 @@ commands-open-the-pull-request-form-with = Ouvrir le formulaire de pull request 
 commands-branch-actions-2 = Actions de branche…
 commands-checkout-2 = Extraire { $name }
 commands-open-worktree-for = Ouvrir le worktree de { $name }
-commands-squash-merge-into = Squash et fusionner { $branch } dans { $into }
+commands-squash-merge-into = Squasher et fusionner { $branch } dans { $into }
 commands-interactive-rebase-onto = Rebase interactif de { $branch } sur { $onto }
 commands-push-3 = Pousser { $name }
 commands-compare-with-upstream-2 = Comparer avec l’upstream · { $upstream }
@@ -392,7 +401,7 @@ commands-revert-commit = Inverser le commit
 commands-relative-to-parent = Par rapport au parent { $number } : { $sha }{ $summary }
 commands-relative-to-parent-2 = { $action } par rapport au parent { $number } ?
 commands-cherry-pick-merge-against-parent = Appliquer les modifications de la fusion par rapport au parent { $number } ({ $parent }).
-commands-revert-merge-against-parent = Annuler les modifications de la fusion par rapport au parent { $number } ({ $parent }).
+commands-revert-merge-against-parent = Inverser les modifications de la fusion par rapport au parent { $number } ({ $parent }).
 commands-cherry-pick = Cherry-pick
 commands-revert = Inverser
 commands-bisect = Recherche dichotomique

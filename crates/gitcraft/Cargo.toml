@@ -46,6 +46,10 @@ assets = [
   { source = "assets/fonts/LICENSE-DejaVu", dest = "/usr/share/licenses/git-craft/LICENSE-DejaVu", mode = "644", doc = true },
   { source = "assets/fonts/LICENSE-OpenSans", dest = "/usr/share/licenses/git-craft/LICENSE-OpenSans", mode = "644", doc = true },
   { source = "assets/dictionaries/LICENSE-en_US.txt", dest = "/usr/share/licenses/git-craft/LICENSE-en_US.txt", mode = "644", doc = true },
+  { source = "assets/dictionaries/LICENSE-es_ES.md", dest = "/usr/share/licenses/git-craft/LICENSE-es_ES.md", mode = "644", doc = true },
+  { source = "assets/dictionaries/MPL-1.1-es_ES.txt", dest = "/usr/share/licenses/git-craft/MPL-1.1-es_ES.txt", mode = "644", doc = true },
+  { source = "assets/dictionaries/LICENSE-fr_FR.md", dest = "/usr/share/licenses/git-craft/LICENSE-fr_FR.md", mode = "644", doc = true },
+  { source = "assets/dictionaries/MPL-2.0-fr_FR.txt", dest = "/usr/share/licenses/git-craft/MPL-2.0-fr_FR.txt", mode = "644", doc = true },
 ]
 
 # Any git: Fedora and RHEL can't resolve a versioned git requirement, and GitCraft checks for

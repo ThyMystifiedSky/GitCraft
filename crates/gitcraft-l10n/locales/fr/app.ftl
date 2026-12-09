@@ -112,7 +112,7 @@ app-the-sample-is-paused-in-a =
     Choisissez les modifications à conserver ou modifiez directement le résultat. Après avoir résolu le fichier, choisissez Valider et fusionner dans le panneau de commit.
 app-recover-changes-from-a-stash = Récupérer des modifications depuis un stash
 app-expand-stashes-and-select-draft-release =
-    Dépliez les stashes et sélectionnez « Brouillon de notes de version » pour voir la modification enregistrée. Ouvrez son menu et choisissez Réappliquer le stash.
+    Dépliez les stashes et sélectionnez « Draft release note edits » pour voir la modification enregistrée. Ouvrez son menu et choisissez Réappliquer le stash.
 
     La branche actuelle modifie la même ligne. Résolvez notes.txt dans la liste des fichiers en conflit. Vérifiez que les modifications récupérées sont présentes avant de supprimer le stash enregistré.
 app-select-document-the-release-checks-in =

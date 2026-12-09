@@ -75,7 +75,7 @@ hosting-pull-request-tip =
 hosting-view-on = Voir sur { $service }
 hosting-view-pull-request = Voir la pull request
 hosting-load-more-pull-requests = Charger plus de pull requests
-hosting-loading-more = Chargement…
+hosting-loading-more = Chargement de la suite…
 # A section heading in the left panel.
 hosting-issues-heading = TICKETS
 hosting-no-matching-pull-requests = Aucune pull request correspondante.
@@ -100,7 +100,7 @@ hosting-open-in-browser = Ouvrir dans le navigateur
 hosting-server-default = Par défaut du serveur
 hosting-merge-without-squashing = Fusionner sans squash
 hosting-merge-commit = Commit de fusion
-hosting-squash-and-merge = Squash et fusionner
+hosting-squash-and-merge = Squasher et fusionner
 hosting-rebase-and-merge = Rebaser et fusionner
 hosting-fast-forward = Avance rapide
 hosting-rebase-with-merge-commit = Rebaser avec commit de fusion

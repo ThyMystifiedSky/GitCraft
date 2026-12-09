@@ -149,7 +149,14 @@ repo-repository-unavailable = Dépôt indisponible
 repo-repository-unavailable-showing-last-known-detail = Dépôt indisponible. Affichage des derniers détails connus.
 repo-working-tree-clean = Arbre de travail propre
 # How many changes are staged and not staged in a repository.
-repo-staged-and-unstaged = { $staged } indexé(s) · { $unstaged } non indexé(s)
+repo-staged-and-unstaged =
+    { $staged ->
+        [one] { $staged } indexé
+       *[other] { $staged } indexés
+    } · { $unstaged ->
+        [one] { $unstaged } non indexé
+       *[other] { $unstaged } non indexés
+    }
 repo-linked-worktrees =
     { $count ->
         [one] { $count } worktree lié
@@ -282,7 +289,7 @@ repo-unstaging-all-changes = Désindexation de toutes les modifications…
 repo-updating = Mise à jour…
 repo-fetching = Récupération…
 repo-fetching-history = Récupération de l’historique…
-repo-pulling = Pull…
+repo-pulling = Pull en cours…
 repo-pushing = Push en cours…
 repo-pushing-tag = Push de l’étiquette…
 repo-deleting-remote-tag = Suppression de l’étiquette distante…
@@ -362,7 +369,7 @@ repo-removed-orig-backup-files =
         [one] { $count } fichier de sauvegarde .orig supprimé
        *[other] { $count } fichiers de sauvegarde .orig supprimés
     }
-repo-squash-merge-into = Squash et fusionner { $branch } dans { $into }
+repo-squash-merge-into = Squasher et fusionner { $branch } dans { $into }
 
 ## workspace.rs
 

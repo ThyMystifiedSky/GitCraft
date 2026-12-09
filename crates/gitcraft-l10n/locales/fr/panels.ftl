@@ -304,7 +304,14 @@ panels-skip-git-hooks = Ignorer les hooks Git
 panels-add-a-signed-off-by-trailer = Ajouter une ligne Signed-off-by avec votre identité Git
 panels-sign-off-dco = Signer (DCO)
 panels-amend-message-only = Amender uniquement le message
-panels-staged-unstaged-stay = { $staged } indexé(s) · { $unstaged } non indexé(s) restent
+panels-staged-unstaged-stay =
+    { $staged ->
+        [one] { $staged } indexé
+       *[other] { $staged } indexés
+    } · { $unstaged ->
+        [one] { $unstaged } non indexé reste
+       *[other] { $unstaged } non indexés restent
+    }
 panels-commit-includes-the-staged-changes-unstaged = Le commit inclut les modifications indexées. Les modifications non indexées et les fichiers non suivis restent dans le dossier de travail.
 panels-scope = Portée
 panels-waiting-for-git = En attente de Git
