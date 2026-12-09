@@ -408,3 +408,7 @@ core-system-the-worktree-is-locked-or-its = The worktree is locked or its Git li
 core-system-the-worktree-registration-is-ambiguous-or = The worktree registration is ambiguous or redirected.
 core-system-gits-registration-for-this-folder-could = Git's registration for this folder could not be found.
 core-system-the-worktree-was-reconnected-or-locked = The worktree was reconnected or locked. Refresh and try again.
+
+## paths.rs
+
+core-system-runtime-directory-not-private = The runtime directory { $path } must be owned by the current user and have permissions 0700.

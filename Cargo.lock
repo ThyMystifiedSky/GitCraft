@@ -1808,6 +1808,7 @@ dependencies = [
  "portable-pty",
  "regex",
  "reqwest",
+ "rustix 1.1.6",
  "rustls",
  "serde",
  "serde_json",

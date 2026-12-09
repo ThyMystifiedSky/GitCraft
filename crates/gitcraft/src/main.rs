@@ -134,6 +134,10 @@ fn main() {
         }
     };
     if opts.screenshot.is_none() {
+        if let Err(error) = gitcraft_core::paths::migrate() {
+            eprintln!("GitCraft could not migrate its saved preferences and state: {error}");
+            std::process::exit(1);
+        }
         gitcraft_core::diagnostics::install();
     }
     let mut opts = opts;

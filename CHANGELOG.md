@@ -213,6 +213,7 @@ This file records notable changes to GitCraft. It follows [Keep a Changelog](htt
 
 ### Fixed
 
+- On Linux, keep preferences in `~/.config/gitcraft` and application state in `~/.local/state/gitcraft`, honoring XDG directory overrides. Existing preferences, profiles, drafts, window placement and undo history are imported from `~/GitCraft` without replacing newer files or removing the originals. New samples use the XDG data folder, and live agent events use a private runtime folder.
 - The File menu's Quit or Exit item follows the interface language instead of always showing English. ([#200](https://github.com/ThyMystifiedSky/GitCraft/pull/200))
 - Changing the interface language while a checkout, pull or push finishes no longer loses its follow-up, such as the choices for uncommitted changes or the notice of where they were saved. ([#200](https://github.com/ThyMystifiedSky/GitCraft/pull/200))
 - Every installer and package includes the licences of the fonts, icons and spelling dictionaries built into GitCraft, in a `licenses` folder beside the app, or in `/usr/share/licenses/git-craft` for the RPM. ([#200](https://github.com/ThyMystifiedSky/GitCraft/pull/200))

@@ -1,5 +1,5 @@
-//! Preferences, open tabs and drafts, kept in the `settings.json` GitCraft has always
-//! used, so earlier installations keep their preferences.
+//! Preferences, open tabs and drafts, kept in `settings.json` in the application config folder.
+//! Startup migrates earlier installations before opening this store.
 //!
 //! The document is held as JSON and only the keys this interface knows are read or changed:
 //! everything else (drafts, profiles, preferences from other versions) is written back
@@ -54,7 +54,7 @@ fn modified(path: &std::path::Path) -> Option<SystemTime> {
 }
 
 pub fn file() -> PathBuf {
-    gitcraft_core::sample::data_dir().join("settings.json")
+    gitcraft_core::paths::config_dir().join("settings.json")
 }
 
 impl Store {

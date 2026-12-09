@@ -29,6 +29,7 @@ pub mod manage;
 pub mod metrics;
 pub mod operation;
 pub mod pagination;
+pub mod paths;
 pub mod prefs;
 pub mod credential_status;
 pub mod process_tree;

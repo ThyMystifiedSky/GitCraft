@@ -55,8 +55,9 @@ def launch(cmd, repo, extra=None, timeout=60):
     out = os.path.join(home, "bench.txt")
     # Preferences for the native build's isolated profile, from $GCBENCH_SETTINGS (JSON).
     if os.environ.get("GCBENCH_SETTINGS"):
-        os.makedirs(os.path.join(home, "GitCraft"), exist_ok=True)
-        with open(os.path.join(home, "GitCraft", "settings.json"), "w") as f:
+        config = os.path.join(home, ".config", "gitcraft")
+        os.makedirs(config, exist_ok=True)
+        with open(os.path.join(config, "settings.json"), "w") as f:
             f.write(json.dumps({"settings": json.loads(os.environ["GCBENCH_SETTINGS"])}))
     env = env_for(home, out)
     env.update(extra or {})

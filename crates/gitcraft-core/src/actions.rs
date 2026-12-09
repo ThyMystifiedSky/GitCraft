@@ -481,7 +481,7 @@ impl UndoStore {
         if !dir.ok { return None; }
         let path = Path::new(dir.stdout.trim()).canonicalize().ok()?;
         let key = crate::files::content_token(Some(path.to_string_lossy().as_bytes()));
-        let local = if cfg!(test) { path } else { crate::sample::data_dir().join("undo") };
+        let local = if cfg!(test) { path } else { crate::paths::state_dir().join("undo") };
         Some(Self { file: local.join(format!("gitcraft-undo-{key}.json")), refs: format!("refs/gitcraft/undo/{key}/") })
     }
 

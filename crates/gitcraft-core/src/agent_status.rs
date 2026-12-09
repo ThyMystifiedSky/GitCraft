@@ -2,7 +2,7 @@
 //!
 //! GitCraft installs small hooks into the agents that support them (Claude Code hooks in `settings.json`, Codex's
 //! `notify` program in `config.toml`). A hook runs `gitcraft --agent-event <agent>`, which records the session's
-//! state as a file in `<data dir>/agent-status`, and the Agents view reads those files.
+//! state as a file in `<runtime dir>/agent-status`, and the Agents view reads those files.
 //!
 //! A Claude Code permission request is recorded as well, and the hook then waits a while for GitCraft's Allow or
 //! Deny. Without an answer it says nothing, so Claude Code asks in its own terminal as usual.
@@ -50,8 +50,8 @@ fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
-pub fn status_dir() -> PathBuf {
-    crate::sample::data_dir().join("agent-status")
+pub fn status_dir() -> std::io::Result<PathBuf> {
+    Ok(crate::paths::runtime_dir()?.join("agent-status"))
 }
 
 /// A file name from a session id: letters, digits, `-` and `_` only.
@@ -73,7 +73,7 @@ fn write_state(dir: &Path, state: &AgentState) {
 
 /// The live sessions (newest first); old ones are cleaned up.
 pub fn read_all() -> Vec<AgentState> {
-    read_in(&status_dir())
+    status_dir().map(|dir| read_in(&dir)).unwrap_or_default()
 }
 
 fn read_in(dir: &Path) -> Vec<AgentState> {
@@ -96,7 +96,7 @@ fn read_in(dir: &Path) -> Vec<AgentState> {
 
 /// Answer a permission request shown in GitCraft.
 pub fn answer(session: &str, request: &str, allow: bool) -> Result<(), String> {
-    let dir = status_dir();
+    let dir = status_dir().map_err(|error| error.to_string())?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let body = json!({ "id": request, "allow": allow });
     std::fs::write(dir.join(format!("{}.answer", safe(session))), body.to_string()).map_err(|e| e.to_string())
@@ -105,7 +105,13 @@ pub fn answer(session: &str, request: &str, allow: bool) -> Result<(), String> {
 /// `gitcraft --agent-event <agent> [payload]`: what a hook reports. `stdin` is the hook's input (Claude Code); Codex
 /// passes its payload as the last argument. Returns what to print for the agent (a permission decision), if anything.
 pub fn handle_event(agent: &str, payload: &str) -> Option<String> {
-    handle_event_in(&status_dir(), agent, payload, ANSWER_WITHIN)
+    match status_dir() {
+        Ok(dir) => handle_event_in(&dir, agent, payload, ANSWER_WITHIN),
+        Err(error) => {
+            eprintln!("GitCraft could not access agent status: {error}");
+            None
+        }
+    }
 }
 
 fn handle_event_in(dir: &Path, agent: &str, payload: &str, wait: Duration) -> Option<String> {
