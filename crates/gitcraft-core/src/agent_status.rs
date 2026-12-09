@@ -282,18 +282,18 @@ fn codex_config(config_dir: Option<&str>) -> PathBuf {
     .join("config.toml")
 }
 
-fn read_codex(file: &Path) -> Result<Option<toml_edit::DocumentMut>, String> {
+fn read_codex(file: &Path) -> Result<Option<toml_edit::Document<String>>, String> {
     let text = match std::fs::read_to_string(file) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(tr!("core-ai-could-not-read-codex-config", file = file.display(), error = error)),
     };
-    text.parse::<toml_edit::DocumentMut>().map(Some).map_err(|error| tr!("core-ai-invalid-codex-config", file = file.display(), error = error))
+    toml_edit::Document::parse(text).map(Some).map_err(|error| tr!("core-ai-invalid-codex-config", file = file.display(), error = error))
 }
 
 /// Only GitCraft's top-level command belongs to this integration. Profile tables, similarly
 /// named keys, and another program's top-level notification remain the user's configuration.
-fn codex_notify_program(document: &toml_edit::DocumentMut) -> Option<&str> {
+fn codex_notify_program(document: &toml_edit::Table) -> Option<&str> {
     let command = document.get("notify")?.as_array()?;
     if command.len() != 3 || command.get(1)?.as_str() != Some(MARKER) || command.get(2)?.as_str() != Some("codex") {
         return None;
@@ -305,14 +305,14 @@ fn codex_notify_program(document: &toml_edit::DocumentMut) -> Option<&str> {
 pub fn codex_installed(config_dir: Option<&str>) -> bool {
     let Ok(exe) = std::env::current_exe() else { return false };
     let Ok(Some(document)) = read_codex(&codex_config(config_dir)) else { return false };
-    codex_notify_program(&document) == Some(exe.to_string_lossy().as_ref())
+    codex_notify_program(document.as_table()) == Some(exe.to_string_lossy().as_ref())
 }
 
 /// Make GitCraft Codex's notify program. Codex has one; another program already there is left in place.
 pub fn install_codex(config_dir: Option<&str>) -> Result<(), String> {
     let file = codex_config(config_dir);
-    let mut document = read_codex(&file)?.unwrap_or_default();
-    if document.contains_key("notify") && codex_notify_program(&document).is_none() {
+    let mut document = read_codex(&file)?.map(toml_edit::Document::into_mut).unwrap_or_default();
+    if document.contains_key("notify") && codex_notify_program(document.as_table()).is_none() {
         return Err(tr!("core-ai-codex-already-runs-another-notify-program").into());
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().into_owned();
@@ -335,10 +335,20 @@ pub fn install_codex(config_dir: Option<&str>) -> Result<(), String> {
 /// Stop being Codex's notify program.
 pub fn uninstall_codex(config_dir: Option<&str>) -> Result<(), String> {
     let file = codex_config(config_dir);
-    let Some(mut document) = read_codex(&file)? else { return Ok(()) };
-    if codex_notify_program(&document).is_none() { return Ok(()); }
-    document.remove("notify");
-    crate::files::write_replacing(&file, document.to_string().as_bytes()).map_err(|e| e.to_string())
+    let Some(document) = read_codex(&file)? else { return Ok(()) };
+    if codex_notify_program(document.as_table()).is_none() { return Ok(()); }
+    // The parser supplies the complete assignment spans, including multiline arrays.
+    // Cutting only its physical lines preserves standalone headers, CRLF and all other bytes.
+    let text = document.raw();
+    let (key, value) = document.as_table().get_key_value("notify").expect("validated GitCraft notify");
+    let key_start = key.span().expect("parsed notify key").start;
+    let value_end = value.span().expect("parsed notify value").end;
+    let mut start = text[..key_start].rfind('\n').map_or(0, |at| at + 1);
+    if start == 0 && text.starts_with('\u{feff}') { start = '\u{feff}'.len_utf8(); }
+    let end = text[value_end..].find('\n').map_or(text.len(), |at| value_end + at + 1);
+    let mut body = text.to_owned();
+    body.replace_range(start..end, "");
+    crate::files::write_replacing(&file, body.as_bytes()).map_err(|error| error.to_string())
 }
 
 #[cfg(test)]
@@ -467,6 +477,7 @@ mod tests {
         uninstall_codex(Some(config)).unwrap();
         let removed = std::fs::read_to_string(&file).unwrap();
         assert!(!codex_installed(Some(config)));
+        assert!(removed.contains("# keep header"));
         assert!(removed.ends_with(profiles));
         assert!(removed.contains("notify_backup = 'keep'"));
         install_codex(Some(config)).unwrap();
@@ -488,6 +499,25 @@ mod tests {
         assert!(install_codex(Some(config)).is_err());
         assert!(uninstall_codex(Some(config)).is_err());
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "invalid = [");
+    }
+
+    #[test]
+    fn codex_removal_preserves_standalone_comments_and_original_line_endings() {
+        for (before, assignment, after) in [
+            ("\u{feff}", "  \"notify\" = ['/old/gitcraft', '--agent-event', 'codex']\n", "# model\nmodel='keep'\n"),
+            ("model='keep'\r\n# standalone note\r\n", "notify = [\r\n '/old/gitcraft', # program\r\n '--agent-event', 'codex',\r\n] # owned inline\r\n", "# profile\r\n[profiles.work]\r\nnotify=['foreign']\r\n"),
+            ("# shared header\n", "notify=['/old/gitcraft','--agent-event','codex']", ""),
+            ("# shared header\n", "notify=['/old/gitcraft','--agent-event','codex']\n", "\n# footer\n"),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let file = dir.path().join("config.toml");
+            std::fs::write(&file, format!("{before}{assignment}{after}")).unwrap();
+            let expected = format!("{before}{after}");
+            uninstall_codex(dir.path().to_str()).unwrap();
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), expected);
+            uninstall_codex(dir.path().to_str()).unwrap();
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), expected);
+        }
     }
 
     #[test]

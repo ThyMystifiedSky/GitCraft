@@ -213,6 +213,9 @@ This file records notable changes to GitCraft. It follows [Keep a Changelog](htt
 
 ### Fixed
 
+- Concurrent Linux upgrades use one resumable config/state import, preserve existing destination entries, and keep source reads bound to the selected directories. Later launches can forward to an existing window without requiring access to an unused profile. ([#204](https://github.com/ThyMystifiedSky/GitCraft/pull/204))
+- Preferences recovery coordinates with other windows without blocking GUI reload indefinitely. Unrecoverable files remain intact instead of being replaced with startup defaults. ([#204](https://github.com/ThyMystifiedSky/GitCraft/pull/204))
+- Linux Undo ownership follows its backing directory across aliases and renames, and independent copies receive separate ownership. Corrupt identity/history files are reported without overwriting them or pruning another store's recovery objects. ([#204](https://github.com/ThyMystifiedSky/GitCraft/pull/204))
 - A resumed Linux migration verifies its original source before importing missing files, preventing settings or history from being mixed across profiles after a source change. ([#204](https://github.com/ThyMystifiedSky/GitCraft/pull/204))
 - Reconnecting or removing agent hooks preserves sibling Claude commands and Codex profile notifications, comments, and other settings. Invalid Codex TOML is left unchanged. ([#204](https://github.com/ThyMystifiedSky/GitCraft/pull/204))
 - Undo and Redo refuse to delete a tag that has been replaced since the recorded action. Linux XDG profiles keep separate Undo object pins, so saving one history does not release another profile's or an older installation's recovery objects. ([#204](https://github.com/ThyMystifiedSky/GitCraft/pull/204))

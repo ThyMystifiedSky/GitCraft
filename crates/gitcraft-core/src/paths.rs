@@ -15,6 +15,8 @@ struct Directories {
     legacy: Option<PathBuf>,
     #[cfg(target_os = "linux")]
     runtime: Option<PathBuf>,
+    #[cfg(target_os = "linux")]
+    fallback_home: Option<PathBuf>,
 }
 
 fn directories() -> &'static Directories {
@@ -23,10 +25,16 @@ fn directories() -> &'static Directories {
         #[cfg(target_os = "linux")]
         {
             // home_dir also consults the password database when HOME is not available.
-            let home = std::env::home_dir().filter(|path| path.is_absolute()).unwrap_or_else(|| {
-                std::env::temp_dir().join(format!("gitcraft-{}", rustix::process::geteuid().as_raw()))
+            let available_home = std::env::home_dir().filter(|path| path.is_absolute());
+            let fallback = available_home.is_none();
+            let home = available_home.unwrap_or_else(|| {
+                temporary_dir().join(format!("gitcraft-{}", rustix::process::geteuid().as_raw()))
             });
-            Directories::linux(&home, |name| std::env::var_os(name))
+            let mut directories = Directories::linux(&home, |name| std::env::var_os(name));
+            if fallback && ["XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME"].iter().any(|name| {
+                std::env::var_os(name).map(PathBuf::from).is_none_or(|path| !path.is_absolute())
+            }) { directories.fallback_home = Some(home); }
+            directories
         }
         #[cfg(not(target_os = "linux"))]
         {
@@ -41,13 +49,29 @@ pub fn config_dir() -> PathBuf { directories().config.clone() }
 pub fn state_dir() -> PathBuf { directories().state.clone() }
 pub fn data_dir() -> PathBuf { directories().data.clone() }
 
+#[cfg(target_os = "linux")]
+fn temporary_dir() -> PathBuf {
+    let temporary = std::env::temp_dir();
+    if temporary.is_absolute() { temporary } else { PathBuf::from("/tmp") }
+}
+
 pub(crate) fn prepare_data_dir() -> std::io::Result<PathBuf> {
     let path = data_dir();
     #[cfg(target_os = "linux")]
-    linux::private_directory(&path)?;
+    {
+        directories().prepare_home()?;
+        crate::storage::Directory::create(&path)?;
+    }
     #[cfg(not(target_os = "linux"))]
     std::fs::create_dir_all(&path)?;
     Ok(path)
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn prepare_state_dir() -> std::io::Result<()> {
+    directories().prepare_home()?;
+    crate::storage::Directory::create(&state_dir())?;
+    Ok(())
 }
 
 /// Called before opening preferences or window state, including for a separate repository window.
@@ -64,7 +88,7 @@ pub fn runtime_dir() -> std::io::Result<PathBuf> {
         static ROOT: OnceLock<PathBuf> = OnceLock::new();
         let uid = rustix::process::geteuid().as_raw();
         let root = ROOT.get_or_init(|| {
-            let (root, fallback) = linux::runtime_root(directories().runtime.as_deref(), &std::env::temp_dir(), uid);
+            let (root, fallback) = linux::runtime_root(directories().runtime.as_deref(), &temporary_dir(), uid);
             if fallback {
                 eprintln!("GitCraft: XDG_RUNTIME_DIR is unavailable or not private; using {}.", root.display());
             }
@@ -82,8 +106,8 @@ pub fn runtime_dir() -> std::io::Result<PathBuf> {
 mod linux {
     use super::Directories;
     use std::ffi::OsString;
-    use std::fs::{self, File, OpenOptions};
-    use std::io::{self, Write};
+    use std::fs;
+    use std::io;
     use std::os::unix::fs::{DirBuilderExt, MetadataExt};
     use std::path::{Path, PathBuf};
 
@@ -100,7 +124,13 @@ mod linux {
                 legacy: env("LOCALAPPDATA").or_else(|| env("HOME")).map(PathBuf::from)
                     .filter(|base| base.is_absolute()).map(|base| base.join("GitCraft")),
                 runtime: absolute("XDG_RUNTIME_DIR"),
+                fallback_home: None,
             }
+        }
+
+        pub(super) fn prepare_home(&self) -> io::Result<()> {
+            if let Some(home) = &self.fallback_home { ensure_runtime(home, rustix::process::geteuid().as_raw())?; }
+            Ok(())
         }
 
         pub(super) fn migrate(&self) -> io::Result<()> {
@@ -108,203 +138,21 @@ mod linux {
         }
 
         fn migrate_owned(&self, owner: u32) -> io::Result<()> {
-            self.migrate_into(&self.config, ".legacy-settings-migrated", |legacy| {
-                let primary = self.config.join("settings.json");
-                let backup = self.config.join("settings.json.bak");
-                let selected = self.config.join(".legacy-settings-selected");
-                // A backup alone belongs to the new profile too. A selection record lets an
-                // interrupted import finish its pair, even if it published the primary already.
-                if !exists(&selected)? && (exists(&primary)? || exists(&backup)?) { return Ok(()); }
-                let Some(legacy) = import_source(&selected, legacy, owner)? else { return Ok(()) };
-                if fs::canonicalize(legacy).ok().is_some_and(|old| fs::canonicalize(&self.config).is_ok_and(|new| old == new)) {
-                    return Ok(());
-                }
-                // Coordinate with an older release if it already has a settings lock. Do not
-                // create files in the legacy directory, which may be read-only.
-                let _old_lock = match source_file(&legacy.join("settings.json.lock"), owner)? {
-                    Some(file) => { file.lock_shared()?; Some(file) }
-                    None => None,
-                };
-                let _lock = lock(&self.config.join("settings.json.lock"))?;
-                // Recheck under the same lock used by preference writers.
-                if exists(&selected)? || (!exists(&primary)? && !exists(&backup)?) {
-                    if exists(&legacy.join("settings.json"))? || exists(&legacy.join("settings.json.bak"))? {
-                        select_source(&selected, legacy)?;
-                    }
-                    copy_missing(&legacy.join("settings.json"), &primary, owner)?;
-                    copy_missing(&legacy.join("settings.json.bak"), &backup, owner)?;
-                }
-                Ok(())
-            })?;
-            self.migrate_into(&self.state, ".legacy-state-migrated", |legacy| {
-                let selected = self.state.join(".legacy-state-selected");
-                let legacy = import_source(&selected, legacy, owner)?;
-                let window = self.state.join("window.json");
-                // An older native name already in the destination takes precedence too.
-                copy_missing(&self.state.join("egui-window.json"), &window, owner)?;
-                let Some(legacy) = legacy else { return Ok(()) };
-                select_source(&selected, legacy)?;
-                copy_missing(&legacy.join("window.json"), &window, owner)?;
-                copy_missing(&legacy.join("egui-window.json"), &window, owner)?;
-                for name in ["diagnostics.log", "diagnostics.previous.log"] {
-                    copy_missing(&legacy.join(name), &self.state.join(name), owner)?;
-                }
-                let undo = legacy.join("undo");
-                if source_directory(&undo, owner)? {
-                    for entry in fs::read_dir(&undo)? {
-                        let entry = entry?;
-                        let name = entry.file_name();
-                        let text = name.to_string_lossy();
-                        if text.starts_with("gitcraft-undo-") && text.ends_with(".json") {
-                            copy_missing(&entry.path(), &self.state.join("undo").join(name), owner)?;
-                        }
-                    }
-                }
-                Ok(())
+            self.prepare_home()?;
+            crate::migration::migrate(&self.config, &self.state, self.legacy.as_deref(), owner)
+        }
+
+        #[cfg(test)]
+        fn interrupt(&self, step: &str) -> io::Result<()> {
+            crate::migration::migrate_with(&self.config, &self.state, self.legacy.as_deref(), rustix::process::geteuid().as_raw(), |at| {
+                if at == step { Err(io::Error::from(io::ErrorKind::Interrupted)) } else { Ok(()) }
             })
         }
-
-        fn migrate_into(&self, directory: &Path, marker: &str, import: impl FnOnce(Option<&Path>) -> io::Result<()>) -> io::Result<()> {
-            let marker = directory.join(marker);
-            if exists(&marker)? { return Ok(()); }
-            private_directory(directory)?;
-            let _lock = lock(&directory.join(".migration.lock"))?;
-            if exists(&marker)? { return Ok(()); }
-            import(self.legacy.as_deref())?;
-            mark(&marker)
-        }
     }
 
-    fn exists(path: &Path) -> io::Result<bool> {
-        match path.symlink_metadata() {
-            Ok(_) => Ok(true), // A dangling destination symlink must not be replaced either.
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
-            Err(error) => Err(error),
-        }
-    }
-
-    pub(super) fn private_directory(path: &Path) -> io::Result<()> {
+    #[cfg(test)]
+    fn private_directory(path: &Path) -> io::Result<()> {
         fs::DirBuilder::new().recursive(true).mode(0o700).create(path)
-    }
-
-    fn mark(path: &Path) -> io::Result<()> {
-        if exists(path)? { return Ok(()); }
-        let mut pending = tempfile::NamedTempFile::new_in(path.parent().expect("file has a parent"))?;
-        pending.write_all(b"1\n")?;
-        publish(pending, path)
-    }
-
-    #[derive(serde::Serialize, serde::Deserialize, PartialEq)]
-    struct ImportSource {
-        version: u32,
-        // Native bytes preserve non-UTF-8 Linux paths. Canonicalization permits aliases of
-        // the same source; device/inode detect a replacement directory at the same path.
-        path: Vec<u8>,
-        device: u64,
-        inode: u64,
-    }
-
-    impl ImportSource {
-        fn at(source: &Path) -> io::Result<Self> {
-            let path = fs::canonicalize(source)?;
-            let metadata = fs::metadata(&path)?;
-            Ok(Self { version: 1, path: path.as_os_str().as_encoded_bytes().to_vec(), device: metadata.dev(), inode: metadata.ino() })
-        }
-
-        fn verify(&self, record: &Path) -> io::Result<()> {
-            let saved = fs::read(record)?;
-            if serde_json::from_slice::<Self>(&saved).ok().as_ref() != Some(self) {
-                return Err(io::Error::new(io::ErrorKind::InvalidData,
-                    format!("cannot resume migration with a different or unverified source; see {}", record.display())));
-            }
-            Ok(())
-        }
-    }
-
-    fn import_source<'a>(record: &Path, source: Option<&'a Path>, owner: u32) -> io::Result<Option<&'a Path>> {
-        let pending = exists(record)?;
-        if let Some(source) = source {
-            if source_directory(source, owner)? {
-                if pending { ImportSource::at(source)?.verify(record)?; }
-                return Ok(Some(source));
-            }
-        }
-        if pending {
-            return Err(io::Error::new(io::ErrorKind::NotFound,
-                format!("the source of the interrupted migration is unavailable; see {}", record.display())));
-        }
-        Ok(None)
-    }
-
-    fn select_source(record: &Path, source: &Path) -> io::Result<()> {
-        let source = ImportSource::at(source)?;
-        if !exists(record)? {
-            let mut pending = tempfile::NamedTempFile::new_in(record.parent().expect("file has a parent"))?;
-            pending.write_all(&serde_json::to_vec(&source).map_err(io::Error::other)?)?;
-            publish(pending, record)?;
-        }
-        source.verify(record)
-    }
-
-    fn lock(path: &Path) -> io::Result<File> {
-        use std::os::unix::fs::OpenOptionsExt;
-        let file = OpenOptions::new().create(true).truncate(false).write(true).mode(0o600).open(path)?;
-        file.lock()?;
-        Ok(file)
-    }
-
-    /// Publish a complete, flushed file without replacing a destination made by another writer.
-    fn publish(file: tempfile::NamedTempFile, destination: &Path) -> io::Result<()> {
-        file.as_file().sync_all()?;
-        match file.persist_noclobber(destination) {
-            Ok(_) => File::open(destination.parent().expect("file has a parent"))?.sync_all(),
-            Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
-            Err(error) => Err(error.error),
-        }
-    }
-
-    fn check_source_owner(path: &Path, metadata: &fs::Metadata, owner: u32) -> io::Result<()> {
-        if metadata.uid() != owner || metadata.mode() & 0o022 != 0 {
-            return Err(io::Error::new(io::ErrorKind::PermissionDenied,
-                format!("migration source must be owned by the current user and not writable by other users: {}", path.display())));
-        }
-        Ok(())
-    }
-
-    fn source_directory(path: &Path, owner: u32) -> io::Result<bool> {
-        match fs::metadata(path) {
-            Ok(metadata) if metadata.is_dir() => {
-                check_source_owner(path, &metadata, owner)?;
-                Ok(true)
-            }
-            Ok(_) => Err(io::Error::from(io::ErrorKind::NotADirectory)),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
-            Err(error) => Err(error),
-        }
-    }
-
-    fn source_file(source: &Path, owner: u32) -> io::Result<Option<File>> {
-        match fs::metadata(source) {
-            Ok(metadata) if metadata.is_file() => {},
-            Ok(_) => return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("not a regular file: {}", source.display()))),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(error),
-        }
-        let file = File::open(source)?;
-        let metadata = file.metadata()?;
-        check_source_owner(source, &metadata, owner)?;
-        if !metadata.is_file() { return Err(io::Error::from(io::ErrorKind::InvalidInput)); }
-        Ok(Some(file))
-    }
-
-    fn copy_missing(source: &Path, destination: &Path, owner: u32) -> io::Result<()> {
-        if exists(destination)? { return Ok(()); }
-        let Some(mut source) = source_file(source, owner)? else { return Ok(()) };
-        let parent = destination.parent().expect("file has a parent");
-        private_directory(parent)?;
-        let mut pending = tempfile::NamedTempFile::new_in(parent)?;
-        io::copy(&mut source, &mut pending)?;
-        publish(pending, destination)
     }
 
     fn is_private(path: &Path, uid: u32) -> bool {
@@ -314,7 +162,7 @@ mod linux {
     pub(super) fn runtime_root(base: Option<&Path>, temporary: &Path, uid: u32) -> (PathBuf, bool) {
         match base.filter(|base| base.is_absolute() && is_private(base, uid)) {
             Some(base) => (base.join("gitcraft"), false),
-            None => (temporary.join(format!("gitcraft-runtime-{uid}")), true),
+            None => (if temporary.is_absolute() { temporary } else { Path::new("/tmp") }.join(format!("gitcraft-runtime-{uid}")), true),
         }
     }
 
@@ -333,6 +181,8 @@ mod linux {
     #[cfg(test)]
     mod tests {
         use super::*;
+        use std::fs::File;
+        use crate::storage::Directory;
         use std::os::unix::fs::PermissionsExt;
 
         impl Directories {
@@ -344,6 +194,246 @@ mod linux {
             private_directory(path.parent().unwrap()).unwrap();
             fs::write(path, body).unwrap();
             fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
+        }
+
+        fn seed(source: &Path, profile: &str) {
+            put(&source.join("settings.json"), serde_json::json!({"profile": profile}).to_string().as_bytes());
+            put(&source.join("settings.json.bak"), b"{}");
+            put(&source.join("window.json"), profile.as_bytes());
+            put(&source.join("undo/gitcraft-undo-abc.json"), profile.as_bytes());
+        }
+
+        fn child(home: &Path) -> std::process::Command {
+            let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+            command.args(["--exact", "paths::linux::tests::migration_child", "--nocapture"])
+                .env("GITCRAFT_TEST_MIGRATION_ROOT", home).env_remove("GITCRAFT_TEST_MIGRATION_SOURCE")
+                .stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
+            command
+        }
+
+        fn wait(mut child: std::process::Child) -> std::process::Output {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            while child.try_wait().unwrap().is_none() {
+                if std::time::Instant::now() >= deadline { let _ = child.kill(); break; }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            child.wait_with_output().unwrap()
+        }
+
+        #[test]
+        fn interruptions_preserve_one_choice_across_config_and_state() {
+            for checkpoint in ["first-journal", "selected", "settings.json", "config-complete", "window.json", "gitcraft-undo-abc.json"] {
+                let home = tempfile::tempdir().unwrap();
+                let d = dirs(home.path());
+                seed(d.legacy(), "A");
+                assert!(d.interrupt(checkpoint).is_err(), "checkpoint {checkpoint}");
+                let mut other = dirs(home.path());
+                let source_b = home.path().join("profile-b");
+                seed(&source_b, "B");
+                other.legacy = Some(source_b);
+                assert!(other.migrate().is_err(), "another source cannot finish {checkpoint}");
+                d.migrate().unwrap();
+                assert_eq!(crate::settings_file::load(&d.config.join("settings.json")).unwrap()["profile"], "A");
+                assert_eq!(fs::read(d.state.join("window.json")).unwrap(), b"A");
+                assert_eq!(fs::read(d.state.join("undo/gitcraft-undo-abc.json")).unwrap(), b"A");
+                // Once both endpoints are complete, an environment change must not reimport.
+                other.migrate().unwrap();
+                assert_eq!(fs::read(d.state.join("window.json")).unwrap(), b"A");
+            }
+        }
+
+        #[test]
+        fn completed_domains_can_be_reused_without_their_old_source_components() {
+            let home = tempfile::tempdir().unwrap();
+            let d = dirs(home.path());
+            seed(d.legacy(), "A");
+            put(&d.config.join("settings.json"), b"{\"existing\":true}");
+            put(&d.config.join(".legacy-settings-migrated"), b"1\n");
+            put(&d.config.join(".legacy-settings-selected"), b"1\n");
+            d.migrate().unwrap();
+            assert_eq!(crate::settings_file::load(&d.config.join("settings.json")).unwrap()["existing"], true);
+            assert_eq!(fs::read(d.state.join("window.json")).unwrap(), b"A");
+
+            let home = tempfile::tempdir().unwrap();
+            let d = dirs(home.path());
+            put(&d.legacy().join("settings.json"), b"{\"profile\":\"A\"}");
+            put(&d.legacy().join("undo"), b"unused, not a directory");
+            put(&d.state.join(".legacy-state-migrated"), b"1\n");
+            put(&d.state.join(".legacy-state-selected"), b"1\n");
+            d.migrate().unwrap();
+            assert_eq!(crate::settings_file::load(&d.config.join("settings.json")).unwrap()["profile"], "A");
+        }
+
+        #[test]
+        fn empty_unused_undo_and_read_only_completed_config_do_not_block_resumption() {
+            let home = tempfile::tempdir().unwrap();
+            let d = dirs(home.path());
+            put(&d.legacy().join("settings.json"), b"{}");
+            private_directory(&d.legacy().join("undo")).unwrap();
+            assert!(d.interrupt("config-complete").is_err());
+            fs::remove_dir(d.legacy().join("undo")).unwrap();
+            fs::set_permissions(&d.config, fs::Permissions::from_mode(0o500)).unwrap();
+            let result = d.migrate();
+            fs::set_permissions(&d.config, fs::Permissions::from_mode(0o700)).unwrap();
+            result.unwrap();
+            assert!(d.state.join(".legacy-state-migrated").exists());
+        }
+
+        #[test]
+        fn destination_ownership_and_automatic_fallback_root_are_checked() {
+            let home = tempfile::tempdir().unwrap();
+            let mut d = dirs(home.path());
+            let directory = Directory::create(&d.state).unwrap();
+            assert_eq!(directory.check_uid(rustix::process::geteuid().as_raw().wrapping_add(1)).unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+            let fallback = home.path().join("fallback");
+            private_directory(&fallback).unwrap();
+            fs::set_permissions(&fallback, fs::Permissions::from_mode(0o777)).unwrap();
+            d.fallback_home = Some(fallback.clone());
+            assert!(d.migrate().is_err());
+            assert!(!d.config.exists());
+            fs::set_permissions(&fallback, fs::Permissions::from_mode(0o700)).unwrap();
+            d.migrate().unwrap();
+        }
+
+        #[test]
+        fn completed_config_is_not_reimported_while_state_resumes() {
+            let home = tempfile::tempdir().unwrap();
+            let d = dirs(home.path());
+            seed(d.legacy(), "A");
+            assert!(d.interrupt("config-complete").is_err());
+            put(&d.config.join("settings.json"), b"{\"current\":true}");
+            fs::remove_file(d.config.join("settings.json.bak")).unwrap();
+            fs::remove_file(d.legacy().join("settings.json")).unwrap();
+            fs::remove_file(d.legacy().join("settings.json.bak")).unwrap();
+            d.migrate().unwrap();
+            assert_eq!(crate::settings_file::load(&d.config.join("settings.json")).unwrap()["current"], true);
+            assert!(!d.config.join("settings.json.bak").exists());
+            assert_eq!(fs::read(d.state.join("window.json")).unwrap(), b"A");
+        }
+
+        #[test]
+        fn an_incomplete_endpoint_is_reserved_against_other_pairs() {
+            let home = tempfile::tempdir().unwrap();
+            let first = dirs(home.path());
+            seed(first.legacy(), "A");
+            assert!(first.interrupt("settings.json").is_err());
+            let mut second = dirs(home.path());
+            second.state = home.path().join("other-state");
+            second.legacy = Some(home.path().join("profile-b"));
+            seed(second.legacy(), "B");
+            assert!(second.migrate().is_err());
+            assert!(!second.state.join("window.json").exists());
+            first.migrate().unwrap();
+            // A completed config can deliberately be shared with a fresh state destination.
+            second.migrate().unwrap();
+            assert_eq!(crate::settings_file::load(&first.config.join("settings.json")).unwrap()["profile"], "A");
+            assert_eq!(fs::read(second.state.join("window.json")).unwrap(), b"B");
+        }
+
+        #[test]
+        fn held_source_descriptors_survive_alias_retargeting() {
+            let home = tempfile::tempdir().unwrap();
+            let mut d = dirs(home.path());
+            let a = home.path().join("source-a");
+            let b = home.path().join("source-b");
+            seed(&a, "A"); seed(&b, "B");
+            let alias = home.path().join("source-alias");
+            std::os::unix::fs::symlink(&a, &alias).unwrap();
+            d.legacy = Some(alias.clone());
+            crate::migration::migrate_with(&d.config, &d.state, d.legacy.as_deref(), rustix::process::geteuid().as_raw(), |step| {
+                if step == "source-opened" {
+                    fs::remove_file(&alias).unwrap();
+                    std::os::unix::fs::symlink(&b, &alias).unwrap();
+                }
+                Ok(())
+            }).unwrap();
+            assert_eq!(crate::settings_file::load(&d.config.join("settings.json")).unwrap()["profile"], "A");
+            assert_eq!(fs::read(d.state.join("window.json")).unwrap(), b"A");
+            assert_eq!(fs::read(d.state.join("undo/gitcraft-undo-abc.json")).unwrap(), b"A");
+        }
+
+        #[test]
+        fn a_missing_selected_backup_stays_pending_and_bad_pairs_do_not_become_defaults() {
+            let home = tempfile::tempdir().unwrap();
+            let d = dirs(home.path());
+            seed(d.legacy(), "A");
+            assert!(d.interrupt("settings.json").is_err());
+            let backup = d.legacy().join("settings.json.bak");
+            let held = d.legacy().join("saved-backup");
+            fs::rename(&backup, &held).unwrap();
+            assert!(d.migrate().is_err());
+            assert!(!d.config.join(".legacy-settings-migrated").exists());
+            fs::rename(&held, &backup).unwrap();
+            d.migrate().unwrap();
+            let home = tempfile::tempdir().unwrap();
+            let d = dirs(home.path());
+            put(&d.legacy().join("settings.json"), b"damaged primary");
+            put(&d.legacy().join("settings.json.bak"), b"damaged backup");
+            assert!(d.migrate().is_err());
+            assert!(!d.config.join("settings.json").exists());
+            assert!(!d.config.join(".legacy-settings-migrated").exists());
+        }
+
+        #[test]
+        fn destination_entries_win_and_dangling_source_entries_are_errors() {
+            let home = tempfile::tempdir().unwrap();
+            let d = dirs(home.path());
+            seed(d.legacy(), "A");
+            private_directory(&d.state).unwrap();
+            let window = d.state.join("window.json");
+            std::os::unix::fs::symlink("missing-window", &window).unwrap();
+            put(&d.state.join("egui-window.json"), b"other");
+            d.migrate().unwrap();
+            assert_eq!(fs::read_link(window).unwrap(), Path::new("missing-window"));
+            assert_eq!(fs::read(d.state.join("egui-window.json")).unwrap(), b"other");
+            let home = tempfile::tempdir().unwrap();
+            let d = dirs(home.path());
+            private_directory(d.legacy()).unwrap();
+            std::os::unix::fs::symlink("missing-settings", d.legacy().join("settings.json")).unwrap();
+            assert!(d.migrate().is_err());
+            assert!(!d.config.join(".legacy-settings-migrated").exists());
+        }
+
+        #[test]
+        fn aliased_lock_files_are_acquired_once_without_self_deadlock() {
+            for symbolic in [false, true] {
+                let home = tempfile::tempdir().unwrap();
+                let d = dirs(home.path());
+                seed(d.legacy(), "A");
+                private_directory(&d.config).unwrap(); private_directory(&d.state).unwrap();
+                let original = d.config.join(".migration.lock");
+                put(&original, b"");
+                for target in [d.config.join("settings.json.lock"), d.state.join(".migration.lock"), d.legacy().join("settings.json.lock")] {
+                    if symbolic { std::os::unix::fs::symlink(&original, target).unwrap(); }
+                    else { fs::hard_link(&original, target).unwrap(); }
+                }
+                let output = wait(child(home.path()).spawn().unwrap());
+                assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+                assert_eq!(fs::read(d.state.join("window.json")).unwrap(), b"A");
+            }
+        }
+
+        #[test]
+        fn concurrent_sources_cannot_split_the_two_destinations() {
+            let home = tempfile::tempdir().unwrap();
+            let d = dirs(home.path());
+            let a = home.path().join("source-a"); let b = home.path().join("source-b");
+            seed(&a, "A"); seed(&b, "B");
+            let one = child(home.path()).env("GITCRAFT_TEST_MIGRATION_SOURCE", &a).spawn().unwrap();
+            let two = child(home.path()).env("GITCRAFT_TEST_MIGRATION_SOURCE", &b).spawn().unwrap();
+            for output in [wait(one), wait(two)] { assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr)); }
+            let profile = crate::settings_file::load(&d.config.join("settings.json")).unwrap()["profile"].as_str().unwrap().to_owned();
+            assert!(matches!(profile.as_str(), "A" | "B"));
+            assert_eq!(fs::read_to_string(d.state.join("window.json")).unwrap(), profile);
+            assert_eq!(fs::read_to_string(d.state.join("undo/gitcraft-undo-abc.json")).unwrap(), profile);
+        }
+
+        #[test]
+        fn runtime_temporary_fallback_is_absolute_for_every_working_directory() {
+            for temporary in [Path::new(""), Path::new("tmp"), Path::new("../tmp")] {
+                assert_eq!(runtime_root(None, temporary, 123).0, Path::new("/tmp/gitcraft-runtime-123"));
+            }
+            assert_eq!(runtime_root(None, Path::new("/private/tmp"), 123).0, Path::new("/private/tmp/gitcraft-runtime-123"));
         }
 
         #[test]
@@ -396,7 +486,7 @@ mod linux {
             assert_eq!(d.migrate_owned(other).unwrap_err().kind(), io::ErrorKind::PermissionDenied);
             assert!(!d.config.join("settings.json").exists());
             assert!(!d.config.join(".legacy-settings-migrated").exists());
-            assert_eq!(source_file(&file, other).unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+            assert_eq!(Directory::open(d.legacy()).unwrap().source_file("settings.json", other).unwrap_err().kind(), io::ErrorKind::PermissionDenied);
             assert_eq!(fs::read(&file).unwrap(), b"{\"settings\":{}}");
         }
 
@@ -493,9 +583,8 @@ mod linux {
             let original = d.legacy().to_path_buf();
             put(&original.join("settings.json"), b"damaged source A");
             let backup = original.join("settings.json.bak");
-            private_directory(&backup).unwrap();
-            assert!(d.migrate().is_err());
-            assert!(d.config.join(".legacy-settings-selected").is_file());
+            put(&backup, b"{\"profile\":\"A backup\"}");
+            assert!(d.interrupt("settings.json").is_err());
             let other = home.path().join("other/GitCraft");
             put(&other.join("settings.json"), b"{\"profile\":\"B\"}");
             put(&other.join("settings.json.bak"), b"{\"profile\":\"B backup\"}");
@@ -505,8 +594,6 @@ mod linux {
             assert!(!d.config.join("settings.json.bak").exists());
             assert!(!d.config.join(".legacy-settings-migrated").exists());
             d.legacy = Some(original);
-            fs::remove_dir(&backup).unwrap();
-            put(&backup, b"{\"profile\":\"A backup\"}");
             d.migrate().unwrap();
             assert_eq!(crate::settings_file::load(&d.config.join("settings.json")).unwrap()["profile"], "A backup");
         }
@@ -518,8 +605,8 @@ mod linux {
                 let mut d = dirs(home.path());
                 let original = d.legacy().to_path_buf();
                 put(&original.join("settings.json"), b"{}");
-                private_directory(&original.join("settings.json.bak")).unwrap();
-                assert!(d.migrate().is_err());
+                put(&original.join("settings.json.bak"), b"{}");
+                assert!(d.interrupt("settings.json").is_err());
                 if unset { d.legacy = None; }
                 else { fs::rename(&original, home.path().join("moved-source")).unwrap(); }
                 assert!(d.migrate().is_err(), "an unavailable source must leave the import pending");
@@ -533,8 +620,8 @@ mod linux {
             let home = tempfile::tempdir().unwrap();
             let mut d = dirs(home.path());
             put(&d.legacy().join("window.json"), b"window A");
-            private_directory(&d.legacy().join("undo/gitcraft-undo-bad.json")).unwrap();
-            assert!(d.migrate().is_err());
+            put(&d.legacy().join("undo/gitcraft-undo-abc.json"), b"history A");
+            assert!(d.interrupt("window.json").is_err());
             let other = home.path().join("other/GitCraft");
             put(&other.join("undo/gitcraft-undo-new.json"), b"history B");
             d.legacy = Some(other);
@@ -550,10 +637,7 @@ mod linux {
             let d = dirs(home.path());
             put(&d.legacy().join("settings.json"), b"damaged");
             put(&d.legacy().join("settings.json.bak"), b"{\"settings\":{\"zoom\":1.5}}");
-            // Simulate interruption after publishing the primary but before its backup.
-            private_directory(&d.config).unwrap();
-            select_source(&d.config.join(".legacy-settings-selected"), d.legacy()).unwrap();
-            put(&d.config.join("settings.json"), b"damaged");
+            assert!(d.interrupt("settings.json").is_err());
             d.migrate().unwrap();
             assert_eq!(crate::settings_file::load(&d.config.join("settings.json")).unwrap()["settings"]["zoom"], 1.5);
         }
@@ -562,9 +646,9 @@ mod linux {
         fn interrupted_import_rejects_a_replacement_directory_at_the_same_path() {
             let home = tempfile::tempdir().unwrap();
             let d = dirs(home.path());
-            put(&d.legacy().join("settings.json"), b"source A");
-            private_directory(&d.legacy().join("settings.json.bak")).unwrap();
-            assert!(d.migrate().is_err());
+            put(&d.legacy().join("settings.json"), b"{\"profile\":\"A\"}");
+            put(&d.legacy().join("settings.json.bak"), b"{}");
+            assert!(d.interrupt("settings.json").is_err());
             fs::rename(d.legacy(), home.path().join("original-source")).unwrap();
             put(&d.legacy().join("settings.json.bak"), b"{\"profile\":\"B backup\"}");
             assert!(d.migrate().is_err());
@@ -577,10 +661,8 @@ mod linux {
             let home = tempfile::tempdir().unwrap();
             let mut d = dirs(home.path());
             put(&d.legacy().join("settings.json"), b"{}");
-            private_directory(&d.legacy().join("settings.json.bak")).unwrap();
-            assert!(d.migrate().is_err());
-            fs::remove_dir(d.legacy().join("settings.json.bak")).unwrap();
             put(&d.legacy().join("settings.json.bak"), b"{\"profile\":\"A\"}");
+            assert!(d.interrupt("settings.json").is_err());
             let alias = home.path().join("source-alias");
             std::os::unix::fs::symlink(d.legacy(), &alias).unwrap();
             d.legacy = Some(alias);
@@ -667,31 +749,32 @@ mod linux {
         }
 
         #[test]
-        fn migration_shares_the_read_only_legacy_lock_with_other_readers() {
+        fn migration_does_not_relock_the_legacy_snapshot() {
             let home = tempfile::tempdir().unwrap();
             let d = dirs(home.path());
             put(&d.legacy().join("settings.json"), b"{\"settings\":{\"zoom\":1.5}}");
             put(&d.legacy().join("settings.json.lock"), b"");
-            let reader = File::open(d.legacy().join("settings.json.lock")).unwrap();
-            reader.lock_shared().unwrap();
+            let reader = File::options().read(true).write(true).open(d.legacy().join("settings.json.lock")).unwrap();
+            reader.lock().unwrap();
             let (sent, received) = std::sync::mpsc::channel();
             let worker = std::thread::spawn(move || sent.send(d.migrate()).unwrap());
             let result = received.recv_timeout(std::time::Duration::from_secs(3));
             // Release before asserting so a regression cannot leave a blocked thread behind.
             reader.unlock().unwrap();
             worker.join().unwrap();
-            result.expect("migration should coexist with a legacy reader").unwrap();
+            result.expect("closed-version migration must not relock the legacy lock file").unwrap();
             assert!(dirs(home.path()).config.join("settings.json").is_file());
         }
 
         #[test]
-        fn migration_waits_for_the_legacy_writer_before_reading_the_pair() {
+        fn migration_waits_for_destination_writers_before_selecting_the_source() {
             let home = tempfile::tempdir().unwrap();
             let d = dirs(home.path());
             let primary = d.legacy().join("settings.json");
             let backup = d.legacy().join("settings.json.bak");
             put(&primary, b"{\"settings\":{\"zoom\":1}}");
-            let writer = lock(&d.legacy().join("settings.json.lock")).unwrap();
+            let writer = Directory::create(&d.config).unwrap().lock_file("settings.json.lock").unwrap();
+            writer.lock().unwrap();
             let (ready, started) = std::sync::mpsc::channel();
             let (sent, received) = std::sync::mpsc::channel();
             let worker = std::thread::spawn(move || {
@@ -749,10 +832,9 @@ mod linux {
             let d = dirs(home.path());
             put(&d.legacy().join("settings.json"), b"{\"settings\":{\"zoom\":1.5}}");
             put(&d.legacy().join("undo/gitcraft-undo-abc.json"), b"history");
-            let mut children: Vec<_> = (0..3).map(|_| std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", "paths::linux::tests::migration_child", "--nocapture"])
-                .env("GITCRAFT_TEST_MIGRATION_ROOT", home.path()).spawn().unwrap()).collect();
-            for child in &mut children { assert!(child.wait().unwrap().success()); }
+            let children: Vec<_> = (0..3).map(|_| child(home.path()).spawn().unwrap()).collect();
+            let outputs: Vec<_> = children.into_iter().map(wait).collect();
+            for output in outputs { assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr)); }
             assert_eq!(crate::settings_file::load(&d.config.join("settings.json")).unwrap()["settings"]["zoom"], 1.5);
             assert_eq!(fs::read(d.state.join("undo/gitcraft-undo-abc.json")).unwrap(), b"history");
         }
@@ -760,7 +842,9 @@ mod linux {
         #[test]
         fn migration_child() {
             if let Some(home) = std::env::var_os("GITCRAFT_TEST_MIGRATION_ROOT") {
-                dirs(Path::new(&home)).migrate().unwrap();
+                let mut d = dirs(Path::new(&home));
+                if let Some(source) = std::env::var_os("GITCRAFT_TEST_MIGRATION_SOURCE") { d.legacy = Some(source.into()); }
+                d.migrate().unwrap();
             }
         }
 

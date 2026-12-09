@@ -88,9 +88,13 @@ fn restore() -> &'static Mutex<Restore> {
 fn window_file() -> std::path::PathBuf {
     let dir = gitcraft_core::paths::state_dir();
     let file = dir.join(craft_window::restore::FILE_NAME);
+    // Linux imports both old filenames through the directory-anchored migration coordinator.
+    #[cfg(not(target_os = "linux"))]
+    {
     let old = dir.join("egui-window.json");
-    if !file.exists() && old.exists() {
+    if file.symlink_metadata().is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound) && old.exists() {
         let _ = std::fs::rename(&old, &file);
+    }
     }
     file
 }

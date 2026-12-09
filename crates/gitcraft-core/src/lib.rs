@@ -39,6 +39,10 @@ pub mod rewrite;
 pub mod sample;
 pub mod session;
 pub mod settings_file;
+#[cfg(target_os = "linux")]
+mod storage;
+#[cfg(target_os = "linux")]
+mod migration;
 pub mod shell;
 mod stash_log;
 pub mod terminal;
