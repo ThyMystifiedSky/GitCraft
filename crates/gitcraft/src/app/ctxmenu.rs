@@ -859,19 +859,26 @@ impl App {
 
     /// The menu of a folder in the working changes tree: ignore everything in it.
     pub(crate) fn folder_menu(&self, tab: u64, repo: &RepoView, dir: &str) -> Vec<Entry> {
-        let (pattern, untrack) = folder_ignore(&repo.data.status, dir);
-        let label = if untrack.is_empty() { tr!("commands-ignore") } else { tr!("commands-ignore-and-stop-tracking") };
         let folder = format!("{}/", dir.trim_end_matches('/'));
+        let tracked = folder_has_tracked_files(std::path::Path::new(&repo.path), &folder);
+        let (pattern, untrack) = folder_ignore(&folder, tracked);
+        let label = if untrack.is_empty() { tr!("commands-ignore") } else { tr!("commands-ignore-and-stop-tracking") };
         vec![sub(label, vec![item(tr!("commands-ignore-all-files-in", folder = folder), act(tab, Action::Ignore { pattern, untrack }))])]
     }
 }
 
+/// Whether Git's index has any file inside this folder: committed or staged, changed or not.
+/// The changed-files list can't tell: an unchanged committed file never shows up in it.
+/// If Git can't answer, the folder counts as tracked; stopping to track nothing is harmless.
+pub fn folder_has_tracked_files(repo: &std::path::Path, folder: &str) -> bool {
+    let out = gitcraft_core::git::run(repo, &["--literal-pathspecs", "ls-files", "--cached", "-z", "--", folder]);
+    !out.ok || !out.stdout.is_empty()
+}
+
 /// How ignoring a folder of the changed-files tree works: the .gitignore pattern for everything in it,
-/// and the folder to stop tracking when Git already tracks or stages something inside it.
-pub fn folder_ignore(status: &gitcraft_core::git::WorkStatus, dir: &str) -> (String, Vec<String>) {
+/// and the folder to stop tracking when Git's index has something inside it.
+pub fn folder_ignore(dir: &str, tracked: bool) -> (String, Vec<String>) {
     let folder = format!("{}/", dir.trim_end_matches('/'));
-    let inside = |path: &str| path.starts_with(&folder);
-    let tracked = status.staged.iter().any(|x| inside(&x.path)) || status.unstaged.iter().any(|x| inside(&x.path) && x.status != '?');
     let untrack = if tracked { vec![folder.clone()] } else { Vec::new() };
     (literal_ignore_path(&folder), untrack)
 }
@@ -900,14 +907,35 @@ mod tests {
 
     #[test]
     fn ignoring_a_folder_stops_tracking_it_only_when_git_tracks_something_inside() {
-        use gitcraft_core::git::{FileChange, WorkStatus};
-        let fc = |path: &str, status| FileChange { path: path.into(), original_path: None, status };
-        let build_output = WorkStatus { unstaged: vec![fc("app/bin/a.dll", '?'), fc("app/binary.txt", 'M')], ..Default::default() };
-        assert_eq!(folder_ignore(&build_output, "app/bin"), ("/app/bin/".to_string(), Vec::<String>::new()));
-        let tracked = WorkStatus { unstaged: vec![fc("app/bin/a.dll", 'M')], ..Default::default() };
-        assert_eq!(folder_ignore(&tracked, "app/bin"), ("/app/bin/".to_string(), vec!["app/bin/".to_string()]));
-        let staged = WorkStatus { staged: vec![fc("my dir/x", 'A')], ..Default::default() };
-        assert_eq!(folder_ignore(&staged, "my dir"), ("/my\\ dir/".to_string(), vec!["my dir/".to_string()]));
+        assert_eq!(folder_ignore("app/bin", false), ("/app/bin/".to_string(), Vec::<String>::new()));
+        assert_eq!(folder_ignore("app/bin/", true), ("/app/bin/".to_string(), vec!["app/bin/".to_string()]));
+        assert_eq!(folder_ignore("my dir", true), ("/my\\ dir/".to_string(), vec!["my dir/".to_string()]));
+    }
+
+    #[test]
+    fn a_folder_counts_as_tracked_when_the_index_has_an_unchanged_file_inside() {
+        let d = std::env::temp_dir().join(format!("gitcraft-test-folder-tracked-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("app/bin")).unwrap();
+        std::fs::create_dir_all(d.join("app/obj")).unwrap();
+        let g = |args: &[&str]| {
+            let o = gitcraft_core::git::run(&d, args);
+            assert!(o.ok, "{args:?}: {}", o.message());
+        };
+        g(&["init", "-q"]);
+        g(&["config", "user.name", "Test"]);
+        g(&["config", "user.email", "t@example.com"]);
+        std::fs::write(d.join("app/bin/keep.txt"), "keep\n").unwrap();
+        std::fs::write(d.join("app/binary.txt"), "sibling\n").unwrap();
+        g(&["add", "-A"]);
+        g(&["commit", "-q", "-m", "tracked"]);
+        // Committed and unchanged: absent from the changed-files list, present in the index.
+        std::fs::write(d.join("app/bin/new.txt"), "new\n").unwrap();
+        std::fs::write(d.join("app/obj/out.o"), "build\n").unwrap();
+        assert!(folder_has_tracked_files(&d, "app/bin/"));
+        assert!(!folder_has_tracked_files(&d, "app/obj/"), "only untracked build output inside");
+        assert!(!folder_has_tracked_files(&d, "app/bi/"), "a sibling with the same prefix doesn't count");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
