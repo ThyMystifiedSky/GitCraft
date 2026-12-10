@@ -340,7 +340,7 @@ impl App {
     }
 
     /// Draw a file list in path or tree view; returns what was clicked.
-    fn file_list(&self, ui: &mut Ui, id: egui::Id, rows: FileRows, closed: &mut std::collections::HashSet<String>, menu: &dyn Fn(&FileChange) -> Vec<ctxmenu::Entry>, folder_menu: Option<&dyn Fn(&str) -> Vec<ctxmenu::Entry>>, later: &mut Vec<Later>) -> Option<FileEvent> {
+    fn file_list(&self, ui: &mut Ui, id: egui::Id, rows: FileRows, closed: &mut std::collections::HashSet<String>, menu: &dyn Fn(&FileChange) -> Vec<ctxmenu::Entry>, folder_menu: Option<&dyn Fn(&str, egui::Id) -> Vec<ctxmenu::Entry>>, later: &mut Vec<Later>) -> Option<FileEvent> {
         let c = p();
         let tree = self.settings.string("fileView", "tree") == "tree";
         let by_status = self.settings.string("fileSort", "path") == "status";
@@ -474,8 +474,12 @@ impl App {
                     toggle = Some(d.path.clone());
                 }
                 if let Some(folder_menu) = folder_menu {
-                    let dir = d.path.clone();
-                    ctxmenu::attach(&resp, later, || folder_menu(&dir));
+                    let key = resp.id.with(&d.path);
+                    // Each opening asks Git again.
+                    if resp.secondary_clicked() {
+                        ui.data_mut(|data| data.remove::<ctxmenu::FolderProbe>(key));
+                    }
+                    ctxmenu::attach(&resp, later, || folder_menu(&d.path, key));
                 }
             } else if let Some(f) = file {
                 let name = f.path.rsplit('/').next().unwrap_or(&f.path).to_owned();
@@ -879,7 +883,7 @@ impl App {
                     ui.add_space(8.0);
                 }
                 let menu = |f: &FileChange| self.file_menu(tab, v, &f.path, false, false, None, None);
-                let folder_menu = |dir: &str| self.folder_menu(tab, v, dir);
+                let folder_menu = |dir: &str, key: egui::Id| self.folder_menu(tab, v, dir, key);
                 if let Some(e) = self.file_list(ui, ui.scope_id().with("unstaged"), FileRows { files: &unstaged, active: active_unstaged.as_deref(), button: Some((tr!("panels-stage-file"), Kind::Success)), partially_staged: Some(&partially_staged) }, &mut wu.closed, &menu, Some(&folder_menu), later) {
                     events.push((false, e));
                 }
@@ -897,7 +901,7 @@ impl App {
             }
             if !wu.staged_closed && !staged.is_empty() {
                 let menu = |f: &FileChange| self.file_menu(tab, v, &f.path, true, false, None, None);
-                let folder_menu = |dir: &str| self.folder_menu(tab, v, dir);
+                let folder_menu = |dir: &str, key: egui::Id| self.folder_menu(tab, v, dir, key);
                 if let Some(e) = self.file_list(ui, ui.scope_id().with("staged"), FileRows { files: &staged, active: active_staged.as_deref(), button: Some((tr!("panels-unstage-file"), Kind::Danger)), partially_staged: Some(&partially_staged) }, &mut wu.closed, &menu, Some(&folder_menu), later) {
                     events.push((true, e));
                 }
