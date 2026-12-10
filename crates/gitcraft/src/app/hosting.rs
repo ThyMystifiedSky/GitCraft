@@ -2618,6 +2618,7 @@ impl App {
         let mut retry_provider = None;
         let mut refresh = false;
         let mut more = false;
+        super::frame::keep_scroll_bars_clear(ui);
         egui::ScrollArea::vertical().id_salt("launchpad").auto_shrink([false, false]).show(ui, |ui| {
             let w = (ui.available_width() - 48.0).clamp(0.0, 860.0);
             ui.horizontal(|ui| {

@@ -84,6 +84,7 @@ impl App {
         {
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(main).layout(egui::Layout::top_down(egui::Align::Min)));
             child.set_clip_rect(main);
+            super::frame::keep_scroll_bars_clear(&mut child);
             child.painter().rect_filled(main, CornerRadius::ZERO, c.app);
             if r.rebase_review.is_some() && !viewing && r.ui.pr.is_none() && r.ui.issue.is_none() && main.height() >= 120.0 {
                 self.rebase_review_bar(&mut child, &mut r, &mut later);
@@ -105,6 +106,7 @@ impl App {
             let term = Rect::from_min_max(pos2(centre.left(), split.bottom()), centre.max);
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(term).layout(egui::Layout::top_down(egui::Align::Min)));
             child.set_clip_rect(term);
+            super::frame::keep_scroll_bars_clear(&mut child);
             self.terminal_panel(&mut child, tab, &r, &mut later);
         }
         if show_right {
@@ -125,6 +127,7 @@ impl App {
             }
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(right).layout(egui::Layout::top_down(egui::Align::Min)));
             child.set_clip_rect(right);
+            super::frame::keep_scroll_bars_clear(&mut child);
             self.right_panel(&mut child, tab, &mut r, &mut later);
         }
         self.repos.insert(tab, r);

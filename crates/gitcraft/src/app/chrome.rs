@@ -173,6 +173,7 @@ impl App {
     fn start_screen(&mut self, ui: &mut Ui) {
         let full = ui.available_width();
         let height = ui.available_height();
+        super::frame::keep_scroll_bars_clear(ui);
         egui::ScrollArea::vertical().id_salt("start").show(ui, |ui| {
             if full <= 760.0 {
                 egui::Frame::new().inner_margin(egui::Margin::symmetric(20, 24)).show(ui, |ui| {
