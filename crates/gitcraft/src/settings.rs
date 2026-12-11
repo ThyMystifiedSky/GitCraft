@@ -34,6 +34,8 @@ pub struct Store {
     doc: Value,
     /// When the unwritten changes are due to be written; `None` when everything is written.
     due: Option<Instant>,
+    /// After a write failed, don't try again before this time, however many changes arrive.
+    retry: Option<Instant>,
     /// Bumped by every change, so others can tell the preferences moved.
     pub revision: u64,
     /// Shown once at start-up: what was recovered or could not be read.
@@ -77,12 +79,12 @@ impl Store {
         // A file that could not be read is left alone rather than overwritten with defaults.
         let path = if warning.as_deref().is_some_and(|w| gitcraft_l10n::mentions!(w, "core-system-could-not-read-the-existing-preferences", path, error)) { None } else { Some(path) };
         let seen = path.as_deref().and_then(modified);
-        Store { path, doc, due: None, revision: 1, warning, shares_tabs: true, changes: Changes::default(), seen, checked: None, reloaded: false, reload_pending: false }
+        Store { path, doc, due: None, retry: None, revision: 1, warning, shares_tabs: true, changes: Changes::default(), seen, checked: None, reloaded: false, reload_pending: false }
     }
 
     /// Defaults only, saved nowhere.
     pub fn in_memory() -> Store {
-        Store { path: None, doc: Value::Object(Map::new()), due: None, revision: 1, warning: None, shares_tabs: true, changes: Changes::default(), seen: None, checked: None, reloaded: false, reload_pending: false }
+        Store { path: None, doc: Value::Object(Map::new()), due: None, retry: None, revision: 1, warning: None, shares_tabs: true, changes: Changes::default(), seen: None, checked: None, reloaded: false, reload_pending: false }
     }
 
     fn settings(&self) -> Option<&Map<String, Value>> {
@@ -322,12 +324,16 @@ impl Store {
 
     /// Once per frame: write once a waiting change is due.
     pub fn save_when_due(&mut self, ctx: &egui::Context) -> Result<(), String> {
+        let now = Instant::now();
+        if let Some(retry) = self.retry.filter(|retry| now < *retry) {
+            ctx.request_repaint_after(retry - now);
+            return Ok(());
+        }
         let Some(due) = self.due else {
             self.reload_if_changed();
             if self.reload_pending { ctx.request_repaint_after(CHECK_EVERY); }
             return Ok(());
         };
-        let now = Instant::now();
         if now < due {
             ctx.request_repaint_after(due - now);
             return Ok(());
@@ -338,8 +344,8 @@ impl Store {
             other => other,
         };
         // Still pending (a busy lock or a failed write): come back for it even if nothing else repaints.
-        if let Some(due) = self.due {
-            ctx.request_repaint_after(due.saturating_duration_since(Instant::now()).max(std::time::Duration::from_millis(100)));
+        if let Some(next) = self.retry.or(self.due) {
+            ctx.request_repaint_after(next.saturating_duration_since(Instant::now()).max(std::time::Duration::from_millis(100)));
         }
         result
     }
@@ -359,12 +365,14 @@ impl Store {
         let Some(path) = self.path.clone() else {
             self.changes = Changes::default();
             self.due = None;
+            self.retry = None;
             return Ok(());
         };
         match gitcraft_core::settings_file::save_changes_within(&path, &self.changes, wait) {
             Ok(merged) => {
                 self.changes = Changes::default();
                 self.due = None;
+                self.retry = None;
                 self.seen = modified(&path);
                 self.reload_pending = false;
                 // A backup restored under this save is reported once, not kept in the document.
@@ -381,9 +389,14 @@ impl Store {
                 Ok(())
             }
             Err(e) => {
-                // Another window's save is brief: try again soon.
-                let after = if e == gitcraft_core::settings_file::LOCK_BUSY { Duration::from_millis(250) } else { RETRY_AFTER };
-                self.due = Some(Instant::now() + after);
+                if e == gitcraft_core::settings_file::LOCK_BUSY {
+                    // Another window's save is brief: try again soon, quietly.
+                    self.due = Some(Instant::now() + Duration::from_millis(250));
+                } else {
+                    // A full or read-only disk: keep the changes, but wait out the cooldown
+                    // however many changes arrive meanwhile.
+                    self.retry = Some(Instant::now() + RETRY_AFTER);
+                }
                 Err(e)
             }
         }
@@ -489,6 +502,20 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_write_is_not_retried_before_its_cooldown() {
+        let ctx = egui::Context::default();
+        let mut store = Store::in_memory();
+        store.set("zoom", 1.1);
+        store.due = Some(Instant::now() - Duration::from_millis(1));
+        store.retry = Some(Instant::now() + RETRY_AFTER);
+        store.save_when_due(&ctx).unwrap();
+        assert!(store.due.is_some(), "the write was tried during the cooldown");
+        store.retry = Some(Instant::now() - Duration::from_millis(1));
+        store.save_when_due(&ctx).unwrap();
+        assert!(store.due.is_none(), "the write was not tried after the cooldown");
+    }
+
+    #[test]
     fn missing_or_wrong_values_fall_back_to_the_defaults() {
         let mut store = Store::in_memory();
         assert_eq!(store.theme(), "system");
@@ -519,11 +546,13 @@ mod tests {
         store.path = Some(path.clone());
         store.set("theme", "dark");
         assert!(store.flush().is_err());
-        let due = store.due.expect("still pending");
-        assert!(due >= Instant::now() + RETRY_AFTER - Duration::from_secs(1));
+        assert!(store.due.is_some(), "the change stays pending");
+        let retry = store.retry.expect("waiting for the cooldown");
+        assert!(retry >= Instant::now() + RETRY_AFTER - Duration::from_secs(1));
         std::fs::remove_dir(&path).unwrap();
         assert!(store.flush().is_ok());
         assert!(store.due.is_none());
+        assert!(store.retry.is_none());
         assert!(std::fs::read_to_string(&path).unwrap().contains("dark"));
         let _ = std::fs::remove_dir_all(&dir);
     }
