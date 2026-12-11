@@ -216,6 +216,7 @@ This file records notable changes to GitCraft. It follows [Keep a Changelog](htt
 
 ### Fixed
 
+- Installing the DEB package no longer leaves `dpkg` and `apt` warning that the package has no `Maintainer` field. ([#210](https://github.com/ThyMystifiedSky/GitCraft/pull/210))
 - Resize the window from one of its borders and keep hovering: the scroll bar and the resize cursor no longer stop responding until a click in the window. ([#208](https://github.com/MystifiedSky/GitCraft/pull/208))
 - Grab the scroll bar in Preferences, the Start screen and other long lists that reach the window's edge with the mouse. In a window that isn't maximized, the frame's invisible resize handles took the pointer there, showing the resize cursor instead of letting the scroll bar expand and be dragged. ([#208](https://github.com/MystifiedSky/GitCraft/pull/208))
 - Concurrent Linux upgrades use one resumable config/state import, preserve existing destination entries, and keep source reads bound to the selected directories. Later launches can forward to an existing window without requiring access to an unused profile. ([#204](https://github.com/ThyMystifiedSky/GitCraft/pull/204))
