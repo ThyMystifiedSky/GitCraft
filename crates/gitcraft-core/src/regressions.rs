@@ -2777,22 +2777,13 @@ fn discarding_several_files_refuses_a_staged_rename_among_them_and_changes_nothi
     let fixture = fixture("gitcraft-discard-rename-");
     let dir = fixture.path();
     let run = |args: &[&str]| { let out = git::run(dir, args); assert!(out.ok, "{}", out.stderr); out.stdout };
-    std::fs::write(dir.join("old.txt"), "one
-two
-three
-").unwrap();
-    std::fs::write(dir.join("other.txt"), "other
-").unwrap();
+    std::fs::write(dir.join("old.txt"), "one\ntwo\nthree\n").unwrap();
+    std::fs::write(dir.join("other.txt"), "other\n").unwrap();
     run(&["add", "-A"]);
     run(&["commit", "-qm", "base"]);
     run(&["mv", "old.txt", "new.txt"]);
-    std::fs::write(dir.join("new.txt"), "one
-two
-three
-edit
-").unwrap();
-    std::fs::write(dir.join("other.txt"), "changed
-").unwrap();
+    std::fs::write(dir.join("new.txt"), "one\ntwo\nthree\nedit\n").unwrap();
+    std::fs::write(dir.join("other.txt"), "changed\n").unwrap();
     let before = run(&["status", "--porcelain"]);
     let engine = Engine::default();
     let result = engine.perform(dir.to_str().unwrap(), Action::Discard { paths: vec!["new.txt".into(), "other.txt".into()] });
