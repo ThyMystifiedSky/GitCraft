@@ -1630,7 +1630,7 @@ impl App {
                 }
             }
             if !commit.body.is_empty() {
-                egui::ScrollArea::vertical().id_salt(("body", tab)).max_height(120.0).show(ui, |ui| {
+                egui::ScrollArea::vertical().id_salt(("body", tab)).max_height(120.0).auto_shrink([false, false]).show(ui, |ui| {
                     show_commit_body(ui, &commit.body, r.side.issue_base.as_deref(), later);
                 });
             }
