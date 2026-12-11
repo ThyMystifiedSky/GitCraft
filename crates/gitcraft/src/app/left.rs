@@ -338,6 +338,8 @@ impl App {
         let open_id = ui.scope_id().with(("left_open", tab));
         let focus_id = ui.scope_id().with(("left_focus", tab));
         let selection_id = ui.scope_id().with(("left_selection", tab));
+        // Read outside the scrolling sections, whose scope changes when one of them is focused.
+        let remote_open_id = ui.scope_id().with(("remote_open", tab));
         let mut selected_row: Option<egui::Id> = ui.data(|data| data.get_temp(selection_id));
         let sections = self.visible_sidebar_sections(Some(tab), Some(r));
         let focus: Option<FocusSection> = ui.data(|d| d.get_temp(focus_id))
@@ -418,7 +420,7 @@ impl App {
                         self.hide_all_menu(&resp.1, tab, v, &remote_full, "remote", later);
                         if is_open("remote", &open) {
                             section_contents(ui, FocusSection::Remote, focus, focus_height, |ui| for (rem, refs) in &by_remote {
-                                let id = ui.scope_id().with(("remote_open", tab, rem));
+                                let id = remote_open_id.with(rem);
                                 let expanded = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(true);
                                 let open = expanded || !f.is_empty();
                                 let rr = remote_row(ui, 1, open, rem);
