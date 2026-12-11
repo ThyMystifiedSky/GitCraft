@@ -1168,8 +1168,11 @@ fn remote_row(ui: &mut Ui, indent: usize, open: bool, label: &str) -> egui::Resp
     let (rect, resp) = ui.allocate_exact_size(vec2(width, 24.0), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::DisclosureTriangle, true, label));
     ui.ctx().accesskit_node_builder(resp.id, |node| node.set_expanded(open));
-    if resp.hovered() {
+    if resp.hovered() || resp.has_focus() {
         ui.painter().rect_filled(rect, CornerRadius::ZERO, c.hoverrow);
+    }
+    if resp.has_focus() {
+        ui.painter().rect_stroke(rect, CornerRadius::ZERO, Stroke::new(1.0, ACCENT), StrokeKind::Inside);
     }
     let ink = c.fg.gamma_multiply(0.6);
     let mut x = rect.left() + 12.0 + indent as f32 * 16.0;
