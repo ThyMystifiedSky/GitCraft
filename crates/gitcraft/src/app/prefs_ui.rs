@@ -675,6 +675,7 @@ impl App {
             let body = Rect::from_min_max(pos2(nav.right() + 1.0, area.top()), area.max);
             let mut bui = ui.new_child(egui::UiBuilder::new().max_rect(body).layout(egui::Layout::top_down(egui::Align::Min)));
             bui.set_clip_rect(body);
+            super::frame::keep_scroll_bars_clear(&mut bui);
             egui::ScrollArea::both().id_salt(("prefs_body", pui.section.clone())).auto_shrink([false, false]).show(&mut bui, |ui| {
                 egui::Frame::new().inner_margin(egui::Margin { left: 32, right: 32, top: 24, bottom: 32 }).show(ui, |ui| {
                     ui.set_max_width(1000.0_f32.min(body.width() - 64.0));

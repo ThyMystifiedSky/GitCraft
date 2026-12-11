@@ -22,6 +22,8 @@ const HEIGHT: f32 = if cfg!(windows) { 32.0 } else { 36.0 };
 pub const RADIUS: u8 = 10;
 /// How far in from the window's border the resize handles reach (corners twice as far).
 const EDGE: f32 = 9.0;
+/// The same on the right and bottom borders, which stay narrow so the scroll bars can sit close.
+const SIDE: f32 = 5.0;
 
 static FRAME: OnceLock<Frame> = OnceLock::new();
 
@@ -330,9 +332,9 @@ pub fn window_edges(ctx: &egui::Context) {
     // Edges first and corners last, as what is added later is on top.
     let zones = [
         (at(c, 0.0, w - 2.0 * c, EDGE), D::North, C::ResizeNorth),
-        (at(c, h - EDGE, w - 2.0 * c, EDGE), D::South, C::ResizeSouth),
+        (at(c, h - SIDE, w - 2.0 * c, SIDE), D::South, C::ResizeSouth),
         (at(0.0, c, EDGE, h - 2.0 * c), D::West, C::ResizeWest),
-        (at(w - EDGE, c, EDGE, h - 2.0 * c), D::East, C::ResizeEast),
+        (at(w - SIDE, c, SIDE, h - 2.0 * c), D::East, C::ResizeEast),
         (at(0.0, 0.0, c, c), D::NorthWest, C::ResizeNorthWest),
         (at(w - c, 0.0, c, c), D::NorthEast, C::ResizeNorthEast),
         (at(0.0, h - c, c, c), D::SouthWest, C::ResizeSouthWest),
@@ -362,10 +364,34 @@ pub fn window_edges(ctx: &egui::Context) {
                 }
                 if r.drag_started() {
                     ctx.send_viewport_cmd(ViewportCommand::BeginResize(dir));
+                    hand_over_drag(ctx);
                 }
             }
             ui.painter().rect_stroke(full.shrink(0.5), corners, Stroke::new(1.0, p().black(0.3)), StrokeKind::Inside);
         });
+}
+
+/// Release a drag the window manager took over. It keeps the pointer, so egui never sees the
+/// release and would stay stuck with the handle dragged, hovering nothing.
+fn hand_over_drag(ctx: &egui::Context) {
+    ctx.stop_dragging();
+    ctx.input_mut(|i| i.pointer = egui::PointerState::default());
+}
+
+/// Move a scroll area's bars in from the window's right and bottom borders, where `window_edges`
+/// takes every drag, so they can be grabbed with the mouse.
+pub fn keep_scroll_bars_clear(ui: &mut Ui) {
+    let ctx = ui.ctx();
+    let margin = scroll_bar_margin(ui.max_rect(), ctx.content_rect(), captions().is_some(), maximized(ctx), fullscreen(ctx));
+    if let Some(margin) = margin {
+        ui.spacing_mut().scroll.bar_outer_margin = margin;
+    }
+}
+
+/// [`keep_scroll_bars_clear`]'s decision, `None` when the bar may stay at the ui's edge.
+fn scroll_bar_margin(rect: Rect, screen: Rect, handles: bool, maximized: bool, fullscreen: bool) -> Option<f32> {
+    let on_border = rect.right() >= screen.right() - 0.5 || rect.bottom() >= screen.bottom() - 0.5;
+    (handles && !maximized && !fullscreen && on_border).then_some(SIDE)
 }
 
 #[cfg(test)]
@@ -388,5 +414,103 @@ mod tests {
         assert_eq!(all_buttons(&layout(&[Close, Minimize, Maximize], &[])), layout(&[Close, Minimize, Maximize], &[]));
         // Only maximize missing.
         assert_eq!(all_buttons(&layout(&[], &[Minimize, Close])), layout(&[], &[Minimize, Maximize, Close]));
+    }
+
+    #[test]
+    fn scroll_bars_move_in_where_the_resize_handles_reach() {
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0));
+        // A pane covering the window's border: its vertical bar is behind the East handle.
+        assert_eq!(scroll_bar_margin(screen, screen, true, false, false), Some(SIDE));
+        // The system draws the frame, or the window has no handles to reach in.
+        assert_eq!(scroll_bar_margin(screen, screen, false, false, false), None);
+        assert_eq!(scroll_bar_margin(screen, screen, true, true, false), None);
+        assert_eq!(scroll_bar_margin(screen, screen, true, false, true), None);
+        // A pane inside the window keeps its bar at its own edge.
+        let inside = Rect::from_min_max(screen.min, egui::pos2(700.0, 500.0));
+        assert_eq!(scroll_bar_margin(inside, screen, true, false, false), None);
+        // Preferences reach the bottom of the window, where the horizontal bar is behind the
+        // South handle.
+        let to_bottom = Rect::from_min_max(screen.min, egui::pos2(700.0, screen.bottom()));
+        assert_eq!(scroll_bar_margin(to_bottom, screen, true, false, false), Some(SIDE));
+    }
+
+    #[test]
+    fn a_bar_kept_clear_of_the_handles_can_be_hovered() {
+        // The frame's East handle takes every drag that starts on it and sits above everything,
+        // so a bar left at the border is never hovered.
+        let ctx = egui::Context::default();
+        super::super::theme::apply_style(&ctx);
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(400.0, 300.0));
+        let margin = scroll_bar_margin(screen, screen, true, false, false).unwrap();
+        let mut bar = Id::NULL;
+        let mut time = 0.0;
+        let mut run = |ctx: &egui::Context, pointer: Pos2, bar: &mut Id| {
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                time: Some(time),
+                events: vec![egui::Event::PointerMoved(pointer)],
+                ..Default::default()
+            };
+            time += 0.05;
+            let mut output = ctx.run_ui(input, |ui| {
+                ui.spacing_mut().scroll.bar_outer_margin = margin;
+                *bar = egui::ScrollArea::vertical().id_salt("bar").auto_shrink([false, false]).show(ui, |ui| {
+                    ui.allocate_exact_size(vec2(200.0, 4000.0), Sense::hover());
+                }).id;
+                // The frame's East handle, in a layer above everything else.
+                let handle = Rect::from_min_max(egui::pos2(screen.right() - SIDE, screen.top()), screen.max);
+                egui::Area::new(Id::NULL.with("handle")).order(egui::Order::Tooltip).fixed_pos(screen.min).show(ui.ctx(), |ui| {
+                    ui.interact(handle, Id::NULL.with("east"), Sense::drag());
+                });
+            });
+            output.textures_delta.clear();
+        };
+        // Let the bar fade in, then hover where it now sits, inside the window's border.
+        for _ in 0..4 {
+            run(&ctx, egui::pos2(200.0, 150.0), &mut bar);
+        }
+        run(&ctx, egui::pos2(screen.right() - SIDE - 2.0, 150.0), &mut bar);
+        run(&ctx, egui::pos2(screen.right() - SIDE - 2.0, 150.0), &mut bar);
+        assert!(ctx.read_response(bar.with(1)).is_some_and(|r| r.hovered()), "the vertical bar is reachable next to the handle");
+        // The handle keeps the last pixels of the window, where it shows the resize cursor.
+        run(&ctx, egui::pos2(screen.right() - 2.0, 150.0), &mut bar);
+        run(&ctx, egui::pos2(screen.right() - 2.0, 150.0), &mut bar);
+        assert!(!ctx.read_response(bar.with(1)).is_some_and(|r| r.hovered()), "the bar does not sit under the handle");
+    }
+
+    #[test]
+    fn a_drag_the_window_manager_takes_over_stops_hovering_nothing() {
+        let ctx = egui::Context::default();
+        super::super::theme::apply_style(&ctx);
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(300.0, 200.0));
+        let handle = Rect::from_min_max(egui::pos2(200.0, 20.0), egui::pos2(220.0, 180.0));
+        let id = Id::NULL.with("handle");
+        let mut hovered = false;
+        let mut time = 0.0;
+        let mut run = |ctx: &egui::Context, events: Vec<egui::Event>, hovered: &mut bool| {
+            let input = egui::RawInput { screen_rect: Some(screen), time: Some(time), events, ..Default::default() };
+            time += 0.05;
+            let mut output = ctx.run_ui(input, |ui| {
+                *hovered = ui.interact(handle, id, Sense::drag()).hovered();
+            });
+            output.textures_delta.clear();
+        };
+        let moved = |x: f32, y: f32| vec![egui::Event::PointerMoved(egui::pos2(x, y))];
+        let pressed = |x: f32, y: f32| vec![
+            egui::Event::PointerMoved(egui::pos2(x, y)),
+            egui::Event::PointerButton { pos: egui::pos2(x, y), button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::default() },
+        ];
+        run(&ctx, moved(210.0, 100.0), &mut hovered);
+        run(&ctx, moved(210.0, 100.0), &mut hovered);
+        assert!(hovered, "the handle is hovered before the drag");
+        run(&ctx, pressed(210.0, 100.0), &mut hovered);
+        run(&ctx, moved(210.0, 140.0), &mut hovered);
+        assert_eq!(ctx.dragged_id(), Some(id));
+        // The window manager owns the pointer until the resize ends: no release reaches egui.
+        hand_over_drag(&ctx);
+        run(&ctx, moved(206.0, 110.0), &mut hovered);
+        run(&ctx, moved(206.0, 110.0), &mut hovered);
+        assert_eq!(ctx.dragged_id(), None);
+        assert!(hovered, "the window hovers again once the drag is handed over");
     }
 }
