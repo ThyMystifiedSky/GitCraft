@@ -154,6 +154,11 @@ const WORK_FORM_MAX: f32 = 800.0;
 const WORK_FORM_DEFAULT: f32 = 300.0;
 const WORK_FORM_HEIGHT: &str = "workFormHeight";
 
+/// The heights a commit's description can take, leaving the rest of the details panel on screen.
+const COMMIT_BODY_MIN: f32 = 44.0;
+const COMMIT_BODY_DEFAULT: f32 = 120.0;
+const COMMIT_BODY_HEIGHT: &str = "commitDescriptionHeight";
+
 /// Files changed in the index and the working folder, counted once.
 pub fn working_changes(s: &WorkStatus) -> (usize, usize, usize, usize) {
     let mut files: BTreeMap<&str, &FileChange> = s.staged.iter().map(|f| (f.path.as_str(), f)).collect();
@@ -1630,9 +1635,31 @@ impl App {
                 }
             }
             if !commit.body.is_empty() {
-                egui::ScrollArea::vertical().id_salt(("body", tab)).max_height(120.0).auto_shrink([false, false]).show(ui, |ui| {
+                let max = (ui.available_height() * 0.6).max(COMMIT_BODY_MIN);
+                let height = (self.settings.num(COMMIT_BODY_HEIGHT, COMMIT_BODY_DEFAULT as f64) as f32).min(max);
+                egui::ScrollArea::vertical().id_salt(("body", tab)).max_height(height).auto_shrink([false, false]).show(ui, |ui| {
                     show_commit_body(ui, &commit.body, r.side.issue_base.as_deref(), later);
                 });
+                // Grip: drag it to give the description more or less height.
+                let (grip, _) = ui.allocate_exact_size(vec2(ui.available_width(), 10.0), Sense::hover());
+                let response = ui.interact(grip, ui.scope_id().with(("commit_body_split", tab)), Sense::drag());
+                let lit = response.hovered() || response.dragged();
+                let bar = Rect::from_center_size(grip.center(), vec2(100.0, 4.0));
+                ui.painter().rect_filled(bar, CornerRadius::same(2), if lit { ACCENT } else { c.white(0.1) });
+                if lit {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
+                }
+                let dy = response.total_drag_delta().map_or(0.0, |delta| delta.y);
+                let start_id = ui.scope_id().with(("commit_body_start", tab));
+                if response.drag_started() {
+                    ui.data_mut(|data| data.insert_temp(start_id, height));
+                }
+                if dy != 0.0 {
+                    // From where the drag started, so passing a limit doesn't move it back early.
+                    let start = ui.data(|data| data.get_temp::<f32>(start_id)).unwrap_or(height);
+                    let height = (start + dy).clamp(COMMIT_BODY_MIN, max);
+                    later.push(Box::new(move |app| app.settings.set(COMMIT_BODY_HEIGHT, height.round())));
+                }
             }
             if !v.data.remotes.is_empty() {
                 self.commit_checks(ui, tab, r.path.as_str(), &commit.sha, later);
