@@ -6,7 +6,7 @@ This file records notable changes to GitCraft. It follows [Keep a Changelog](htt
 
 ### Added
 
-- The file editor in File and Inline views has a minimap: a zoomed-out view of the file on the right, in its syntax colours, that marks added and removed lines, search matches and conflict markers. Click or drag it to move through the file. Turn it off with **Preferences > Editor > Show Minimap**. Split view keeps its overview ruler.
+- The file editor in File and Inline views has a minimap: a zoomed-out view of the file on the right, in its syntax colours, that marks added and removed lines, search matches and conflict markers. Click or drag it to move through the file. Turn it off with **Preferences > Editor > Show Minimap**. Split view keeps its overview ruler. ([#214](https://github.com/MystifiedSky/GitCraft/pull/214))
 - Right-click a folder in the working changes tree to ignore everything in it, like a `bin` or `obj` folder. ([#207](https://github.com/ThyMystifiedSky/GitCraft/pull/207))
 - GitCraft is available in French. Choose **Français** under **Preferences > UI Customization > Language**, or keep **System language** to use it when French is your system's preferred language. Commit message spell checking uses a French dictionary. ([#200](https://github.com/ThyMystifiedSky/GitCraft/pull/200))
 - GitCraft is available in Simplified Chinese (简体中文) and Traditional Chinese (繁體中文), with Traditional Chinese written as in Taiwan. **System language** picks Traditional Chinese for Taiwan, Hong Kong and Macau and Simplified Chinese elsewhere, unless the system names the script. ([#196](https://github.com/ThyMystifiedSky/GitCraft/pull/196))
