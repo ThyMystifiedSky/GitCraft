@@ -110,7 +110,7 @@ fn commit_row_target(ui: &Ui, rect: Rect, id: egui::Id, summary: &str, selected:
     response
 }
 
-fn click_modifiers(ui: &Ui, response: &egui::Response) -> egui::Modifiers {
+pub(super) fn click_modifiers(ui: &Ui, response: &egui::Response) -> egui::Modifiers {
     ui.input(|input| {
         // A quick click and modifier release can arrive in the same frame.
         input.events.iter().rev().find_map(|event| match event {

@@ -859,6 +859,41 @@ impl App {
         items
     }
 
+    /// The menu for several files picked in one of the working lists.
+    pub(crate) fn files_menu(&self, tab: u64, repo: &RepoView, files: &std::collections::BTreeSet<String>, staged: bool) -> Vec<Entry> {
+        let paths: Vec<String> = files.iter().cloned().collect();
+        let count = paths.len();
+        let mut items = Vec::new();
+        if staged {
+            let chosen = paths.clone();
+            items.push(item(tr!("commands-unstage-files", count = count), move |app| app.act_quiet(tab, Action::Unstage { paths: chosen }, true)));
+        } else {
+            let chosen = paths.clone();
+            items.push(item(tr!("commands-stage-files", count = count), move |app| app.act_quiet(tab, Action::Stage { paths: chosen }, true)));
+            items.push(item(tr!("commands-stash-files", count = count), act(tab, Action::StashFiles { paths: paths.clone(), message: String::new() })));
+            let chosen = paths.clone();
+            items.push(danger(tr!("commands-discard-changes-to-files", count = count), move |app| {
+                let prompt = tr!("commands-discard-all-changes-to-files", count = count);
+                app.confirm_act(tab, tr!("commands-discard-changes-2"), &prompt, tr!("commands-discard"), Action::Discard { paths: chosen })
+            }));
+            let present: Vec<String> = repo.data.status.unstaged.iter().filter(|f| f.status != 'D' && files.contains(&f.path)).map(|f| f.path.clone()).collect();
+            if !present.is_empty() {
+                let count = present.len();
+                items.push(danger(tr!("commands-delete-files", count = count), move |app| {
+                    app.dialog = Some(super::dialogs::Dialog::confirm_with(tr!("commands-delete-these-files"), &tr!("commands-permanently-delete-files", count = count), tr!("commands-delete-files-2"), true, move |app, _| {
+                        for file in present {
+                            app.act_quiet(tab, Action::DeleteWorkingFile { file }, true);
+                        }
+                    }));
+                }));
+            }
+        }
+        items.push(Entry::Separator);
+        let text = paths.join("\n");
+        items.push(item(tr!("commands-copy-file-paths"), move |app| app.copy(&text)));
+        items
+    }
+
     /// The menu of a folder in the working changes tree: ignore everything in it.
     /// `key` identifies this opening of the menu.
     pub(crate) fn folder_menu(&self, tab: u64, repo: &RepoView, dir: &str, key: egui::Id) -> Vec<Entry> {

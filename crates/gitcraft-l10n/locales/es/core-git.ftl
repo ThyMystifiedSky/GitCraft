@@ -275,6 +275,7 @@ core-git-created-commits =
        *[other] { $count } commits creados
     }
 core-git-stash-the-selected-rename-by-itself = Guarda el cambio de nombre seleccionado en un stash por separado.
+core-git-discard-the-selected-rename-by-itself = Descarta el cambio de nombre seleccionado por separado.
 core-git-stashed-rename-to = Cambio de nombre a { $destination } guardado en un stash
 core-git-stashed-1-file = 1 archivo guardado en un stash
 core-git-cannot-stash-changes-one-of-the = no se pueden guardar los cambios en un stash: uno de los archivos no tiene cambios que guardar.

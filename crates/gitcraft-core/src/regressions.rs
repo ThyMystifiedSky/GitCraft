@@ -2753,3 +2753,50 @@ fn typed_pull_autostash_distinguishes_an_empty_value_from_an_absent_key() {
     assert_eq!(values["pull.autoStash"], "false");
     assert_eq!(values["rebase.autoStash"], "true");
 }
+
+#[test]
+fn staging_and_unstaging_many_long_paths_stays_within_the_command_line_limit() {
+    let fixture = fixture("gitcraft-many-paths-");
+    let dir = fixture.path();
+    let paths: Vec<String> = (0..600).map(|n| format!("{n:04}-{}.txt", "long-name".repeat(8))).collect();
+    for path in &paths {
+        std::fs::write(dir.join(path), "x").unwrap();
+    }
+    let engine = Engine::default();
+    let repo = dir.to_str().unwrap();
+    let staged = engine.perform(repo, Action::Stage { paths: paths.clone() });
+    assert!(staged.ok, "{}", staged.message);
+    assert_eq!(git::status(dir).staged.len(), paths.len());
+    let unstaged = engine.perform(repo, Action::Unstage { paths: paths.clone() });
+    assert!(unstaged.ok, "{}", unstaged.message);
+    assert!(git::status(dir).staged.is_empty());
+}
+
+#[test]
+fn discarding_several_files_refuses_a_staged_rename_among_them_and_changes_nothing() {
+    let fixture = fixture("gitcraft-discard-rename-");
+    let dir = fixture.path();
+    let run = |args: &[&str]| { let out = git::run(dir, args); assert!(out.ok, "{}", out.stderr); out.stdout };
+    std::fs::write(dir.join("old.txt"), "one
+two
+three
+").unwrap();
+    std::fs::write(dir.join("other.txt"), "other
+").unwrap();
+    run(&["add", "-A"]);
+    run(&["commit", "-qm", "base"]);
+    run(&["mv", "old.txt", "new.txt"]);
+    std::fs::write(dir.join("new.txt"), "one
+two
+three
+edit
+").unwrap();
+    std::fs::write(dir.join("other.txt"), "changed
+").unwrap();
+    let before = run(&["status", "--porcelain"]);
+    let engine = Engine::default();
+    let result = engine.perform(dir.to_str().unwrap(), Action::Discard { paths: vec!["new.txt".into(), "other.txt".into()] });
+    assert!(!result.ok, "{}", result.message);
+    assert_eq!(run(&["status", "--porcelain"]), before);
+    assert!(run(&["stash", "list"]).is_empty());
+}

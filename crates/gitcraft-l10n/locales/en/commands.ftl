@@ -486,6 +486,44 @@ commands-git-lfs = Git LFS
 commands-open-in-external-diff-tool = Open in External Diff Tool
 commands-open-in-external-merge-tool = Open in External Merge Tool
 commands-copy-file-path = Copy file path
+commands-stage-files =
+    { $count ->
+        [one] Stage { $count } file
+       *[other] Stage { $count } files
+    }
+commands-unstage-files =
+    { $count ->
+        [one] Unstage { $count } file
+       *[other] Unstage { $count } files
+    }
+commands-stash-files =
+    { $count ->
+        [one] Stash { $count } file
+       *[other] Stash { $count } files
+    }
+commands-discard-changes-to-files =
+    { $count ->
+        [one] Discard changes to { $count } file
+       *[other] Discard changes to { $count } files
+    }
+commands-discard-all-changes-to-files =
+    { $count ->
+        [one] Discard all changes to { $count } file? You can undo this.
+       *[other] Discard all changes to { $count } files? You can undo this.
+    }
+commands-delete-files =
+    { $count ->
+        [one] Delete { $count } file
+       *[other] Delete { $count } files
+    }
+commands-delete-these-files = Delete these files?
+commands-permanently-delete-files =
+    { $count ->
+        [one] Permanently delete { $count } file from the working directory?
+       *[other] Permanently delete { $count } files from the working directory?
+    }
+commands-delete-files-2 = Delete Files
+commands-copy-file-paths = Copy file paths
 commands-copy-file-contents-to-clipboard = Copy file contents to clipboard
 commands-open-in = Open in { $editor }
 commands-open-file-in-default-program = Open file in default program

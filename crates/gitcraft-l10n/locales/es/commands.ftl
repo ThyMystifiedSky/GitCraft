@@ -476,6 +476,44 @@ commands-git-lfs = Git LFS
 commands-open-in-external-diff-tool = Abrir en la herramienta de diff externa
 commands-open-in-external-merge-tool = Abrir en la herramienta de fusión externa
 commands-copy-file-path = Copiar ruta del archivo
+commands-stage-files =
+    { $count ->
+        [one] Preparar { $count } archivo
+       *[other] Preparar { $count } archivos
+    }
+commands-unstage-files =
+    { $count ->
+        [one] Quitar { $count } archivo del área de preparación
+       *[other] Quitar { $count } archivos del área de preparación
+    }
+commands-stash-files =
+    { $count ->
+        [one] Guardar { $count } archivo en un stash
+       *[other] Guardar { $count } archivos en un stash
+    }
+commands-discard-changes-to-files =
+    { $count ->
+        [one] Descartar los cambios de { $count } archivo
+       *[other] Descartar los cambios de { $count } archivos
+    }
+commands-discard-all-changes-to-files =
+    { $count ->
+        [one] ¿Descartar todos los cambios de { $count } archivo? Puedes deshacerlo.
+       *[other] ¿Descartar todos los cambios de { $count } archivos? Puedes deshacerlo.
+    }
+commands-delete-files =
+    { $count ->
+        [one] Eliminar { $count } archivo
+       *[other] Eliminar { $count } archivos
+    }
+commands-delete-these-files = ¿Eliminar estos archivos?
+commands-permanently-delete-files =
+    { $count ->
+        [one] ¿Eliminar permanentemente { $count } archivo del directorio de trabajo?
+       *[other] ¿Eliminar permanentemente { $count } archivos del directorio de trabajo?
+    }
+commands-delete-files-2 = Eliminar archivos
+commands-copy-file-paths = Copiar las rutas de los archivos
 commands-copy-file-contents-to-clipboard = Copiar el contenido del archivo al portapapeles
 commands-open-in = Abrir en { $editor }
 commands-open-file-in-default-program = Abrir el archivo con el programa predeterminado

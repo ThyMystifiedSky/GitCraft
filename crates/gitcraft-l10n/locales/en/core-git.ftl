@@ -301,6 +301,7 @@ core-git-created-commits =
        *[other] Created { $count } commits
     }
 core-git-stash-the-selected-rename-by-itself = Stash the selected rename by itself.
+core-git-discard-the-selected-rename-by-itself = Discard the selected rename by itself.
 core-git-stashed-rename-to = Stashed rename to { $destination }
 core-git-stashed-1-file = Stashed 1 file
 core-git-cannot-stash-changes-one-of-the = cannot stash changes - one of the files does not have any changes to stash.

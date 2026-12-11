@@ -774,6 +774,24 @@ impl Engine {
         o
     }
 
+    /// Run `command` over `paths`, in as many calls as it takes to keep each one within the command
+    /// line Windows allows (32,767 characters). Stops at the first call that fails.
+    fn git_on_paths<'a>(&self, dir: &Path, command: &[&'a str], paths: impl Iterator<Item = &'a str>) -> git::GitOut {
+        let mut paths = paths.peekable();
+        loop {
+            let mut args = command.to_vec();
+            let mut length = 0;
+            while let Some(path) = paths.next_if(|path| length == 0 || length + path.len() < 24_000) {
+                length += path.len() + 3;
+                args.push(path);
+            }
+            let out = self.git(dir, &args);
+            if !out.ok || paths.peek().is_none() {
+                return out;
+            }
+        }
+    }
+
     /// Run a long git command as a cancellable job ("<repo>|<kind>"), logged like any other.
     pub fn job(&self, repo: &str, kind: &str, dir: &Path, args: &[&str]) -> git::GitOut {
         let started = std::time::Instant::now();
@@ -1266,9 +1284,7 @@ impl Engine {
         let deleting_tag = matches!(&action, Action::DeleteRemoteTag { .. });
         match action {
             Action::Stage { paths } => {
-                let mut a = vec!["add", "--"];
-                a.extend(paths.iter().map(|s| s.as_str()));
-                done(self.git(dir, &a), tr!("core-git-staged"))
+                done(self.git_on_paths(dir, &["add", "--"], paths.iter().map(String::as_str)), tr!("core-git-staged"))
             }
             Action::Unstage { paths } => {
                 let has_head = !self.rev(dir, "HEAD").is_empty();
@@ -1276,16 +1292,15 @@ impl Engine {
                     Ok(status) => status,
                     Err(error) => return done(git::GitOut::failed(&error), ""),
                 };
-                let mut a: Vec<&str> = if has_head { vec!["reset", "-q", "HEAD", "--"] } else { vec!["rm", "--cached", "-f", "-q", "--"] };
-                a.extend(paths.iter().map(String::as_str));
-                a.extend(status.staged.iter().filter_map(|change| {
+                let command: &[&str] = if has_head { &["reset", "-q", "HEAD", "--"] } else { &["rm", "--cached", "-f", "-q", "--"] };
+                let renamed_from = status.staged.iter().filter_map(|change| {
                     if change.status == 'R' && paths.contains(&change.path) {
                         change.original_path.as_deref()
                     } else {
                         None
                     }
-                }));
-                done(self.git(dir, &a), tr!("core-git-unstaged"))
+                });
+                done(self.git_on_paths(dir, command, paths.iter().map(String::as_str).chain(renamed_from)), tr!("core-git-unstaged"))
             }
             Action::StageAll => done(self.git(dir, &["add", "-A"]), tr!("core-git-staged-all-changes")),
             Action::UnstageAll => {
@@ -2875,6 +2890,16 @@ impl Engine {
     }
 
     fn discard(&self, repo: &str, dir: &Path, paths: Option<Vec<String>>) -> ActionResult {
+        // A rename is only kept staged when it is discarded alone (see `stash_for_discard`).
+        if let Some(chosen) = paths.as_ref().filter(|chosen| chosen.len() > 1) {
+            let status = match git::try_status(dir) {
+                Ok(status) => status,
+                Err(error) => return ActionResult { ok: false, message: error },
+            };
+            if status.staged.iter().any(|entry| entry.status == 'R' && chosen.contains(&entry.path)) {
+                return ActionResult { ok: false, message: tr!("core-git-discard-the-selected-rename-by-itself").into() };
+            }
+        }
         let pathspec = paths.as_ref().map(|paths| paths.iter().map(String::as_str).collect::<Vec<_>>());
         let sha = match self.stash_for_discard(dir, pathspec.as_deref(), "Auto stash before discard") {
             Ok(sha) => sha,
