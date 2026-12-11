@@ -595,12 +595,12 @@ impl App {
         let (rect, resp) = ui.allocate_exact_size(vec2(26.0, 24.0), Sense::click());
         ui.painter().rect(rect, CornerRadius::same(3), AI.gamma_multiply(if resp.hovered() { 0.25 } else { 0.15 }), Stroke::new(1.0, AI.gamma_multiply(0.8)), StrokeKind::Inside);
         icons::paint(ui, rect, Icon::Sparkles, 13.0, c.white(0.8));
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
         resp.tip(tip)
     }
 
     fn recompose_button(ui: &mut Ui, tab: u64, base: String, count: usize, later: &mut Vec<Later>) {
         let button = Self::ai_button(ui, tr!("panels-recompose-with-ai"));
-        button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr!("panels-recompose-with-ai")));
         if button.clicked() {
             later.push(Box::new(move |app| app.recompose_commits(tab, base, count)));
         }
@@ -737,7 +737,7 @@ impl App {
             let pill = Rect::from_min_size(pos2(x0 + g.size().x + 6.0, area.center().y - 10.0), vec2(bg.size().x + 12.0, 20.0));
             ui.painter().rect_filled(pill, CornerRadius::same(3), widgets::mix(SELECTED_BRANCH, 0.45));
             ui.painter().galley(pos2(pill.left() + 6.0, pill.center().y - bg.size().y / 2.0), bg, c.white(1.0));
-            if Self::ai_button(ui, tr!("panels-compose-commits-with-ai")).clicked() {
+            if self.ai_on() && Self::ai_button(ui, tr!("panels-compose-commits-with-ai")).clicked() {
                 later.push(Box::new(move |app| app.compose_commits(tab)));
             }
         });
@@ -1011,7 +1011,8 @@ impl App {
                             ui.spacing_mut().item_spacing = Vec2::ZERO;
                             ui.horizontal(|ui| {
                                 ui.add_space(10.0);
-                                let w = ui.available_width() - 26.0 - 6.0 - 40.0;
+                                let ai_on = self.ai_on();
+                                let w = ui.available_width() - if ai_on { 26.0 } else { 0.0 } - 6.0 - 40.0;
                                 let sresp = spelling::edit(ui, &mut draft.summary, summary_id, spelling::Field::Summary(w), language, &mut wu.summary_spelling);
                                 if sresp.changed() {
                                     draft_changed = true;
@@ -1020,16 +1021,18 @@ impl App {
                                     commit_now = Some(ui.input(|i| i.modifiers.shift));
                                 }
                                 ui.add_sized([40.0, 30.0], egui::Label::new(egui::RichText::new(left.to_string()).size(14.0).color(if left < 0 { REMOVED } else { c.white(0.6) })));
-                                let ai = Self::ai_button(ui, tr!("panels-generate-a-commit-message-with-ai"));
-                                if ai.clicked() {
-                                    later.push(Box::new(move |app| app.ai_commit_message(tab)));
-                                }
-                                ai.context_menu(|ui| {
-                                    if ui.button(tr!("panels-review-ai-context")).clicked() {
-                                        later.push(Box::new(move |app| app.preview_commit_ai_context(tab)));
-                                        ui.close();
+                                if ai_on {
+                                    let ai = Self::ai_button(ui, tr!("panels-generate-a-commit-message-with-ai"));
+                                    if ai.clicked() {
+                                        later.push(Box::new(move |app| app.ai_commit_message(tab)));
                                     }
-                                });
+                                    ai.context_menu(|ui| {
+                                        if ui.button(tr!("panels-review-ai-context")).clicked() {
+                                            later.push(Box::new(move |app| app.preview_commit_ai_context(tab)));
+                                            ui.close();
+                                        }
+                                    });
+                                }
                             });
                             let rows = description_rows(form_h, default_h, line_h);
                             let dresp = spelling::edit(ui, &mut draft.description, description_id, spelling::Field::Description(rows), language, &mut wu.description_spelling);
@@ -1076,9 +1079,10 @@ impl App {
                             ui.set_min_height(ui.available_height());
                             ui.horizontal(|ui| {
                                 ui.add_space(10.0);
-                                let w = ui.available_width() - 26.0 - 8.0;
+                                let ai_on = self.ai_on();
+                                let w = ui.available_width() - if ai_on { 26.0 } else { 0.0 } - 8.0;
                                 ui.add_sized([w, 34.0], egui::TextEdit::singleline(&mut wu.stash_message).frame(egui::Frame::NONE).font(FontId::proportional(15.0)).hint_text(egui::RichText::new(tr!("panels-stash-title")).color(c.white(0.7))).align(Align2::LEFT_CENTER));
-                                if Self::ai_button(ui, tr!("panels-name-the-stash-with-ai")).clicked() {
+                                if ai_on && Self::ai_button(ui, tr!("panels-name-the-stash-with-ai")).clicked() {
                                     later.push(Box::new(move |app| app.ai_stash_title(tab)));
                                 }
                             });
@@ -1099,6 +1103,9 @@ impl App {
                     if resp.clicked() || cresp.clicked() {
                         wu.options_open = !wu.options_open;
                         wu.commit_identity = None;
+                    }
+                    if !self.ai_on() {
+                        return;
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         // Only the icon when the words would run over the heading, as longer languages can.
@@ -1480,7 +1487,7 @@ impl App {
                 if widgets::icon_button(ui, Icon::X, 15.0, tr!("panels-close-esc")).clicked() {
                     r.ui.select(Selection::Wip);
                 }
-                if Self::ai_button(ui, tr!("panels-explain-this-commit-with-ai")).clicked() {
+                if self.ai_on() && Self::ai_button(ui, tr!("panels-explain-this-commit-with-ai")).clicked() {
                     let (s, summary) = (commit.sha.clone(), commit.summary.clone());
                     later.push(Box::new(move |app| app.explain_commit(tab, &s, &summary)));
                 }
@@ -1748,7 +1755,7 @@ impl App {
                 if widgets::icon_button(ui, Icon::X, 15.0, tr!("panels-close-comparison-esc")).clicked() {
                     close = true;
                 }
-                if let Some(base) = recompose {
+                if let Some(base) = recompose.filter(|_| self.ai_on()) {
                     Self::recompose_button(ui, tab, base, 2, later);
                 }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -1866,7 +1873,7 @@ impl App {
                     }
                     ctxmenu::show(ui, entries, later);
                 });
-                if on_line && let Some(base) = recompose_base(r) {
+                if on_line && self.ai_on() && let Some(base) = recompose_base(r) {
                     Self::recompose_button(ui, tab, base, n, later);
                 }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -1996,6 +2003,42 @@ fn m_counter() -> u32 {
 
 #[cfg(test)]
 mod tests {
+    /// The accessible names of everything in the working changes panel that mentions AI.
+    fn ai_controls(enabled: bool) -> Vec<String> {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = super::super::App::new(&cc, super::super::StartOptions::default(), crate::settings::Store::in_memory());
+        app.settings.set("ai", serde_json::json!({ "enabled": enabled }));
+        let mut repo = super::super::repo::RepoTab::new("example");
+        repo.view = Some(gitcraft_core::session::RepoView {
+            path: "example".into(), name: "example".into(),
+            data: Default::default(), graph: Default::default(), history_cursor: None, undo: Default::default(),
+        });
+        repo.ui.select(super::super::repo::Selection::Wip);
+        let mut names = Vec::new();
+        for _ in 0..2 {
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(420.0, 900.0));
+            let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| {
+                app.right_panel(ui, 1, &mut repo, &mut Vec::new());
+            });
+            output.textures_delta.clear();
+            names = output.platform_output.accesskit_update.expect("accessibility tree").nodes.iter()
+                .filter_map(|(_, node)| node.label().filter(|label| label.contains("AI")).map(str::to_owned))
+                .collect();
+        }
+        names
+    }
+
+    #[test]
+    fn turning_ai_off_removes_its_buttons_from_the_working_changes() {
+        let on = ai_controls(true);
+        for name in ["Generate a commit message with AI", "Compose with AI", "Explain the working changes with AI"] {
+            assert!(on.iter().any(|label| label == name), "{name} is missing from {on:?}");
+        }
+        assert_eq!(ai_controls(false), Vec::<String>::new());
+    }
+
     #[test]
     fn a_folder_menu_never_passes_to_the_folder_that_takes_its_row() {
         let ctx = egui::Context::default();

@@ -53,6 +53,11 @@ impl App {
             }));
     }
 
+    /// Preferences > AI > Enable AI. While it is off, the interface offers nothing that uses AI.
+    pub(crate) fn ai_on(&self) -> bool {
+        self.ai_config().enabled
+    }
+
     /// Preferences > AI as the backend reads it.
     pub(crate) fn ai_config(&self) -> AiConfig {
         let mut base = serde_json::to_value(AiConfig::default()).unwrap_or_default();

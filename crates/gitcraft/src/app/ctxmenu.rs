@@ -395,8 +395,10 @@ impl App {
             items.push(item(tr!("commands-view-pull-request-on", number = number, host = host), move |app| app.open_url(&open)));
             items.push(item(tr!("commands-copy-link-for-pull-request", number = number), move |app| app.copy(&url)));
         }
-        let n = name.clone();
-        items.push(item(tr!("commands-explain-branch-changes-preview"), move |app| app.explain_branch(tab, &n)));
+        if self.ai_on() {
+            let n = name.clone();
+            items.push(item(tr!("commands-explain-branch-changes-preview"), move |app| app.explain_branch(tab, &n)));
+        }
         if r.kind == RefKind::Local && !is_head && !r.upstream.is_empty() && r.behind > 0 && r.ahead == 0 {
             items.push(item(tr!("commands-fast-forward-to", branch = name, to = r.upstream), act(tab, Action::FastForward { branch: name.clone(), to: r.upstream.clone() })));
         }
@@ -665,7 +667,7 @@ impl App {
             let h = head.clone();
             items.push(item(tr!("commands-push-and-start-a-pull-request", branch = head), move |app| app.start_pull_request(tab, &h)));
         }
-        if let Some(r) = refs.first() {
+        if let Some(r) = refs.first().filter(|_| self.ai_on()) {
             let n = r.name.clone();
             items.push(item(tr!("commands-explain-branch-changes-preview"), move |app| app.explain_branch(tab, &n)));
         }
@@ -707,7 +709,7 @@ impl App {
         let h = head.clone();
         items.push(item(tr!("commands-interactive-rebase-from-here", branch = head), move |app| app.open_rebase(tab, &base, &h, false)));
         // This commit and every newer one on the branch, composed again into new commits with AI.
-        if let Some(parent) = c.parents.first().cloned() {
+        if let Some(parent) = c.parents.first().cloned().filter(|_| self.ai_on()) {
             let count = pos + 1;
             items.push(item(tr!("commands-recompose-commits-with-ai", count = count), move |app| app.recompose_commits(tab, parent.clone(), count)));
         }
