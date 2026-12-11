@@ -151,6 +151,7 @@ This file records notable changes to GitCraft. It follows [Keep a Changelog](htt
 
 ### Changed
 
+- Fold a remote's branches in the left panel by clicking its row, like local branch folders, so repositories with many remotes and branches stay readable. Filtering shows the matching remotes' branches anyway.
 - Turning off **Preferences > AI > Enable AI** now hides the AI buttons, menu entries and palette command instead of leaving them in place. ([#211](https://github.com/ThyMystifiedSky/GitCraft/pull/211))
 - DEB and RPM installations now check GitHub Releases like other Linux builds and offer the matching package. Installing asks for administrator permission through the system policy prompt, then restarts GitCraft. Existing DEB and RPM copies must install this release manually once before they can update themselves. AppImages keep replacing themselves in place. ([#202](https://github.com/ThyMystifiedSky/GitCraft/pull/202))
 - All interface text, including results and errors from Git operations, hosting services and AI providers, comes from translation catalogs. Spanish keeps its translations of the menus, toolbar and Start screen, and text that isn't translated yet shows in English. Commit and stash messages that GitCraft writes, AI prompts and terminal output stay in English. ([#194](https://github.com/ThyMystifiedSky/GitCraft/pull/194))
