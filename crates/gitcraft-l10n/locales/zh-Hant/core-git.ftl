@@ -272,6 +272,7 @@ core-git-the-recomposed-tree-differs-from-the = 重新組合後的檔案樹與�
 core-git-composed-commits = { $count } 個組合的提交
 core-git-created-commits = 已建立 { $count } 個提交
 core-git-stash-the-selected-rename-by-itself = 請單獨貯藏所選的重新命名。
+core-git-discard-the-selected-rename-by-itself = 請單獨放棄所選的重新命名。
 core-git-stashed-rename-to = 已貯藏到 { $destination } 的重新命名
 core-git-stashed-1-file = 已貯藏 1 個檔案
 core-git-cannot-stash-changes-one-of-the = 無法貯藏更改：其中一個檔案沒有可貯藏的更改。

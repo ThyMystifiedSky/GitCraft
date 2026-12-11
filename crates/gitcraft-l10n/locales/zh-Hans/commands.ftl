@@ -458,6 +458,37 @@ commands-git-lfs = Git LFS
 commands-open-in-external-diff-tool = 在外部差异工具中打开
 commands-open-in-external-merge-tool = 在外部合并工具中打开
 commands-copy-file-path = 复制文件路径
+commands-stage-files =
+    { $count ->
+       *[other] 暂存 { $count } 个文件
+    }
+commands-unstage-files =
+    { $count ->
+       *[other] 取消暂存 { $count } 个文件
+    }
+commands-stash-files =
+    { $count ->
+       *[other] 贮藏 { $count } 个文件
+    }
+commands-discard-changes-to-files =
+    { $count ->
+       *[other] 放弃 { $count } 个文件的更改
+    }
+commands-discard-all-changes-to-files =
+    { $count ->
+       *[other] 要放弃 { $count } 个文件的所有更改吗？此操作可以撤销。
+    }
+commands-delete-files =
+    { $count ->
+       *[other] 删除 { $count } 个文件
+    }
+commands-delete-these-files = 要删除这些文件吗？
+commands-permanently-delete-files =
+    { $count ->
+       *[other] 要从工作目录中永久删除 { $count } 个文件吗？
+    }
+commands-delete-files-2 = 删除文件
+commands-copy-file-paths = 复制文件路径
 commands-copy-file-contents-to-clipboard = 将文件内容复制到剪贴板
 commands-open-in = 在 { $editor } 中打开
 commands-open-file-in-default-program = 用默认程序打开文件

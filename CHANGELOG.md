@@ -6,6 +6,7 @@ This file records notable changes to GitCraft. It follows [Keep a Changelog](htt
 
 ### Added
 
+- Pick several changed files with Ctrl-click (Cmd-click on macOS) or Shift-click, then right-click to stage, unstage, stash, discard or delete them together. With keyboard focus on one of them, **Space** stages or unstages them all. ([#213](https://github.com/ThyMystifiedSky/GitCraft/pull/213))
 - Double-click a changed file, or press **Space** while it has keyboard focus, to stage or unstage it and go straight to the next file. Staging the file on screen with its row button also shows the next one. ([#212](https://github.com/ThyMystifiedSky/GitCraft/pull/212))
 - Right-click a folder in the working changes tree to ignore everything in it, like a `bin` or `obj` folder. ([#207](https://github.com/ThyMystifiedSky/GitCraft/pull/207))
 - GitCraft is available in French. Choose **Français** under **Preferences > UI Customization > Language**, or keep **System language** to use it when French is your system's preferred language. Commit message spell checking uses a French dictionary. ([#200](https://github.com/ThyMystifiedSky/GitCraft/pull/200))
