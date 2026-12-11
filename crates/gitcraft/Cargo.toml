@@ -23,6 +23,8 @@ description = "A graphical Git client"
 long-description = "GitCraft is a desktop Git client with a commit graph, staging, interactive rebase, a merge tool, GitHub and GitLab pull requests, and AI helpers."
 homepage = "https://github.com/MystifiedSky/GitCraft"
 publisher = "GitCraft"
+# Debian packages need a Maintainer; the packager takes it from here and leaves it empty without.
+authors = ["ThyMystifiedSky <ThyMystifiedSky@users.noreply.github.com>"]
 category = "DeveloperTool"
 license-file = "../../LICENSE"
 # The licences and source notices of the fonts, icons and dictionaries built into the binary.
