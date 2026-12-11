@@ -1635,9 +1635,9 @@ impl App {
                 }
             }
             if !commit.body.is_empty() {
-                let max = (ui.available_height() * 0.6).max(COMMIT_BODY_MIN);
+                let max = description_max_height(ui.available_height());
                 let height = (self.settings.num(COMMIT_BODY_HEIGHT, COMMIT_BODY_DEFAULT as f64) as f32).min(max);
-                egui::ScrollArea::vertical().id_salt(("body", tab)).max_height(height).auto_shrink([false, false]).show(ui, |ui| {
+                egui::ScrollArea::vertical().id_salt(("body", tab)).max_height(height).min_scrolled_height(COMMIT_BODY_MIN).auto_shrink([false, false]).show(ui, |ui| {
                     show_commit_body(ui, &commit.body, r.side.issue_base.as_deref(), later);
                 });
                 // Grip: drag it to give the description more or less height.
@@ -1649,15 +1649,14 @@ impl App {
                 if lit {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
                 }
-                let dy = response.total_drag_delta().map_or(0.0, |delta| delta.y);
                 let start_id = ui.scope_id().with(("commit_body_start", tab));
                 if response.drag_started() {
                     ui.data_mut(|data| data.insert_temp(start_id, height));
                 }
-                if dy != 0.0 {
-                    // From where the drag started, so passing a limit doesn't move it back early.
+                if let Some(delta) = response.total_drag_delta() {
+                    // From where the drag started, so returning to it restores that height.
                     let start = ui.data(|data| data.get_temp::<f32>(start_id)).unwrap_or(height);
-                    let height = (start + dy).clamp(COMMIT_BODY_MIN, max);
+                    let height = (start + delta.y).clamp(COMMIT_BODY_MIN, max);
                     later.push(Box::new(move |app| app.settings.set(COMMIT_BODY_HEIGHT, height.round())));
                 }
             }
@@ -2128,6 +2127,12 @@ fn description_rows(form_h: f32, default_h: f32, line_h: f32) -> usize {
     (4.0 + (form_h - default_h) / line_h.max(1.0)).floor().max(2.0) as usize
 }
 
+/// The tallest a commit's description may be where `available` px are left: at most a third, so
+/// the author row and changed files keep the room they have at the smallest panel.
+fn description_max_height(available: f32) -> f32 {
+    (available / 3.0).max(COMMIT_BODY_MIN)
+}
+
 fn work_form_scroll(tab: u64, height: f32) -> egui::ScrollArea {
     egui::ScrollArea::vertical().id_salt(("work_form", tab)).max_height(height.max(0.0)).min_scrolled_height(0.0).auto_shrink([false, false])
 }
@@ -2548,6 +2553,13 @@ mod tests {
         assert_eq!(description_rows(390.0, 300.0, 18.0), 9);
         assert_eq!(description_rows(250.0, 300.0, 18.0), 2);
         assert_eq!(description_rows(300.0, 410.0, 18.0), 2);
+    }
+
+    #[test]
+    fn a_resized_description_leaves_room_for_the_changed_files() {
+        assert_eq!(description_max_height(360.0), COMMIT_BODY_DEFAULT);
+        assert_eq!(description_max_height(900.0), 300.0);
+        assert_eq!(description_max_height(60.0), COMMIT_BODY_MIN);
     }
 
     #[test]
