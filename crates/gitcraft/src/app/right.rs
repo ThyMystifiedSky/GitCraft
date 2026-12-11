@@ -319,7 +319,8 @@ pub struct FileRows<'a> {
 pub enum FileEvent {
     Open(FileChange),
     /// Stage or unstage a file. `next` is the file of the same list to show in its place.
-    Move { file: FileChange, next: Option<FileChange> },
+    /// `button`: asked with the row's button rather than the row itself.
+    Move { file: FileChange, next: Option<FileChange>, button: bool },
 }
 
 impl App {
@@ -379,7 +380,7 @@ impl App {
                     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(br));
                     if widgets::button(&mut child, kind, None, label, 20.0, true).clicked() {
                         button_hit = true;
-                        *event = Some(FileEvent::Move { file: f.clone(), next: None });
+                        *event = Some(FileEvent::Move { file: f.clone(), next: None, button: true });
                     }
                     right -= bw + 6.0;
                 }
@@ -416,22 +417,23 @@ impl App {
             if resp.clicked() && !button_hit {
                 // Where files can be staged, a double-click or Space does it; Enter only shows the file.
                 let moves = rows.button.is_some() && (resp.double_clicked() || resp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Space)));
-                *event = Some(if moves { FileEvent::Move { file: f.clone(), next: None } } else { FileEvent::Open(f.clone()) });
+                *event = Some(if moves { FileEvent::Move { file: f.clone(), next: None, button: false } } else { FileEvent::Open(f.clone()) });
             }
             let f2 = f.clone();
             ctxmenu::attach(&resp, later, || menu(&f2));
         };
         // The file that takes the moved one's place, among the rows in the order they are shown.
         let follow = |ui: &Ui, shown: &[&FileChange], event: &mut Option<FileEvent>| {
-            let Some(FileEvent::Move { file, next }) = event else { return };
+            let Some(FileEvent::Move { file, next, button }) = event else { return };
             let Some(at) = shown.iter().position(|f| f.path == file.path) else { return };
             let Some(neighbour) = shown.get(at + 1).or_else(|| at.checked_sub(1).map(|before| &shown[before])) else { return };
             let focused = ui.memory(|m| m.has_focus(row_id(&file.path)));
             if focused {
                 ui.memory_mut(|m| m.request_focus(row_id(&neighbour.path)));
             }
-            // The button of a file that isn't shown leaves the view where it is.
-            if focused || rows.active == Some(file.path.as_str()) {
+            // The button of a file that isn't shown leaves the view where it is. A double-click on a row
+            // moves on even when both clicks arrived before the row became the one on screen.
+            if !*button || focused || rows.active == Some(file.path.as_str()) {
                 *next = Some((*neighbour).clone());
             }
         };
@@ -948,7 +950,7 @@ impl App {
         for (is_staged, e) in events {
             match e {
                 FileEvent::Open(f) => show_working_file(&mut r.ui, f, is_staged),
-                FileEvent::Move { file, next } => {
+                FileEvent::Move { file, next, .. } => {
                     let action = if is_staged { Action::Unstage { paths: vec![file.path] } } else { Action::Stage { paths: vec![file.path] } };
                     later.push(Box::new(move |app| app.act_quiet(tab, action, true)));
                     // Unsaved edits keep their file on screen.
@@ -2141,6 +2143,20 @@ mod tests {
         assert!(lists.later.is_empty(), "one click only shows the file");
         lists.click("b");
         assert_eq!(lists.later.len(), 1, "the double-click stages it");
+        assert_eq!(lists.open(), Some(("c", false)));
+
+        // Both clicks can reach one frame, before the first has made the file the one on screen.
+        let mut lists = Lists::new();
+        lists.click("a");
+        // Long enough that the click on `a` is not counted with these.
+        for _ in 0..30 {
+            lists.draw(vec![]);
+        }
+        let pos = lists.row("b").1;
+        let press = |pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+        lists.draw(vec![egui::Event::PointerMoved(pos)]);
+        lists.draw(vec![press(true), press(false), press(true), press(false)]);
+        assert_eq!(lists.later.len(), 1);
         assert_eq!(lists.open(), Some(("c", false)));
 
         // The last file of a list hands over to the one before it.
