@@ -1032,6 +1032,8 @@ impl App {
                 }
                 // With files picked in the other list, a plain click goes back to the one file instead.
                 FileEvent::Close if !wu.picked.paths.is_empty() => wu.picked = Picked::default(),
+                // Unsaved edits keep their file on screen, so a double-click still stages it.
+                FileEvent::Close if super::guard::file_dirty(&r.diff_ui) => {}
                 FileEvent::Close => r.ui.diff = None,
                 FileEvent::Pick(paths) => wu.picked = Picked { staged: is_staged, paths },
                 FileEvent::MoveAll(paths) => {
@@ -1833,7 +1835,7 @@ impl App {
                 parent: if store.is_some() { None } else { parent.map(str::to_owned) },
             });
         }
-        if close_file {
+        if close_file && !super::guard::file_dirty(&r.diff_ui) {
             r.ui.diff = None;
         }
     }
@@ -1966,7 +1968,7 @@ impl App {
         if let Some(fc) = open {
             r.ui.diff = Some(DiffTarget { source: DiffSource::Range(from.to_owned(), to.to_owned()), file: fc.path, untracked: false, parent: None });
         }
-        if close_file {
+        if close_file && !super::guard::file_dirty(&r.diff_ui) {
             r.ui.diff = None;
         }
         if close {
@@ -2418,6 +2420,18 @@ mod tests {
         wait(&mut lists);
         lists.click("a");
         assert_eq!(lists.open(), None);
+
+        // Unsaved edits keep the file open, so a double-click on it still stages it.
+        wait(&mut lists);
+        lists.click("a");
+        lists.repo.diff_ui.editing = true;
+        lists.repo.diff_ui.draft = Some("edited".into());
+        wait(&mut lists);
+        lists.click("a");
+        assert_eq!(lists.open(), Some(("a", false)), "a click keeps a file with unsaved edits");
+        lists.click("a");
+        assert_eq!(lists.later.len(), 1, "the double-click stages it");
+        assert_eq!(lists.open(), Some(("a", false)));
     }
 
     #[test]

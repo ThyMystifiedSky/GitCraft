@@ -6,7 +6,7 @@ This file records notable changes to GitCraft. It follows [Keep a Changelog](htt
 
 ### Added
 
-- Click the open file again in a list of changed files to close it, as **Esc** and the back arrow do. This works in the working changes, a commit's files and a comparison. **Enter** keeps the file open, and with files picked a click goes back to the one file. ([#215](https://github.com/ThyMystifiedSky/GitCraft/pull/215))
+- Click the open file again in a list of changed files to close it, as **Esc** and the back arrow do. This works in the working changes, a commit's files and a comparison. **Enter** keeps the file open, as do unsaved edits in it, and with files picked a click goes back to the one file. ([#215](https://github.com/ThyMystifiedSky/GitCraft/pull/215))
 - Pick several changed files with Ctrl-click (Cmd-click on macOS) or Shift-click, then right-click to stage, unstage, stash, discard or delete them together. With keyboard focus on one of them, **Space** stages or unstages them all. ([#213](https://github.com/ThyMystifiedSky/GitCraft/pull/213))
 - Double-click a changed file, or press **Space** while it has keyboard focus, to stage or unstage it and go straight to the next file. Staging the file on screen with its row button also shows the next one. ([#212](https://github.com/ThyMystifiedSky/GitCraft/pull/212))
 - Right-click a folder in the working changes tree to ignore everything in it, like a `bin` or `obj` folder. ([#207](https://github.com/ThyMystifiedSky/GitCraft/pull/207))
