@@ -2301,13 +2301,18 @@ impl App {
             .text_value("target", &target.unwrap_or_else(|| "main".into()))
             .text_value("title", &title)
             .text_value("body", &body)
-            .flag_value("draft", draft)
-            .choice(tr!("hosting-write-with-ai"), Kind::Ai, move |app, v| {
+            .flag_value("draft", draft);
+        let d = if self.ai_on() {
+            d.choice(tr!("hosting-write-with-ai"), Kind::Ai, move |app, v| {
                 let target = v.text("target").trim().to_owned();
                 let request = super::unique_id();
                 app.pr_waiting = Some((tab, b2.clone(), target.clone(), v.flag("draft"), request));
                 app.ai_pull_request(tab, request, b2, target);
             })
+        } else {
+            d
+        };
+        let d = d
             .choice(tr!("hosting-create-pull-request"), Kind::Primary, move |app, v| {
                 let (target, title, body, draft) = (v.text("target").trim().to_owned(), v.text("title").trim().to_owned(), v.text("body"), v.flag("draft"));
                 app.create_pull_request(tab, branch, target, title, body, draft, needs_push);

@@ -645,7 +645,7 @@ impl App {
                         cu.revision += 1;
                     }
                     let ai_label = if cu.ai_busy { tr!("repo-resolving") } else { tr!("repo-auto-resolve-with-ai") };
-                    if widgets::button(ui, Kind::Ai, Some(Icon::Sparkles), ai_label, 22.0, !cu.ai_busy && !installing).tip(tr!("repo-ask-the-ai-preferences-ai-to")).clicked() {
+                    if self.ai_on() && widgets::button(ui, Kind::Ai, Some(Icon::Sparkles), ai_label, 22.0, !cu.ai_busy && !installing).tip(tr!("repo-ask-the-ai-preferences-ai-to")).clicked() {
                         cu.ai_busy = true;
                         let (base, ours, theirs, f, editor, revision) = (info.base.clone().unwrap_or_default(), info.ours.clone().unwrap_or_default(), info.theirs.clone().unwrap_or_default(), file.to_owned(), cu.editor, cu.revision);
                         later.push(Box::new(move |app| app.ai_resolve_conflict(tab, base, ours, theirs, f, editor, revision)));

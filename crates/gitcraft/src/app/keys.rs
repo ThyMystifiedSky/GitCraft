@@ -580,7 +580,8 @@ impl App {
         let mut items: Vec<(String, String, String, String, PaletteAction)> = Vec::new();
         match pal.mode {
             Picker::Root => {
-                for cmd in COMMANDS.iter().filter(|c| !c.repo || path.is_some()) {
+                let ai_on = self.ai_on();
+                for cmd in COMMANDS.iter().filter(|c| (!c.repo || path.is_some()) && (ai_on || c.id != "repo:reviewCommitAi")) {
                     let hint = search_words(cmd);
                     let action = match cmd.picker {
                         Some(p) => PaletteAction::Picker(p),
