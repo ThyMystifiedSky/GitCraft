@@ -2805,3 +2805,19 @@ fn composing_from_a_folder_below_the_root_commits_the_planned_files() {
     assert!(result.ok, "{}", result.message);
     assert_eq!(git::run(path, &["ls-files"]).stdout.trim(), "sub/new.txt");
 }
+
+#[test]
+fn a_recompose_plan_made_from_a_subfolder_names_files_from_the_root() {
+    let folder = tempfile::Builder::new().prefix("gitcraft-recompose-subfolder-").tempdir().unwrap();
+    let path = folder.path();
+    for args in [vec!["init", "-q", "-b", "main"], vec!["config", "user.name", "Test"], vec!["config", "user.email", "test@example.com"], vec!["config", "commit.gpgsign", "false"], vec!["config", "diff.relative", "true"], vec!["commit", "--allow-empty", "-qm", "base"]] {
+        assert!(git::run(path, &args).ok);
+    }
+    std::fs::create_dir(path.join("sub")).unwrap();
+    // A private file alone needs no AI request.
+    std::fs::write(path.join("sub/.env"), "KEY=value\n").unwrap();
+    assert!(git::run(path, &["add", "-A"]).ok);
+    assert!(git::run(path, &["commit", "-qm", "private"]).ok);
+    let commits = crate::ai::compose_tree(&path.join("sub"), "HEAD~1", "HEAD").unwrap();
+    assert_eq!(commits.iter().flat_map(|commit| &commit.files).collect::<Vec<_>>(), ["sub/.env"]);
+}
