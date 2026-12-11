@@ -853,8 +853,7 @@ fn conflict_reader_and_resolution_round_trip_the_repository_encoding() {
     let mut settings = original.clone();
     settings.encodings.insert(path.to_string_lossy().into_owned(), "windows-1252".into());
     crate::prefs::set_runtime(settings);
-    std::fs::write(path.join("file.txt"), b"<<<<<<< HEAD\ncaf\xe9\n=======\nother\n>>>>>>> incoming\n").unwrap();
-    let info = crate::rewrite::conflict_info(path, "file.txt");
+    std::fs::write(path.join("file.txt"), b"    let info = crate::rewrite::conflict_info(path, "file.txt");
     let readable = info.working.as_deref().is_some_and(|text| text.contains("café"));
     let save = crate::files::save_checked_mode(path, "file.txt", "café\n", None, false);
     let bytes = std::fs::read(path.join("file.txt")).unwrap();
@@ -2755,6 +2754,7 @@ fn typed_pull_autostash_distinguishes_an_empty_value_from_an_absent_key() {
 }
 
 #[test]
+<<<<<<< HEAD
 fn staging_and_unstaging_many_long_paths_stays_within_the_command_line_limit() {
     let fixture = fixture("gitcraft-many-paths-");
     let dir = fixture.path();
@@ -2790,4 +2790,18 @@ fn discarding_several_files_refuses_a_staged_rename_among_them_and_changes_nothi
     assert!(!result.ok, "{}", result.message);
     assert_eq!(run(&["status", "--porcelain"]), before);
     assert!(run(&["stash", "list"]).is_empty());
+
+fn composing_from_a_folder_below_the_root_commits_the_planned_files() {
+    let folder = tempfile::Builder::new().prefix("gitcraft-compose-subfolder-").tempdir().unwrap();
+    let path = folder.path();
+    for args in [vec!["init", "-q", "-b", "main"], vec!["config", "user.name", "Test"], vec!["config", "user.email", "test@example.com"], vec!["config", "commit.gpgsign", "false"]] {
+        assert!(git::run(path, &args).ok);
+    }
+    std::fs::create_dir(path.join("sub")).unwrap();
+    std::fs::write(path.join("sub/new.txt"), "new\n").unwrap();
+    // The plan names files from the top of the working tree, however the repository was opened.
+    let commits = vec![crate::ai::ComposedCommit { summary: "add".into(), description: String::new(), files: vec!["sub/new.txt".into()] }];
+    let result = Engine::default().perform(&path.join("sub").to_string_lossy(), Action::ComposeCommits { commits, source: None });
+    assert!(result.ok, "{}", result.message);
+    assert_eq!(git::run(path, &["ls-files"]).stdout.trim(), "sub/new.txt");
 }

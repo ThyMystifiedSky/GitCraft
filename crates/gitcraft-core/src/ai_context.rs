@@ -202,7 +202,7 @@ pub struct Untracked {
     pub text: String,
 }
 
-fn collect_untracked(dir: &std::path::Path) -> Result<Untracked, String> {
+fn collect_untracked(dir: &std::path::Path, opened: &std::path::Path) -> Result<Untracked, String> {
     use std::io::Read;
     let result = crate::git::run(dir, &["ls-files", "--others", "--exclude-standard", "-z"]);
     if !result.ok { return Err(result.message()); }
@@ -228,7 +228,7 @@ fn collect_untracked(dir: &std::path::Path) -> Result<Untracked, String> {
         if crate::files::is_binary(&bytes) { continue; }
         let excerpted = bytes.len() > limit || metadata.len() > limit as u64;
         bytes.truncate(limit);
-        let text = if let Some(encoding) = crate::prefs::encoding_for(dir) { crate::prefs::decode(&bytes, encoding) } else { String::from_utf8_lossy(&bytes).into_owned() };
+        let text = if let Some(encoding) = crate::prefs::encoding_for(opened) { crate::prefs::decode(&bytes, encoding) } else { String::from_utf8_lossy(&bytes).into_owned() };
         context.files.push(path.to_owned());
         append_context(&mut context.text, &header);
         append_context(&mut context.text, &redact(&text));
@@ -240,7 +240,7 @@ fn collect_untracked(dir: &std::path::Path) -> Result<Untracked, String> {
 
 #[cfg(test)]
 pub(crate) fn untracked(dir: &std::path::Path) -> Result<String, String> {
-    Ok(collect_untracked(dir)?.text)
+    Ok(collect_untracked(dir, dir)?.text)
 }
 
 #[derive(Clone, Copy, PartialEq, serde::Deserialize)]
@@ -261,11 +261,13 @@ struct Pending {
 static PREVIEWS: std::sync::Mutex<Vec<Pending>> = std::sync::Mutex::new(Vec::new());
 const PREVIEW_TTL: std::time::Duration = std::time::Duration::from_secs(600);
 
-pub fn preview(dir: &std::path::Path, kind: PreviewKind) -> Result<Preview, String> {
+/// `dir` is the top of the working tree; `opened` is the folder the repository was opened at, which
+/// its settings are kept under.
+pub fn preview(dir: &std::path::Path, kind: PreviewKind, opened: &std::path::Path) -> Result<Preview, String> {
     if kind != PreviewKind::Compose && !diff_limited(dir, &["diff", "--cached"], 1024)?.trim().is_empty() {
         return Ok(Preview { id: None, files: vec![] });
     }
-    let context = collect_untracked(dir)?;
+    let context = collect_untracked(dir, opened)?;
     if context.files.is_empty() { return Ok(Preview { id: None, files: vec![] }); }
     static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
     let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -298,11 +300,27 @@ mod tests {
         folder
     }
     #[test]
+    fn untracked_files_are_read_in_the_encoding_chosen_for_the_opened_folder() {
+        let folder = fixture();
+        let dir = folder.path();
+        let opened = dir.join("sub");
+        std::fs::create_dir_all(&opened).unwrap();
+        std::fs::write(opened.join("accents.txt"), b"caf\xe9\n").unwrap();
+        let previous = crate::prefs::runtime();
+        let mut chosen = previous.clone();
+        chosen.encodings.insert(opened.to_string_lossy().into_owned(), "windows-1252".into());
+        crate::prefs::set_runtime(chosen);
+        let review = preview(dir, PreviewKind::Commit, &opened);
+        crate::prefs::set_runtime(previous);
+        let text = take_preview(dir, PreviewKind::Commit, review.unwrap().id).unwrap().text;
+        assert!(text.contains("café"), "{text}");
+    }
+    #[test]
     fn only_reviewed_sanitized_untracked_content_is_sent() {
         let folder = fixture(); let dir = folder.path();
         std::fs::write(dir.join(".env"), "denylisted content").unwrap();
         std::fs::write(dir.join("notes.txt"), "safe text ghp_syntheticExampleToken").unwrap();
-        let review = preview(dir, PreviewKind::Commit).unwrap();
+        let review = preview(dir, PreviewKind::Commit, dir).unwrap();
         assert_eq!(review.files, ["notes.txt"]);
         std::fs::write(dir.join("notes.txt"), "later change").unwrap();
         assert!(take_preview(dir, PreviewKind::Stash, review.id).is_err());

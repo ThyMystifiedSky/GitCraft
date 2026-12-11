@@ -186,7 +186,7 @@ impl App {
 
     /// List the untracked files a request would send, ask, then send.
     fn with_reviewed(&mut self, tab: u64, kind: Reviewed) {
-        let Some(path) = self.repo(tab).map(|r| r.root().to_owned()) else { return };
+        let Some((path, opened)) = self.repo(tab).map(|r| (r.root().to_owned(), r.path.clone())) else { return };
         let preview_kind = match kind {
             Reviewed::Commit => PreviewKind::Commit,
             Reviewed::Stash => PreviewKind::Stash,
@@ -194,7 +194,7 @@ impl App {
         };
         self.ai_label = Some(tr!("ai-checking-which-files-to-share").into());
         self.spawn(move || {
-            let result = ai_context::preview(Path::new(&path), preview_kind).map(|p| (p.id, p.files));
+            let result = ai_context::preview(Path::new(&path), preview_kind, Path::new(&opened)).map(|p| (p.id, p.files));
             super::Msg::AiPreview { tab, kind: kind as u8, result }
         });
     }
@@ -257,12 +257,12 @@ impl App {
     }
 
     pub(super) fn preview_commit_ai_context(&mut self, tab: u64) {
-        let Some(path) = self.repo(tab).map(|repo| repo.root().to_owned()) else { return };
+        let Some((path, opened)) = self.repo(tab).map(|repo| (repo.root().to_owned(), repo.path.clone())) else { return };
         let config = self.ai_config();
         self.spawn(move || {
             let review = (|| {
                 let dir = Path::new(&path);
-                let preview = ai_context::preview(dir, PreviewKind::Commit)?;
+                let preview = ai_context::preview(dir, PreviewKind::Commit, Path::new(&opened))?;
                 let files = ai_context::take_preview(dir, PreviewKind::Commit, preview.id)?;
                 ai::preview_commit_request(dir, &files, &config)
             })();
