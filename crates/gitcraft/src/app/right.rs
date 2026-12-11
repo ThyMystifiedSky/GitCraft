@@ -238,6 +238,12 @@ fn stash_recovery_panel(ui: &mut Ui, recovery: &StashRecovery, view: &gitcraft_c
 }
 
 /// Add Co-authored-by trailers for each `Name <email>` in the comma-separated list.
+/// Show a working change in the centre, in place of an open conflict.
+fn show_working_file(ui: &mut super::repo::TabUi, file: FileChange, staged: bool) {
+    ui.conflict = None;
+    ui.diff = Some(DiffTarget { source: if staged { DiffSource::Staged } else { DiffSource::Unstaged }, untracked: file.status == '?', file: file.path, parent: None });
+}
+
 /// What a commit was made from, kept until its result arrives.
 #[derive(Clone, Default)]
 pub struct Submitted {
@@ -312,7 +318,8 @@ pub struct FileRows<'a> {
 
 pub enum FileEvent {
     Open(FileChange),
-    Button(FileChange),
+    /// Stage or unstage a file. `next` is the file of the same list to show in its place.
+    Move { file: FileChange, next: Option<FileChange> },
 }
 
 impl App {
@@ -347,9 +354,11 @@ impl App {
         let mut sorted: Vec<&FileChange> = rows.files.iter().collect();
         sorted.sort_by(|a, b| if by_status { a.status.cmp(&b.status).then(a.path.cmp(&b.path)) } else { a.path.cmp(&b.path) });
         let mut event = None;
+        let row_id = |path: &str| id.with(("file", self.active, path));
         let file_row = |ui: &mut Ui, f: &FileChange, indent: usize, label: &str, event: &mut Option<FileEvent>, later: &mut Vec<Later>| {
             let w = ui.available_width();
-            let (rect, resp) = ui.allocate_exact_size(vec2(w, 24.0), Sense::click());
+            let (_, rect) = ui.allocate_space(vec2(w, 24.0));
+            let resp = ui.interact(rect, row_id(&f.path), Sense::click());
             if rows.active == Some(f.path.as_str()) {
                 ui.painter().rect_filled(rect, CornerRadius::ZERO, c.selrow);
             } else if resp.hovered() {
@@ -370,7 +379,7 @@ impl App {
                     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(br));
                     if widgets::button(&mut child, kind, None, label, 20.0, true).clicked() {
                         button_hit = true;
-                        *event = Some(FileEvent::Button(f.clone()));
+                        *event = Some(FileEvent::Move { file: f.clone(), next: None });
                     }
                     right -= bw + 6.0;
                 }
@@ -400,17 +409,37 @@ impl App {
                 resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr!("panels-partially-staged-2", path = f.path)));
                 tip.push_str(tr!("panels-partially-staged-this-file-has-staged"));
             }
+            if !partial {
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &f.path));
+            }
             let resp = resp.tip(tip);
             if resp.clicked() && !button_hit {
-                *event = Some(FileEvent::Open(f.clone()));
+                // Where files can be staged, a double-click or Space does it; Enter only shows the file.
+                let moves = rows.button.is_some() && (resp.double_clicked() || resp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Space)));
+                *event = Some(if moves { FileEvent::Move { file: f.clone(), next: None } } else { FileEvent::Open(f.clone()) });
             }
             let f2 = f.clone();
             ctxmenu::attach(&resp, later, || menu(&f2));
+        };
+        // The file that takes the moved one's place, among the rows in the order they are shown.
+        let follow = |ui: &Ui, shown: &[&FileChange], event: &mut Option<FileEvent>| {
+            let Some(FileEvent::Move { file, next }) = event else { return };
+            let Some(at) = shown.iter().position(|f| f.path == file.path) else { return };
+            let Some(neighbour) = shown.get(at + 1).or_else(|| at.checked_sub(1).map(|before| &shown[before])) else { return };
+            let focused = ui.memory(|m| m.has_focus(row_id(&file.path)));
+            if focused {
+                ui.memory_mut(|m| m.request_focus(row_id(&neighbour.path)));
+            }
+            // The button of a file that isn't shown leaves the view where it is.
+            if focused || rows.active == Some(file.path.as_str()) {
+                *next = Some((*neighbour).clone());
+            }
         };
         if !tree {
             for f in &sorted {
                 file_row(ui, f, 0, &f.path, &mut event, later);
             }
+            follow(ui, &sorted, &mut event);
             return event;
         }
         let root = build_tree(&sorted);
@@ -453,6 +482,7 @@ impl App {
         let mut flat = Vec::new();
         walk(&root, 0, &mut flat, closed);
         let mut toggle: Option<String> = None;
+        let shown: Vec<&FileChange> = flat.iter().filter_map(|(_, file, _)| *file).collect();
         for (dir, file, depth) in flat {
             if let Some(d) = dir {
                 let w = ui.available_width();
@@ -494,6 +524,7 @@ impl App {
         {
             closed.insert(t);
         }
+        follow(ui, &shown, &mut event);
         event
     }
 
@@ -916,14 +947,14 @@ impl App {
         });
         for (is_staged, e) in events {
             match e {
-                FileEvent::Open(f) => {
-                    // The picked file shows in the centre, in place of an open conflict.
-                    r.ui.conflict = None;
-                    r.ui.diff = Some(DiffTarget { source: if is_staged { DiffSource::Staged } else { DiffSource::Unstaged }, untracked: f.status == '?', file: f.path, parent: None });
-                }
-                FileEvent::Button(f) => {
-                    let action = if is_staged { Action::Unstage { paths: vec![f.path] } } else { Action::Stage { paths: vec![f.path] } };
+                FileEvent::Open(f) => show_working_file(&mut r.ui, f, is_staged),
+                FileEvent::Move { file, next } => {
+                    let action = if is_staged { Action::Unstage { paths: vec![file.path] } } else { Action::Stage { paths: vec![file.path] } };
                     later.push(Box::new(move |app| app.act_quiet(tab, action, true)));
+                    // Unsaved edits keep their file on screen.
+                    if let Some(next) = next.filter(|_| !super::guard::file_dirty(&r.diff_ui)) {
+                        show_working_file(&mut r.ui, next, is_staged);
+                    }
                 }
             }
         }
@@ -2037,6 +2068,105 @@ mod tests {
             assert!(on.iter().any(|label| label == name), "{name} is missing from {on:?}");
         }
         assert_eq!(ai_controls(false), Vec::<String>::new());
+    }
+
+    /// A working changes panel over three unstaged and two staged files, drawn headlessly.
+    struct Lists {
+        ctx: egui::Context,
+        app: super::super::App,
+        repo: super::super::repo::RepoTab,
+        later: Vec<super::Later>,
+    }
+
+    impl Lists {
+        fn new() -> Lists {
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+            let mut app = super::super::App::new(&cc, super::super::StartOptions::default(), crate::settings::Store::in_memory());
+            app.settings.set("fileView", "path");
+            let change = |path: &str| super::FileChange { path: path.into(), original_path: None, status: 'M' };
+            let mut repo = super::super::repo::RepoTab::new("example");
+            repo.view = Some(gitcraft_core::session::RepoView {
+                path: "example".into(), name: "example".into(),
+                data: gitcraft_core::git::RepoData {
+                    status: gitcraft_core::git::WorkStatus { unstaged: vec![change("a"), change("b"), change("c")], staged: vec![change("x"), change("y")], conflicted: false },
+                    ..Default::default()
+                },
+                graph: Default::default(), history_cursor: None, undo: Default::default(),
+            });
+            repo.ui.select(super::super::repo::Selection::Wip);
+            let mut lists = Lists { ctx, app, repo, later: Vec::new() };
+            lists.draw(vec![]);
+            lists.draw(vec![]);
+            lists
+        }
+
+        fn draw(&mut self, events: Vec<egui::Event>) -> egui::FullOutput {
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(420.0, 900.0));
+            let (app, repo, later) = (&self.app, &mut self.repo, &mut self.later);
+            let mut output = self.ctx.run_ui(egui::RawInput { screen_rect: Some(screen), events, ..Default::default() }, |ui| {
+                app.right_panel(ui, 1, repo, later);
+            });
+            output.textures_delta.clear();
+            output
+        }
+
+        /// The accessibility node and centre of a file's row.
+        fn row(&mut self, path: &str) -> (egui::accesskit::NodeId, egui::Pos2) {
+            let tree = self.draw(vec![]).platform_output.accesskit_update.expect("accessibility tree");
+            let (id, node) = tree.nodes.iter().find(|(_, node)| node.label() == Some(path)).unwrap_or_else(|| panic!("no row {path}"));
+            let bounds = node.bounds().expect("row bounds");
+            (*id, egui::pos2(bounds.x0 as f32 + 60.0, (bounds.y0 + bounds.y1) as f32 / 2.0))
+        }
+
+        fn click(&mut self, path: &str) {
+            let pos = self.row(path).1;
+            self.draw(vec![egui::Event::PointerMoved(pos)]);
+            let press = |pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+            self.draw(vec![press(true)]);
+            self.draw(vec![press(false)]);
+        }
+
+        fn open(&self) -> Option<(&str, bool)> {
+            self.repo.ui.diff.as_ref().map(|target| (target.file.as_str(), target.source == super::DiffSource::Staged))
+        }
+    }
+
+    #[test]
+    fn a_double_click_stages_or_unstages_and_shows_the_next_file() {
+        let mut lists = Lists::new();
+        lists.click("b");
+        assert_eq!(lists.open(), Some(("b", false)));
+        assert!(lists.later.is_empty(), "one click only shows the file");
+        lists.click("b");
+        assert_eq!(lists.later.len(), 1, "the double-click stages it");
+        assert_eq!(lists.open(), Some(("c", false)));
+
+        // The last file of a list hands over to the one before it.
+        let mut lists = Lists::new();
+        lists.click("y");
+        lists.click("y");
+        assert_eq!(lists.later.len(), 1);
+        assert_eq!(lists.open(), Some(("x", true)));
+    }
+
+    #[test]
+    fn space_stages_the_focused_file_and_moves_on_while_enter_only_shows_it() {
+        let mut lists = Lists::new();
+        let (node, _) = lists.row("a");
+        lists.draw(vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Focus, target_tree: egui::accesskit::TreeId::ROOT, target_node: node, data: None,
+        })]);
+        let key = |key| vec![egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }];
+        lists.draw(key(egui::Key::Enter));
+        assert_eq!(lists.open(), Some(("a", false)));
+        assert!(lists.later.is_empty());
+        lists.draw(key(egui::Key::Space));
+        assert_eq!(lists.later.len(), 1);
+        assert_eq!(lists.open(), Some(("b", false)));
+        let focused = lists.row("b").0;
+        assert_eq!(lists.ctx.memory(|memory| memory.focused()).map(|id| id.accesskit_id()), Some(focused), "the keyboard moves on too");
     }
 
     #[test]
