@@ -329,6 +329,8 @@ pub struct FileRows<'a> {
 
 pub enum FileEvent {
     Open(FileChange),
+    /// The open file's row was clicked again: close the file, as its back button does.
+    Close,
     /// Stage or unstage a file. `next` is the file of the same list to show in its place.
     /// `button`: asked with the row's button rather than the row itself.
     Move { file: FileChange, next: Option<FileChange>, button: bool },
@@ -459,6 +461,9 @@ impl App {
                 let space = resp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Space));
                 // Where files can be staged, a double-click or Space does it; Enter only shows the file.
                 let moves = rows.button.is_some() && (resp.double_clicked() || space);
+                // A plain mouse click on the open file closes it; Enter and a double-click don't.
+                let again = chosen.is_none() && rows.active == Some(f.path.as_str()) && resp.clicked_by(egui::PointerButton::Primary)
+                    && !resp.double_clicked() && held.is_none();
                 *event = Some(match (rows.picked, chosen) {
                     (Some(_), _) if resp.clicked_by(egui::PointerButton::Primary) && (held.command || held.shift) => {
                         let before = chosen.cloned().unwrap_or_default();
@@ -466,6 +471,7 @@ impl App {
                     }
                     (_, Some(chosen)) if space && picked && chosen.len() > 1 => FileEvent::MoveAll(chosen.iter().cloned().collect()),
                     _ if moves => FileEvent::Move { file: f.clone(), next: None, button: false },
+                    _ if again => FileEvent::Close,
                     _ => FileEvent::Open(f.clone()),
                 });
             }
@@ -1024,6 +1030,9 @@ impl App {
                     wu.picked = Picked::default();
                     show_working_file(&mut r.ui, f, is_staged);
                 }
+                // With files picked in the other list, a plain click goes back to the one file instead.
+                FileEvent::Close if !wu.picked.paths.is_empty() => wu.picked = Picked::default(),
+                FileEvent::Close => r.ui.diff = None,
                 FileEvent::Pick(paths) => wu.picked = Picked { staged: is_staged, paths },
                 FileEvent::MoveAll(paths) => {
                     wu.picked = Picked::default();
@@ -1782,6 +1791,7 @@ impl App {
         self.view_switch(ui, later);
         let active = r.ui.diff.as_ref().filter(|d| matches!(d.source, DiffSource::Commit(_))).map(|d| d.file.clone());
         let mut open: Option<FileChange> = None;
+        let mut close_file = false;
         egui::ScrollArea::vertical().id_salt(("commit_files", tab, sha)).auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing = Vec2::ZERO;
             match (&files, failure) {
@@ -1805,8 +1815,10 @@ impl App {
                         let rev = if fc.status == 'D' { parent } else { Some(commit.sha.as_str()) };
                         self.file_menu(tab, v, &fc.path, false, true, rev, storage.get(&fc.path).map(String::as_str))
                     };
-                    if let Some(FileEvent::Open(fc)) = self.file_list(ui, ui.scope_id().with("commit_files"), FileRows { files: f, active: active.as_deref(), button: None, partially_staged: None, picked: None }, &mut r.work.closed, &menu, None, later) {
-                        open = Some(fc);
+                    match self.file_list(ui, ui.scope_id().with("commit_files"), FileRows { files: f, active: active.as_deref(), button: None, partially_staged: None, picked: None }, &mut r.work.closed, &menu, None, later) {
+                        Some(FileEvent::Open(fc)) => open = Some(fc),
+                        Some(FileEvent::Close) => close_file = true,
+                        _ => {}
                     }
                 }
             }
@@ -1820,6 +1832,9 @@ impl App {
                 untracked: false,
                 parent: if store.is_some() { None } else { parent.map(str::to_owned) },
             });
+        }
+        if close_file {
+            r.ui.diff = None;
         }
     }
 
@@ -1925,6 +1940,7 @@ impl App {
         let v = r.view.as_ref().expect("view");
         let active = r.ui.diff.as_ref().filter(|d| matches!(d.source, DiffSource::Range(..))).map(|d| d.file.clone());
         let mut open = None;
+        let mut close_file = false;
         egui::ScrollArea::vertical().id_salt(("range_files", tab)).auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing = Vec2::ZERO;
             match (&files, r.range_files.get(&key)) {
@@ -1939,14 +1955,19 @@ impl App {
                         let rev = if fc.status == 'D' { Some(from.to_owned()) } else if to == WORKDIR { None } else { Some(to.to_owned()) };
                         self.file_menu(tab, v, &fc.path, false, true, rev.as_deref(), None)
                     };
-                    if let Some(FileEvent::Open(fc)) = self.file_list(ui, ui.scope_id().with("range"), FileRows { files: f, active: active.as_deref(), button: None, partially_staged: None, picked: None }, &mut r.work.closed, &menu, None, later) {
-                        open = Some(fc);
+                    match self.file_list(ui, ui.scope_id().with("range"), FileRows { files: f, active: active.as_deref(), button: None, partially_staged: None, picked: None }, &mut r.work.closed, &menu, None, later) {
+                        Some(FileEvent::Open(fc)) => open = Some(fc),
+                        Some(FileEvent::Close) => close_file = true,
+                        _ => {}
                     }
                 }
             }
         });
         if let Some(fc) = open {
             r.ui.diff = Some(DiffTarget { source: DiffSource::Range(from.to_owned(), to.to_owned()), file: fc.path, untracked: false, parent: None });
+        }
+        if close_file {
+            r.ui.diff = None;
         }
         if close {
             r.ui.close_comparison();
@@ -2341,6 +2362,62 @@ mod tests {
         lists.repo.view.as_mut().unwrap().data.status.unstaged.retain(|file| file.path != "b");
         lists.draw(vec![]);
         assert_eq!(lists.picked(), ["a"]);
+    }
+
+    #[test]
+    fn clicking_the_open_file_again_closes_it() {
+        use egui::{Modifiers, PointerButton::Primary};
+        /// Long enough that the next click is not counted with the last one as a double-click.
+        fn wait(lists: &mut Lists) {
+            for _ in 0..30 {
+                lists.draw(vec![]);
+            }
+        }
+        let mut lists = Lists::new();
+        lists.click("a");
+        assert_eq!(lists.open(), Some(("a", false)));
+        wait(&mut lists);
+        lists.click("a");
+        assert_eq!(lists.open(), None, "a second click on the open file closes it");
+        wait(&mut lists);
+        lists.click("a");
+        assert_eq!(lists.open(), Some(("a", false)), "and a third opens it again");
+        wait(&mut lists);
+        lists.click("b");
+        assert_eq!(lists.open(), Some(("b", false)), "a click on another file still shows that one");
+        wait(&mut lists);
+        lists.click("x");
+        wait(&mut lists);
+        lists.click("x");
+        assert_eq!(lists.open(), None, "the staged list closes its file too");
+        assert!(lists.later.is_empty(), "nothing was staged or unstaged");
+
+        // Enter only shows the file.
+        wait(&mut lists);
+        lists.click("a");
+        let (node, _) = lists.row("a");
+        lists.draw(vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Focus, target_tree: egui::accesskit::TreeId::ROOT, target_node: node, data: None,
+        })]);
+        lists.draw(vec![egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE }]);
+        assert_eq!(lists.open(), Some(("a", false)), "Enter keeps the file open");
+
+        // With files picked, in either list, a plain click goes back to the one file instead.
+        wait(&mut lists);
+        lists.click_with("c", Primary, Modifiers::COMMAND);
+        assert_eq!(lists.picked(), ["a", "c"]);
+        wait(&mut lists);
+        lists.click("a");
+        assert_eq!((lists.open(), lists.picked()), (Some(("a", false)), vec![]));
+        wait(&mut lists);
+        lists.click_with("y", Primary, Modifiers::COMMAND);
+        assert_eq!(lists.picked(), ["y"]);
+        wait(&mut lists);
+        lists.click("a");
+        assert_eq!((lists.open(), lists.picked()), (Some(("a", false)), vec![]));
+        wait(&mut lists);
+        lists.click("a");
+        assert_eq!(lists.open(), None);
     }
 
     #[test]
