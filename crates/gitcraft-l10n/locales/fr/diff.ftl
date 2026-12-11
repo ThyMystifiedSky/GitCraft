@@ -221,6 +221,7 @@ diff-select-all = Tout sélectionner
 ## split_view.rs
 
 diff-diff-overview = Aperçu du diff
+diff-minimap = Minimap
 
 ## unicode_highlight.rs
 

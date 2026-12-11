@@ -214,7 +214,7 @@ pub fn token_url(id: &str, i: &Value) -> String {
 fn default_of(key: &str) -> Value {
     match key {
         "autoFetchMin" => json!(super::DEFAULT_AUTO_FETCH_MINUTES),
-        "autoPrune" | "autoUpdateSubmodules" | "rememberTabs" | "lazyLoad" | "conflictDetection" | "autoUpdate" | "ghostRefs" | "highlightRowsOnHover" | "toolbarLabels" | "menusInTitleBar" | "showAgentsView" | "autogroupWorktreeTabs" | "spellcheck" | "notifySuccess" | "monospaceOnly" | "editorLineNumbers" | "editorSyntax" | "termDim" | "useCommitTemplate" | "sshUseAgent" | "keepGitconfigUpdated" | "worktreeWipInGraph" => json!(true),
+        "autoPrune" | "autoUpdateSubmodules" | "rememberTabs" | "lazyLoad" | "conflictDetection" | "autoUpdate" | "ghostRefs" | "highlightRowsOnHover" | "toolbarLabels" | "menusInTitleBar" | "showAgentsView" | "autogroupWorktreeTabs" | "spellcheck" | "notifySuccess" | "monospaceOnly" | "editorLineNumbers" | "editorMinimap" | "editorSyntax" | "termDim" | "useCommitTemplate" | "sshUseAgent" | "keepGitconfigUpdated" | "worktreeWipInGraph" => json!(true),
         "defaultBranch" => json!("main"),
         "initialCommits" => json!(2000),
         "pullMode" => json!("ff"),
@@ -1241,6 +1241,7 @@ impl App {
                 row(ui, tr!("prefs-tab-size"), "", None, None, false, |ui| self.num(ui, pui, s("editorTabSize"), 1.0, 16.0, 90.0));
                 row(ui, tr!("prefs-end-of-line-character"), tr!("prefs-used-for-new-lines-you-type"), None, None, false, |ui| self.select(ui, s("editorEol"), &[("lf", "LF"), ("crlf", "CRLF")]));
                 row(ui, tr!("prefs-show-line-numbers"), "", None, None, false, |ui| self.toggle(ui, s("editorLineNumbers"), true));
+                row(ui, tr!("prefs-show-minimap"), "", None, None, false, |ui| self.toggle(ui, s("editorMinimap"), true));
                 row(ui, tr!("prefs-syntax-highlighting"), "", None, None, false, |ui| self.toggle(ui, s("editorSyntax"), true));
                 row(ui, tr!("prefs-word-wrap"), "", None, None, false, |ui| self.toggle(ui, s("wordWrap"), true));
             }

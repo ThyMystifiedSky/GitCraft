@@ -4,11 +4,13 @@ use super::cursor_history::{CursorHistory, Direction};
 use super::unicode_highlight::{self, Report};
 use super::{
     ACCENT, App, BAD, DiffUi, FileHighlightKey, FileLines, FileRevision, GOOD, GUTTER, ParseCache,
-    REMOVED, VIRTUAL_PREVIEW_THRESHOLD, editing, editor_id, file_lines, folding, highlight, p,
+    REMOVED, VIRTUAL_PREVIEW_THRESHOLD, editing, editor_id, file_lines, folding, highlight,
+    minimap, p,
     split_view::{self, LineTops, Pane, Scroll, Sync},
     syntax_runs, widgets,
 };
 use crate::app::highlight::Runs;
+use crate::app::theme::WARN;
 use crate::app::textdiff::Comparison;
 use egui::{Align2, FontId, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use std::borrow::Cow;
@@ -26,6 +28,7 @@ pub struct EditorPrefs {
     pub crlf: bool,
     pub syntax: bool,
     pub numbers: bool,
+    pub minimap: bool,
 }
 
 pub(super) fn editor_line_height(font: &FontId) -> f32 {
@@ -45,6 +48,7 @@ impl App {
                 == "crlf",
             syntax: self.settings.flag("editorSyntax", true),
             numbers: self.settings.flag("editorLineNumbers", true),
+            minimap: self.settings.flag("editorMinimap", true),
         }
     }
 }
@@ -711,6 +715,10 @@ fn editor(
     let mut text = d.draft.take().map_or(Cow::Borrowed(base), Cow::Owned);
     let id = editor_id(d.editor);
     let folded_id = id.with("folded");
+    // Matches for the minimap, before this frame's typing: they follow on the next frame.
+    let found = (prefs.minimap && !track_scroll)
+        .then(|| d.find.match_lines(&text, revision))
+        .flatten();
     let hit = d.find.hit();
     let mut changed = false;
     let mut reveal_caret = false;
@@ -1006,10 +1014,19 @@ fn editor(
     if let Some(offset) = restore_scroll {
         area = area.scroll_offset(offset);
     }
+    // Split view has its own overview ruler for both panes.
+    let (body, map) = minimap::reserve(ui.available_rect_before_wrap(), prefs.minimap && !track_scroll);
+    let map_id = id.with("minimap");
+    if let Some(rect) = map
+        && let Some(offset) = minimap::interact(ui, map_id, rect)
+    {
+        area = area.vertical_scroll_offset(offset);
+    }
+    let mut map_galley = None;
     let mut observed_cursor = None;
     let mut lines_in_pane = LineTops::Fixed(editor_line_height(&font));
     let mut inset = 0.0;
-    let output = area.show(ui, |ui| {
+    let output = ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| area.show(ui, |ui| {
         let origin = ui.cursor().top();
         ui.horizontal_top(|ui| {
             let gutter_width = if prefs.numbers {
@@ -1087,6 +1104,9 @@ fn editor(
                 wrap,
                 clip,
             );
+            if map.is_some() {
+                map_galley = Some(out.galley.clone());
+            }
             if !folded {
                 d.cursors.pointer(ui, &mut out, cursor_before);
             }
@@ -1298,7 +1318,32 @@ fn editor(
                 changed = true;
             }
         });
-    });
+    }))
+    .inner;
+    if let (Some(rect), Some(galley)) = (map, map_galley) {
+        paint_minimap(
+            ui,
+            map_id,
+            rect,
+            &galley,
+            &output,
+            MinimapSource {
+                positions: &projection.positions,
+                offsets: d
+                    .editor_cache
+                    .wrapped_rows
+                    .as_ref()
+                    .filter(|(cached, _)| Arc::ptr_eq(cached, &galley))
+                    .map(|(_, offsets)| offsets.as_slice()),
+                runs,
+                old_runs,
+                added,
+                spacers,
+                found: found.as_deref(),
+                ink: c.white(0.85),
+            },
+        );
+    }
     let final_revision = if changed {
         (revision.0, Some(d.edits + 1))
     } else {
@@ -1359,6 +1404,96 @@ fn editor(
         lines: lines_in_pane,
         inset,
     }
+}
+
+/// What the minimap needs to know about the editor's rows.
+struct MinimapSource<'a> {
+    positions: &'a folding::Positions,
+    /// The first character of each visual row, when rows and lines differ (wrapping).
+    offsets: Option<&'a [usize]>,
+    runs: &'a [Runs],
+    old_runs: &'a [Runs],
+    added: &'a [bool],
+    spacers: bool,
+    found: Option<&'a [usize]>,
+    ink: egui::Color32,
+}
+
+fn paint_minimap<R>(
+    ui: &Ui,
+    id: egui::Id,
+    rect: Rect,
+    galley: &egui::Galley,
+    output: &egui::scroll_area::ScrollAreaOutput<R>,
+    source: MinimapSource<'_>,
+) {
+    let MinimapSource {
+        positions,
+        offsets,
+        runs,
+        old_runs,
+        added,
+        spacers,
+        found,
+        ink,
+    } = source;
+    let line_of = |row: usize| match offsets {
+        Some(offsets) => offsets.get(row).map_or(row, |&start| {
+            positions
+                .lines
+                .partition_point(|line| line.start <= start)
+                .saturating_sub(1)
+        }),
+        None => row,
+    };
+    minimap::paint(
+        ui,
+        id,
+        rect,
+        galley.rows.len(),
+        Scroll::from_output(output),
+        ink,
+        |row| {
+            let glyphs = &galley.rows[row].glyphs[..];
+            let index = line_of(row);
+            // A wrapped continuation starts after the bytes of the line's earlier rows.
+            let byte = (0..row)
+                .rev()
+                .take_while(|&earlier| line_of(earlier) == index)
+                .flat_map(|earlier| galley.rows[earlier].glyphs.iter())
+                .map(|glyph| glyph.chr.len_utf8())
+                .sum();
+            let mut mark = minimap::Mark::default();
+            let line_runs = match positions.lines.get(index) {
+                Some(line) if line.removed.is_some() => {
+                    if !spacers {
+                        mark.tint = Some(BAD.gamma_multiply(0.3));
+                        mark.lane = Some(BAD);
+                    }
+                    line.removed.and_then(|old| old_runs.get(old))
+                }
+                Some(line) => {
+                    if added.get(line.original) == Some(&true) {
+                        mark.tint = Some(GOOD.gamma_multiply(0.25));
+                        mark.lane = Some(GOOD);
+                    }
+                    mark.found = found.is_some_and(|found| found.binary_search(&line.original).is_ok());
+                    runs.get(line.original)
+                }
+                None => None,
+            };
+            if byte == 0 && minimap::conflict_marker(glyphs.iter().map(|glyph| glyph.chr)) {
+                mark.tint = Some(WARN.gamma_multiply(0.35));
+                mark.lane = Some(WARN);
+            }
+            minimap::Row {
+                glyphs,
+                runs: line_runs,
+                byte,
+                mark,
+            }
+        },
+    );
 }
 
 fn set_editor_selection(ui: &Ui, id: egui::Id, cursor: egui::text::CCursorRange, focus: bool) {
@@ -1461,6 +1596,7 @@ mod editor_tests {
             crlf: true,
             syntax: false,
             numbers: true,
+            minimap: false,
         };
         let send = |draft: &mut DiffUi, events| {
             let mut output = ctx.run_ui(
@@ -1562,6 +1698,7 @@ mod editor_tests {
             crlf: false,
             syntax: false,
             numbers: true,
+            minimap: false,
         };
         let run = |draft: &mut DiffUi, jump, events| {
             let mut gutter_id = egui::Id::NULL;
@@ -1658,6 +1795,7 @@ mod editor_tests {
             crlf: false,
             syntax: false,
             numbers: true,
+            minimap: false,
         };
         ctx.data_mut(|data| data.insert_temp(id.with("split_size"), 0.29f32));
         let ready = std::cell::Cell::new(true);
@@ -1810,6 +1948,7 @@ mod editor_tests {
             crlf: true,
             syntax: false,
             numbers: true,
+            minimap: false,
         };
         let send = |draft: &mut DiffUi, events| {
             let mut output = ctx.run_ui(
@@ -1946,6 +2085,7 @@ mod editor_tests {
             crlf: false,
             syntax: false,
             numbers: true,
+            minimap: false,
         };
         let run = |draft: &mut DiffUi| {
             let mut output = ctx.run_ui(
@@ -2020,6 +2160,7 @@ mod editor_tests {
             crlf: true,
             syntax: false,
             numbers: true,
+            minimap: false,
         };
         let run = |draft: &mut DiffUi, events| {
             let mut result = ctx.run_ui(
@@ -2090,6 +2231,7 @@ mod editor_tests {
             crlf: true,
             syntax: false,
             numbers: true,
+            minimap: false,
         };
         let mut state = DiffUi::default();
         let mut selection = egui::Id::NULL;
@@ -2172,6 +2314,7 @@ mod editor_tests {
             crlf: true,
             syntax: true,
             numbers: true,
+            minimap: false,
         };
         let removed = [super::folding::RemovedLine {
             before: Some(0),
@@ -2220,4 +2363,86 @@ mod editor_tests {
         send(&mut draft, vec![Event::Text("π".into())]);
         assert_eq!(draft.draft.as_deref(), Some("newπ\r\n"));
     }
+}
+
+#[cfg(test)]
+#[test]
+fn headless_minimap_shows_beside_the_editor_and_drags_the_text() {
+    use egui::{Event, Modifiers, PointerButton, RawInput};
+    let ctx = egui::Context::default();
+    let text: String = (0..3000).map(|i| format!("let line_{i} = {i};\n")).collect();
+    let changed: Vec<bool> = (0..3000).map(|i| i % 100 == 0).collect();
+    let mut draft = DiffUi::default();
+    let map_id = editor_id(draft.editor).with("minimap");
+    let run = |draft: &mut DiffUi, minimap: bool, events: Vec<Event>| {
+        let prefs = EditorPrefs {
+            font: egui::FontId::monospace(12.0),
+            tab: 4,
+            crlf: false,
+            syntax: true,
+            numbers: true,
+            minimap,
+        };
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(900.0, 600.0))),
+                events,
+                ..Default::default()
+            },
+            |ui| {
+                file_editor(
+                    ui,
+                    draft,
+                    FileEditor {
+                        file: "fixture.rs",
+                        base: &text,
+                        generation: 1,
+                        wrap: false,
+                        dark: true,
+                        prefs: &prefs,
+                        editable: true,
+                        changed: &changed,
+                        removed: &[],
+                        old_runs: &[],
+                        jump: None,
+                        scroll: None,
+                        spacers: false,
+                    },
+                );
+            },
+        );
+        output.textures_delta.clear();
+        ctx.read_response(map_id)
+    };
+    let top = || {
+        ctx.data(|data| data.get_temp::<(usize, Scroll)>(map_id.with("geometry")))
+            .map(|(rows, scroll)| (rows, scroll.top))
+    };
+    let map = run(&mut draft, true, vec![]).expect("the minimap is shown");
+    assert_eq!(map.rect.width(), minimap::WIDTH);
+    assert_eq!(map.rect.right(), 900.0);
+    assert_eq!(top(), Some((3001, 0.0)));
+    let press = |pos, pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    let bottom = pos2(map.rect.center().x, map.rect.bottom() - 1.0);
+    run(&mut draft, true, vec![Event::PointerMoved(bottom), press(bottom, true)]);
+    run(&mut draft, true, vec![press(bottom, false)]);
+    run(&mut draft, true, vec![]);
+    let (_, scrolled) = top().unwrap();
+    assert!(scrolled > 30_000.0, "a click at the bottom scrolls to the end: {scrolled}");
+    let middle = map.rect.center();
+    run(&mut draft, true, vec![Event::PointerMoved(middle), press(middle, true)]);
+    run(&mut draft, true, vec![press(middle, false)]);
+    run(&mut draft, true, vec![]);
+    let (_, halfway) = top().unwrap();
+    assert!(halfway < scrolled && halfway > 0.0, "{halfway}");
+    // Turned off in preferences, the editor takes the whole width.
+    ctx.data_mut(|data| data.remove::<(usize, Scroll)>(map_id.with("geometry")));
+    run(&mut draft, false, vec![]);
+    assert!(run(&mut draft, false, vec![]).is_none());
+    assert_eq!(top(), None);
 }
