@@ -750,7 +750,7 @@ impl App {
                     super::Msg::Apply(Box::new(move |app| {
                         if !app.dialog.as_ref().is_some_and(|dialog| dialog.token == token) { return }
                         app.dialog = None;
-                        if !app.repo(tab).is_some_and(|repo| repo.path == path) { return }
+                        if !app.repo(tab).is_some_and(|repo| repo.root() == path) { return }
                         match result {
                             Ok(()) => app.confirm_act(tab, tr!("panels-discard-all-changes"), &summary, tr!("panels-discard-all"), action),
                             Err(message) => {

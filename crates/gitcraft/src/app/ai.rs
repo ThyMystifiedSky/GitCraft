@@ -186,7 +186,7 @@ impl App {
 
     /// List the untracked files a request would send, ask, then send.
     fn with_reviewed(&mut self, tab: u64, kind: Reviewed) {
-        let Some(path) = self.repo(tab).map(|r| r.path.clone()) else { return };
+        let Some(path) = self.repo(tab).map(|r| r.root().to_owned()) else { return };
         let preview_kind = match kind {
             Reviewed::Commit => PreviewKind::Commit,
             Reviewed::Stash => PreviewKind::Stash,
@@ -221,7 +221,7 @@ impl App {
     }
 
     fn ai_send(&mut self, tab: u64, kind: Reviewed, preview: Option<u32>) {
-        let Some(path) = self.repo(tab).map(|r| r.path.clone()) else { return };
+        let Some(path) = self.repo(tab).map(|r| r.root().to_owned()) else { return };
         match kind {
             Reviewed::Commit => {
                 let before = self.draft(&path);
@@ -257,7 +257,7 @@ impl App {
     }
 
     pub(super) fn preview_commit_ai_context(&mut self, tab: u64) {
-        let Some(path) = self.repo(tab).map(|repo| repo.path.clone()) else { return };
+        let Some(path) = self.repo(tab).map(|repo| repo.root().to_owned()) else { return };
         let config = self.ai_config();
         self.spawn(move || {
             let review = (|| {
@@ -267,7 +267,7 @@ impl App {
                 ai::preview_commit_request(dir, &files, &config)
             })();
             super::Msg::Apply(Box::new(move |app: &mut App| {
-                if app.active != tab || app.dialog.is_some() || app.repo(tab).is_none_or(|repo| repo.path != path) {
+                if app.active != tab || app.dialog.is_some() || app.repo(tab).is_none_or(|repo| repo.root() != path) {
                     return;
                 }
                 match review {
@@ -462,4 +462,104 @@ impl App {
 enum ExplainWhat {
     Commit(String, String),
     Branch(String),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gitcraft_core::actions::ActionResult;
+    use std::io::{BufRead, Read, Write};
+    use std::time::{Duration, Instant};
+
+    /// A loopback stand-in for an AI server that gives the same commit message every time.
+    fn server(requests: usize) -> String {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/v1", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for stream in listener.incoming().take(requests) {
+                let mut stream = std::io::BufReader::new(stream.unwrap());
+                let mut length = 0;
+                let mut line = String::new();
+                loop {
+                    line.clear();
+                    if stream.read_line(&mut line).unwrap() == 0 || line == "\r\n" { break; }
+                    if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                        length = value.trim().parse().unwrap();
+                    }
+                }
+                stream.read_exact(&mut vec![0; length]).unwrap();
+                let body = serde_json::json!({ "choices": [{ "finish_reason": "stop", "message": { "content": "{\"summary\":\"Mock summary\",\"description\":\"\"}" } }] }).to_string();
+                write!(stream.get_mut(), "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+            }
+        });
+        url
+    }
+
+    fn wait(app: &mut App, what: &str, done: impl Fn(&App) -> bool) {
+        let started = Instant::now();
+        while !done(app) {
+            assert!(started.elapsed() < Duration::from_secs(30), "{what}");
+            for msg in app.inbox.take() {
+                app.handle(msg);
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// The commit box keys its draft by the repository's root, which is not always how the tab's
+    /// folder is spelled: Open Repository passes Git's forward slashes on Windows, and a launch
+    /// can name a subfolder.
+    #[test]
+    fn what_is_written_for_the_commit_box_reaches_it_however_the_repository_was_opened() {
+        let d = std::env::temp_dir().join(format!("gitcraft-test-draft-key-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("sub")).unwrap();
+        let git = |args: &[&str]| assert!(gitcraft_core::git::run(&d, args).ok, "{args:?}");
+        git(&["init", "-q"]);
+        git(&["config", "user.name", "Test"]);
+        git(&["config", "user.email", "t@example.com"]);
+        std::fs::write(d.join("sub/file.txt"), "one\n").unwrap();
+        git(&["add", "-A"]);
+
+        let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut app = App::new(&cc, super::super::StartOptions::default(), crate::settings::Store::in_memory());
+        app.settings.set("ai", serde_json::json!({ "provider": "custom", "endpoint": server(2), "defaultModel": "local" }));
+        let root = gitcraft_core::git::repo_root(&d).unwrap().to_string_lossy().into_owned();
+        let subfolder = d.join("sub").to_string_lossy().into_owned();
+        for (tab, opened) in [(1, root), (2, subfolder)] {
+            let view = gitcraft_core::session::open_repo(&app.engine, &opened, None, None).unwrap();
+            let box_key = view.path.clone();
+            app.ensure_repo(tab, &opened);
+            app.repo_mut(tab).unwrap().view = Some(view);
+            app.active = tab;
+
+            app.set_draft(&box_key, Default::default());
+            app.ai_commit_message(tab);
+            wait(&mut app, &format!("the message never reached the box for {opened}"), |app| {
+                if let Some(error) = &app.repo(tab).unwrap().work.commit_ai_error { panic!("{error}"); }
+                app.draft(&box_key).summary == "Mock summary"
+            });
+
+            // Committing it empties the box.
+            app.repo_mut(tab).unwrap().work.submitted = Some(super::super::right::Submitted { draft: app.draft(&box_key), ..Default::default() });
+            let commit = Action::Commit { summary: "Mock summary".into(), description: String::new(), amend: false, stage_all: false, skip_hooks: false, strip_comments: false, sign_off: false };
+            app.acted(tab, commit, true, None, ActionResult { ok: true, message: String::new() }, false);
+            assert!(app.draft(&box_key) == Default::default(), "the committed message stayed in the box for {opened}");
+
+            // A squash merge offers its message to the same box.
+            app.pending_drafts.clear();
+            app.squash_done(tab, "topic", Some("main"));
+            assert_eq!(app.pending_drafts.first().map(|(key, _)| key.as_str()), Some(box_key.as_str()));
+
+            // Discard all asks first, however the repository was opened.
+            app.dialog = None;
+            app.repo_mut(tab).unwrap().view.as_mut().unwrap().data.status = gitcraft_core::git::try_status(&d).unwrap();
+            app.confirm_discard_all(tab);
+            wait(&mut app, &format!("Discard all never asked for {opened}"), |app| {
+                app.dialog.as_ref().is_some_and(|dialog| dialog.title == tr!("panels-discard-all-changes"))
+            });
+            app.dialog = None;
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
 }
