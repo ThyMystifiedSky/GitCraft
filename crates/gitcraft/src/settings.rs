@@ -16,7 +16,8 @@ use gitcraft_core::settings_file::Changes;
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime};
 
-/// Wait this long after the last change before writing, so typing doesn't write on every key.
+/// Wait this long after the first change before writing, so typing doesn't write on every key.
+/// Later changes never push a waiting write back.
 const SAVE_AFTER: Duration = Duration::from_millis(400);
 /// After a failed write, wait this long before trying again, so a full or read-only disk
 /// doesn't bring a write and a notice every frame.
@@ -258,7 +259,10 @@ impl Store {
     }
 
     fn touch(&mut self) {
-        self.due = Some(Instant::now() + SAVE_AFTER);
+        // A stream of small changes, such as a drag, must not delay what is already waiting to be
+        // written: a pending commit draft would otherwise wait for the drag to end.
+        let due = Instant::now() + SAVE_AFTER;
+        self.due = Some(self.due.map_or(due, |current| current.min(due)));
         self.revision += 1;
     }
 
@@ -316,7 +320,7 @@ impl Store {
         }
     }
 
-    /// Once per frame: write a moment after the last change.
+    /// Once per frame: write once a waiting change is due.
     pub fn save_when_due(&mut self, ctx: &egui::Context) -> Result<(), String> {
         let Some(due) = self.due else {
             self.reload_if_changed();
@@ -471,6 +475,17 @@ mod tests {
         assert_eq!(store.doc["drafts"]["/r"]["summary"], "wip");
         assert_eq!(store.zoom(), 1.5);
         assert_eq!(store.tabs(), (vec!["/r".to_owned()], 0));
+    }
+
+    #[test]
+    fn a_change_does_not_push_a_waiting_write_back() {
+        let mut store = Store::in_memory();
+        store.set("zoom", 1.1);
+        let due = store.due.expect("a change is waiting");
+        let soon = due - Duration::from_millis(50);
+        store.due = Some(soon);
+        store.set("rightWidth", 400.0);
+        assert_eq!(store.due, Some(soon), "a waiting write keeps its deadline");
     }
 
     #[test]

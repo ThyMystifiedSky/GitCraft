@@ -219,6 +219,7 @@ This file records notable changes to GitCraft. It follows [Keep a Changelog](htt
 
 ### Fixed
 
+- A commit draft waiting to be saved is written on time even while another setting keeps changing, such as while the description grip is dragged. ([#218](https://github.com/ThyMystifiedSky/GitCraft/pull/218))
 - A commit's long description fills the width of the details panel, and its scroll bar sits at the panel's edge instead of in the middle. ([#218](https://github.com/ThyMystifiedSky/GitCraft/pull/218))
 - Installing the DEB package no longer leaves `dpkg` and `apt` warning that the package has no `Maintainer` field. ([#210](https://github.com/ThyMystifiedSky/GitCraft/pull/210))
 - Resize the window from one of its borders and keep hovering: the scroll bar and the resize cursor no longer stop responding until a click in the window. ([#208](https://github.com/MystifiedSky/GitCraft/pull/208))
