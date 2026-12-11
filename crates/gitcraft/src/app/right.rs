@@ -157,6 +157,10 @@ const WORK_FORM_HEIGHT: &str = "workFormHeight";
 /// The heights a commit's description can take, leaving the rest of the details panel on screen.
 const COMMIT_BODY_MIN: f32 = 44.0;
 const COMMIT_BODY_DEFAULT: f32 = 120.0;
+const COMMIT_BODY_MAX: f32 = 600.0;
+/// The space the details panel keeps under the description: grip, checks, author row, parent
+/// link, files header, view switch and two changed-file rows.
+const COMMIT_BODY_ROOM: f32 = 300.0;
 const COMMIT_BODY_HEIGHT: &str = "commitDescriptionHeight";
 
 /// Files changed in the index and the working folder, counted once.
@@ -2127,10 +2131,10 @@ fn description_rows(form_h: f32, default_h: f32, line_h: f32) -> usize {
     (4.0 + (form_h - default_h) / line_h.max(1.0)).floor().max(2.0) as usize
 }
 
-/// The tallest a commit's description may be where `available` px are left: at most a third, so
-/// the author row and changed files keep the room they have at the smallest panel.
+/// The tallest a commit's description may be where `available` px are left: what the rest of the
+/// panel does not need, so a changed file stays visible.
 fn description_max_height(available: f32) -> f32 {
-    (available / 3.0).max(COMMIT_BODY_MIN)
+    (available - COMMIT_BODY_ROOM).clamp(COMMIT_BODY_MIN, COMMIT_BODY_MAX)
 }
 
 fn work_form_scroll(tab: u64, height: f32) -> egui::ScrollArea {
@@ -2557,9 +2561,82 @@ mod tests {
 
     #[test]
     fn a_resized_description_leaves_room_for_the_changed_files() {
-        assert_eq!(description_max_height(360.0), COMMIT_BODY_DEFAULT);
-        assert_eq!(description_max_height(900.0), 300.0);
-        assert_eq!(description_max_height(60.0), COMMIT_BODY_MIN);
+        assert_eq!(description_max_height(365.0), 65.0);
+        assert_eq!(description_max_height(2000.0), COMMIT_BODY_MAX);
+        assert_eq!(description_max_height(300.0), COMMIT_BODY_MIN);
+    }
+
+    /// A commit's details drawn headlessly in a panel as short as the bottom layout allows.
+    struct Details {
+        ctx: egui::Context,
+        app: super::super::App,
+        repo: super::super::repo::RepoTab,
+        later: Vec<super::Later>,
+    }
+
+    impl Details {
+        fn new(body: &str) -> Details {
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+            let mut app = super::super::App::new(&cc, super::super::StartOptions::default(), crate::settings::Store::in_memory());
+            app.settings.set(super::COMMIT_BODY_HEIGHT, 2000.0);
+            let sha = "0123456789abcdef".to_owned();
+            let mut repo = super::super::repo::RepoTab::new("example");
+            repo.view = Some(gitcraft_core::session::RepoView {
+                path: "example".into(), name: "example".into(),
+                data: gitcraft_core::git::RepoData { remotes: vec!["origin".into()], ..Default::default() },
+                graph: Default::default(), history_cursor: None, undo: Default::default(),
+            });
+            repo.commit_details.insert(sha.clone(), super::Loaded::Ready(gitcraft_core::git::Commit {
+                sha: sha.clone(),
+                parents: vec!["base".into()],
+                author: "Sample User".into(),
+                email: "sample@example.com".into(),
+                time: 0,
+                summary: "app: run the desktop UI on linux".into(),
+                body: body.into(),
+            }));
+            let file = |path: &str| super::FileChange { path: path.into(), original_path: None, status: 'M' };
+            repo.commit_files.insert(sha.clone(), super::Loaded::Ready(vec![
+                gitcraft_core::git::CommitFile { change: file("README.md"), storage: None },
+                gitcraft_core::git::CommitFile { change: file("main.rs"), storage: None },
+                gitcraft_core::git::CommitFile { change: file("src/app.rs"), storage: None },
+            ]));
+            repo.ui.select(super::super::repo::Selection::Commit(sha));
+            let mut details = Details { ctx, app, repo, later: Vec::new() };
+            details.draw();
+            details.draw();
+            details
+        }
+
+        fn draw(&mut self) -> egui::FullOutput {
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(420.0, 428.0));
+            let (app, repo, later) = (&self.app, &mut self.repo, &mut self.later);
+            let mut output = self.ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| {
+                app.right_panel(ui, 1, repo, later);
+            });
+            output.textures_delta.clear();
+            output
+        }
+
+        /// The bounds of a changed file's row.
+        fn file_row(&mut self, path: &str) -> egui::Rect {
+            let tree = self.draw().platform_output.accesskit_update.expect("accessibility tree");
+            let node = &tree.nodes.iter().find(|(_, node)| node.label() == Some(path)).unwrap_or_else(|| panic!("no row {path}")).1;
+            let bounds = node.bounds().expect("row bounds");
+            egui::Rect::from_min_max(egui::pos2(bounds.x0 as f32, bounds.y0 as f32), egui::pos2(bounds.x1 as f32, bounds.y1 as f32))
+        }
+    }
+
+    #[test]
+    fn an_expanded_description_leaves_a_changed_file_on_screen() {
+        let body = (0..30).map(|line| format!("- change {line}")).collect::<Vec<_>>().join("\n");
+        let mut details = Details::new(&body);
+        let row = details.file_row("src/app.rs");
+        let panel = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(420.0, 428.0));
+        let shown = row.intersect(panel).height();
+        assert!(shown >= 20.0, "the changed file has no visible row ({shown} px): {row:?}");
     }
 
     #[test]
