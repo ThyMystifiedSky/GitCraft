@@ -218,7 +218,7 @@ This file records notable changes to GitCraft. It follows [Keep a Changelog](htt
 
 ### Fixed
 
-- Selecting a branch, tag or stash that sits near the top of the graph after scrolling away now scrolls the graph back to it. These jumps read the graph's scroll position from the wrong place, so commits near the top counted as already on screen and the view stayed where it was.
+- Selecting a branch, tag or stash that sits near the top of the graph after scrolling away now scrolls the graph back to it. These jumps read the graph's scroll position from the wrong place, so commits near the top counted as already on screen and the view stayed where it was. ([#219](https://github.com/ThyMystifiedSky/GitCraft/pull/219))
 - Installing the DEB package no longer leaves `dpkg` and `apt` warning that the package has no `Maintainer` field. ([#210](https://github.com/ThyMystifiedSky/GitCraft/pull/210))
 - Resize the window from one of its borders and keep hovering: the scroll bar and the resize cursor no longer stop responding until a click in the window. ([#208](https://github.com/MystifiedSky/GitCraft/pull/208))
 - Grab the scroll bar in Preferences, the Start screen and other long lists that reach the window's edge with the mouse. In a window that isn't maximized, the frame's invisible resize handles took the pointer there, showing the resize cursor instead of letting the scroll bar expand and be dragged. ([#208](https://github.com/MystifiedSky/GitCraft/pull/208))
