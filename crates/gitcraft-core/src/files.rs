@@ -82,6 +82,11 @@ fn blob_spec(rev: &str, file: &str) -> String {
 /// one `git cat-file --batch` instead of a `cat-file -s` and a `show` each (four Git processes for
 /// a commit's file, two for an unstaged one). `old` is `None` when there is no old side.
 fn preview_sides(dir: &Path, old: Option<(&str, &str)>, new: (&str, &str), limit: usize) -> (PreviewBytes, PreviewBytes) {
+    // One deadline for the batch and any fallback after it, as a single read had: a stalled
+    // batch leaves the fallback no fresh time of its own.
+    if !crate::read_jobs::has_context() {
+        return crate::read_jobs::scope(None, || preview_sides(dir, old, new, limit));
+    }
     let spec = |(rev, file): (&str, &str)| (rev != WORKDIR).then(|| blob_spec(rev, file));
     let wanted: Vec<String> = old.and_then(spec).into_iter().chain(spec(new)).collect();
     let mut batch = preview_batch(dir, &wanted, limit).map(Vec::into_iter);
