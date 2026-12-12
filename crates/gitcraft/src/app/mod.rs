@@ -548,12 +548,23 @@ impl App {
         (paths, next)
     }
 
-    /// Remember that the window had the focus (or not) on this frame.
-    fn note_focus(&mut self, focused: bool, now: std::time::Instant) {
-        if focused && !self.window_focused {
+    /// Remember that the window had the focus (or not) on this frame. When it has just come back
+    /// to the front, catch up with what changed meanwhile: the file lists now, the remote through
+    /// the fetch `fetches_to_start` allows.
+    fn note_focus(&mut self, focused: bool, now: std::time::Instant) -> bool {
+        let regained = focused && !self.window_focused;
+        if regained {
             self.focus_regained = Some(now);
         }
         self.window_focused = focused;
+        regained
+    }
+
+    fn window_focus(&mut self, ctx: &egui::Context) {
+        let focused = ctx.input(|input| input.focused);
+        if self.note_focus(focused, std::time::Instant::now()) {
+            self.refresh_status_after_focus(self.active);
+        }
     }
 
     /// The repositories to fetch now: the ones due at the configured interval, and, just after
@@ -595,8 +606,6 @@ impl App {
     /// Fetch each open repository when it first loads and later at its configured interval.
     /// Only one batch runs at a time, and busy repositories keep their original due time.
     fn auto_fetch(&mut self, ctx: &egui::Context) {
-        let focused = ctx.input(|input| input.focused);
-        self.note_focus(focused, std::time::Instant::now());
         let every = self.auto_fetch_interval();
         if every.is_zero() || self.screenshot.is_some() || self.fetching {
             return;
@@ -1073,6 +1082,7 @@ impl eframe::App for App {
         }
         self.sync_backend();
         self.pump_terminals();
+        self.window_focus(&ctx);
         self.auto_fetch(&ctx);
         self.schedule_updates(&ctx);
         ctx.data_mut(|d| d.insert_temp(egui::Id::NULL.with("dialog_open"), self.dialog.is_some()));

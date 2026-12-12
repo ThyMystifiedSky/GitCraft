@@ -530,6 +530,9 @@ pub struct RepoTab {
     again: bool,
     status_loading: bool,
     status_again: bool,
+    /// The status read under way is only a check when the window came back to the front: if it
+    /// finds nothing new, what is on screen (an open diff, picked lines) stays as it is.
+    status_quiet: bool,
     /// A status read finished while a full read of the repository was running: that read's own status is older.
     status_during_read: bool,
     pub page_loading: bool,
@@ -594,6 +597,7 @@ impl RepoTab {
             again: false,
             status_loading: false,
             status_again: false,
+            status_quiet: false,
             status_during_read: false,
             page_loading: false,
             page_error: None,
@@ -1119,10 +1123,29 @@ impl App {
         self.spawn(move || Msg::Status { tab, generation, result: git::try_status(std::path::Path::new(&path)) });
     }
 
+    /// The window came back to the front: read the file lists once more, because an edit made in
+    /// another program a moment ago may not have reached the working-folder watcher (it waits a
+    /// couple of seconds). Nothing changes on screen when the lists are the same.
+    pub(crate) fn refresh_status_after_focus(&mut self, tab: u64) {
+        let Some(r) = self.repo_mut(tab) else { return };
+        if r.view.is_none() || r.loading || r.running.is_some() {
+            return;
+        }
+        r.status_quiet = true;
+        self.refresh_status(tab);
+    }
+
     pub(crate) fn status_loaded(&mut self, tab: u64, generation: u64, result: Result<WorkStatus, String>) {
         let Some(r) = self.repo_mut(tab) else { return };
         r.status_loading = false;
         let again = std::mem::take(&mut r.status_again);
+        let quiet = std::mem::take(&mut r.status_quiet);
+        if quiet && r.generation == generation && matches!(&result, Ok(status) if r.view.as_ref().is_some_and(|view| view.data.status == *status)) {
+            if again {
+                self.refresh_status(tab);
+            }
+            return;
+        }
         match result {
             Ok(status) if r.generation == generation => {
                 r.status_during_read |= r.loading;
@@ -1979,4 +2002,47 @@ fn headless_push_recovery_never_offers_force_for_a_stale_review_or_server_reject
             assert_eq!(dialog.choices[0].label, choice);
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn headless_a_status_check_after_the_window_returns_leaves_the_screen_alone_unless_something_changed() {
+    let ctx = egui::Context::default();
+    let cc = eframe::CreationContext::_new_kittest(ctx);
+    let mut app = App::new(&cc, super::StartOptions::default(), crate::settings::Store::in_memory());
+    let path = std::env::temp_dir().join(format!("gitcraft-focus-status-{}", std::process::id())).to_string_lossy().into_owned();
+    let tab = app.repo_tab_id(&path);
+    let view = gitcraft_core::session::RepoView {
+        path: path.clone(), name: String::new(), data: Default::default(),
+        graph: Default::default(), history_cursor: None, undo: Default::default(),
+    };
+    app.repo_mut(tab).unwrap().view = Some(view);
+    app.activate(tab);
+    // Coming back to the front starts a status read that is only a check.
+    app.refresh_status_after_focus(tab);
+    let repo = app.repo(tab).unwrap();
+    assert!(repo.status_loading && repo.status_quiet);
+    let generation = repo.generation;
+    // It finds the same lists: lines picked in the open diff stay picked.
+    app.repo_mut(tab).unwrap().diff_ui.picked = Some((1, vec![2], 3));
+    app.status_loaded(tab, generation, Ok(Default::default()));
+    let repo = app.repo(tab).unwrap();
+    assert!(repo.diff_ui.picked.is_some(), "an unchanged status leaves the diff alone");
+    assert!(!repo.status_loading && !repo.status_quiet);
+    // It finds something new: the lists and the diff are refreshed as usual.
+    let repo = app.repo_mut(tab).unwrap();
+    repo.status_loading = true;
+    repo.status_quiet = true;
+    let news = gitcraft_core::git::WorkStatus { conflicted: true, ..Default::default() };
+    app.status_loaded(tab, generation, Ok(news.clone()));
+    let repo = app.repo(tab).unwrap();
+    assert_eq!(repo.view.as_ref().unwrap().data.status, news);
+    assert!(repo.diff_ui.picked.is_none(), "a changed status drops what the old diff had picked");
+    // A full read in progress already covers it, and so does an action under way.
+    let repo = app.repo_mut(tab).unwrap();
+    repo.status_quiet = false;
+    repo.status_loading = false;
+    repo.loading = true;
+    app.refresh_status_after_focus(tab);
+    assert!(!app.repo(tab).unwrap().status_loading);
 }
