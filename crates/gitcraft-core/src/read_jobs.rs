@@ -93,14 +93,14 @@ pub fn run_mutation(command: Command, input: Option<Vec<u8>>) -> GitOut {
 
 pub fn run_bounded(command: Command, input: Option<Vec<u8>>, timeout: Duration, timeout_message: &'static str) -> GitOut {
     let context = Context { cancelled: tokio::sync::watch::channel(false).0, deadline: Instant::now() + timeout };
-    let output = execute(command, 64 * 1024 * 1024, input, &context, timeout_message, false);
+    let output = execute(command, 64 * 1024 * 1024, input, &context, timeout_message, false, Duration::ZERO);
     GitOut { ok: output.ok, stdout: String::from_utf8_lossy(&output.stdout).into_owned(), stderr: String::from_utf8_lossy(&output.stderr).into_owned() }
 }
 
 /// Use when Git produces a binary stream whose only useful effect is a local cache write.
 pub(crate) fn run_discarding_stdout(command: Command, input: Vec<u8>, timeout: Duration) -> GitOut {
     let context = Context { cancelled: tokio::sync::watch::channel(false).0, deadline: Instant::now() + timeout };
-    let output = execute(command, 0, Some(input), &context, tr!("core-system-git-command-timed-out-review-the"), true);
+    let output = execute(command, 0, Some(input), &context, tr!("core-system-git-command-timed-out-review-the"), true, Duration::ZERO);
     GitOut { ok: output.ok, stdout: String::new(), stderr: String::from_utf8_lossy(&output.stderr).into_owned() }
 }
 
@@ -110,6 +110,7 @@ pub fn run_bytes(command: Command, limit: usize, input: Option<Vec<u8>>) -> Read
 
 fn run_with_budget(command: Command, limit: usize, input: Option<Vec<u8>>, budget: &ReadBudget) -> ReadOutput {
     let context = CONTEXT.with(|c| c.borrow().clone()).unwrap_or_else(|| Context { cancelled: tokio::sync::watch::channel(false).0, deadline: Instant::now() + Duration::from_secs(120) });
+    let queued = Instant::now();
     let mut count = budget.active.lock().unwrap_or_else(|error| error.into_inner());
     while *count >= 8 && !stopped(&context) { count = budget.changed.wait_timeout(count, Duration::from_millis(20)).unwrap_or_else(|error| error.into_inner()).0; }
     if stopped(&context) { return ReadOutput::failed(tr!("core-system-git-read-cancelled-or-timed-out")); }
@@ -122,18 +123,21 @@ fn run_with_budget(command: Command, limit: usize, input: Option<Vec<u8>>, budge
         }
     }
     let _permit = Permit(budget);
-    execute(command, limit, input, &context, tr!("core-system-git-read-cancelled-or-timed-out"), false)
+    execute(command, limit, input, &context, tr!("core-system-git-read-cancelled-or-timed-out"), false, queued.elapsed())
 }
 
-fn execute(mut command: Command, limit: usize, input: Option<Vec<u8>>, context: &Context, timeout: &'static str, discard_stdout: bool) -> ReadOutput {
+/// `queued`: how long the read waited for the read limit before it could start (for the trace).
+fn execute(mut command: Command, limit: usize, input: Option<Vec<u8>>, context: &Context, timeout: &'static str, discard_stdout: bool, queued: Duration) -> ReadOutput {
     if stopped(context) { return ReadOutput::failed(timeout); }
     command.stdout(if discard_stdout { Stdio::null() } else { Stdio::piped() }).stderr(Stdio::piped());
     if input.is_some() { command.stdin(Stdio::piped()); } else { command.stdin(Stdio::null()); }
+    let started = Instant::now();
     let (mut child, tree) = match crate::process_tree::ProcessTree::spawn(&mut command) {
         Ok(process) => process,
         Err(crate::process_tree::StartError::Tree(error)) => return ReadOutput::failed(&error),
         Err(error) => return ReadOutput::failed(&tr!("core-system-could-not-start-git", error = error)),
     };
+    let spawned = Instant::now();
     let overflow = Arc::new(AtomicBool::new(false));
     fn reader(mut pipe: impl Read + Send + 'static, limit: usize, overflow: Arc<AtomicBool>) -> std::thread::JoinHandle<Vec<u8>> {
         std::thread::spawn(move || { let mut bytes = Vec::new(); let _ = (&mut pipe).take(limit as u64 + 1).read_to_end(&mut bytes); if bytes.len() > limit { overflow.store(true, Ordering::Release); bytes.truncate(limit); } bytes })
@@ -149,14 +153,56 @@ fn execute(mut command: Command, limit: usize, input: Option<Vec<u8>>, context: 
         }
         match child.try_wait() { Ok(Some(status)) => break Some(status), Ok(None) => std::thread::sleep(Duration::from_millis(10)), Err(_) => { tree.kill(); let _ = child.wait(); break None; } }
     };
+    let exited = Instant::now();
     // Stop descendants which inherited the pipes even if the direct child already exited.
     drop(tree);
     let out = stdout.map(|pipe| pipe.join().unwrap_or_default()).unwrap_or_default();
     let err = stderr.join().unwrap_or_default();
     if let Some(writer) = writer { let _ = writer.join(); }
     if overflow.load(Ordering::Acquire) { failure = Some(tr!("core-system-git-output-exceeded-the-read-budget")); }
+    let ok = failure.is_none() && status.is_some_and(|s| s.success());
+    if trace::enabled() {
+        trace::record(&command, trace::Timing { queued, spawn: spawned - started, run: exited - spawned, drain: exited.elapsed(), stdout: out.len(), ok });
+    }
     if let Some(error) = failure { return ReadOutput::failed(error); }
-    ReadOutput { ok: status.is_some_and(|s| s.success()), stdout: out, stderr: err }
+    ReadOutput { ok, stdout: out, stderr: err }
+}
+
+/// Opt-in timings of every Git process the back end starts, for profiling: with
+/// `GITCRAFT_GIT_TRACE=<file>` each process appends one JSON line to the file (see TESTING.md,
+/// "Back-end benchmarks"). Off unless the variable is set; then one check per process.
+mod trace {
+    use std::{io::Write, sync::{Mutex, OnceLock}, time::Duration};
+
+    fn file() -> Option<&'static Mutex<std::fs::File>> {
+        static FILE: OnceLock<Option<Mutex<std::fs::File>>> = OnceLock::new();
+        FILE.get_or_init(|| {
+            let path = std::env::var_os("GITCRAFT_GIT_TRACE").filter(|path| !path.is_empty())?;
+            std::fs::OpenOptions::new().create(true).append(true).open(path).ok().map(Mutex::new)
+        }).as_ref()
+    }
+
+    pub(super) fn enabled() -> bool { file().is_some() }
+
+    /// `queued`: waiting for the read limit; `spawn`: starting the process and its job or group;
+    /// `run`: from the start until the process was seen to exit; `drain`: collecting its output after.
+    pub(super) struct Timing { pub queued: Duration, pub spawn: Duration, pub run: Duration, pub drain: Duration, pub stdout: usize, pub ok: bool }
+
+    pub(super) fn record(command: &std::process::Command, timing: Timing) {
+        let Some(file) = file() else { return };
+        let args: Vec<String> = command.get_args().map(|arg| arg.to_string_lossy().into_owned()).collect();
+        let micros = |d: Duration| d.as_micros() as u64;
+        let line = serde_json::json!({
+            "at_ms": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64),
+            "program": command.get_program().to_string_lossy(),
+            "args": crate::git::redact_diagnostic(&args.join(" ")),
+            "cwd": command.get_current_dir().map(|dir| dir.to_string_lossy().into_owned()),
+            "queued_us": micros(timing.queued), "spawn_us": micros(timing.spawn), "run_us": micros(timing.run), "drain_us": micros(timing.drain),
+            "stdout_bytes": timing.stdout, "ok": timing.ok,
+        });
+        let mut file = file.lock().unwrap_or_else(|error| error.into_inner());
+        let _ = writeln!(file, "{line}");
+    }
 }
 
 #[cfg(test)]
