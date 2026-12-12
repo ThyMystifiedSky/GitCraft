@@ -495,6 +495,44 @@ commands-git-lfs = Git LFS
 commands-open-in-external-diff-tool = Ouvrir dans l’outil de diff externe
 commands-open-in-external-merge-tool = Ouvrir dans l’outil de fusion externe
 commands-copy-file-path = Copier le chemin du fichier
+commands-stage-files =
+    { $count ->
+        [one] Indexer { $count } fichier
+       *[other] Indexer { $count } fichiers
+    }
+commands-unstage-files =
+    { $count ->
+        [one] Désindexer { $count } fichier
+       *[other] Désindexer { $count } fichiers
+    }
+commands-stash-files =
+    { $count ->
+        [one] Remiser { $count } fichier
+       *[other] Remiser { $count } fichiers
+    }
+commands-discard-changes-to-files =
+    { $count ->
+        [one] Abandonner les modifications de { $count } fichier
+       *[other] Abandonner les modifications de { $count } fichiers
+    }
+commands-discard-all-changes-to-files =
+    { $count ->
+        [one] Abandonner toutes les modifications de { $count } fichier ? Vous pourrez annuler cette action.
+       *[other] Abandonner toutes les modifications de { $count } fichiers ? Vous pourrez annuler cette action.
+    }
+commands-delete-files =
+    { $count ->
+        [one] Supprimer { $count } fichier
+       *[other] Supprimer { $count } fichiers
+    }
+commands-delete-these-files = Supprimer ces fichiers ?
+commands-permanently-delete-files =
+    { $count ->
+        [one] Supprimer définitivement { $count } fichier du répertoire de travail ?
+       *[other] Supprimer définitivement { $count } fichiers du répertoire de travail ?
+    }
+commands-delete-files-2 = Supprimer les fichiers
+commands-copy-file-paths = Copier les chemins des fichiers
 commands-copy-file-contents-to-clipboard = Copier le contenu du fichier dans le presse-papiers
 commands-open-in = Ouvrir dans { $editor }
 commands-open-file-in-default-program = Ouvrir le fichier dans le programme par défaut

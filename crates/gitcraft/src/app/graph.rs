@@ -110,7 +110,7 @@ fn commit_row_target(ui: &Ui, rect: Rect, id: egui::Id, summary: &str, selected:
     response
 }
 
-fn click_modifiers(ui: &Ui, response: &egui::Response) -> egui::Modifiers {
+pub(super) fn click_modifiers(ui: &Ui, response: &egui::Response) -> egui::Modifiers {
     ui.input(|input| {
         // A quick click and modifier release can arrive in the same frame.
         input.events.iter().rev().find_map(|event| match event {
@@ -1149,9 +1149,10 @@ impl App {
                 r.ui.reveal_more = false;
             }
             if let Some(sel) = selected_idx {
-                let state = egui::scroll_area::State::load(ui.ctx(), ui.make_persistent_id(("graph", tab)));
+                // The graph's offset from the last frame. Reading the scroll area's state by
+                // rebuilding its id misses, since the area pre-hashes the id salt.
                 let top = sel as f32 * ROW;
-                let y = state.map_or(0.0, |state| state.clamped_offset().y);
+                let y = r.graph_offset.y;
                 if let Some(offset) = reveal_offset(top, y, view_h, r.ui.reveal_center) {
                     scroll = scroll.vertical_scroll_offset(offset);
                 }

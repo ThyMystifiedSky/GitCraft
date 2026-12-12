@@ -301,6 +301,7 @@ core-git-created-commits =
        *[other] { $count } commits créés
     }
 core-git-stash-the-selected-rename-by-itself = Remisez le renommage sélectionné séparément.
+core-git-discard-the-selected-rename-by-itself = Abandonnez le renommage sélectionné séparément.
 core-git-stashed-rename-to = Renommage vers { $destination } remisé
 core-git-stashed-1-file = 1 fichier remisé
 core-git-cannot-stash-changes-one-of-the = impossible de remiser les modifications : l’un des fichiers n’a aucune modification à remiser.

@@ -338,6 +338,8 @@ impl App {
         let open_id = ui.scope_id().with(("left_open", tab));
         let focus_id = ui.scope_id().with(("left_focus", tab));
         let selection_id = ui.scope_id().with(("left_selection", tab));
+        // Read outside the scrolling sections, whose scope changes when one of them is focused.
+        let remote_open_id = ui.scope_id().with(("remote_open", tab));
         let mut selected_row: Option<egui::Id> = ui.data(|data| data.get_temp(selection_id));
         let sections = self.visible_sidebar_sections(Some(tab), Some(r));
         let focus: Option<FocusSection> = ui.data(|d| d.get_temp(focus_id))
@@ -418,7 +420,13 @@ impl App {
                         self.hide_all_menu(&resp.1, tab, v, &remote_full, "remote", later);
                         if is_open("remote", &open) {
                             section_contents(ui, FocusSection::Remote, focus, focus_height, |ui| for (rem, refs) in &by_remote {
-                                let rr = row(ui, 1, Icon::Cloud, rem, None, true, None);
+                                let id = remote_open_id.with(rem);
+                                let expanded = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(true);
+                                let open = expanded || !f.is_empty();
+                                let rr = remote_row(ui, 1, open, rem);
+                                if rr.clicked() && f.is_empty() {
+                                    ui.data_mut(|d| d.insert_temp(id, !expanded));
+                                }
                                 let (rem2, refs2): (String, Vec<GitRef>) = (rem.clone(), refs.iter().map(|r| (*r).clone()).collect());
                                 ctxmenu::attach_row(ui, &rr, false, later, || {
                                     let mut items = vec![
@@ -439,13 +447,15 @@ impl App {
                                     items.push(ctxmenu::danger(tr!("panels-remove", remote = rem2), move |app| app.remove_remote(tab, &r)));
                                     items
                                 });
-                                let prefix = format!("{rem}/");
-                                let tree = BranchFolder::from_refs(refs.iter().map(|r| (r.name.strip_prefix(&prefix).unwrap_or(&r.name), *r)));
-                                ui.push_id(("remote_branches", rem), |ui| {
-                                    tree.draw(ui, 2, !f.is_empty(), &mut |ui, depth, label, branch| {
-                                        self.branch_row(ui, tab, v, branch, depth, label, &hidden, &solo, head.as_deref(), later, &mut select_sha, &mut selected_row);
+                                if open {
+                                    let prefix = format!("{rem}/");
+                                    let tree = BranchFolder::from_refs(refs.iter().map(|r| (r.name.strip_prefix(&prefix).unwrap_or(&r.name), *r)));
+                                    ui.push_id(("remote_branches", rem), |ui| {
+                                        tree.draw(ui, 2, !f.is_empty(), &mut |ui, depth, label, branch| {
+                                            self.branch_row(ui, tab, v, branch, depth, label, &hidden, &solo, head.as_deref(), later, &mut select_sha, &mut selected_row);
+                                        });
                                     });
-                                });
+                                }
                             });
                             ui.add_space(4.0);
                         }
@@ -1149,6 +1159,31 @@ fn section_inner(ui: &mut Ui, title: &str, icon: Icon, count: Option<usize>, ope
 /// A 24 px row in a section.
 fn row(ui: &mut Ui, indent: usize, icon: Icon, label: &str, note: Option<&str>, bold: bool, icon_color: Option<Color32>) -> egui::Response {
     selectable_row(ui, indent, icon, label, note, bold, icon_color, false)
+}
+
+/// A remote's group row: a chevron that folds its branches, its icon, then its name.
+fn remote_row(ui: &mut Ui, indent: usize, open: bool, label: &str) -> egui::Response {
+    let c = p();
+    let width = ui.available_width();
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, 24.0), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::DisclosureTriangle, true, label));
+    ui.ctx().accesskit_node_builder(resp.id, |node| node.set_expanded(open));
+    if resp.hovered() || resp.has_focus() {
+        ui.painter().rect_filled(rect, CornerRadius::ZERO, c.hoverrow);
+    }
+    if resp.has_focus() {
+        ui.painter().rect_stroke(rect, CornerRadius::ZERO, Stroke::new(1.0, ACCENT), StrokeKind::Inside);
+    }
+    let ink = c.fg.gamma_multiply(0.6);
+    let mut x = rect.left() + 12.0 + indent as f32 * 16.0;
+    widgets::chevron(ui, Rect::from_min_size(pos2(x, rect.center().y - 6.5), Vec2::splat(13.0)), open, 13.0, ink);
+    x += 16.0;
+    icons::paint(ui, Rect::from_min_size(pos2(x, rect.center().y - 6.5), Vec2::splat(13.0)), Icon::Cloud, 13.0, ink);
+    x += 20.0;
+    let right = rect.right() - 12.0 - ctxmenu::ROW_ACTIONS_W;
+    let g = widgets::fit(ui, label, super::fonts::semibold(13.0), c.white(1.0), right - x);
+    ui.painter().galley(pos2(x, rect.center().y - g.size().y / 2.0), g, c.white(1.0));
+    resp
 }
 
 #[allow(clippy::too_many_arguments)]
