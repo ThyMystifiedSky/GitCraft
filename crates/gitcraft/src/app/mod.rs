@@ -593,37 +593,12 @@ impl App {
         (paths, next)
     }
 
-    /// The folder a repository tab shares its remotes and refs with: its main worktree.
-    fn fetch_target<'a>(&'a self, tab: u64, path: &'a String) -> &'a String {
-        self.repo(tab).and_then(|repo| repo.view.as_ref())
-            .and_then(|view| view.data.worktrees.first()).map_or(path, |worktree| &worktree.path)
-    }
-
-    /// The other open worktrees of the repositories in `group`, which a fetch of the group
-    /// brings up to date as well.
-    fn linked_tabs(&self, group: &[String]) -> Vec<String> {
-        let targets: Vec<&String> = group.iter().filter_map(|path| self.tab_of(path).map(|tab| self.fetch_target(tab, path))).collect();
-        self.tabs.iter().filter_map(|t| match &t.kind {
-            TabKind::Repo(path) if !group.iter().any(|other| same_folder(other, path))
-                && targets.iter().any(|target| same_folder(target, self.fetch_target(t.id, path))) => Some(path.clone()),
-            _ => None,
-        }).collect()
-    }
-
-    /// Count a fetch that ran for another worktree as this one's last fetch too.
-    fn note_fetched(&mut self, paths: &[String], finished: std::time::Instant) {
-        for path in paths {
-            if let Some(repo) = self.tab_of(path).and_then(|tab| self.repo_mut(tab)) {
-                repo.last_fetch = repo.last_fetch.max(Some(finished));
-            }
-        }
-    }
-
     fn group_fetches(&self, paths: &[(u64, String)]) -> Vec<Vec<String>> {
         let mut groups: Vec<Vec<String>> = Vec::new();
         let mut by_repository = HashMap::new();
         for (tab, path) in paths {
-            let key = self.fetch_target(*tab, path);
+            let key = self.repo(*tab).and_then(|repo| repo.view.as_ref())
+                .and_then(|view| view.data.worktrees.first()).map_or(path, |worktree| &worktree.path);
             let index = *by_repository.entry(key.as_str()).or_insert_with(|| {
                 groups.push(Vec::new());
                 groups.len() - 1
@@ -654,37 +629,29 @@ impl App {
         }
         self.fetching = true;
         self.busy_repos.extend(paths.iter().map(|(_, p)| p.clone()));
-        let groups: Vec<_> = self.group_fetches(&paths).into_iter().map(|group| {
-            let linked = self.linked_tabs(&group);
-            (group, linked)
-        }).collect();
+        let groups = self.group_fetches(&paths);
         let prune = self.settings.flag("autoPrune", false);
         let engine = self.engine.clone();
         let inbox = self.inbox.clone();
         let repaint = ctx.clone();
         self.spawn(move || {
-            for (group, linked) in groups {
+            for group in groups {
                 // Linked worktrees normally share remote config and refs. Keep separate
                 // fetches when Git enables worktree-specific config.
-                let split = (group.len() > 1 || !linked.is_empty()) && {
+                let batches = if group.len() > 1 && {
                     let config = gitcraft_core::git::run(std::path::Path::new(&group[0]), &[
                         "config", "--bool", "--default", "false", "--get", "extensions.worktreeConfig",
                     ]);
                     !config.ok || config.stdout.trim() != "false"
-                };
-                let (batches, covered) = if split {
-                    (group.into_iter().map(|path| vec![path]).collect(), Vec::new())
+                } {
+                    group.into_iter().map(|path| vec![path]).collect()
                 } else {
-                    (vec![group], linked)
+                    vec![group]
                 };
                 for paths in batches {
                     let result = engine.auto_fetch(std::path::Path::new(&paths[0]), prune);
                     let finished = std::time::Instant::now();
-                    let covered = covered.clone();
-                    inbox.post(Msg::Apply(Box::new(move |app: &mut App| {
-                        app.auto_fetch_done(paths, finished, result);
-                        app.note_fetched(&covered, finished);
-                    })));
+                    inbox.post(Msg::Apply(Box::new(move |app: &mut App| app.auto_fetch_done(paths, finished, result))));
                     repaint.request_repaint();
                 }
             }
@@ -1693,42 +1660,6 @@ mod tests {
             refs_changed: true, error: None,
         });
         assert_eq!(app.repo(tab).unwrap().deferred, Some(true));
-    }
-
-    #[test]
-    fn headless_a_fetch_counts_for_the_linked_worktrees_that_share_its_remotes() {
-        use std::time::{Duration, Instant};
-        let ctx = egui::Context::default();
-        let cc = eframe::CreationContext::_new_kittest(ctx);
-        let mut app = App::new(&cc, StartOptions::default(), crate::settings::Store::in_memory());
-        let root = std::env::temp_dir().join(format!("gitcraft-linked-fetch-{}", std::process::id()));
-        let main = root.join("main").to_string_lossy().into_owned();
-        let linked = root.join("linked").to_string_lossy().into_owned();
-        let other = root.join("other").to_string_lossy().into_owned();
-        let worktree = |path: &str| gitcraft_core::git::Worktree {
-            path: path.into(), branch: String::new(), detached: false, locked: false, prunable: false,
-        };
-        for (path, worktrees) in [(&main, vec![&main, &linked]), (&linked, vec![&main, &linked]), (&other, vec![&other])] {
-            let tab = app.repo_tab_id(path);
-            let data = gitcraft_core::git::RepoData {
-                remotes: vec!["origin".into()], worktrees: worktrees.into_iter().map(|path| worktree(path)).collect(), ..Default::default()
-            };
-            app.repo_mut(tab).unwrap().view = Some(gitcraft_core::session::RepoView {
-                path: path.clone(), name: String::new(), data,
-                graph: Default::default(), history_cursor: None, undo: Default::default(),
-            });
-        }
-        assert_eq!(app.linked_tabs(&[linked.clone()]), vec![main.clone()]);
-        assert_eq!(app.linked_tabs(&[main.clone(), linked.clone()]), Vec::<String>::new());
-        let now = Instant::now();
-        app.note_fetched(&[main.clone()], now);
-        let last = |app: &App, path: &str| app.repo(app.tab_of(path).unwrap()).unwrap().last_fetch;
-        assert_eq!(last(&app, &main), Some(now));
-        assert_eq!(last(&app, &linked), None);
-        assert_eq!(last(&app, &other), None);
-        // An older fetch never moves it back.
-        app.note_fetched(&[main.clone()], now - Duration::from_secs(5));
-        assert_eq!(last(&app, &main), Some(now));
     }
 
     #[test]
