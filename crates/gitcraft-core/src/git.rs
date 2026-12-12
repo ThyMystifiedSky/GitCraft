@@ -333,9 +333,80 @@ pub fn redact_diagnostic(text: &str) -> String {
     value
 }
 
+/// What HEAD's file says.
+enum HeadFile {
+    /// `ref: refs/heads/main`: the full name of the branch.
+    Branch(String),
+    /// A commit.
+    Detached(String),
+}
+
+/// A few facts about a repository that its files give for certain, so that reading it needs no
+/// Git process for them. Anything unusual (no `.git` entry to read, a repository format that
+/// keeps its references elsewhere) leaves the fact unknown and the read asks Git as before.
+struct RepoFiles {
+    /// The Git folder as `git rev-parse --git-dir` prints it, relative to the working folder or
+    /// absolute: `.git`, or where a linked worktree's or submodule's `.git` file points.
+    git_dir: Option<String>,
+    head: Option<HeadFile>,
+    /// Whether `git stash list` can have anything to list: its reflog exists. Without one the
+    /// list is empty.
+    stash_possible: bool,
+    /// Whether the working folder has a `.gitmodules` file to read.
+    submodules_possible: bool,
+}
+
+impl RepoFiles {
+    fn read(dir: &Path) -> Self {
+        let git_dir = Self::git_dir(dir);
+        let folder = git_dir.as_ref().map(|name| dir.join(name));
+        // A linked worktree keeps HEAD in its own folder and the stash with the other refs.
+        let common = folder.as_ref().map(|folder| match std::fs::read_to_string(folder.join("commondir")) {
+            Ok(path) => folder.join(path.trim()),
+            Err(_) => folder.clone(),
+        });
+        RepoFiles {
+            head: folder.as_deref().and_then(Self::head),
+            stash_possible: common.as_ref().is_none_or(|common| common.join("reftable").exists() || common.join("logs").join("refs").join("stash").exists()),
+            submodules_possible: dir.join(".gitmodules").exists(),
+            git_dir,
+        }
+    }
+
+    fn git_dir(dir: &Path) -> Option<String> {
+        let entry = dir.join(".git");
+        if std::fs::metadata(&entry).ok()?.is_dir() {
+            return Some(".git".into());
+        }
+        let text = std::fs::read_to_string(&entry).ok()?;
+        let target = text.lines().next()?.strip_prefix("gitdir:")?.trim();
+        (!target.is_empty()).then(|| target.to_owned())
+    }
+
+    fn head(git_dir: &Path) -> Option<HeadFile> {
+        let text = std::fs::read_to_string(git_dir.join("HEAD")).ok()?;
+        let text = text.trim_end();
+        if let Some(target) = text.strip_prefix("ref: ") {
+            // The reftable format keeps a placeholder here.
+            return (target.starts_with("refs/") && target != "refs/heads/.invalid").then(|| HeadFile::Branch(target.to_owned()));
+        }
+        (matches!(text.len(), 40 | 64) && text.bytes().all(|b| b.is_ascii_hexdigit())).then(|| HeadFile::Detached(text.to_owned()))
+    }
+}
+
 impl GitOut {
     pub fn failed(why: &str) -> Self {
         GitOut { ok: false, stdout: String::new(), stderr: why.to_string() }
+    }
+
+    /// The result of a read that was not needed: empty.
+    fn nothing() -> Self {
+        GitOut { ok: true, stdout: String::new(), stderr: String::new() }
+    }
+
+    /// A result known without asking Git.
+    fn with(stdout: String) -> Self {
+        GitOut { ok: true, stdout, stderr: String::new() }
     }
 
     pub fn message(&self) -> String {
@@ -718,7 +789,10 @@ pub fn load_view_checked(dir: &Path, max_commits: usize, view: &RefView) -> Resu
     let n = format!("-n{}", max_commits + 1);
     let requested_revs = log_revs(view);
 
-    // The ten reads don't depend on each other, and on Windows each Git process costs 20-50 ms just to start,
+    // What a few small files say right away, so those reads need no Git process (see `RepoFiles`).
+    let files = RepoFiles::read(dir);
+
+    // The reads don't depend on each other, and on Windows each Git process costs 20-50 ms just to start,
     // so they run at the same time instead of one after another. The history (resolving its
     // branches first) and the status take longest, so they start first.
     let ((revs, log, mut date_order), refs, head, head_sha, st, wt, sm, remotes, work, gitdir) = std::thread::scope(|s| {
@@ -763,16 +837,18 @@ pub fn load_view_checked(dir: &Path, max_commits: usize, view: &RefView) -> Resu
                 ],
             )
         }));
-        let head = s.spawn(crate::read_jobs::inherit(|| run(dir, &["symbolic-ref", "--short", "-q", "HEAD"])));
-        let head_sha = s.spawn(crate::read_jobs::inherit(|| run(dir, &["rev-parse", "HEAD"])));
-        let st = s.spawn(crate::read_jobs::inherit(|| run(dir, &["stash", "list", "--format=%H%x1f%gs%x1f%P%x1f%aN%x1f%aE%x1f%at"])));
+        let head = files.head.is_none().then(|| s.spawn(crate::read_jobs::inherit(|| run(dir, &["symbolic-ref", "--short", "-q", "HEAD"]))));
+        let head_sha = files.head.is_none().then(|| s.spawn(crate::read_jobs::inherit(|| run(dir, &["rev-parse", "HEAD"]))));
+        let st = files.stash_possible.then(|| s.spawn(crate::read_jobs::inherit(|| run(dir, &["stash", "list", "--format=%H%x1f%gs%x1f%P%x1f%aN%x1f%aE%x1f%at"]))));
         let wt = s.spawn(crate::read_jobs::inherit(|| run(dir, &["worktree", "list", "--porcelain", "-z"])));
-        let sm = s.spawn(crate::read_jobs::inherit(|| run(dir, &["config", "--file", ".gitmodules", "--get-regexp", "path"])));
+        let sm = files.submodules_possible.then(|| s.spawn(crate::read_jobs::inherit(|| run(dir, &["config", "--file", ".gitmodules", "--get-regexp", "path"]))));
         let remotes = s.spawn(crate::read_jobs::inherit(|| run(dir, &["remote"])));
-        let gitdir = s.spawn(crate::read_jobs::inherit(|| run(dir, &["rev-parse", "--git-dir"])));
-        let j = |h: std::thread::ScopedJoinHandle<'_, GitOut>| h.join().unwrap_or_else(|_| GitOut::failed(tr!("core-system-a-git-read-stopped-unexpectedly")));
-        let log = log.join().unwrap_or_else(|_| (Vec::new(), GitOut::failed(tr!("core-system-a-git-read-stopped-unexpectedly")), true));
-        (log, j(refs), j(head), j(head_sha), j(st), j(wt), j(sm), j(remotes), work.join().unwrap_or_else(|_| Err(tr!("core-system-git-status-read-stopped-unexpectedly").into())), j(gitdir))
+        let gitdir = files.git_dir.is_none().then(|| s.spawn(crate::read_jobs::inherit(|| run(dir, &["rev-parse", "--git-dir"]))));
+        let failed = || GitOut::failed(tr!("core-system-a-git-read-stopped-unexpectedly"));
+        // A read that was skipped has nothing to say: an empty result.
+        let j = |h: Option<std::thread::ScopedJoinHandle<'_, GitOut>>| h.map_or_else(GitOut::nothing, |h| h.join().unwrap_or_else(|_| failed()));
+        let log = log.join().unwrap_or_else(|_| (Vec::new(), failed(), true));
+        (log, j(Some(refs)), j(head), j(head_sha), j(st), j(Some(wt)), j(sm), j(Some(remotes)), work.join().unwrap_or_else(|_| Err(tr!("core-system-git-status-read-stopped-unexpectedly").into())), j(gitdir))
     });
     d.history_revs = revs;
     d.history_date_order = date_order;
@@ -799,6 +875,18 @@ pub fn load_view_checked(dir: &Path, max_commits: usize, view: &RefView) -> Resu
         d.refs.push(GitRef { name, full, sha, kind, upstream: f[3].to_string(), upstream_gone: f[4] == "[gone]", ahead, behind });
     }
 
+    // The branch and commit HEAD names, from HEAD's file and the refs just listed when those
+    // say it for certain, otherwise from Git as before (a detached HEAD at a missing commit,
+    // a branch not born yet, HEAD pointing outside refs/heads, a repository format that keeps
+    // no HEAD file).
+    let (head, head_sha) = match &files.head {
+        Some(HeadFile::Detached(sha)) => (GitOut::failed(""), GitOut::with(sha.clone())),
+        Some(HeadFile::Branch(full)) => match (full.strip_prefix("refs/heads/"), d.refs.iter().find(|r| &r.full == full)) {
+            (Some(name), Some(branch)) => (GitOut::with(name.to_owned()), GitOut::with(branch.sha.clone())),
+            _ => (run(dir, &["symbolic-ref", "--short", "-q", "HEAD"]), run(dir, &["rev-parse", "HEAD"])),
+        },
+        None => (head, head_sha),
+    };
     if head.ok {
         d.head_branch = Some(head.stdout.trim().to_string());
     }
@@ -872,7 +960,7 @@ pub fn load_view_checked(dir: &Path, max_commits: usize, view: &RefView) -> Resu
     d.remotes = remotes.stdout.lines().map(|s| s.to_string()).collect();
     d.status = work?;
 
-    let gitdir = gitdir.stdout.trim().to_string();
+    let gitdir = files.git_dir.clone().unwrap_or_else(|| gitdir.stdout.trim().to_string());
     let gd = dir.join(gitdir);
     d.bisect = bisect_progress(&gd);
     d.state_note = state_note(&gd);
@@ -1502,5 +1590,122 @@ mod preview_index_tests {
 
         assert_eq!(std::fs::read(&index).unwrap(), before, "an unstaged preview rewrote .git/index");
         assert!(!dir.join(".git").join("index.lock").exists());
+    }
+}
+
+#[cfg(test)]
+mod repo_files_tests {
+    use super::*;
+
+    fn git(dir: &Path, args: &[&str]) {
+        let out = run(dir, args);
+        assert!(out.ok, "git {args:?} in {}: {}", dir.display(), out.stderr);
+    }
+
+    fn init(dir: &Path) {
+        std::fs::create_dir_all(dir).unwrap();
+        for args in [&["init", "-q", "-b", "main"][..], &["config", "user.name", "Test"], &["config", "user.email", "test@example.com"], &["config", "commit.gpgsign", "false"]] {
+            git(dir, args);
+        }
+    }
+
+    fn commit(dir: &Path, file: &str, text: &str) {
+        std::fs::write(dir.join(file), text).unwrap();
+        git(dir, &["add", "."]);
+        git(dir, &["commit", "-q", "-m", file]);
+    }
+
+    /// What reading a repository reports for HEAD, the stash and the submodules is what Git itself says.
+    fn matches_git(dir: &Path, label: &str) {
+        let data = load_view_checked(dir, 50, &RefView::default()).unwrap_or_else(|error| panic!("{label}: {error}"));
+        let head = run(dir, &["symbolic-ref", "--short", "-q", "HEAD"]);
+        assert_eq!(data.head_branch, head.ok.then(|| head.stdout.trim().to_owned()), "{label}: branch");
+        assert_eq!(data.head_sha, run(dir, &["rev-parse", "HEAD"]).stdout.trim(), "{label}: head commit");
+        assert_eq!(data.stashes.len(), run(dir, &["stash", "list"]).stdout.lines().count(), "{label}: stashes");
+        let modules: Vec<String> = run(dir, &["config", "--file", ".gitmodules", "--get-regexp", "path"]).stdout.lines().filter_map(|line| line.split_once(' ').map(|(_, path)| path.to_owned())).collect();
+        assert_eq!(data.submodules, modules, "{label}: submodules");
+        let folder = run(dir, &["rev-parse", "--absolute-git-dir"]).stdout.trim().replace('\\', "/");
+        let known = RepoFiles::git_dir(dir).map(|name| dir.join(name).canonicalize().unwrap().to_string_lossy().replace('\\', "/"));
+        if let Some(known) = known {
+            assert_eq!(known.trim_start_matches("//?/"), folder.trim_start_matches("//?/"), "{label}: git folder");
+        }
+    }
+
+    #[test]
+    fn head_stash_and_submodules_read_from_files_match_what_git_says() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().to_path_buf();
+        let dir = root.join("repo");
+        init(&dir);
+        matches_git(&dir, "no commit yet");
+
+        commit(&dir, "a.txt", "one\n");
+        matches_git(&dir, "a branch");
+
+        git(&dir, &["checkout", "-q", "-b", "feature/deep"]);
+        commit(&dir, "b.txt", "two\n");
+        matches_git(&dir, "a branch with a slash");
+
+        std::fs::write(dir.join("a.txt"), "changed\n").unwrap();
+        git(&dir, &["stash", "push", "-q"]);
+        matches_git(&dir, "a stash");
+        git(&dir, &["pack-refs", "--all"]);
+        matches_git(&dir, "packed references");
+        git(&dir, &["stash", "drop", "-q"]);
+        matches_git(&dir, "the stash dropped");
+
+        let linked = root.join("linked");
+        git(&dir, &["worktree", "add", "-q", linked.to_str().unwrap(), "-b", "second"]);
+        matches_git(&linked, "a linked worktree");
+        std::fs::write(linked.join("c.txt"), "x\n").unwrap();
+        git(&linked, &["add", "."]);
+        git(&linked, &["stash", "push", "-q"]);
+        matches_git(&linked, "a linked worktree with a stash");
+        matches_git(&dir, "the main worktree, with another one linked");
+
+        let library = root.join("library");
+        init(&library);
+        commit(&library, "lib.txt", "lib\n");
+        git(&dir, &["-c", "protocol.file.allow=always", "submodule", "add", "-q", library.to_str().unwrap(), "vendor/library"]);
+        matches_git(&dir, "a submodule");
+        matches_git(&dir.join("vendor").join("library"), "inside the submodule");
+
+        let sha = run(&dir, &["rev-parse", "HEAD"]).stdout.trim().to_owned();
+        git(&dir, &["checkout", "-q", "--detach"]);
+        matches_git(&dir, "a detached HEAD");
+        assert_eq!(load_view_checked(&dir, 50, &RefView::default()).unwrap().head_sha, sha);
+    }
+
+    #[test]
+    fn head_files_are_read_only_when_they_say_it_for_certain() {
+        let temp = tempfile::tempdir().unwrap();
+        let folder = temp.path();
+        let write = |text: &str| std::fs::write(folder.join("HEAD"), text).unwrap();
+        let sha = "0123456789abcdef0123456789abcdef01234567";
+        write("ref: refs/heads/main\n");
+        assert!(matches!(RepoFiles::head(folder), Some(HeadFile::Branch(name)) if name == "refs/heads/main"));
+        write(&format!("{sha}\n"));
+        assert!(matches!(RepoFiles::head(folder), Some(HeadFile::Detached(found)) if found == sha));
+        // The reftable format's placeholder, an unknown form and a damaged file ask Git instead.
+        for text in ["ref: refs/heads/.invalid\n", "ref: HEAD\n", "not a commit\n", "0123456789abcdef\n", ""] {
+            write(text);
+            assert!(RepoFiles::head(folder).is_none(), "{text:?}");
+        }
+        std::fs::remove_file(folder.join("HEAD")).unwrap();
+        assert!(RepoFiles::head(folder).is_none());
+    }
+
+    #[test]
+    fn a_git_file_names_the_git_folder_of_a_linked_worktree() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        assert_eq!(RepoFiles::git_dir(dir), None);
+        std::fs::write(dir.join(".git"), "gitdir: ../main/.git/worktrees/x\n").unwrap();
+        assert_eq!(RepoFiles::git_dir(dir).as_deref(), Some("../main/.git/worktrees/x"));
+        std::fs::write(dir.join(".git"), "something else\n").unwrap();
+        assert_eq!(RepoFiles::git_dir(dir), None);
+        std::fs::remove_file(dir.join(".git")).unwrap();
+        std::fs::create_dir(dir.join(".git")).unwrap();
+        assert_eq!(RepoFiles::git_dir(dir).as_deref(), Some(".git"));
     }
 }
