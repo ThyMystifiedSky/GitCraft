@@ -108,8 +108,9 @@ fn preview_batch(dir: &Path, specs: &[String], limit: usize) -> Option<Vec<Previ
     let answers = std::sync::Arc::new(std::sync::Mutex::new(None));
     let (found, specs, limit_each) = (answers.clone(), specs.to_vec(), limit);
     let talk: crate::read_jobs::Talk = Box::new(move |stdin, stdout| {
-        // Room for every side at its limit, and its header.
-        let stdout = std::io::BufReader::new(std::io::Read::take(stdout, (specs.len() * (limit_each + 256)) as u64));
+        // Room for every side at its limit, and its header, which for a missing side repeats its name.
+        let names: usize = specs.iter().map(String::len).sum();
+        let stdout = std::io::BufReader::new(std::io::Read::take(stdout, (names + specs.len() * (limit_each + 256)) as u64));
         *found.lock().unwrap_or_else(|error| error.into_inner()) = batch_answers(stdin, stdout, &specs, limit_each);
     });
     let mut command = git::git_cmd(dir);
@@ -123,10 +124,12 @@ fn preview_batch(dir: &Path, specs: &[String], limit: usize) -> Option<Vec<Previ
 fn batch_answers(mut input: impl std::io::Write, mut output: impl std::io::BufRead, specs: &[String], limit: usize) -> Option<Vec<PreviewBytes>> {
     fn header(output: &mut impl std::io::BufRead) -> Option<String> { let mut line = String::new(); output.read_line(&mut line).ok()?; line.strip_suffix('\n').map(str::to_owned) }
     // "<object id> <type> <size>" for each, or "<name> missing".
-    for spec in specs { writeln!(input, "info {spec}").ok()?; }
-    input.flush().ok()?;
+    // One request at a time: a long name echoed back as missing can't fill Git's output while
+    // the next request waits to be read.
     let mut found = Vec::with_capacity(specs.len());
     for spec in specs {
+        writeln!(input, "info {spec}").ok()?;
+        input.flush().ok()?;
         let line = header(&mut output)?;
         if line.strip_suffix(" missing") == Some(spec.as_str()) {
             found.push(None);
@@ -1588,6 +1591,14 @@ mod preview_batch_tests {
         assert!(preview_batch(dir, &[format!("{base}:big.txt")], limit).is_none(), "over the limit falls back");
         assert!(preview_batch(dir, &[format!("{base}:folder")], limit).is_none(), "a folder falls back");
         assert!(preview_batch(dir, &[format!("{base}:a\nb")], limit).is_none(), "a name with a newline falls back");
+        // A very long missing name, echoed back by Git, doesn't stall the exchange.
+        let long = format!("{head}:{}f", "folder/".repeat(12_000));
+        let started = std::time::Instant::now();
+        let answered = crate::read_jobs::scope_for(None, std::time::Duration::from_secs(20), || preview_batch(dir, &[long, format!("{head}:text.txt")], limit));
+        assert_eq!(answered, Some(vec![PreviewBytes::Missing, PreviewBytes::Ready(b"one
+three
+".to_vec())]), "a long missing name");
+        assert!(started.elapsed() < std::time::Duration::from_secs(10));
         // Sizes come first: Git is never asked for the contents of a side over the limit.
         let mut asked = Vec::new();
         let answer = format!("{} blob 5000\n", "a".repeat(40));
