@@ -26,7 +26,7 @@ Keep each entry focused on the change users will notice. A `changelog.d` file ne
 - Install the Linux RPM on Fedora and RHEL. ([#42](https://github.com/MystifiedSky/GitCraft/pull/42))
 ```
 
-These links go into release notes with the entry. GitHub supplies author credit and a **New Contributors** section when it identifies the linked PRs and first contributions in the release range. The release keeps its curated entries and links if GitHub's credit lookup fails. Adding a link to an already shipped bullet does not publish it again. If the link is added after publication but before archiving, the dated section keeps it.
+These links go into release notes with the entry. GitHub supplies author credit and a **New Contributors** section when it identifies the linked PRs and first contributions in the release range. The release keeps its curated entries and links if GitHub's credit lookup fails. Adding a link to an already shipped bullet does not publish it again. If the link is added to a bullet in `CHANGELOG.md` after publication but before archiving, the dated section keeps it. A `changelog.d` file is archived as it was at the release tag, so a link typed into one afterwards is not kept; the pull request number from the commit that added the file is.
 
 To review the formatted page locally, assemble the changelog of the previous stable tag and of the commit to release (in a clone with the tags and the history), then run the last command with the real tag names. The optional sixth argument is a file containing GitHub-generated release Markdown for the same range. Set the `RELEASE_HIGHLIGHTS` environment variable to include your overview.
 
