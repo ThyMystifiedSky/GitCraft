@@ -1471,7 +1471,13 @@ fn history_state(dir: &Path, common: &Path) -> Option<String> {
     if ["GIT_REPLACE_REF_BASE", "GIT_GRAFT_FILE", "GIT_SHALLOW_FILE"].iter().any(|name| std::env::var_os(name).is_some()) {
         return None;
     }
-    let config = run(dir, &["config", "--get-regexp", r"^(mailmap\.|log\.showsignature$|core\.usereplacerefs$|i18n\.logoutputencoding$)"]);
+    // WSL's own Git reads a repository in WSL, with settings the host Git checked here can't see.
+    #[cfg(windows)]
+    if wsl_location(dir).is_some() {
+        return None;
+    }
+    // Without i18n.logOutputEncoding, the log is printed in i18n.commitEncoding.
+    let config = run(dir, &["config", "--get-regexp", r"^(mailmap\.|log\.showsignature$|core\.usereplacerefs$|i18n\.logoutputencoding$|i18n\.commitencoding$)"]);
     // With none of them set Git prints nothing and exits with 1.
     if !config.ok && !(config.stdout.is_empty() && config.stderr.trim().is_empty()) {
         return None;
@@ -1511,7 +1517,7 @@ fn state_file(file: &Path, state: &mut String, keep: impl Fn(&str) -> bool) -> O
 }
 
 /// Adds the loose replace refs in `folder` (and below it) to `state`, by name and content. `None`
-/// when one can't be read, or is a link.
+/// when one can't be read, is a link, or is a symbolic ref (its target could change unseen).
 fn loose_replace_refs(folder: &Path, state: &mut String) -> Option<()> {
     let entries = match std::fs::read_dir(folder) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some(()),
@@ -1524,9 +1530,13 @@ fn loose_replace_refs(folder: &Path, state: &mut String) -> Option<()> {
         if kind.is_dir() {
             loose_replace_refs(&path, state)?;
         } else if kind.is_file() {
+            let target = std::fs::read_to_string(&path).ok()?;
+            if target.starts_with("ref:") {
+                return None;
+            }
             state.push_str(&path.to_string_lossy());
             state.push('\0');
-            state.push_str(&std::fs::read_to_string(&path).ok()?);
+            state.push_str(&target);
             state.push('\0');
         } else {
             return None;
@@ -2052,6 +2062,39 @@ mod history_reuse_tests {
         }
     }
 
+    /// While it lives, Git sees none of the settings of the person running the tests (an empty
+    /// global configuration and no system one) and none of the variables that point it at another
+    /// repository. The previous values come back when it is dropped.
+    struct Isolated(Vec<(&'static str, Option<std::ffi::OsString>)>);
+
+    impl Isolated {
+        fn new(folder: &Path) -> Isolated {
+            let global = folder.join("global-config");
+            std::fs::write(&global, "").unwrap();
+            let mut saved = Vec::new();
+            for name in ["GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+                "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_GRAFT_FILE", "GIT_NO_REPLACE_OBJECTS",
+                "GIT_REPLACE_REF_BASE", "GIT_PREFIX", "GIT_SHALLOW_FILE", "GIT_IMPLICIT_WORK_TREE"] {
+                saved.push((name, std::env::var_os(name)));
+                std::env::remove_var(name);
+            }
+            std::env::set_var("GIT_CONFIG_GLOBAL", &global);
+            std::env::set_var("GIT_CONFIG_NOSYSTEM", "1");
+            Isolated(saved)
+        }
+    }
+
+    impl Drop for Isolated {
+        fn drop(&mut self) {
+            for (name, value) in &self.0 {
+                match value {
+                    Some(value) => std::env::set_var(name, value),
+                    None => std::env::remove_var(name),
+                }
+            }
+        }
+    }
+
     fn reads(dir: &Path) -> usize {
         history_memos().reads.get(dir).copied().unwrap_or(0)
     }
@@ -2093,6 +2136,7 @@ mod history_reuse_tests {
     #[test]
     fn an_unchanged_history_is_reused_and_whatever_changes_it_is_read_again() {
         let temp = tempfile::tempdir().unwrap();
+        let _isolated = Isolated::new(temp.path());
         let dir = temp.path().join("repo");
         init(&dir);
         history_memos().always_slow.insert(dir.clone());
@@ -2149,8 +2193,22 @@ mod history_reuse_tests {
             git(&dir, &["config", "i18n.logOutputEncoding", "ISO-8859-1"]);
         });
         git(&dir, &["config", "--unset", "i18n.logOutputEncoding"]);
+        // Read once after that change, so the next check sees only the commits' encoding.
+        listed(&dir, &view);
+        read_again_after(&dir, "the commits' encoding", || {
+            git(&dir, &["config", "i18n.commitEncoding", "ISO-8859-1"]);
+        });
+        git(&dir, &["config", "--unset", "i18n.commitEncoding"]);
 
         // What this can't check for certain is read every time.
+        // A symbolic replace ref: its target can change without the replace ref changing.
+        let symbolic = dir.join(".git").join("refs").join("replace").join(&two);
+        let other = git(&dir, &["commit-tree", &tree, "-p", &one, "-m", "replaced through a name"]);
+        git(&dir, &["update-ref", "refs/custom/replacement", &other]);
+        std::fs::create_dir_all(symbolic.parent().unwrap()).unwrap();
+        std::fs::write(&symbolic, "ref: refs/custom/replacement\n").unwrap();
+        always_read(&dir, "a symbolic replace ref", &view);
+        std::fs::remove_file(&symbolic).unwrap();
         git(&dir, &["config", "log.showSignature", "true"]);
         always_read(&dir, "signatures shown in the log", &view);
         git(&dir, &["config", "--unset", "log.showSignature"]);
@@ -2170,19 +2228,22 @@ mod history_reuse_tests {
             memo.read_at = memo.read_at.checked_sub(REUSE_HISTORY_FOR).unwrap();
         });
 
-        // A history that reads quickly is read every time.
-        {
-            let mut memos = history_memos();
-            memos.always_slow.remove(&dir);
-            memos.slow.remove(&dir);
-        }
-        always_read(&dir, "a quick history", &view);
-        assert!(!history_memos().pages.contains_key(&dir), "nothing kept for a quick history");
+        // A history that reads quickly keeps nothing, whatever this machine's speed: the read
+        // time is given rather than measured.
+        history_memos().always_slow.remove(&dir);
+        let log = GitOut { ok: true, stdout: "page".into(), stderr: String::new() };
+        let revs = vec!["tip".to_owned()];
+        remember_history(&dir, REUSE_HISTORY_AFTER, &revs, 50, false, Some("state".into()), &log);
+        assert!(history_memos().pages.contains_key(&dir) && history_is_slow(&dir), "a slow read is kept");
+        remember_history(&dir, REUSE_HISTORY_AFTER / 2, &revs, 50, false, Some("state".into()), &log);
+        assert!(!history_memos().pages.contains_key(&dir), "nothing kept for a quick read");
+        assert!(!history_is_slow(&dir), "a quick read is no longer slow");
     }
 
     #[test]
     fn a_shallow_clone_made_deeper_is_read_again() {
         let temp = tempfile::tempdir().unwrap();
+        let _isolated = Isolated::new(temp.path());
         let origin = temp.path().join("origin");
         init(&origin);
         let path = origin.to_string_lossy().replace('\\', "/");
