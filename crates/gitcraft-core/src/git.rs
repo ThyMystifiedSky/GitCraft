@@ -1883,6 +1883,39 @@ mod repo_files_tests {
 mod detached_read_tests {
     use super::*;
 
+    /// While it lives, Git sees none of the settings of the person running the tests (an empty
+    /// global configuration and no system one) and none of the variables that point it at another
+    /// repository, so the fixture can't write to one. The previous values come back when it is dropped.
+    struct Isolated(Vec<(&'static str, Option<std::ffi::OsString>)>);
+
+    impl Isolated {
+        fn new(folder: &Path) -> Isolated {
+            let global = folder.join("global-config");
+            std::fs::write(&global, "").unwrap();
+            let mut saved = Vec::new();
+            for name in ["GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+                "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_GRAFT_FILE", "GIT_NO_REPLACE_OBJECTS",
+                "GIT_REPLACE_REF_BASE", "GIT_PREFIX", "GIT_SHALLOW_FILE", "GIT_IMPLICIT_WORK_TREE"] {
+                saved.push((name, std::env::var_os(name)));
+                std::env::remove_var(name);
+            }
+            std::env::set_var("GIT_CONFIG_GLOBAL", &global);
+            std::env::set_var("GIT_CONFIG_NOSYSTEM", "1");
+            Isolated(saved)
+        }
+    }
+
+    impl Drop for Isolated {
+        fn drop(&mut self) {
+            for (name, value) in &self.0 {
+                match value {
+                    Some(value) => std::env::set_var(name, value),
+                    None => std::env::remove_var(name),
+                }
+            }
+        }
+    }
+
     #[test]
     fn only_read_only_git_commands_start_without_a_console() {
         let git = std::ffi::OsString::from(crate::prefs::git_program());
@@ -1903,6 +1936,8 @@ mod detached_read_tests {
     /// status, and signature checking for `%G?`.
     #[test]
     fn detached_reads_still_run_filters_and_signature_checks() {
+        let settings = tempfile::tempdir().unwrap();
+        let _isolated = Isolated::new(settings.path());
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path();
         let checked = |args: &[&str]| { let out = run(dir, args); assert!(out.ok, "{args:?}: {}", out.message()); out };
