@@ -1,0 +1,1 @@
+GitCraft fetches the open repository when you switch back to its window if the last fetch was more than 15 seconds ago, so changes made on the remote while you were away (such as a merged pull request) show up right away. This follows the auto-fetch setting and does nothing when auto-fetch is off.
