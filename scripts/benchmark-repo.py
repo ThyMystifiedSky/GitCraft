@@ -32,7 +32,9 @@ Options (each overrides the profile):
     --refs N           extra branches left at old commits (as in a repository with many remotes)
     --authors N        different authors
     --skew F           fraction of commits dated before their parent (Git's plain order then
-                       lists a parent before its child, and GitCraft switches to --date-order)
+                       lists a parent before its child, and GitCraft switches to --date-order);
+                       skewed dates stay after September 2001, so a long run of them can't
+                       reach invalid timestamps
     --binary-files N   binary files, changed now and then
     --binary-size B    size of each binary file in bytes
     --file-size B      size of each text file in bytes
@@ -53,6 +55,9 @@ MAX_COMMITS = 1_000_000
 MAX_FILES = 2_000_000
 MAX_REFS = 1_000_000
 MAX_BYTES = 256 * 1024 * 1024
+# The earliest date a skewed commit gets (September 2001): skew accumulates along a chain of
+# skewed commits, and must not reach the negative timestamps git fsck rejects.
+SKEW_FLOOR = 1_000_000_000
 
 PROFILES = {
     "small": dict(commits=120, files=60, depth=1, branches=2, tags=2),
@@ -173,7 +178,11 @@ def profiled_history(out, o):
             parent = main
         when = t + i * 60
         if o.skew and parent and rng.random() < o.skew:
-            when = times[parent] - rng.randint(3600, 30 * 86400)
+            # Older than the parent, by up to 30 days but never past the floor; a parent already
+            # at the floor leaves this commit at its usual, later time.
+            back = min(rng.randint(3600, 30 * 86400), times[parent] - SKEW_FLOOR)
+            if back >= 1:
+                when = times[parent] - back
         times[f":{mark}"] = when
         author = rng.randrange(o.authors)
         out.write(f"commit refs/heads/{branch}\nmark :{mark}\n".encode())
