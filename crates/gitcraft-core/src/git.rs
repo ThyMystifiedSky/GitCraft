@@ -379,18 +379,26 @@ impl RepoFiles {
             return Some(".git".into());
         }
         let text = std::fs::read_to_string(&entry).ok()?;
-        let target = text.lines().next()?.strip_prefix("gitdir:")?.trim();
-        (!target.is_empty()).then(|| target.to_owned())
+        // Only the syntax around the path is removed: a folder name may end in a space. A path
+        // this cannot tell for certain is left to Git.
+        let target = text.lines().next()?.strip_prefix("gitdir:")?.trim_start();
+        (!target.is_empty() && target == target.trim_end()).then(|| target.to_owned())
     }
 
     fn head(git_dir: &Path) -> Option<HeadFile> {
-        let text = std::fs::read_to_string(git_dir.join("HEAD")).ok()?;
+        let file = git_dir.join("HEAD");
+        // With core.preferSymlinkRefs, HEAD is a link to the branch's file: reading it would
+        // give the branch's commit as if HEAD were detached.
+        if std::fs::symlink_metadata(&file).ok()?.file_type().is_symlink() {
+            return None;
+        }
+        let text = std::fs::read_to_string(file).ok()?;
         let text = text.trim_end();
         if let Some(target) = text.strip_prefix("ref: ") {
             // The reftable format keeps a placeholder here.
             return (target.starts_with("refs/") && target != "refs/heads/.invalid").then(|| HeadFile::Branch(target.to_owned()));
         }
-        (matches!(text.len(), 40 | 64) && text.bytes().all(|b| b.is_ascii_hexdigit())).then(|| HeadFile::Detached(text.to_owned()))
+        (matches!(text.len(), 40 | 64) && text.bytes().all(|b| b.is_ascii_hexdigit())).then(|| HeadFile::Detached(text.to_ascii_lowercase()))
     }
 }
 
@@ -830,7 +838,7 @@ pub fn load_view_checked(dir: &Path, max_commits: usize, view: &RefView) -> Resu
                 dir,
                 &[
                     "for-each-ref",
-                    "--format=%(refname)%1f%(objectname)%1f%(*objectname)%1f%(upstream:short)%1f%(upstream:track)",
+                    "--format=%(refname)%1f%(objectname)%1f%(*objectname)%1f%(upstream:short)%1f%(upstream:track)%1f%(symref)",
                     "refs/heads",
                     "refs/remotes",
                     "refs/tags",
@@ -852,12 +860,18 @@ pub fn load_view_checked(dir: &Path, max_commits: usize, view: &RefView) -> Resu
     });
     d.history_revs = revs;
     d.history_date_order = date_order;
+    // Refs that point at another ref (`refs/heads/alias` -> `refs/heads/main`): HEAD on one of them is
+    // left to Git, which follows the chain to the branch it ends at.
+    let mut symbolic: Vec<String> = Vec::new();
     for line in refs.stdout.lines() {
         let f: Vec<&str> = line.split('\x1f').collect();
         if f.len() < 5 {
             continue;
         }
         let full = f[0].to_string();
+        if f.get(5).is_some_and(|target| !target.is_empty()) {
+            symbolic.push(full.clone());
+        }
         let sha = if f[2].is_empty() { f[1] } else { f[2] }.to_string();
         let (kind, name) = if let Some(n) = full.strip_prefix("refs/heads/") {
             (RefKind::Local, n.to_string())
@@ -882,7 +896,7 @@ pub fn load_view_checked(dir: &Path, max_commits: usize, view: &RefView) -> Resu
     let (head, head_sha) = match &files.head {
         Some(HeadFile::Detached(sha)) => (GitOut::failed(""), GitOut::with(sha.clone())),
         Some(HeadFile::Branch(full)) => match (full.strip_prefix("refs/heads/"), d.refs.iter().find(|r| &r.full == full)) {
-            (Some(name), Some(branch)) => (GitOut::with(name.to_owned()), GitOut::with(branch.sha.clone())),
+            (Some(name), Some(branch)) if !symbolic.contains(full) => (GitOut::with(name.to_owned()), GitOut::with(branch.sha.clone())),
             _ => (run(dir, &["symbolic-ref", "--short", "-q", "HEAD"]), run(dir, &["rev-parse", "HEAD"])),
         },
         None => (head, head_sha),
@@ -1693,6 +1707,45 @@ mod repo_files_tests {
         }
         std::fs::remove_file(folder.join("HEAD")).unwrap();
         assert!(RepoFiles::head(folder).is_none());
+    }
+
+    #[test]
+    fn forms_the_files_cannot_state_for_certain_are_left_to_git() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        // A folder name may end in a space, which a trimmed path would lose; one in the middle stays.
+        std::fs::write(dir.join(".git"), "gitdir: ../with space/x \n").unwrap();
+        assert_eq!(RepoFiles::git_dir(dir), None);
+        std::fs::write(dir.join(".git"), "gitdir: ../with space/x\r\n").unwrap();
+        assert_eq!(RepoFiles::git_dir(dir).as_deref(), Some("../with space/x"));
+        // Uppercase commit ids are written the way Git prints them.
+        let folder = dir.join("g");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(folder.join("HEAD"), "0123456789ABCDEF0123456789ABCDEF01234567\n").unwrap();
+        assert!(matches!(RepoFiles::head(&folder), Some(HeadFile::Detached(sha)) if sha == "0123456789abcdef0123456789abcdef01234567"));
+        // HEAD as a link to the branch (core.preferSymlinkRefs) reads as the branch's commit: ask Git.
+        std::fs::remove_file(folder.join("HEAD")).unwrap();
+        std::fs::write(folder.join("target"), "0123456789abcdef0123456789abcdef01234567\n").unwrap();
+        #[cfg(unix)]
+        let linked = std::os::unix::fs::symlink(folder.join("target"), folder.join("HEAD")).is_ok();
+        #[cfg(windows)]
+        let linked = std::os::windows::fs::symlink_file(folder.join("target"), folder.join("HEAD")).is_ok();
+        if linked {
+            assert!(RepoFiles::head(&folder).is_none());
+        }
+    }
+
+    #[test]
+    fn a_head_on_a_branch_that_points_at_another_follows_it_like_git() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("repo");
+        init(&dir);
+        commit(&dir, "a.txt", "one\n");
+        git(&dir, &["symbolic-ref", "refs/heads/alias", "refs/heads/main"]);
+        git(&dir, &["symbolic-ref", "HEAD", "refs/heads/alias"]);
+        assert_eq!(run(&dir, &["symbolic-ref", "--short", "-q", "HEAD"]).stdout.trim(), "main");
+        matches_git(&dir, "HEAD on an alias of main");
+        assert_eq!(load_view_checked(&dir, 50, &RefView::default()).unwrap().head_branch.as_deref(), Some("main"));
     }
 
     #[test]
