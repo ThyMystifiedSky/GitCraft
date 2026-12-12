@@ -7,6 +7,7 @@ This file records notable changes to GitCraft. It follows [Keep a Changelog](htt
 ### Added
 
 - Drag the grip under a commit's description to make it taller or shorter, and the details panel keeps that height for the next commit. ([#218](https://github.com/ThyMystifiedSky/GitCraft/pull/218))
+- Click the open file again in a list of changed files to close it, as **Esc** and the back arrow do. This works in the working changes, a commit's files and a comparison. **Enter** keeps the file open, as do unsaved edits in it, and with files picked a click goes back to the one file. ([#215](https://github.com/ThyMystifiedSky/GitCraft/pull/215))
 - Pick several changed files with Ctrl-click (Cmd-click on macOS) or Shift-click, then right-click to stage, unstage, stash, discard or delete them together. With keyboard focus on one of them, **Space** stages or unstages them all. ([#213](https://github.com/ThyMystifiedSky/GitCraft/pull/213))
 - Double-click a changed file, or press **Space** while it has keyboard focus, to stage or unstage it and go straight to the next file. Staging the file on screen with its row button also shows the next one. ([#212](https://github.com/ThyMystifiedSky/GitCraft/pull/212))
 - Right-click a folder in the working changes tree to ignore everything in it, like a `bin` or `obj` folder. ([#207](https://github.com/ThyMystifiedSky/GitCraft/pull/207))
@@ -152,6 +153,7 @@ This file records notable changes to GitCraft. It follows [Keep a Changelog](htt
 
 ### Changed
 
+- Fold a remote's branches in the left panel by clicking its row, like local branch folders, so repositories with many remotes and branches stay readable. Filtering shows the matching remotes' branches anyway. ([#216](https://github.com/ThyMystifiedSky/GitCraft/pull/216))
 - Turning off **Preferences > AI > Enable AI** now hides the AI buttons, menu entries and palette command instead of leaving them in place. ([#211](https://github.com/ThyMystifiedSky/GitCraft/pull/211))
 - DEB and RPM installations now check GitHub Releases like other Linux builds and offer the matching package. Installing asks for administrator permission through the system policy prompt, then restarts GitCraft. Existing DEB and RPM copies must install this release manually once before they can update themselves. AppImages keep replacing themselves in place. ([#202](https://github.com/ThyMystifiedSky/GitCraft/pull/202))
 - All interface text, including results and errors from Git operations, hosting services and AI providers, comes from translation catalogs. Spanish keeps its translations of the menus, toolbar and Start screen, and text that isn't translated yet shows in English. Commit and stash messages that GitCraft writes, AI prompts and terminal output stay in English. ([#194](https://github.com/ThyMystifiedSky/GitCraft/pull/194))
@@ -221,6 +223,7 @@ This file records notable changes to GitCraft. It follows [Keep a Changelog](htt
 
 - A commit draft waiting to be saved is written on time even while another setting keeps changing, such as while the description grip is dragged. ([#218](https://github.com/ThyMystifiedSky/GitCraft/pull/218))
 - A commit's long description fills the width of the details panel, and its scroll bar sits at the panel's edge instead of in the middle. ([#218](https://github.com/ThyMystifiedSky/GitCraft/pull/218))
+- Selecting a branch, tag or stash that sits near the top of the graph after scrolling away now scrolls the graph back to it. These jumps read the graph's scroll position from the wrong place, so commits near the top counted as already on screen and the view stayed where it was. ([#219](https://github.com/ThyMystifiedSky/GitCraft/pull/219))
 - Installing the DEB package no longer leaves `dpkg` and `apt` warning that the package has no `Maintainer` field. ([#210](https://github.com/ThyMystifiedSky/GitCraft/pull/210))
 - Resize the window from one of its borders and keep hovering: the scroll bar and the resize cursor no longer stop responding until a click in the window. ([#208](https://github.com/MystifiedSky/GitCraft/pull/208))
 - Grab the scroll bar in Preferences, the Start screen and other long lists that reach the window's edge with the mouse. In a window that isn't maximized, the frame's invisible resize handles took the pointer there, showing the resize cursor instead of letting the scroll bar expand and be dragged. ([#208](https://github.com/MystifiedSky/GitCraft/pull/208))
