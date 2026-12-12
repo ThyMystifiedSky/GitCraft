@@ -6,7 +6,7 @@ This file records notable changes to GitCraft. It follows [Keep a Changelog](htt
 
 ### Added
 
-- The file editor in File and Inline views has a minimap: a zoomed-out view of the file on the right, in its syntax colours, that marks added and removed lines, search matches and conflict markers. Click or drag it to move through the file. Turn it off with **Preferences > Editor > Show Minimap**. Split view keeps its overview ruler. ([#214](https://github.com/MystifiedSky/GitCraft/pull/214))
+- Drag the grip under a commit's description to make it taller or shorter, and the details panel keeps that height for the next commit. ([#218](https://github.com/ThyMystifiedSky/GitCraft/pull/218))
 - Click the open file again in a list of changed files to close it, as **Esc** and the back arrow do. This works in the working changes, a commit's files and a comparison. **Enter** keeps the file open, as do unsaved edits in it, and with files picked a click goes back to the one file. ([#215](https://github.com/ThyMystifiedSky/GitCraft/pull/215))
 - Pick several changed files with Ctrl-click (Cmd-click on macOS) or Shift-click, then right-click to stage, unstage, stash, discard or delete them together. With keyboard focus on one of them, **Space** stages or unstages them all. ([#213](https://github.com/ThyMystifiedSky/GitCraft/pull/213))
 - Double-click a changed file, or press **Space** while it has keyboard focus, to stage or unstage it and go straight to the next file. Staging the file on screen with its row button also shows the next one. ([#212](https://github.com/ThyMystifiedSky/GitCraft/pull/212))
@@ -221,8 +221,11 @@ This file records notable changes to GitCraft. It follows [Keep a Changelog](htt
 
 ### Fixed
 
+- A commit draft waiting to be saved is written on time even while another setting keeps changing, such as while the description grip is dragged. ([#218](https://github.com/ThyMystifiedSky/GitCraft/pull/218))
+- A commit's long description fills the width of the details panel, and its scroll bar sits at the panel's edge instead of in the middle. ([#218](https://github.com/ThyMystifiedSky/GitCraft/pull/218))
 - Selecting a branch, tag or stash that sits near the top of the graph after scrolling away now scrolls the graph back to it. These jumps read the graph's scroll position from the wrong place, so commits near the top counted as already on screen and the view stayed where it was. ([#219](https://github.com/ThyMystifiedSky/GitCraft/pull/219))
 - Installing the DEB package no longer leaves `dpkg` and `apt` warning that the package has no `Maintainer` field. ([#210](https://github.com/ThyMystifiedSky/GitCraft/pull/210))
+- **Generate a commit message with AI** fills the commit box again for repositories whose folder GitCraft knows by another path, such as any opened with **Open Repository** on Windows. In those repositories a commit also empties the box again, a squash merge offers its message, and **Discard all** shows its review. ([#209](https://github.com/ThyMystifiedSky/GitCraft/pull/209))
 - Resize the window from one of its borders and keep hovering: the scroll bar and the resize cursor no longer stop responding until a click in the window. ([#208](https://github.com/MystifiedSky/GitCraft/pull/208))
 - Grab the scroll bar in Preferences, the Start screen and other long lists that reach the window's edge with the mouse. In a window that isn't maximized, the frame's invisible resize handles took the pointer there, showing the resize cursor instead of letting the scroll bar expand and be dragged. ([#208](https://github.com/MystifiedSky/GitCraft/pull/208))
 - Concurrent Linux upgrades use one resumable config/state import, preserve existing destination entries, and keep source reads bound to the selected directories. Later launches can forward to an existing window without requiring access to an unused profile. ([#204](https://github.com/ThyMystifiedSky/GitCraft/pull/204))

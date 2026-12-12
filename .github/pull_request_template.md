@@ -39,4 +39,4 @@ AI assistance is allowed. Complete this section for every PR and select one opti
 
 ## Review notes
 
-<!-- Call out skipped checks and anything reviewers should test separately. Add an Unreleased entry for a notable change and link this PR in that entry once it has a number. Include the source and license for third-party material. Delete this section if it does not apply. -->
+<!-- Call out skipped checks and anything reviewers should test separately. Add an entry for a notable change as a file in changelog.d (see changelog.d/README.md). Include the source and license for third-party material. Delete this section if it does not apply. -->

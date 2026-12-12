@@ -609,6 +609,9 @@ pub(crate) fn recompose_paths(dir: &Path, base: &str, original: &str) -> Result<
 
 /// Review the two committed trees so working-copy conversions and edits cannot enter the plan.
 pub fn compose_tree(dir: &Path, base: &str, original: &str) -> Result<Vec<ComposedCommit>, String> {
+    // The plan is checked and applied from the top of the working tree, so it names files from there.
+    let top = crate::git::repo_root(dir);
+    let dir = top.as_deref().unwrap_or(dir);
     let (private, shared): (Vec<_>, Vec<_>) = recompose_paths(dir, base, original)?
         .into_iter().partition(|file| crate::ai_context::sensitive_path(file));
     if private.is_empty() && shared.is_empty() {

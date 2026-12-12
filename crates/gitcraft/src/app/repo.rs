@@ -710,6 +710,12 @@ impl RepoTab {
         true
     }
 
+    /// The repository folder as its view reports it, which the commit box keys its draft by. The tab's
+    /// own path can be a subfolder or another spelling of it, such as Git's forward slashes on Windows.
+    pub fn root(&self) -> &str {
+        self.view.as_ref().map_or(&self.path, |view| &view.path)
+    }
+
     pub fn commit(&self, sha: &str) -> Option<&Commit> {
         let v = self.view.as_ref()?;
         self.index.get(sha).and_then(|i| v.data.commits.get(*i))
@@ -1503,7 +1509,7 @@ impl App {
                 && let Some(r) = self.repo_mut(tab)
                 && let Some(prefill) = r.work.abort_merge_prefill.take()
             {
-                let path = r.path.clone();
+                let path = r.root().to_owned();
                 let mut draft = self.draft(&path);
                 if draft.summary == prefill.summary && draft.description == prefill.description {
                     draft.summary.clear();
@@ -1517,7 +1523,7 @@ impl App {
             if let Action::Commit { .. } = action
                 && let Some(r) = self.repo(tab)
             {
-                let path = r.path.clone();
+                let path = r.root().to_owned();
                 let sent = submitted.unwrap_or_default();
                 if self.draft(&path) == sent.draft {
                     self.set_draft(&path, Draft::default());
@@ -1682,7 +1688,7 @@ impl App {
     /// A squash merge succeeded: offer its message as the commit draft, unless the user already has a draft.
     pub(crate) fn squash_done(&mut self, tab: u64, branch: &str, into: Option<&str>) {
         let Some(r) = self.repo(tab) else { return };
-        let path = r.path.clone();
+        let path = r.root().to_owned();
         if self.draft(&path) != Draft::default() {
             return;
         }

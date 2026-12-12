@@ -267,6 +267,7 @@ jobs:
           fi
           previous=$(awk -v target="$tag" '$0 == target { print prev; exit } { prev = $0 }' <<<"$versions")
           baseline="$RUNNER_TEMP/previous-changelog.md"
+          current="$RUNNER_TEMP/current-changelog.md"
           generated="$RUNNER_TEMP/generated-release-notes.md"
           note_fields=(-f "tag_name=$tag" -f "target_commitish=$GITHUB_SHA")
           : > "$baseline"
@@ -274,7 +275,8 @@ jobs:
             note_fields+=(-f "previous_tag_name=$previous")
             git rev-parse --verify "refs/tags/$previous^{commit}" >/dev/null
             if git cat-file -e "refs/tags/$previous:CHANGELOG.md"; then
-              git show "refs/tags/$previous:CHANGELOG.md" > "$baseline"
+              # The changelog with the entries that pull requests kept in changelog.d at that tag.
+              node scripts/changelog-release.mjs assemble "refs/tags/$previous" "$GITHUB_REPOSITORY" > "$baseline"
             fi
           fi
           if ! gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" "${note_fields[@]}" \
@@ -282,7 +284,8 @@ jobs:
             echo "::warning::Could not get GitHub contributor credits. Publishing the changelog and PR links."
             : > "$generated"
           fi
-          node scripts/changelog-release.mjs publish-notes CHANGELOG.md "$baseline" \
+          node scripts/changelog-release.mjs assemble "$GITHUB_SHA" "$GITHUB_REPOSITORY" > "$current"
+          node scripts/changelog-release.mjs publish-notes "$current" "$baseline" \
             "$GITHUB_REPOSITORY" "$tag" "$previous" "$generated" > release-notes.md
           if [[ -n "${release:-}" ]]; then
             gh release edit "$tag" --notes-file release-notes.md

@@ -51,7 +51,7 @@ jobs:
           key: tests-${{ matrix.runner }}
       - name: Test release notes
         if: runner.os == 'Linux'
-        run: node --test scripts/changelog-release.test.mjs
+        run: node --test scripts/changelog-release.test.mjs scripts/changelog-fragments.test.mjs
       - name: Test PR disclosure validation
         if: runner.os == 'Linux'
         run: node --test scripts/pr-ai-disclosure.test.mjs
