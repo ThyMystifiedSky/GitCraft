@@ -2114,6 +2114,9 @@ impl Engine {
                 ActionResult { ok: true, message: tr!("core-git-opening-in-the-merge-tool", file = file) }
             }
             Action::ComposeCommits { commits, source } => {
+                // The plan names files from the top of the working tree; the tab can be a folder below it.
+                let top = git::repo_root(dir);
+                let dir = top.as_deref().unwrap_or(dir);
                 let before = self.rev(dir, "HEAD");
                 let original_tree = if let Some(source) = &source {
                     if !valid_undo_oid(&source.original) || before.is_empty() || before != source.base {
