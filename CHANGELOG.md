@@ -220,6 +220,7 @@ This file records notable changes to GitCraft. It follows [Keep a Changelog](htt
 
 ### Fixed
 
+- On Linux with an NVIDIA graphics card under Wayland, GitCraft no longer freezes or crashes after its window was minimized or hidden on another workspace. It draws without waiting for the display's refresh there. ([#217](https://github.com/MystifiedSky/GitCraft/pull/217))
 - Selecting a branch, tag or stash that sits near the top of the graph after scrolling away now scrolls the graph back to it. These jumps read the graph's scroll position from the wrong place, so commits near the top counted as already on screen and the view stayed where it was. ([#219](https://github.com/ThyMystifiedSky/GitCraft/pull/219))
 - Installing the DEB package no longer leaves `dpkg` and `apt` warning that the package has no `Maintainer` field. ([#210](https://github.com/ThyMystifiedSky/GitCraft/pull/210))
 - Resize the window from one of its borders and keep hovering: the scroll bar and the resize cursor no longer stop responding until a click in the window. ([#208](https://github.com/MystifiedSky/GitCraft/pull/208))
