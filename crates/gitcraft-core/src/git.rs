@@ -1885,7 +1885,8 @@ mod detached_read_tests {
 
     /// While it lives, Git sees none of the settings of the person running the tests (an empty
     /// global configuration and no system one) and none of the variables that point it at another
-    /// repository, so the fixture can't write to one. The previous values come back when it is dropped.
+    /// repository or supply hooks to `git init`, so the fixture can't write to another repository.
+    /// The previous values come back when it is dropped.
     struct Isolated(Vec<(&'static str, Option<std::ffi::OsString>)>);
 
     impl Isolated {
@@ -1895,7 +1896,7 @@ mod detached_read_tests {
             let mut saved = Vec::new();
             for name in ["GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
                 "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_GRAFT_FILE", "GIT_NO_REPLACE_OBJECTS",
-                "GIT_REPLACE_REF_BASE", "GIT_PREFIX", "GIT_SHALLOW_FILE", "GIT_IMPLICIT_WORK_TREE"] {
+                "GIT_REPLACE_REF_BASE", "GIT_PREFIX", "GIT_SHALLOW_FILE", "GIT_IMPLICIT_WORK_TREE", "GIT_TEMPLATE_DIR"] {
                 saved.push((name, std::env::var_os(name)));
                 std::env::remove_var(name);
             }
