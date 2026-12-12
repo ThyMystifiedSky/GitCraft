@@ -221,6 +221,8 @@ diff-select-all = Select All
 ## split_view.rs
 
 diff-diff-overview = Diff overview
+# The zoomed-out map of the file beside the editor, for screen readers.
+diff-minimap = Minimap
 
 ## unicode_highlight.rs
 

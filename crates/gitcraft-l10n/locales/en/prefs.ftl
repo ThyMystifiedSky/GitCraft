@@ -322,6 +322,7 @@ prefs-tab-size = Tab Size
 prefs-end-of-line-character = End of Line Character
 prefs-used-for-new-lines-you-type = Used for new lines you type in the file editor.
 prefs-show-line-numbers = Show Line Numbers
+prefs-show-minimap = Show Minimap
 prefs-syntax-highlighting = Syntax Highlighting
 prefs-word-wrap = Word Wrap
 prefs-command-prompt = Command Prompt

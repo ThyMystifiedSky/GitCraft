@@ -173,6 +173,7 @@ diff-copy = 复制
 diff-select-all = 全选
 
 diff-diff-overview = 差异概览
+diff-minimap = 缩略图
 
 diff-more-unicode-characters-in-this-file = 此文件中还有更多 Unicode 字符。仅显示前 1,000 个匹配项。
 diff-invisible-unicode-character-u = 不可见的 Unicode 字符 U+{ $code }

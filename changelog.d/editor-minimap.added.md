@@ -1,0 +1,1 @@
+The file editor in File and Inline views has a minimap: a zoomed-out view of the file on the right, in its syntax colours, that marks added and removed lines, search matches and conflict markers. Click or drag it to move through the file. Turn it off with **Preferences > Editor > Show Minimap**. Split view keeps its overview ruler.

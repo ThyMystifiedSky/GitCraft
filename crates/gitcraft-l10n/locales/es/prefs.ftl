@@ -313,6 +313,7 @@ prefs-tab-size = Tamaño de tabulación
 prefs-end-of-line-character = Carácter de fin de línea
 prefs-used-for-new-lines-you-type = Se usa para las líneas nuevas que escribes en el editor de archivos.
 prefs-show-line-numbers = Mostrar los números de línea
+prefs-show-minimap = Mostrar el minimapa
 prefs-syntax-highlighting = Resaltado de sintaxis
 prefs-word-wrap = Ajuste de línea
 prefs-command-prompt = Símbolo del sistema

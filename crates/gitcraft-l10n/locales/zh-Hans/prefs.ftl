@@ -306,6 +306,7 @@ prefs-tab-size = 制表符宽度
 prefs-end-of-line-character = 行尾字符
 prefs-used-for-new-lines-you-type = 用于你在文件编辑器中输入的新行。
 prefs-show-line-numbers = 显示行号
+prefs-show-minimap = 显示缩略图
 prefs-syntax-highlighting = 语法高亮
 prefs-word-wrap = 自动换行
 prefs-command-prompt = 命令提示符

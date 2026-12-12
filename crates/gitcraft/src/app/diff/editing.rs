@@ -1141,6 +1141,7 @@ fn headless_multiple_cursors_edit_unicode_and_crlf_in_document_order() {
         crlf: true,
         syntax: true,
         numbers: true,
+        minimap: false,
     };
     let (edited, primary, others) = apply(text, primary, &cursors, Change::Insert("é\n字"), &prefs);
     assert_eq!(edited, "π é\r\n字\r\né\r\n字\r\né\r\n字");

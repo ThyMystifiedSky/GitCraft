@@ -2,6 +2,7 @@ use super::{ACCENT, Color32, Icon, Ui, widgets};
 use crate::app::widgets::Tip;
 use regex::{Regex, RegexBuilder};
 use std::ops::Range;
+use std::sync::Arc;
 
 #[derive(Default)]
 pub struct FileFind {
@@ -20,7 +21,14 @@ pub struct FileFind {
     hit: Option<Match>,
     /// The last replacement was refused for being too large; shown beside the replacement controls.
     too_large: bool,
+    /// The lines with a match, for the minimap, and the search they were found for.
+    match_lines: Option<(MatchLinesKey, Arc<[usize]>)>,
 }
+
+type MatchLinesKey = ((u64, Option<u64>), String, bool);
+
+/// The most matches the minimap marks, so a pattern matching everywhere stays fast.
+const MAX_MARKED: usize = 100_000;
 
 /// The largest document a replacement may produce.
 const MAX_REPLACED: usize = 8 * 1024 * 1024;
@@ -83,6 +91,32 @@ impl FileFind {
 
     pub fn hit(&self) -> Option<&Match> {
         self.open.then_some(self.hit.as_ref()).flatten()
+    }
+
+    /// The lines of `text` with a match, in order, while the find bar is open.
+    pub fn match_lines(&mut self, text: &str, revision: (u64, Option<u64>)) -> Option<Arc<[usize]>> {
+        let pattern = self.pattern.as_ref().filter(|_| self.open)?;
+        let key = (revision, pattern.as_str().to_owned(), self.case);
+        if let Some((cached, lines)) = &self.match_lines
+            && *cached == key
+        {
+            return Some(lines.clone());
+        }
+        let mut lines: Vec<usize> = Vec::new();
+        let (mut line, mut at) = (0, 0);
+        for found in pattern.find_iter(text).take(MAX_MARKED) {
+            line += text[at..found.start()].bytes().filter(|b| *b == b'\n').count();
+            at = found.start();
+            // A match can run over several lines (a regex with `\n`): each one has a match.
+            // The newline a match ends with belongs to its own line: nothing of the match is on the next.
+            let matched = &text[found.range()];
+            let last = line + matched.strip_suffix('\n').unwrap_or(matched).bytes().filter(|b| *b == b'\n').count();
+            let first = lines.last().map_or(line, |&seen| (seen + 1).max(line));
+            lines.extend((first..=last).take(MAX_MARKED.saturating_sub(lines.len())));
+        }
+        let lines: Arc<[usize]> = lines.into();
+        self.match_lines = Some((key, lines.clone()));
+        Some(lines)
     }
 
     fn update_query(&mut self) {
@@ -380,4 +414,47 @@ fn headless_file_find_bar_accepts_text_and_enter() {
         }]),
         Some(1)
     );
+}
+
+#[cfg(test)]
+#[test]
+fn match_lines_list_each_line_once_and_follow_the_search() {
+    let text = "one fish\ntwo fish fish\nred\nblue fish";
+    let mut find = FileFind {
+        query: "fish".into(),
+        ..Default::default()
+    };
+    find.update_query();
+    assert_eq!(find.match_lines(text, (0, None)), None, "the bar is closed");
+    find.open = true;
+    assert_eq!(find.match_lines(text, (0, None)).as_deref(), Some(&[0, 1, 3][..]));
+    find.query = "re".into();
+    find.update_query();
+    assert_eq!(find.match_lines(text, (0, None)).as_deref(), Some(&[2][..]));
+    assert_eq!(find.match_lines("re\nre", (1, None)).as_deref(), Some(&[0, 1][..]));
+}
+
+#[test]
+fn match_lines_include_every_line_a_multi_line_match_covers() {
+    let text = "foo\nbar\nbaz\nfoo\nbar";
+    let mut find = FileFind {
+        query: r"foo\nbar".into(),
+        regex: true,
+        open: true,
+        ..Default::default()
+    };
+    find.update_query();
+    assert_eq!(find.match_lines(text, (0, None)).as_deref(), Some(&[0, 1, 3, 4][..]));
+    // A match that ends with its line's newline stays on that line; one that goes on does not.
+    find.query = r"foo\n".into();
+    find.update_query();
+    assert_eq!(find.match_lines("foo\nbar", (2, None)).as_deref(), Some(&[0][..]));
+    find.query = r"foo\nb".into();
+    find.update_query();
+    assert_eq!(find.match_lines("foo\nbar", (3, None)).as_deref(), Some(&[0, 1][..]));
+    // Matches that touch the same line list it once.
+    find.query = r"a.*\n.*a".into();
+    find.update_query();
+    let lines = find.match_lines(text, (1, None)).unwrap();
+    assert!(lines.windows(2).all(|pair| pair[0] < pair[1]), "{lines:?}");
 }

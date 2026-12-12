@@ -173,6 +173,7 @@ diff-copy = 複製
 diff-select-all = 全選
 
 diff-diff-overview = 差異概覽
+diff-minimap = 縮圖
 
 diff-more-unicode-characters-in-this-file = 此檔案中還有更多 Unicode 字元。僅顯示前 1,000 個符合項。
 diff-invisible-unicode-character-u = 不可見的 Unicode 字元 U+{ $code }

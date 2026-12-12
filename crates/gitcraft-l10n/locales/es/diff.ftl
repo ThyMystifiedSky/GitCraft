@@ -197,6 +197,7 @@ diff-the-result-would-be-larger-than = El resultado ocuparía más de 8 MiB, as�
 diff-copy = Copiar
 diff-select-all = Seleccionar todo
 diff-diff-overview = Resumen del diff
+diff-minimap = Minimapa
 diff-more-unicode-characters-in-this-file = Hay más caracteres Unicode en este archivo. Se muestran las primeras 1000 coincidencias.
 diff-invisible-unicode-character-u = Carácter Unicode invisible U+{ $code }
 diff-unicode-character-u-resembles = El carácter Unicode U+{ $code } se parece a { $other }
