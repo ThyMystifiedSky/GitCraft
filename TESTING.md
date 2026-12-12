@@ -95,6 +95,12 @@ python3 scripts/benchmark.py scroll native 1500 /tmp/gc-large -- target/release/
 
 To compare with another build, give the runner that build's command; it needs the same probe lines. Compare builds on the same machine, with the same repository, after a warm-up launch.
 
+For other shapes of repository, give `benchmark-repo.py` a profile (`small`, `medium`, `large`, `huge`, `history-stress`, `wide-tree`, `many-refs`, `binary` or `dirty`) and change any part of it with an option, such as `--files`, `--depth`, `--branches`, `--tags`, `--skew` (commits dated before their parent) or `--dirty`. The same options and `--seed` give the same history. `python3 scripts/benchmark-repo.py --help` lists them all.
+
+```sh
+python3 scripts/benchmark-repo.py /tmp/gc-stress --profile history-stress --commits 100000
+```
+
 ## Choose the right checks
 
 | Change | Start with | Evidence to include in the PR |
