@@ -102,14 +102,15 @@ impl FileFind {
         {
             return Some(lines.clone());
         }
-        let mut lines = Vec::new();
+        let mut lines: Vec<usize> = Vec::new();
         let (mut line, mut at) = (0, 0);
         for found in pattern.find_iter(text).take(MAX_MARKED) {
             line += text[at..found.start()].bytes().filter(|b| *b == b'\n').count();
             at = found.start();
-            if lines.last() != Some(&line) {
-                lines.push(line);
-            }
+            // A match can run over several lines (a regex with `\n`): each one has a match.
+            let last = line + text[found.range()].bytes().filter(|b| *b == b'\n').count();
+            let first = lines.last().map_or(line, |&seen| (seen + 1).max(line));
+            lines.extend((first..=last).take(MAX_MARKED.saturating_sub(lines.len())));
         }
         let lines: Arc<[usize]> = lines.into();
         self.match_lines = Some((key, lines.clone()));
@@ -429,4 +430,22 @@ fn match_lines_list_each_line_once_and_follow_the_search() {
     find.update_query();
     assert_eq!(find.match_lines(text, (0, None)).as_deref(), Some(&[2][..]));
     assert_eq!(find.match_lines("re\nre", (1, None)).as_deref(), Some(&[0, 1][..]));
+}
+
+#[test]
+fn match_lines_include_every_line_a_multi_line_match_covers() {
+    let text = "foo\nbar\nbaz\nfoo\nbar";
+    let mut find = FileFind {
+        query: r"foo\nbar".into(),
+        regex: true,
+        open: true,
+        ..Default::default()
+    };
+    find.update_query();
+    assert_eq!(find.match_lines(text, (0, None)).as_deref(), Some(&[0, 1, 3, 4][..]));
+    // Matches that touch the same line list it once.
+    find.query = r"a.*\n.*a".into();
+    find.update_query();
+    let lines = find.match_lines(text, (1, None)).unwrap();
+    assert!(lines.windows(2).all(|pair| pair[0] < pair[1]), "{lines:?}");
 }

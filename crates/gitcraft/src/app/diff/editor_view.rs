@@ -20,6 +20,7 @@ use std::ops::Range;
 use std::sync::{Arc, Weak};
 
 /// Preferences > Editor, as the file editor uses them.
+#[derive(Clone)]
 pub struct EditorPrefs {
     pub font: FontId,
     /// Tab inserts spaces up to the next multiple of this.
@@ -344,6 +345,8 @@ pub(super) fn edit_comparison(
             folds: None,
         },
     );
+    // Split view has its own overview ruler, aligned or not, so its panes get no minimap.
+    let split_prefs = EditorPrefs { minimap: false, ..file.prefs.clone() };
     let new_pane = show_file_editor(
         &mut modified,
         d,
@@ -352,6 +355,7 @@ pub(super) fn edit_comparison(
             removed: &gaps,
             scroll: new_pending,
             spacers: true,
+            prefs: &split_prefs,
             ..file
         },
         !aligned,
@@ -1446,6 +1450,8 @@ fn paint_minimap<R>(
         }),
         None => row,
     };
+    // The last row given: its number, line and the bytes of the line before it.
+    let previous = std::cell::Cell::new(None::<(usize, usize, usize)>);
     minimap::paint(
         ui,
         id,
@@ -1456,13 +1462,19 @@ fn paint_minimap<R>(
         |row| {
             let glyphs = &galley.rows[row].glyphs[..];
             let index = line_of(row);
-            // A wrapped continuation starts after the bytes of the line's earlier rows.
-            let byte = (0..row)
-                .rev()
-                .take_while(|&earlier| line_of(earlier) == index)
-                .flat_map(|earlier| galley.rows[earlier].glyphs.iter())
-                .map(|glyph| glyph.chr.len_utf8())
-                .sum();
+            // A wrapped continuation starts after the bytes of the line's earlier rows. Rows are
+            // drawn in order, so a row carries on from the one before it instead of counting
+            // the whole line again (a very long wrapped line has thousands of rows).
+            let bytes = |row: usize| -> usize { galley.rows[row].glyphs.iter().map(|glyph| glyph.chr.len_utf8()).sum() };
+            let byte = match previous.get() {
+                Some((before, line, start)) if before + 1 == row && line == index => start + bytes(before),
+                _ => (0..row)
+                    .rev()
+                    .take_while(|&earlier| line_of(earlier) == index)
+                    .map(bytes)
+                    .sum(),
+            };
+            previous.set(Some((row, index, byte)));
             let mut mark = minimap::Mark::default();
             let line_runs = match positions.lines.get(index) {
                 Some(line) if line.removed.is_some() => {
@@ -2445,4 +2457,64 @@ fn headless_minimap_shows_beside_the_editor_and_drags_the_text() {
     run(&mut draft, false, vec![]);
     assert!(run(&mut draft, false, vec![]).is_none());
     assert_eq!(top(), None);
+}
+
+#[cfg(test)]
+#[test]
+fn headless_split_view_has_no_minimap_even_when_its_rows_are_aligned() {
+    use egui::RawInput;
+    let ctx = egui::Context::default();
+    let old = "one\ntwo\nthree\n";
+    let base = "one\n2\nthree\n";
+    let comparison = crate::app::textdiff::compare(old, base, false);
+    let mut draft = DiffUi::default();
+    let id = egui::Id::unique("small_split");
+    let prefs = EditorPrefs {
+        font: egui::FontId::monospace(12.0),
+        tab: 4,
+        crlf: false,
+        syntax: false,
+        numbers: true,
+        minimap: true,
+    };
+    let map_id = editor_id(draft.editor).with("minimap");
+    for _ in 0..3 {
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1200.0, 600.0))),
+                ..Default::default()
+            },
+            |ui| {
+                edit_comparison(
+                    ui,
+                    id,
+                    "split",
+                    old,
+                    Some(&comparison),
+                    Some(&comparison),
+                    &(true, Vec::new(), Vec::new()),
+                    None,
+                    FileEditor {
+                        file: "fixture.txt",
+                        base,
+                        generation: 1,
+                        wrap: false,
+                        dark: true,
+                        prefs: &prefs,
+                        editable: true,
+                        changed: &[],
+                        removed: &[],
+                        old_runs: &[],
+                        jump: None,
+                        scroll: None,
+                        spacers: false,
+                    },
+                    &mut draft,
+                    (false, false),
+                );
+            },
+        );
+        output.textures_delta.clear();
+    }
+    assert!(ctx.read_response(map_id).is_none(), "Split view keeps its overview ruler instead");
 }
