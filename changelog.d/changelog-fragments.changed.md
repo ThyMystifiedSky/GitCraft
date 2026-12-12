@@ -1,0 +1,1 @@
+Changelog entries for pull requests are now one small file each in `changelog.d`, instead of lines added to `CHANGELOG.md`, so contributors' pull requests stop conflicting over the changelog. `changelog.d/README.md` explains how to add one.

@@ -16,25 +16,27 @@ Use **Re-run failed jobs** in Actions to retry a failed release with the same ve
 
 ## Changelog
 
-Write new entries under `## [Unreleased]` in `CHANGELOG.md`. At publication, the workflow reads the changelog from the release commit and the previous published stable tag. The GitHub release page groups new entries under **What's Changed** and ends with **Full Changelog**, which compares those tags. This also works when several releases queue up before the changelog is archived. A preview and its eventual stable release can show the same changes because both compare against the last stable version.
+Each pull request adds its entry as a file in [changelog.d](changelog.d/README.md), named `<name>.<category>.md`, so pull requests do not conflict over the lines of `CHANGELOG.md`. Bullets written under `## [Unreleased]` in `CHANGELOG.md` are read too. At publication, the workflow joins the two with `node scripts/changelog-release.mjs assemble`, once for the release commit and once for the previous published stable tag, and compares the results. The GitHub release page groups new entries under **What's Changed** and ends with **Full Changelog**, which compares those tags. This also works when several releases queue up before the changelog is archived. A preview and its eventual stable release can show the same changes because both compare against the last stable version.
 
 For a larger release, enter an optional Markdown overview in the **highlights** field of the Release workflow. Use it to explain the release's theme, point readers to a feature guide, or give a short preview of upcoming work. Keep the overview brief and leave the detailed bullets in the changelog. Enter the overview again when dispatching the stable run if you want it on both releases.
 
-Keep each bullet focused on the change users will notice. Once a pull request has a number, append its link to the relevant bullet. Use a separate parenthesized link for each PR if several shipped the same change. Leave direct commits without a PR unlinked.
+Keep each entry focused on the change users will notice. A `changelog.d` file needs no link: the release takes the pull request number from the title of the commit that added the file, which GitHub ends with `(#123)` for a squash merge. For a bullet written directly in `CHANGELOG.md`, or a pull request merged another way, append the link once the pull request has a number. Use a separate parenthesized link for each PR if several shipped the same change. Leave direct commits without a PR unlinked.
 
 ```markdown
 - Install the Linux RPM on Fedora and RHEL. ([#42](https://github.com/MystifiedSky/GitCraft/pull/42))
 ```
 
-These links go into release notes with the bullet. GitHub supplies author credit and a **New Contributors** section when it identifies the linked PRs and first contributions in the release range. The release keeps its curated entries and links if GitHub's credit lookup fails. Adding a link to an already shipped bullet does not publish it again. If the link is added after publication but before archiving, the dated section keeps it.
+These links go into release notes with the entry. GitHub supplies author credit and a **New Contributors** section when it identifies the linked PRs and first contributions in the release range. The release keeps its curated entries and links if GitHub's credit lookup fails. Adding a link to an already shipped bullet does not publish it again. If the link is added after publication but before archiving, the dated section keeps it.
 
-To review the formatted page locally, save `CHANGELOG.md` from the previous stable tag as a UTF-8 file and run the following command with the real tag names. The optional sixth argument is a file containing GitHub-generated release Markdown for the same range. Set the `RELEASE_HIGHLIGHTS` environment variable to include your overview.
+To review the formatted page locally, assemble the changelog of the previous stable tag and of the commit to release (in a clone with the tags and the history), then run the last command with the real tag names. The optional sixth argument is a file containing GitHub-generated release Markdown for the same range. Set the `RELEASE_HIGHLIGHTS` environment variable to include your overview.
 
 ```sh
-node scripts/changelog-release.mjs publish-notes CHANGELOG.md previous-changelog.md MystifiedSky/GitCraft vNEXT vPREVIOUS
+node scripts/changelog-release.mjs assemble vPREVIOUS MystifiedSky/GitCraft > previous-changelog.md
+node scripts/changelog-release.mjs assemble HEAD MystifiedSky/GitCraft > changelog.md
+node scripts/changelog-release.mjs publish-notes changelog.md previous-changelog.md MystifiedSky/GitCraft vNEXT vPREVIOUS
 ```
 
-Archive dated sections in a changelog pull request, oldest release first. Save `CHANGELOG.md` from the released tag and its previous published tag as UTF-8 files, then run `node scripts/changelog-release.mjs record <version> MystifiedSky/GitCraft <released-changelog> --previous <previous-changelog> --date <publication-date>`. Entries added after the released commit stay under Unreleased. Leave already published bullets as written until they are archived so the workflow can recognize them in the next release. Describe distinct changes with specific wording so two different changes do not look like duplicate entries.
+Archive dated sections in a changelog pull request, oldest release first. For each release, save the assembled changelog of its tag and of its previous published tag as UTF-8 files (`node scripts/changelog-release.mjs assemble <tag> MystifiedSky/GitCraft > <file>`), then run `node scripts/changelog-release.mjs record <version> MystifiedSky/GitCraft <released-changelog> --previous <previous-changelog> --date <publication-date>`. Then run `node scripts/changelog-release.mjs retire <tag>` to delete the `changelog.d` files that shipped in that release, so the next archive does not list them again; a file edited since the release stays. Entries added after the released commit stay under Unreleased or in `changelog.d`. Leave already published entries as written until they are archived so the workflow can recognize them in the next release. Describe distinct changes with specific wording so two different changes do not look like duplicate entries.
 
 ## Updating installed copies
 

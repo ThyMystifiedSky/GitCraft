@@ -4,10 +4,18 @@
 //   node scripts/changelog-release.mjs publish-notes <changelog> <previous-changelog> <owner/repo> <tag> [previous-tag] [generated-markdown]
 //   node scripts/changelog-release.mjs record <version> <owner/repo> <shipped-changelog> [--previous <changelog>] [--date YYYY-MM-DD]
 //                                                                                   move the entries that shipped into a dated section
+//   node scripts/changelog-release.mjs assemble [ref] [owner/repo]                  print CHANGELOG.md as of a revision with its changelog.d fragments added
+//   node scripts/changelog-release.mjs retire <ref>                                 delete the changelog.d fragments that shipped in a revision
+//
+// A pull request adds its entry as its own file, changelog.d/<name>.<category>.md, so that pull requests no longer edit the same lines of
+// CHANGELOG.md. "assemble" turns those files into ordinary bullets, linked to the pull request that added them, and everything else here works on
+// that result. Bullets written straight into CHANGELOG.md keep working.
 //
 // "shipped-changelog" is CHANGELOG.md as it was in the released commit. Only entries found there are moved, so entries added to
 // Unreleased by commits pushed after the release stay under Unreleased. Running it twice for one version changes nothing.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const CATEGORIES = ['Added', 'Changed', 'Deprecated', 'Removed', 'Fixed', 'Security'];
@@ -68,6 +76,71 @@ export function parseEntries(body) {
   }
   flush();
   return out;
+}
+
+export const FRAGMENT_DIR = 'changelog.d';
+
+/** `<slug>.<category>.md` (category in lower case) becomes { slug, category }; anything else is null. */
+export function parseFragmentName(name) {
+  const match = /^([^.].*)\.([a-z]+)\.md$/.exec(name);
+  const category = match && CATEGORIES.find((candidate) => candidate.toLowerCase() === match[2]);
+  return category ? { slug: match[1], category } : null;
+}
+
+/** One fragment as a bullet, with a link to its pull request unless it already names one. */
+function fragmentEntry({ name, text, pr }, repo) {
+  const lines = normalize(text).trim().split('\n');
+  if (!lines[0]) throw new Error(`${FRAGMENT_DIR}/${name} is empty.`);
+  const [first, ...rest] = lines;
+  // Continuation lines are indented so that they stay part of the bullet.
+  let entry = [first.startsWith('- ') ? first : `- ${first}`, ...rest.map((line) => (line && !/^\s/.test(line) ? `  ${line}` : line))].join('\n');
+  if (pr && repo && !prLink.test(entry)) entry += ` ([#${pr}](https://github.com/${repo}/pull/${pr}))`;
+  return entry;
+}
+
+/**
+ * CHANGELOG.md with the fragments added to its Unreleased section, the newest first after the bullets written there.
+ * Returns the text unchanged when there are none. A fragment is { name, text, pr, time }.
+ */
+export function assembleChangelog({ changelog, fragments, repo }) {
+  if (!fragments.length) return changelog;
+  const { head, body, tail } = splitUnreleased(changelog);
+  const entries = parseEntries(body);
+  const ordered = [...fragments].sort((a, b) => (b.time ?? 0) - (a.time ?? 0) || a.name.localeCompare(b.name));
+  for (const fragment of ordered) {
+    const parsed = parseFragmentName(fragment.name);
+    if (!parsed) throw new Error(`${FRAGMENT_DIR}/${fragment.name} must be named <slug>.<category>.md, with a category such as added or fixed.`);
+    (entries[parsed.category] ??= []).push(fragmentEntry(fragment, repo));
+  }
+  return `${head}\n${renderEntries(entries)}\n${tail}`;
+}
+
+const git = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+
+/** The fragments in a revision, with the pull request and time of the commit that added each one. Hidden files and README.md are not fragments. */
+export function readFragmentsAt(ref, cwd = '.') {
+  const listing = git(cwd, ['ls-tree', '-r', '--name-only', '-z', ref, '--', FRAGMENT_DIR]).split('\0').filter(Boolean);
+  const names = listing.map((path) => path.slice(FRAGMENT_DIR.length + 1)).filter((name) => name && !name.includes('/') && !name.startsWith('.') && name !== 'README.md');
+  return names.map((name) => {
+    const path = `${FRAGMENT_DIR}/${name}`;
+    const text = git(cwd, ['show', `${ref}:${path}`]);
+    // Pull requests are squash merged, so the commit that added the file is titled "... (#123)".
+    const [time = '0', subject = ''] = git(cwd, ['log', '-1', '--diff-filter=A', '--format=%ct%x09%s', ref, '--', path]).trim().split('\t');
+    return { name, text, time: Number(time) || 0, pr: /\(#(\d+)\)\s*$/.exec(subject)?.[1] };
+  });
+}
+
+/** Deletes the working copies of the fragments that shipped in a revision, unless they changed since. Returns the names deleted. */
+export function retireFragments(ref, cwd = '.') {
+  const removed = [];
+  for (const { name, text } of readFragmentsAt(ref, cwd)) {
+    const path = join(cwd, FRAGMENT_DIR, name);
+    if (existsSync(path) && normalize(readFileSync(path, 'utf8')) === normalize(text)) {
+      rmSync(path);
+      removed.push(name);
+    }
+  }
+  return removed;
 }
 
 const categoryOrder = (names) => [...CATEGORIES.filter((c) => names.includes(c)), ...names.filter((c) => !CATEGORIES.includes(c))];
@@ -201,6 +274,14 @@ function main(argv) {
       highlights: process.env.RELEASE_HIGHLIGHTS,
       generated,
     }));
+  } else if (command === 'assemble') {
+    const [ref = 'HEAD', repo = process.env.GITHUB_REPOSITORY] = args;
+    process.stdout.write(assembleChangelog({ changelog: git('.', ['show', `${ref}:CHANGELOG.md`]), fragments: readFragmentsAt(ref), repo }));
+  } else if (command === 'retire') {
+    const [ref] = args;
+    if (!ref) throw new Error('Usage: retire <ref>');
+    const removed = retireFragments(ref);
+    console.log(removed.length ? `Deleted ${removed.length} shipped fragment(s): ${removed.join(', ')}.` : 'No shipped fragments to delete.');
   } else if (command === 'record') {
     const [version, repo, shippedPath] = args;
     const dateFlag = args.indexOf('--date');
@@ -216,7 +297,7 @@ function main(argv) {
       console.log(`Recorded ${version} in CHANGELOG.md.`);
     }
   } else {
-    throw new Error('Expected notes, publish-notes, or record. See the usage examples at the top of this script.');
+    throw new Error('Expected notes, publish-notes, record, assemble, or retire. See the usage examples at the top of this script.');
   }
 }
 
