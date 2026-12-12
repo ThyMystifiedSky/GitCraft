@@ -2066,7 +2066,8 @@ mod history_reuse_tests {
 
     /// While it lives, Git sees none of the settings of the person running the tests (an empty
     /// global configuration and no system one), none of the variables that point it at another
-    /// repository, and no template folder for `git init`. The previous values come back when it is dropped.
+    /// repository or read attributes from a commit, and no template folder for `git init`. The previous
+    /// values come back when it is dropped.
     struct Isolated(Vec<(&'static str, Option<std::ffi::OsString>)>);
 
     impl Isolated {
@@ -2076,7 +2077,7 @@ mod history_reuse_tests {
             let mut saved = Vec::new();
             for name in ["GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
                 "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_GRAFT_FILE", "GIT_NO_REPLACE_OBJECTS",
-                "GIT_REPLACE_REF_BASE", "GIT_PREFIX", "GIT_SHALLOW_FILE", "GIT_IMPLICIT_WORK_TREE", "GIT_TEMPLATE_DIR"] {
+                "GIT_REPLACE_REF_BASE", "GIT_PREFIX", "GIT_SHALLOW_FILE", "GIT_IMPLICIT_WORK_TREE", "GIT_TEMPLATE_DIR", "GIT_ATTR_SOURCE"] {
                 saved.push((name, std::env::var_os(name)));
                 std::env::remove_var(name);
             }
