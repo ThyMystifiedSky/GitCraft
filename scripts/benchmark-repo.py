@@ -160,6 +160,8 @@ def profiled_history(out, o):
     open_branches = {}
     branch_names = [f"feature/{b}" for b in range(o.branches)]
     main_marks = []
+    # Commit time of each mark, so a skewed commit is dated before its actual parent.
+    times = {}
     for i in range(o.commits):
         mark += 1
         # Main gets most commits; the rest go to a feature branch, started from main when new.
@@ -170,8 +172,9 @@ def profiled_history(out, o):
         if branch != "main" and parent is None:
             parent = main
         when = t + i * 60
-        if o.skew and i and rng.random() < o.skew:
-            when -= rng.randint(3600, 30 * 86400)
+        if o.skew and parent and rng.random() < o.skew:
+            when = times[parent] - rng.randint(3600, 30 * 86400)
+        times[f":{mark}"] = when
         author = rng.randrange(o.authors)
         out.write(f"commit refs/heads/{branch}\nmark :{mark}\n".encode())
         out.write(f"author Dev {author} <dev{author}@example.invalid> {when} +0000\n".encode())
@@ -289,13 +292,15 @@ def options(argv):
 
 def main():
     args, o = options(sys.argv[1:])
+    # Check the number before creating anything.
+    count = commit_count(args.count) if o is None else None
     folder = target_folder(args.folder)
     os.makedirs(folder, exist_ok=True)
     # Git runs in the folder rather than being given its name, so no name reads as an option.
     git = lambda *a, **kw: subprocess.run(["git", *a], cwd=folder, check=True, **kw)
     git("init", "-q", "-b", "main")
     if o is None:
-        git("fast-import", "--quiet", "--done", input=history(commit_count(args.count)))
+        git("fast-import", "--quiet", "--done", input=history(count))
         git("checkout", "-q", "-f", "main")
         with open(os.path.join(folder, "src", "mod1.txt"), "a") as f:
             f.write("work in progress\n")
