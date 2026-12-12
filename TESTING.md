@@ -54,7 +54,7 @@ From the directory containing `Cargo.toml` on each OS:
 ```bash
 cargo test --locked --workspace -- --test-threads=1
 cargo test --locked -p gitcraft headless_ -- --test-threads=1
-node --test scripts/changelog-release.test.mjs
+node --test scripts/changelog-release.test.mjs scripts/changelog-fragments.test.mjs
 cargo run --locked
 ```
 

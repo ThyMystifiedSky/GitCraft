@@ -24,7 +24,7 @@ Install Git and stable Rust, and Node.js 22.12 or later for the release-script t
 
 ```powershell
 cargo test --locked --workspace -- --test-threads=1
-node --test scripts/changelog-release.test.mjs
+node --test scripts/changelog-release.test.mjs scripts/changelog-fragments.test.mjs
 ```
 
 Put text that people read in the window in the translation catalogs rather than in the code. See [docs/TRANSLATING.md](docs/TRANSLATING.md) for adding a message, translating GitCraft, or adding a language.
@@ -42,7 +42,7 @@ See [TESTING.md](TESTING.md) for Ubuntu/WSL and macOS setup and the desktop smok
 - Keep the PR focused so reviewers can verify the change independently. Include the results of the checks you ran and flag any checks you could not run.
 - Include before and after screenshots for visible changes, using sample data.
 - For bug fixes, include a regression test or repeatable manual steps. Use the [test selection guide](TESTING.md#choose-the-right-checks) to find the closest coverage.
-- Document notable changes under **Unreleased** in [CHANGELOG.md](CHANGELOG.md). Use the existing categories and describe what users will notice. After opening the PR, append its link to the relevant bullet so the GitHub release can link to the review and credit you. See the [release guide](RELEASING.md#changelog) for the format. Leave published release sections and comparison links alone.
+- Document notable changes by adding a file to [changelog.d](changelog.d/README.md), named `<name>.<category>.md` with the entry as its text. Describe what users will notice. Do not edit `CHANGELOG.md` for it, so your pull request cannot conflict with others over the changelog. The release links your pull request from its merge commit and credits you. Leave published release sections and comparison links alone.
 - Keep `Cargo.lock` in sync and explain dependency changes. For significant additions or updates, include the review evidence described in the [architecture and dependency policy](docs/ARCHITECTURE_POLICY.md).
 
 Contributions are distributed under the project's [GPL-3.0-only license](LICENSE). For third-party code, icons, fonts, or other assets, include the source and license and retain the original notices. Use original work, public specifications, or suitably licensed material. AI assistance is allowed and must be disclosed in every pull request except automated updates opened by GitHub Dependabot. Select the applicable option in the PR template. If you used AI, name the tools and any known models, explain what they helped with, and describe how you verified the result. You are responsible for the submitted changes.
