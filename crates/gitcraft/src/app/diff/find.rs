@@ -108,7 +108,9 @@ impl FileFind {
             line += text[at..found.start()].bytes().filter(|b| *b == b'\n').count();
             at = found.start();
             // A match can run over several lines (a regex with `\n`): each one has a match.
-            let last = line + text[found.range()].bytes().filter(|b| *b == b'\n').count();
+            // The newline a match ends with belongs to its own line: nothing of the match is on the next.
+            let matched = &text[found.range()];
+            let last = line + matched.strip_suffix('\n').unwrap_or(matched).bytes().filter(|b| *b == b'\n').count();
             let first = lines.last().map_or(line, |&seen| (seen + 1).max(line));
             lines.extend((first..=last).take(MAX_MARKED.saturating_sub(lines.len())));
         }
@@ -443,6 +445,13 @@ fn match_lines_include_every_line_a_multi_line_match_covers() {
     };
     find.update_query();
     assert_eq!(find.match_lines(text, (0, None)).as_deref(), Some(&[0, 1, 3, 4][..]));
+    // A match that ends with its line's newline stays on that line; one that goes on does not.
+    find.query = r"foo\n".into();
+    find.update_query();
+    assert_eq!(find.match_lines("foo\nbar", (2, None)).as_deref(), Some(&[0][..]));
+    find.query = r"foo\nb".into();
+    find.update_query();
+    assert_eq!(find.match_lines("foo\nbar", (3, None)).as_deref(), Some(&[0, 1][..]));
     // Matches that touch the same line list it once.
     find.query = r"a.*\n.*a".into();
     find.update_query();
