@@ -25,6 +25,11 @@
 //!
 //! After each iteration the benchmark waits until the processes it started have exited before it
 //! reads the counters, so work a workflow leaves running in the background still counts to it.
+//!
+//! Before any workflow runs, the benchmark opens the repository once to choose its commits and
+//! files. That open is the first one in a new process (nothing is remembered yet), and its time
+//! is printed and recorded as `first_open_ms`: run the benchmark several times to compare cold
+//! opens. Every later `open` is a refresh of a repository already read.
 
 use gitcraft_core::{actions::Engine, files, git, graph, session};
 use std::path::{Path, PathBuf};
@@ -80,15 +85,21 @@ struct Fixture {
     /// Commits with a parent and at least one changed file, with that file.
     commit_files: Vec<(git::Commit, String)>,
     unstaged: Option<git::FileChange>,
-    /// The file changed most often among the sampled commits (for blame and file history).
+    /// The file changed most often among the sampled commits that still exists (for file history).
     busy_file: Option<String>,
+    /// The most changed existing file that blame can show (not too large or binary).
+    blame_file: Option<String>,
+    /// How long the fixture's own first open took: a cold open, before anything else is read.
+    first_open_ms: f64,
 }
 
 fn fixture(engine: &Engine, repo: &str, commits: usize) -> Fixture {
+    let opened = Instant::now();
     let first = session::read(None, || session::open_repo(engine, repo, Some(commits), None)).unwrap_or_else(|error| {
         eprintln!("could not open {repo}: {error}");
         std::process::exit(1)
     });
+    let first_open_ms = opened.elapsed().as_secs_f64() * 1000.0;
     let root = first.path.clone();
     let mut commit_files = Vec::new();
     let mut counts = std::collections::HashMap::<String, usize>::new();
@@ -104,14 +115,14 @@ fn fixture(engine: &Engine, repo: &str, commits: usize) -> Fixture {
             commit_files.push(((*commit).clone(), file.change.path.clone()));
         }
     }
-    // The most changed file that still exists and that blame can show (not too large or binary).
+    // The most changed files that still exist; blame also needs one it can show.
     let mut busiest: Vec<(String, usize)> = counts.into_iter().collect();
     busiest.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-    let busy_file = busiest.into_iter().map(|(path, _)| path)
-        .filter(|path| Path::new(&root).join(path).is_file())
-        .find(|path| files::blame(Path::new(&root), path, None, false).is_ok());
+    let existing: Vec<String> = busiest.into_iter().map(|(path, _)| path).filter(|path| Path::new(&root).join(path).is_file()).collect();
+    let busy_file = existing.first().cloned();
+    let blame_file = existing.into_iter().find(|path| files::blame(Path::new(&root), path, None, false).is_ok());
     let unstaged = first.data.status.unstaged.iter().find(|f| f.status == 'M').cloned();
-    Fixture { root, first, commit_files, unstaged, busy_file }
+    Fixture { root, first, commit_files, unstaged, busy_file, blame_file, first_open_ms }
 }
 
 /// One timed workflow: `prepare` gives the iteration's input (untimed), `run` is timed.
@@ -171,7 +182,7 @@ fn workload<'a>(name: &str, engine: &'a Engine, fx: &'a Fixture, commits: usize)
             })
         }
         "blame" => {
-            let file = fx.busy_file.clone()?;
+            let file = fx.blame_file.clone()?;
             Box::new(move |_| { std::hint::black_box(files::blame(dir, &file, None, false).ok()); })
         }
         "file-history" => {
@@ -359,7 +370,7 @@ fn main() {
     let engine = Engine::default();
     let started = Instant::now();
     let fx = fixture(&engine, &o.repo, o.commits);
-    eprintln!("prepared {} in {:.1} s: {} commits loaded, {} sampled commits", fx.root, started.elapsed().as_secs_f64(), fx.first.data.commits.len(), fx.commit_files.len());
+    eprintln!("prepared {} in {:.1} s (first open {:.1} ms): {} commits loaded, {} sampled commits", fx.root, started.elapsed().as_secs_f64(), fx.first_open_ms, fx.first.data.commits.len(), fx.commit_files.len());
     let git_version = git::run(Path::new(&fx.root), &["--version"]).stdout.trim().to_owned();
     for name in &o.workloads {
         let Some(mut step) = workload(name, &engine, &fx, o.commits) else {
@@ -387,7 +398,7 @@ fn main() {
             "commits_loaded": fx.first.data.commits.len(), "runs": o.runs, "warmup": o.warmup,
             "latency_ms": stats(&wall), "samples_ms": wall.iter().map(|x| (x * 1000.0).round() / 1000.0).collect::<Vec<_>>(),
             "processes_per_run": mean(&processes), "git_processes_traced": commands.len(), "git_commands": commands,
-            "cpu_ms_per_run": mean(&cpu), "own_cpu_ms_per_run": mean(&own), "peak_process_mb": usage.peak_mb(),
+            "cpu_ms_per_run": mean(&cpu), "own_cpu_ms_per_run": mean(&own), "peak_process_mb": usage.peak_mb(), "first_open_ms": fx.first_open_ms,
         });
         match &o.json {
             Some(path) => {

@@ -117,14 +117,14 @@ impl Jobs {
         let mut out_pipe = child.stdout.take().expect("stdout");
         let (out_tx, out_rx) = mpsc::sync_channel(1);
         std::thread::spawn(move || {
-            let mut tail = Vec::new(); let mut bytes = [0; 4096]; let mut truncated = false;
+            let mut tail = Vec::new(); let mut bytes = [0; 4096]; let mut truncated = false; let mut total = 0;
             loop { match out_pipe.read(&mut bytes) {
                 Ok(0) | Err(_) => break,
-                Ok(n) => { tail.extend_from_slice(&bytes[..n]); if tail.len() > OUTPUT_TAIL { tail.drain(..tail.len() - OUTPUT_TAIL); truncated = true; } }
+                Ok(n) => { total += n; tail.extend_from_slice(&bytes[..n]); if tail.len() > OUTPUT_TAIL { tail.drain(..tail.len() - OUTPUT_TAIL); truncated = true; } }
             } }
             let mut text = String::from_utf8_lossy(&tail).into_owned();
             if truncated { text.insert_str(0, "[output truncated; diagnostic tail follows]\n"); }
-            let _ = out_tx.send(text);
+            let _ = out_tx.send((text, total));
         });
         let (err_tx, err_rx) = mpsc::sync_channel(16);
         std::thread::spawn(move || {
@@ -158,12 +158,13 @@ impl Jobs {
         };
         let exited = Instant::now();
         self.running.lock().unwrap().remove(id);
-        let stdout = out_rx.recv_timeout(Duration::from_secs(2)).unwrap_or_default();
+        // The text kept for diagnostics, and how many bytes the process wrote (for the trace).
+        let (stdout, stdout_bytes) = out_rx.recv_timeout(Duration::from_secs(2)).unwrap_or_default();
         let cancelled = running.cancelled.load(Ordering::Acquire);
         if cancelled { stderr = tr!("core-git-cancelled").into(); }
         let ok = !cancelled && status.is_some_and(|status| status.success());
         if crate::read_jobs::trace::enabled() {
-            crate::read_jobs::trace::record(&cmd, crate::read_jobs::trace::Timing { queued: Duration::ZERO, spawn: spawned - started, run: exited - spawned, drain: exited.elapsed(), stdout: stdout.len(), ok });
+            crate::read_jobs::trace::record(&cmd, crate::read_jobs::trace::Timing { queued: Duration::ZERO, spawn: spawned - started, run: exited - spawned, drain: exited.elapsed(), stdout: stdout_bytes, ok });
         }
         if let Some(l) = &listener {
             l(id, "", None); // finished
