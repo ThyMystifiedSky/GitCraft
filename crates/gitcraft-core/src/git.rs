@@ -1497,7 +1497,8 @@ fn history_state(dir: &Path, common: &Path) -> Option<String> {
 }
 
 /// Adds the lines of `file` that `keep` accepts to `state`, or a mark that there is no such file.
-/// `None` when it can't be read, or isn't a regular file (reading a pipe could wait for a writer).
+/// `None` when it can't be read, isn't a regular file (reading a pipe could wait for a writer), or
+/// isn't UTF-8 (a lossy conversion could make two different files look the same).
 fn state_file(file: &Path, state: &mut String, keep: impl Fn(&str) -> bool) -> Option<()> {
     match std::fs::metadata(file) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -1508,8 +1509,9 @@ fn state_file(file: &Path, state: &mut String, keep: impl Fn(&str) -> bool) -> O
         _ => return None,
     }
     let bytes = std::fs::read(file).ok()?;
+    let text = std::str::from_utf8(&bytes).ok()?;
     state.push('\0');
-    for line in String::from_utf8_lossy(&bytes).split_inclusive('\n').filter(|line| keep(line)) {
+    for line in text.split_inclusive('\n').filter(|line| keep(line)) {
         state.push_str(line);
     }
     state.push('\0');
@@ -2063,8 +2065,8 @@ mod history_reuse_tests {
     }
 
     /// While it lives, Git sees none of the settings of the person running the tests (an empty
-    /// global configuration and no system one) and none of the variables that point it at another
-    /// repository. The previous values come back when it is dropped.
+    /// global configuration and no system one), none of the variables that point it at another
+    /// repository, and no template folder for `git init`. The previous values come back when it is dropped.
     struct Isolated(Vec<(&'static str, Option<std::ffi::OsString>)>);
 
     impl Isolated {
@@ -2074,7 +2076,7 @@ mod history_reuse_tests {
             let mut saved = Vec::new();
             for name in ["GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
                 "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_GRAFT_FILE", "GIT_NO_REPLACE_OBJECTS",
-                "GIT_REPLACE_REF_BASE", "GIT_PREFIX", "GIT_SHALLOW_FILE", "GIT_IMPLICIT_WORK_TREE"] {
+                "GIT_REPLACE_REF_BASE", "GIT_PREFIX", "GIT_SHALLOW_FILE", "GIT_IMPLICIT_WORK_TREE", "GIT_TEMPLATE_DIR"] {
                 saved.push((name, std::env::var_os(name)));
                 std::env::remove_var(name);
             }
@@ -2209,6 +2211,10 @@ mod history_reuse_tests {
         std::fs::write(&symbolic, "ref: refs/custom/replacement\n").unwrap();
         always_read(&dir, "a symbolic replace ref", &view);
         std::fs::remove_file(&symbolic).unwrap();
+        // A mailmap that isn't UTF-8: two different files could read alike, so it isn't checked.
+        std::fs::write(dir.join(".mailmap"), b"Mapped <mapped@example.com> <a\xff@example.com>\n").unwrap();
+        always_read(&dir, "a mailmap that isn't UTF-8", &view);
+        std::fs::write(dir.join(".mailmap"), "Bee <b@example.com>\n").unwrap();
         git(&dir, &["config", "log.showSignature", "true"]);
         always_read(&dir, "signatures shown in the log", &view);
         git(&dir, &["config", "--unset", "log.showSignature"]);
