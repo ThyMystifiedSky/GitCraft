@@ -354,6 +354,9 @@ struct RepoFiles {
     stash_possible: bool,
     /// Whether the working folder has a `.gitmodules` file to read.
     submodules_possible: bool,
+    /// The Git folder shared by all of the repository's worktrees (where refs and objects are),
+    /// when known for certain.
+    common: Option<PathBuf>,
 }
 
 impl RepoFiles {
@@ -364,7 +367,7 @@ impl RepoFiles {
 
     fn read_unless(dir: &Path, relocated: bool) -> Self {
         if relocated {
-            return RepoFiles { git_dir: None, head: None, stash_possible: true, submodules_possible: true };
+            return RepoFiles { git_dir: None, head: None, stash_possible: true, submodules_possible: true, common: None };
         }
         let git_dir = Self::git_dir(dir);
         let folder = git_dir.as_ref().map(|name| dir.join(name));
@@ -384,6 +387,7 @@ impl RepoFiles {
             stash_possible: common.as_ref().is_none_or(|common| common.join("reftable").exists() || common.join("logs").join("refs").join("stash").exists()),
             submodules_possible: dir.join(".gitmodules").exists(),
             git_dir,
+            common,
         }
     }
 
@@ -827,21 +831,42 @@ pub fn load_view_checked(dir: &Path, max_commits: usize, view: &RefView) -> Resu
         let log = s.spawn(crate::read_jobs::inherit(|| {
             let mut resolve_args = vec!["rev-parse", "--revs-only"];
             resolve_args.extend(requested_revs.iter().map(String::as_str));
-            let resolved = run(dir, &resolve_args);
+            // Where the history is slow to read and unfiltered, what else it depends on is read
+            // alongside the branch tips, so an unchanged first page can be reused.
+            let common = files.common.as_deref().filter(|_| filters.is_empty() && path.is_none());
+            let (resolved, state) = std::thread::scope(|inner| {
+                let state = common.filter(|_| history_is_slow(dir)).map(|common| inner.spawn(crate::read_jobs::inherit(move || history_state(dir, common))));
+                let resolved = run(dir, &resolve_args);
+                (resolved, state.and_then(|state| state.join().ok().flatten()))
+            });
             if resolved.ok {
                 let revs: Vec<String> = resolved.stdout.lines().map(str::to_owned).collect();
+                let date_order = needs_date_order(dir);
+                if let Some(log) = state.as_deref().and_then(|state| reused_history(dir, &revs, max_commits, date_order, state)) {
+                    return (revs, log, date_order);
+                }
+                let started = std::time::Instant::now();
                 // Git's plain order, which doesn't have to walk the whole history first, unless
                 // it put a parent before its child here (or did before in this repository).
-                if !needs_date_order(dir) {
-                    let log = history_log(dir, &revs, 0, max_commits, &filters, path, false);
-                    let mut seen = std::collections::HashSet::new();
-                    if !log.ok || plain_order_holds(&parse_commits(&log.stdout), &mut seen) {
-                        return (revs, log, false);
+                let (log, date_order) = (|| {
+                    if !date_order {
+                        let log = history_log(dir, &revs, 0, max_commits, &filters, path, false);
+                        let mut seen = std::collections::HashSet::new();
+                        if !log.ok || plain_order_holds(&parse_commits(&log.stdout), &mut seen) {
+                            return (log, false);
+                        }
+                        mark_date_order(dir);
                     }
-                    mark_date_order(dir);
+                    (history_log(dir, &revs, 0, max_commits, &filters, path, true), true)
+                })();
+                #[cfg(test)]
+                {
+                    *history_memos().reads.entry(dir.to_path_buf()).or_default() += 1;
                 }
-                let log = history_log(dir, &revs, 0, max_commits, &filters, path, true);
-                (revs, log, true)
+                if common.is_some() {
+                    remember_history(dir, started.elapsed(), &revs, max_commits, date_order, state, &log);
+                }
+                (revs, log, date_order)
             } else {
                 let mut log_args: Vec<&str> = vec!["--literal-pathspecs", "log"];
                 log_args.extend(filters.iter().map(String::as_str));
@@ -1351,6 +1376,165 @@ fn mark_date_order(dir: &Path) {
     date_order_repos().lock().unwrap_or_else(|e| e.into_inner()).insert(dir.to_path_buf());
 }
 
+/// How long reading the first history page has to take before a refresh checks whether the last
+/// one can be reused: for a quicker read the check would cost about as much as the read.
+const REUSE_HISTORY_AFTER: std::time::Duration = std::time::Duration::from_millis(100);
+/// A reused page is read again after this long whatever the checks say. A change made and undone
+/// while Git read the page can't be seen afterwards, so this keeps such a page from staying.
+const REUSE_HISTORY_FOR: std::time::Duration = std::time::Duration::from_secs(600);
+
+/// The first history page last read in a repository, kept to reuse while nothing it depends on
+/// changes. A commit's id covers everything Git stores in it, so the same branch tips list the
+/// same history, read the same way, unless something outside the commits changes what the log
+/// prints: what [`history_state`] reads.
+struct HistoryMemo {
+    program: String,
+    revs: Vec<String>,
+    max: usize,
+    date_order: bool,
+    state: String,
+    log: GitOut,
+    read_at: std::time::Instant,
+}
+
+#[derive(Default)]
+struct HistoryMemos {
+    /// Repositories whose first history page took [`REUSE_HISTORY_AFTER`] or longer to read last time.
+    slow: std::collections::HashSet<PathBuf>,
+    pages: HashMap<PathBuf, HistoryMemo>,
+    /// Tests: repositories treated as slow, and how many times each read its first history page.
+    #[cfg(test)]
+    always_slow: std::collections::HashSet<PathBuf>,
+    #[cfg(test)]
+    reads: HashMap<PathBuf, usize>,
+}
+
+/// The most repositories a page is kept for: each one holds up to a few megabytes.
+const HISTORY_MEMOS: usize = 8;
+
+fn history_memos() -> std::sync::MutexGuard<'static, HistoryMemos> {
+    static MEMOS: std::sync::OnceLock<std::sync::Mutex<HistoryMemos>> = std::sync::OnceLock::new();
+    MEMOS.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn history_is_slow(dir: &Path) -> bool {
+    let memos = history_memos();
+    #[cfg(test)]
+    if memos.always_slow.contains(dir) {
+        return true;
+    }
+    memos.slow.contains(dir)
+}
+
+/// The last first page read in `dir`, when it was read from the same branch tips (`revs`), with
+/// the same length and order, and nothing else it depends on (`state`) has changed since.
+fn reused_history(dir: &Path, revs: &[String], max: usize, date_order: bool, state: &str) -> Option<GitOut> {
+    let memos = history_memos();
+    let memo = memos.pages.get(dir)?;
+    (memo.revs == revs && memo.max == max && memo.date_order == date_order && memo.state == state
+        && memo.program == crate::prefs::git_program() && memo.read_at.elapsed() < REUSE_HISTORY_FOR)
+        .then(|| GitOut { ok: true, stdout: memo.log.stdout.clone(), stderr: memo.log.stderr.clone() })
+}
+
+/// Notes how long the first page took to read and, when it can be reused (`state` was read before
+/// it), keeps it.
+fn remember_history(dir: &Path, took: std::time::Duration, revs: &[String], max: usize, date_order: bool, state: Option<String>, log: &GitOut) {
+    let mut memos = history_memos();
+    let slow = took >= REUSE_HISTORY_AFTER;
+    #[cfg(test)]
+    let slow = slow || memos.always_slow.contains(dir);
+    if !slow {
+        memos.slow.remove(dir);
+        memos.pages.remove(dir);
+        return;
+    }
+    memos.slow.insert(dir.to_path_buf());
+    let (Some(state), true) = (state, log.ok) else {
+        memos.pages.remove(dir);
+        return;
+    };
+    if !memos.pages.contains_key(dir) && memos.pages.len() >= HISTORY_MEMOS {
+        let oldest = memos.pages.iter().min_by_key(|(_, memo)| memo.read_at).map(|(dir, _)| dir.clone());
+        memos.pages.remove(&oldest.unwrap_or_default());
+    }
+    let log = GitOut { ok: true, stdout: log.stdout.clone(), stderr: log.stderr.clone() };
+    let memo = HistoryMemo { program: crate::prefs::git_program(), revs: revs.to_vec(), max, date_order, state, log, read_at: std::time::Instant::now() };
+    memos.pages.insert(dir.to_path_buf(), memo);
+}
+
+/// What changes the first history page besides the commits the branch tips lead to: replace refs,
+/// grafts, a shallow clone's boundary, the mailmap, and the settings that turn these on or change
+/// how the log prints. `common` is the repository's common Git folder. `None` when it can't be
+/// told for certain; the history is then always read.
+fn history_state(dir: &Path, common: &Path) -> Option<String> {
+    // These make Git read the replace refs, grafts or shallow boundary from somewhere else.
+    if ["GIT_REPLACE_REF_BASE", "GIT_GRAFT_FILE", "GIT_SHALLOW_FILE"].iter().any(|name| std::env::var_os(name).is_some()) {
+        return None;
+    }
+    let config = run(dir, &["config", "--get-regexp", r"^(mailmap\.|log\.showsignature$|core\.usereplacerefs$|i18n\.logoutputencoding$)"]);
+    // With none of them set Git prints nothing and exits with 1.
+    if !config.ok && !(config.stdout.is_empty() && config.stderr.trim().is_empty()) {
+        return None;
+    }
+    // A mailmap read from another file or a blob, and signatures shown in the log, depend on more
+    // than is checked here.
+    if config.stdout.lines().any(|line| line.starts_with("mailmap.") || line.starts_with("log.showsignature")) {
+        return None;
+    }
+    let mut state = config.stdout;
+    for file in [common.join("shallow"), common.join("info").join("grafts"), dir.join(".mailmap"), common.join("reftable").join("tables.list")] {
+        state_file(&file, &mut state, |_| true)?;
+    }
+    state_file(&common.join("packed-refs"), &mut state, |line| line.contains(" refs/replace/"))?;
+    loose_replace_refs(&common.join("refs").join("replace"), &mut state)?;
+    Some(state)
+}
+
+/// Adds the lines of `file` that `keep` accepts to `state`, or a mark that there is no such file.
+/// `None` when it can't be read, or isn't a regular file (reading a pipe could wait for a writer).
+fn state_file(file: &Path, state: &mut String, keep: impl Fn(&str) -> bool) -> Option<()> {
+    match std::fs::metadata(file) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            state.push_str("\0-\0");
+            return Some(());
+        }
+        Ok(metadata) if metadata.is_file() => {}
+        _ => return None,
+    }
+    let bytes = std::fs::read(file).ok()?;
+    state.push('\0');
+    for line in String::from_utf8_lossy(&bytes).split_inclusive('\n').filter(|line| keep(line)) {
+        state.push_str(line);
+    }
+    state.push('\0');
+    Some(())
+}
+
+/// Adds the loose replace refs in `folder` (and below it) to `state`, by name and content. `None`
+/// when one can't be read, or is a link.
+fn loose_replace_refs(folder: &Path, state: &mut String) -> Option<()> {
+    let entries = match std::fs::read_dir(folder) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some(()),
+        entries => entries.ok()?,
+    };
+    let mut paths = entries.map(|entry| entry.map(|entry| entry.path())).collect::<Result<Vec<_>, _>>().ok()?;
+    paths.sort();
+    for path in paths {
+        let kind = std::fs::symlink_metadata(&path).ok()?.file_type();
+        if kind.is_dir() {
+            loose_replace_refs(&path, state)?;
+        } else if kind.is_file() {
+            state.push_str(&path.to_string_lossy());
+            state.push('\0');
+            state.push_str(&std::fs::read_to_string(&path).ok()?);
+            state.push('\0');
+        } else {
+            return None;
+        }
+    }
+    Some(())
+}
+
 /// Whether every commit comes before its parents, as the graph needs, given the commits listed
 /// earlier (`seen`, by the start of their id), which these are added to. `--date-order`
 /// guarantees it but first walks the whole history unless the repository has a commit-graph
@@ -1843,5 +2027,177 @@ mod repo_files_tests {
         std::fs::remove_file(dir.join(".git")).unwrap();
         std::fs::create_dir(dir.join(".git")).unwrap();
         assert_eq!(RepoFiles::git_dir(dir).as_deref(), Some(".git"));
+    }
+}
+
+#[cfg(test)]
+mod history_reuse_tests {
+    use super::*;
+
+    fn git(dir: &Path, args: &[&str]) -> String {
+        let out = run(dir, args);
+        assert!(out.ok, "git {args:?} in {}: {}", dir.display(), out.stderr);
+        out.stdout.trim().to_owned()
+    }
+
+    fn init(dir: &Path) {
+        std::fs::create_dir_all(dir).unwrap();
+        for args in [&["init", "-q", "-b", "main"][..], &["config", "user.name", "Test"], &["config", "user.email", "a@example.com"], &["config", "commit.gpgsign", "false"]] {
+            git(dir, args);
+        }
+        for (file, author) in [("one.txt", "Ann <a@example.com>"), ("two.txt", "Bo <b@example.com>"), ("three.txt", "Ann <a@example.com>")] {
+            std::fs::write(dir.join(file), file).unwrap();
+            git(dir, &["add", "."]);
+            git(dir, &["commit", "-q", "--author", author, "-m", file]);
+        }
+    }
+
+    fn reads(dir: &Path) -> usize {
+        history_memos().reads.get(dir).copied().unwrap_or(0)
+    }
+
+    /// The first page as a refresh lists it.
+    fn listed(dir: &Path, view: &RefView) -> String {
+        format!("{:?}", load_view_checked(dir, 50, view).unwrap().commits)
+    }
+
+    /// The first page read afresh.
+    fn fresh(dir: &Path, view: &RefView) -> String {
+        history_memos().pages.remove(dir);
+        listed(dir, view)
+    }
+
+    /// After `change`, a refresh reads the history again and shows what reading it afresh shows;
+    /// the refresh after that reuses it.
+    fn read_again_after(dir: &Path, label: &str, change: impl FnOnce()) {
+        let view = RefView::default();
+        change();
+        let before = reads(dir);
+        let shown = listed(dir, &view);
+        assert_eq!(reads(dir), before + 1, "{label}: read again");
+        assert_eq!(shown, fresh(dir, &view), "{label}: shows the change");
+        let before = reads(dir);
+        assert_eq!(listed(dir, &view), shown, "{label}: same page");
+        assert_eq!(reads(dir), before, "{label}: reused once read");
+    }
+
+    /// Read on every refresh, never reused.
+    fn always_read(dir: &Path, label: &str, view: &RefView) {
+        for _ in 0..2 {
+            let before = reads(dir);
+            listed(dir, view);
+            assert_eq!(reads(dir), before + 1, "{label}: read every time");
+        }
+    }
+
+    #[test]
+    fn an_unchanged_history_is_reused_and_whatever_changes_it_is_read_again() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("repo");
+        init(&dir);
+        history_memos().always_slow.insert(dir.clone());
+        let view = RefView::default();
+        let first = listed(&dir, &view);
+        let before = reads(&dir);
+        assert_eq!(listed(&dir, &view), first);
+        assert_eq!(reads(&dir), before, "an unchanged history is reused");
+
+        let three = git(&dir, &["rev-parse", "HEAD"]);
+        let two = git(&dir, &["rev-parse", "HEAD~1"]);
+        let tree = git(&dir, &["rev-parse", "HEAD~1^{tree}"]);
+        let one = git(&dir, &["rev-parse", "HEAD~2"]);
+        read_again_after(&dir, "a new commit", || {
+            std::fs::write(dir.join("four.txt"), "four").unwrap();
+            git(&dir, &["add", "."]);
+            git(&dir, &["commit", "-q", "-m", "four.txt"]);
+        });
+        read_again_after(&dir, "a replace ref", || {
+            let other = git(&dir, &["commit-tree", &tree, "-p", &one, "-m", "replaced"]);
+            git(&dir, &["replace", &two, &other]);
+        });
+        read_again_after(&dir, "a replace ref pointing elsewhere", || {
+            let other = git(&dir, &["commit-tree", &tree, "-p", &one, "-m", "replaced again"]);
+            git(&dir, &["replace", "-f", &two, &other]);
+        });
+        read_again_after(&dir, "replace refs turned off", || {
+            git(&dir, &["config", "core.useReplaceRefs", "false"]);
+        });
+        read_again_after(&dir, "replace refs turned back on", || {
+            git(&dir, &["config", "--unset", "core.useReplaceRefs"]);
+        });
+        read_again_after(&dir, "a packed replace ref", || {
+            git(&dir, &["pack-refs", "--all"]);
+        });
+        read_again_after(&dir, "a replace ref removed", || {
+            git(&dir, &["replace", "-d", &two]);
+        });
+        let grafts = dir.join(".git").join("info").join("grafts");
+        read_again_after(&dir, "a graft", || {
+            std::fs::create_dir_all(grafts.parent().unwrap()).unwrap();
+            std::fs::write(&grafts, format!("{three}\n")).unwrap();
+        });
+        read_again_after(&dir, "a graft removed", || {
+            std::fs::remove_file(&grafts).unwrap();
+        });
+        read_again_after(&dir, "a mailmap", || {
+            std::fs::write(dir.join(".mailmap"), "Bea <b@example.com>\n").unwrap();
+        });
+        read_again_after(&dir, "a mailmap edited", || {
+            std::fs::write(dir.join(".mailmap"), "Bee <b@example.com>\n").unwrap();
+        });
+        read_again_after(&dir, "the log's encoding", || {
+            git(&dir, &["config", "i18n.logOutputEncoding", "ISO-8859-1"]);
+        });
+        git(&dir, &["config", "--unset", "i18n.logOutputEncoding"]);
+
+        // What this can't check for certain is read every time.
+        git(&dir, &["config", "log.showSignature", "true"]);
+        always_read(&dir, "signatures shown in the log", &view);
+        git(&dir, &["config", "--unset", "log.showSignature"]);
+        std::fs::write(dir.join("names"), "Cy <b@example.com>\n").unwrap();
+        git(&dir, &["config", "mailmap.file", "names"]);
+        always_read(&dir, "a mailmap file elsewhere", &view);
+        git(&dir, &["config", "--unset", "mailmap.file"]);
+        let filtered = RefView { filter: HistoryFilter { author: Some("Ann".into()), ..Default::default() }, ..Default::default() };
+        always_read(&dir, "a filtered history", &filtered);
+
+        // Kept again once read, while nothing changes.
+        listed(&dir, &view);
+        assert!(history_memos().pages.contains_key(&dir));
+        read_again_after(&dir, "a page kept too long", || {
+            let mut memos = history_memos();
+            let memo = memos.pages.get_mut(&dir).unwrap();
+            memo.read_at = memo.read_at.checked_sub(REUSE_HISTORY_FOR).unwrap();
+        });
+
+        // A history that reads quickly is read every time.
+        {
+            let mut memos = history_memos();
+            memos.always_slow.remove(&dir);
+            memos.slow.remove(&dir);
+        }
+        always_read(&dir, "a quick history", &view);
+        assert!(!history_memos().pages.contains_key(&dir), "nothing kept for a quick history");
+    }
+
+    #[test]
+    fn a_shallow_clone_made_deeper_is_read_again() {
+        let temp = tempfile::tempdir().unwrap();
+        let origin = temp.path().join("origin");
+        init(&origin);
+        let path = origin.to_string_lossy().replace('\\', "/");
+        let url = if path.starts_with('/') { format!("file://{path}") } else { format!("file:///{path}") };
+        git(temp.path(), &["clone", "-q", "--depth", "1", &url, "shallow"]);
+        let dir = temp.path().join("shallow");
+        history_memos().always_slow.insert(dir.clone());
+        let view = RefView::default();
+        let first = listed(&dir, &view);
+        let before = reads(&dir);
+        assert_eq!(listed(&dir, &view), first);
+        assert_eq!(reads(&dir), before, "an unchanged history is reused");
+        read_again_after(&dir, "a deeper clone", || {
+            git(&dir, &["fetch", "-q", "--deepen", "1"]);
+        });
+        assert_ne!(listed(&dir, &view), first, "the deeper history is shown");
     }
 }
