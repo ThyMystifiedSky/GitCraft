@@ -113,7 +113,7 @@ python scripts/benchmark-backend.py --out results/my-change --repo /path/to/repo
 
 The output folder gets every raw record (`raw.jsonl`), `summary.csv` and a Markdown table for the PR (`comparison.md`). Run nothing else on the machine meanwhile, and don't treat small differences on shared CI machines as evidence.
 
-To see where one Git process spends its time, set `GITCRAFT_GIT_TRACE=<file>` for GitCraft or the benchmark: every Git process the back end starts appends a JSON line with its command, the time it waited for the read limit (`queued_us`), took to start (`spawn_us`), ran until its exit was noticed (`run_us`) and took to hand over its output (`drain_us`).
+To see where one Git process spends its time, set `GITCRAFT_GIT_TRACE=<file>` for GitCraft or the benchmark: every Git process started through `git::run`, the read limit or the fetch, push and clone jobs appends a JSON line with its command, the time it waited for the read limit (`queued_us`), took to start (`spawn_us`), ran until its exit was noticed (`run_us`) and took to hand over its output (`drain_us`). Jobs never wait for the read limit, so their `queued_us` is 0. A few short checks that start Git directly, such as the credential helper probe and the discard safety hash, are not recorded.
 
 ## Choose the right checks
 

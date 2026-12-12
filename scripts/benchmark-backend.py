@@ -9,7 +9,7 @@ last; each run times every workload `--runs` times after `--warmup` untimed iter
 samples of all rounds are pooled. The first build named is the baseline the others are compared
 with. The folder gets:
 
-- raw.jsonl: every record backend_bench wrote, failed or not;
+- raw.jsonl: every record backend_bench wrote in this run, failed or not;
 - summary.csv: one row per repository, workload and build;
 - comparison.md: the median, p95, Git processes and CPU of each build, and the change from the
   baseline (negative is faster).
@@ -57,13 +57,18 @@ def main():
     builds = [b.split("=", 1) for b in a.build]
     if any(len(b) != 2 or not os.path.isfile(b[1]) for b in builds):
         sys.exit("--build takes NAME=PATH to an existing backend_bench program")
+    if len({name for name, _ in builds}) != len(builds):
+        sys.exit("each --build needs a different NAME")
     # Absolute paths: Windows does not search a relative path with a folder in it.
     builds = [[name, os.path.abspath(program)] for name, program in builds]
     repos = [os.path.abspath(repo) for repo in a.repo]
     os.makedirs(a.out, exist_ok=True)
     rng = random.Random(a.seed)
     raw_path = os.path.join(a.out, "raw.jsonl")
+    # Start a new raw.jsonl: the reports only cover this run.
+    open(raw_path, "w").close()
     records = []
+    failures = []
     for repo in repos:
         for round_ in range(a.rounds):
             order = builds[:]
@@ -80,6 +85,7 @@ def main():
                     done = subprocess.run(cmd, stderr=subprocess.PIPE, text=True)
                     if done.returncode != 0:
                         print(done.stderr, file=sys.stderr)
+                        failures.append(f"{os.path.basename(repo)} round {round_ + 1} {name}: exit code {done.returncode}")
                     lines = open(out).read().splitlines() if os.path.exists(out) else []
                     with open(raw_path, "a") as raw:
                         for line in lines:
@@ -115,6 +121,11 @@ def main():
     with open(os.path.join(a.out, "comparison.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(md) + "\n")
     print("\n".join(md))
+    if failures:
+        print(f"{len(failures)} benchmark run(s) failed; the reports leave out their missing samples:", file=sys.stderr)
+        for failure in failures:
+            print(f"  {failure}", file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

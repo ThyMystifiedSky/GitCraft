@@ -104,8 +104,12 @@ fn fixture(engine: &Engine, repo: &str, commits: usize) -> Fixture {
             commit_files.push(((*commit).clone(), file.change.path.clone()));
         }
     }
-    let busy_file = counts.into_iter().max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(&a.0))).map(|(path, _)| path)
-        .filter(|path| Path::new(&root).join(path).is_file());
+    // The most changed file that still exists and that blame can show (not too large or binary).
+    let mut busiest: Vec<(String, usize)> = counts.into_iter().collect();
+    busiest.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    let busy_file = busiest.into_iter().map(|(path, _)| path)
+        .filter(|path| Path::new(&root).join(path).is_file())
+        .find(|path| files::blame(Path::new(&root), path, None, false).is_ok());
     let unstaged = first.data.status.unstaged.iter().find(|f| f.status == 'M').cloned();
     Fixture { root, first, commit_files, unstaged, busy_file }
 }
@@ -285,7 +289,14 @@ mod accounting {
             }
         }
 
-        pub fn active(&self) -> u32 { 1 }
+        /// This process and its direct children (from /proc/self/task/*/children; without it, or
+        /// on macOS, only this process). Grandchildren whose parent already exited are not seen.
+        pub fn active(&self) -> u32 {
+            let children: usize = std::fs::read_dir("/proc/self/task").into_iter().flatten().flatten()
+                .filter_map(|task| std::fs::read_to_string(task.path().join("children")).ok())
+                .map(|text| text.split_whitespace().count()).sum();
+            1 + children as u32
+        }
 
         /// Peak resident memory of this process (VmHWM), in MB.
         pub fn peak_mb(&self) -> Option<f64> {
@@ -296,7 +307,8 @@ mod accounting {
     }
 }
 
-/// Wait (up to 5 s) until only this process is left in the job, so background work is counted.
+/// Wait (up to 5 s) until only this process is left in the job (on Linux: until it has no
+/// children), so background work is counted.
 fn settle(usage: &accounting::Usage) {
     let deadline = Instant::now() + Duration::from_secs(5);
     while usage.active() > 1 && Instant::now() < deadline {
@@ -332,9 +344,11 @@ fn stats(samples: &[f64]) -> serde_json::Value {
     let mean = v.iter().sum::<f64>() / n;
     let var = if v.len() > 1 { v.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (n - 1.0) } else { 0.0 };
     let at = |q: f64| v[((v.len() - 1) as f64 * q).round() as usize];
+    let mid = v.len() / 2;
+    let median = if v.len() % 2 == 1 { v[mid] } else { (v[mid - 1] + v[mid]) / 2.0 };
     let round = |x: f64| (x * 1000.0).round() / 1000.0;
     serde_json::json!({
-        "n": v.len(), "min": round(v[0]), "max": round(v[v.len() - 1]), "mean": round(mean), "median": round(at(0.5)),
+        "n": v.len(), "min": round(v[0]), "max": round(v[v.len() - 1]), "mean": round(mean), "median": round(median),
         "stdev": round(var.sqrt()), "p95": round(at(0.95)), "p99": if v.len() >= 50 { Some(round(at(0.99))) } else { None },
     })
 }

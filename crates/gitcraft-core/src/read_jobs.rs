@@ -171,7 +171,7 @@ fn execute(mut command: Command, limit: usize, input: Option<Vec<u8>>, context: 
 /// Opt-in timings of every Git process the back end starts, for profiling: with
 /// `GITCRAFT_GIT_TRACE=<file>` each process appends one JSON line to the file (see TESTING.md,
 /// "Back-end benchmarks"). Off unless the variable is set; then one check per process.
-mod trace {
+pub(crate) mod trace {
     use std::{io::Write, sync::{Mutex, OnceLock}, time::Duration};
 
     fn file() -> Option<&'static Mutex<std::fs::File>> {
@@ -182,13 +182,13 @@ mod trace {
         }).as_ref()
     }
 
-    pub(super) fn enabled() -> bool { file().is_some() }
+    pub(crate) fn enabled() -> bool { file().is_some() }
 
     /// `queued`: waiting for the read limit; `spawn`: starting the process and its job or group;
     /// `run`: from the start until the process was seen to exit; `drain`: collecting its output after.
-    pub(super) struct Timing { pub queued: Duration, pub spawn: Duration, pub run: Duration, pub drain: Duration, pub stdout: usize, pub ok: bool }
+    pub(crate) struct Timing { pub queued: Duration, pub spawn: Duration, pub run: Duration, pub drain: Duration, pub stdout: usize, pub ok: bool }
 
-    pub(super) fn record(command: &std::process::Command, timing: Timing) {
+    pub(crate) fn record(command: &std::process::Command, timing: Timing) {
         let Some(file) = file() else { return };
         let args: Vec<String> = command.get_args().map(|arg| arg.to_string_lossy().into_owned()).collect();
         let micros = |d: Duration| d.as_micros() as u64;

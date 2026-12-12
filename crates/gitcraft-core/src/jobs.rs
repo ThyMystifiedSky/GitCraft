@@ -104,11 +104,13 @@ impl Jobs {
     pub fn run(&self, id: &str, dir: &Path, args: &[&str]) -> GitOut {
         let mut cmd = git::git_command(dir, args);
         cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        let started = Instant::now();
         let (mut child, tree) = match crate::process_tree::ProcessTree::spawn(&mut cmd) {
             Ok(process) => process,
             Err(crate::process_tree::StartError::Tree(error)) => return GitOut::failed(&tr!("core-system-could-not-create-a-cancellable-git", error = error)),
             Err(error) => return GitOut::failed(&tr!("core-system-could-not-start-git", error = error)),
         };
+        let spawned = Instant::now();
         let running = Arc::new(Running { tree, cancelled: AtomicBool::new(false), pending_progress: AtomicBool::new(false) });
         self.running.lock().unwrap().insert(id.to_string(), running.clone());
         let mut err_pipe = child.stderr.take().expect("stderr");
@@ -154,11 +156,15 @@ impl Jobs {
                 _ => { let _ = child.kill(); break None; },
             }
         };
+        let exited = Instant::now();
         self.running.lock().unwrap().remove(id);
         let stdout = out_rx.recv_timeout(Duration::from_secs(2)).unwrap_or_default();
         let cancelled = running.cancelled.load(Ordering::Acquire);
         if cancelled { stderr = tr!("core-git-cancelled").into(); }
         let ok = !cancelled && status.is_some_and(|status| status.success());
+        if crate::read_jobs::trace::enabled() {
+            crate::read_jobs::trace::record(&cmd, crate::read_jobs::trace::Timing { queued: Duration::ZERO, spawn: spawned - started, run: exited - spawned, drain: exited.elapsed(), stdout: stdout.len(), ok });
+        }
         if let Some(l) = &listener {
             l(id, "", None); // finished
         }
