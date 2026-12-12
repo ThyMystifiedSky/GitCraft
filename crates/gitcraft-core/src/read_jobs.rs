@@ -108,7 +108,8 @@ pub fn run_bytes(command: Command, limit: usize, input: Option<Vec<u8>>) -> Read
     run_with_budget(command, limit, input, budget())
 }
 
-fn run_with_budget(command: Command, limit: usize, input: Option<Vec<u8>>, budget: &ReadBudget) -> ReadOutput {
+fn run_with_budget(mut command: Command, limit: usize, input: Option<Vec<u8>>, budget: &ReadBudget) -> ReadOutput {
+    crate::git::detach_read(&mut command);
     let context = CONTEXT.with(|c| c.borrow().clone()).unwrap_or_else(|| Context { cancelled: tokio::sync::watch::channel(false).0, deadline: Instant::now() + Duration::from_secs(120) });
     let mut count = budget.active.lock().unwrap_or_else(|error| error.into_inner());
     while *count >= 8 && !stopped(&context) { count = budget.changed.wait_timeout(count, Duration::from_millis(20)).unwrap_or_else(|error| error.into_inner()).0; }
