@@ -32,8 +32,8 @@ To review the formatted page locally, assemble the changelog of the previous sta
 
 ```sh
 node scripts/changelog-release.mjs assemble vPREVIOUS MystifiedSky/GitCraft > previous-changelog.md
-node scripts/changelog-release.mjs assemble HEAD MystifiedSky/GitCraft > changelog.md
-node scripts/changelog-release.mjs publish-notes changelog.md previous-changelog.md MystifiedSky/GitCraft vNEXT vPREVIOUS
+node scripts/changelog-release.mjs assemble HEAD MystifiedSky/GitCraft > current-changelog.md
+node scripts/changelog-release.mjs publish-notes current-changelog.md previous-changelog.md MystifiedSky/GitCraft vNEXT vPREVIOUS
 ```
 
 Archive dated sections in a changelog pull request, oldest release first. For each release, save the assembled changelog of its tag and of its previous published tag as UTF-8 files (`node scripts/changelog-release.mjs assemble <tag> MystifiedSky/GitCraft > <file>`), then run `node scripts/changelog-release.mjs record <version> MystifiedSky/GitCraft <released-changelog> --previous <previous-changelog> --date <publication-date>`. Then run `node scripts/changelog-release.mjs retire <tag>` to delete the `changelog.d` files that shipped in that release, so the next archive does not list them again; a file edited since the release stays. Entries added after the released commit stay under Unreleased or in `changelog.d`. Leave already published entries as written until they are archived so the workflow can recognize them in the next release. Describe distinct changes with specific wording so two different changes do not look like duplicate entries.
