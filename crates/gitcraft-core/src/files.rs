@@ -96,34 +96,60 @@ fn preview_sides(dir: &Path, old: Option<(&str, &str)>, new: (&str, &str), limit
     (old, side(Some(new)))
 }
 
-/// The blobs named by `specs`, from one `git cat-file --batch`. `None` whenever its answer could
-/// differ from reading each the usual way, which the caller then does: a name the batch's
-/// line-based input can't carry, an object larger than `limit` or that isn't a blob (a folder),
-/// an ambiguous name, or a failed read. A name the commit doesn't have is `Missing`, as before.
+/// The blobs named by `specs`, from one `git cat-file --batch-command` that first gives every
+/// side's type and size and is then asked for the contents of those within `limit`, so Git never
+/// reads the contents of a larger one. `None` whenever its answer could differ from reading each
+/// the usual way, which the caller then does: a name the line-based input can't carry, an object
+/// larger than `limit` or that isn't a blob (a folder), an ambiguous name, or a failed read. A
+/// name the commit doesn't have is `Missing`, as before. Run with the configured Git, which also
+/// reads the contents when they are read one side at a time.
 fn preview_batch(dir: &Path, specs: &[String], limit: usize) -> Option<Vec<PreviewBytes>> {
     if specs.is_empty() || specs.iter().any(|spec| spec.contains(['\n', '\r', '\0'])) { return None; }
-    let input: Vec<u8> = specs.iter().flat_map(|spec| spec.bytes().chain(std::iter::once(b'\n'))).collect();
-    // Room for every side at its limit (and its header): a larger one overflows and falls back.
-    let budget = specs.len() * (limit + 256);
-    let output = crate::read_jobs::run_bytes(git::git_command(dir, &["cat-file", "--batch"]), budget, Some(input));
-    if !output.ok { return None; }
-    let mut rest = &output.stdout[..];
-    let mut sides = Vec::with_capacity(specs.len());
+    let answers = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let (found, specs, limit_each) = (answers.clone(), specs.to_vec(), limit);
+    let talk: crate::read_jobs::Talk = Box::new(move |stdin, stdout| {
+        // Room for every side at its limit, and its header.
+        let stdout = std::io::BufReader::new(std::io::Read::take(stdout, (specs.len() * (limit_each + 256)) as u64));
+        *found.lock().unwrap_or_else(|error| error.into_inner()) = batch_answers(stdin, stdout, &specs, limit_each);
+    });
+    let mut command = git::git_cmd(dir);
+    command.args(["cat-file", "--batch-command"]);
+    if !crate::read_jobs::run_talking(command, talk).ok { return None; }
+    let answers = answers.lock().unwrap_or_else(|error| error.into_inner()).take();
+    answers
+}
+
+/// The conversation [`preview_batch`] has with `cat-file --batch-command`.
+fn batch_answers(mut input: impl std::io::Write, mut output: impl std::io::BufRead, specs: &[String], limit: usize) -> Option<Vec<PreviewBytes>> {
+    fn header(output: &mut impl std::io::BufRead) -> Option<String> { let mut line = String::new(); output.read_line(&mut line).ok()?; line.strip_suffix('\n').map(str::to_owned) }
+    // "<object id> <type> <size>" for each, or "<name> missing".
+    for spec in specs { writeln!(input, "info {spec}").ok()?; }
+    input.flush().ok()?;
+    let mut found = Vec::with_capacity(specs.len());
     for spec in specs {
-        let end = rest.iter().position(|byte| *byte == b'\n')?;
-        let header = std::str::from_utf8(&rest[..end]).ok()?;
-        rest = &rest[end + 1..];
-        if header.strip_suffix(" missing") == Some(spec.as_str()) {
-            sides.push(PreviewBytes::Missing);
+        let line = header(&mut output)?;
+        if line.strip_suffix(" missing") == Some(spec.as_str()) {
+            found.push(None);
             continue;
         }
-        // "<object id> <type> <size>", then the contents and a newline.
-        let mut fields = header.rsplitn(3, ' ');
-        let size: usize = fields.next()?.parse().ok()?;
-        if fields.next()? != "blob" || size > limit || rest.get(size) != Some(&b'\n') { return None; }
-        sides.push(PreviewBytes::Ready(rest[..size].to_vec()));
-        rest = &rest[size + 1..];
+        let mut fields = line.splitn(3, ' ');
+        let (id, kind, size) = (fields.next()?.to_owned(), fields.next()?, fields.next()?.parse::<usize>().ok()?);
+        if kind != "blob" || size > limit { return None; }
+        found.push(Some((id, size)));
     }
+    for (id, _) in found.iter().flatten() { writeln!(input, "contents {id}").ok()?; }
+    drop(input);
+    let mut sides = Vec::with_capacity(found.len());
+    for side in found {
+        let Some((id, size)) = side else { sides.push(PreviewBytes::Missing); continue };
+        if header(&mut output)? != format!("{id} blob {size}") { return None; }
+        let mut bytes = vec![0; size + 1];
+        output.read_exact(&mut bytes).ok()?;
+        if bytes.pop() != Some(b'\n') { return None; }
+        sides.push(PreviewBytes::Ready(bytes));
+    }
+    let mut rest = Vec::new();
+    std::io::Read::read_to_end(&mut output, &mut rest).ok()?;
     rest.is_empty().then_some(sides)
 }
 
@@ -1562,5 +1588,10 @@ mod preview_batch_tests {
         assert!(preview_batch(dir, &[format!("{base}:big.txt")], limit).is_none(), "over the limit falls back");
         assert!(preview_batch(dir, &[format!("{base}:folder")], limit).is_none(), "a folder falls back");
         assert!(preview_batch(dir, &[format!("{base}:a\nb")], limit).is_none(), "a name with a newline falls back");
+        // Sizes come first: Git is never asked for the contents of a side over the limit.
+        let mut asked = Vec::new();
+        let answer = format!("{} blob 5000\n", "a".repeat(40));
+        assert!(batch_answers(&mut asked, answer.as_bytes(), &["x:big.txt".to_owned()], limit).is_none());
+        assert_eq!(String::from_utf8(asked).unwrap(), "info x:big.txt\n", "no contents asked for");
     }
 }
