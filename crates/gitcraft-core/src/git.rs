@@ -358,12 +358,26 @@ struct RepoFiles {
 
 impl RepoFiles {
     fn read(dir: &Path) -> Self {
+        // With these set, Git reads another repository's metadata than the folder's own.
+        Self::read_unless(dir, ["GIT_DIR", "GIT_COMMON_DIR"].iter().any(|name| std::env::var_os(name).is_some()))
+    }
+
+    fn read_unless(dir: &Path, relocated: bool) -> Self {
+        if relocated {
+            return RepoFiles { git_dir: None, head: None, stash_possible: true, submodules_possible: true };
+        }
         let git_dir = Self::git_dir(dir);
         let folder = git_dir.as_ref().map(|name| dir.join(name));
-        // A linked worktree keeps HEAD in its own folder and the stash with the other refs.
-        let common = folder.as_ref().map(|folder| match std::fs::read_to_string(folder.join("commondir")) {
-            Ok(path) => folder.join(path.trim()),
-            Err(_) => folder.clone(),
+        // A linked worktree keeps HEAD in its own folder and the stash with the other refs. Only
+        // the line ending is removed from the path; one that would change by trimming is left to Git.
+        let common = folder.as_ref().and_then(|folder| {
+            let file = folder.join("commondir");
+            if std::fs::symlink_metadata(&file).is_err() {
+                return Some(folder.clone());
+            }
+            let text = Self::text(&file)?;
+            let path = text.trim_end_matches(['\r', '\n']);
+            (!path.is_empty() && path == path.trim()).then(|| folder.join(path))
         });
         RepoFiles {
             head: folder.as_deref().and_then(Self::head),
@@ -378,21 +392,27 @@ impl RepoFiles {
         if std::fs::metadata(&entry).ok()?.is_dir() {
             return Some(".git".into());
         }
-        let text = std::fs::read_to_string(&entry).ok()?;
-        // Only the syntax around the path is removed: a folder name may end in a space. A path
-        // this cannot tell for certain is left to Git.
-        let target = text.lines().next()?.strip_prefix("gitdir:")?.trim_start();
-        (!target.is_empty() && target == target.trim_end()).then(|| target.to_owned())
+        let text = Self::text(&entry)?;
+        // Only Git's own `gitdir: ` and the line ending are removed: a folder name may begin or
+        // end in a space. A path this cannot tell for certain is left to Git.
+        let target = text.trim_end_matches(['\r', '\n']).strip_prefix("gitdir: ")?;
+        (!target.is_empty() && !target.contains(['\r', '\n']) && target == target.trim())
+            .then(|| target.to_owned())
+    }
+
+    /// The text of a regular file. Reading anything else (a pipe, say) could wait for a writer.
+    fn text(file: &Path) -> Option<String> {
+        std::fs::metadata(file).ok()?.is_file().then(|| std::fs::read_to_string(file).ok()).flatten()
     }
 
     fn head(git_dir: &Path) -> Option<HeadFile> {
         let file = git_dir.join("HEAD");
         // With core.preferSymlinkRefs, HEAD is a link to the branch's file: reading it would
-        // give the branch's commit as if HEAD were detached.
-        if std::fs::symlink_metadata(&file).ok()?.file_type().is_symlink() {
+        // give the branch's commit as if HEAD were detached. Anything but a plain file is left to Git.
+        if !std::fs::symlink_metadata(&file).ok()?.file_type().is_file() {
             return None;
         }
-        let text = std::fs::read_to_string(file).ok()?;
+        let text = Self::text(&file)?;
         let text = text.trim_end();
         if let Some(target) = text.strip_prefix("ref: ") {
             // The reftable format keeps a placeholder here.
@@ -1733,6 +1753,69 @@ mod repo_files_tests {
         if linked {
             assert!(RepoFiles::head(&folder).is_none());
         }
+    }
+
+    #[test]
+    fn whitespace_in_the_git_file_and_commondir_is_kept_or_left_to_git() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        // Git removes `gitdir: ` and the line ending, so a name may begin with a space; one that
+        // would change by trimming is left to Git, as is a file without the space after the colon.
+        let git_file = |text: &str| {
+            std::fs::write(dir.join(".git"), text).unwrap();
+            RepoFiles::git_dir(dir)
+        };
+        assert_eq!(git_file("gitdir: ./ store.git\n").as_deref(), Some("./ store.git"));
+        assert_eq!(git_file("gitdir:  store.git\n"), None);
+        assert_eq!(git_file("gitdir:store.git\n"), None);
+        assert_eq!(git_file("gitdir: store.git\r\n").as_deref(), Some("store.git"));
+        assert_eq!(git_file("gitdir: store.git").as_deref(), Some("store.git"));
+        assert_eq!(git_file("gitdir: store\n.git\n"), None);
+        assert_eq!(git_file("gitdir: store\r.git\r\n"), None);
+
+        // The common folder of a linked worktree: a path that trimming would change is unknown (the
+        // stash is then asked of Git), while the line ending alone is removed.
+        std::fs::write(dir.join(".git"), "gitdir: wt\n").unwrap();
+        std::fs::create_dir_all(dir.join("wt")).unwrap();
+        std::fs::create_dir_all(dir.join("common")).unwrap();
+        let common = |text: &str| {
+            std::fs::write(dir.join("wt").join("commondir"), text).unwrap();
+            RepoFiles::read_unless(dir, false).stash_possible
+        };
+        assert!(!common("../common\r\n"), "no stash reflog there");
+        assert!(common("../common \n"), "a path that trimming would change is not guessed");
+        assert!(common(" ../common\n"));
+        std::fs::create_dir_all(dir.join("common").join("logs").join("refs")).unwrap();
+        std::fs::write(dir.join("common").join("logs").join("refs").join("stash"), "").unwrap();
+        assert!(common("../common\r\n"));
+    }
+
+    #[test]
+    fn a_repository_that_git_is_pointed_at_elsewhere_is_left_to_git() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("repo");
+        init(&dir);
+        commit(&dir, "a.txt", "one\n");
+        let own = RepoFiles::read_unless(&dir, false);
+        assert!(own.head.is_some() && own.git_dir.is_some());
+        // With GIT_DIR or GIT_COMMON_DIR set, nothing is read from this folder's own files.
+        let elsewhere = RepoFiles::read_unless(&dir, true);
+        assert!(elsewhere.head.is_none() && elsewhere.git_dir.is_none());
+        assert!(elsewhere.stash_possible && elsewhere.submodules_possible);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_head_that_is_not_a_plain_file_is_left_to_git_without_reading_it() {
+        let temp = tempfile::tempdir().unwrap();
+        let folder = temp.path();
+        // Reading a pipe would wait for a writer.
+        if std::process::Command::new("mkfifo").arg(folder.join("HEAD")).status().is_ok_and(|status| status.success()) {
+            assert!(RepoFiles::head(folder).is_none());
+        }
+        std::fs::remove_file(folder.join("HEAD")).ok();
+        std::fs::create_dir(folder.join("HEAD")).unwrap();
+        assert!(RepoFiles::head(folder).is_none());
     }
 
     #[test]
