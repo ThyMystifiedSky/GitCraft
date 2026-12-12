@@ -539,7 +539,8 @@ pub(crate) fn starts_detached(program: &std::ffi::OsStr, args: &[&str]) -> bool 
         ["status" | "log" | "show" | "diff" | "diff-tree" | "ls-files" | "ls-tree" | "for-each-ref" | "cat-file" | "rev-list" | "rev-parse"
             | "symbolic-ref" | "blame" | "check-ignore" | "check-attr" | "merge-base" | "name-rev" | "show-ref" | "reflog" | "range-diff"
             | "cherry" | "patch-id" | "stripspace", ..] => true,
-        ["remote"] | ["remote", "-v" | "get-url", ..] | ["worktree", "list", ..] | ["stash", "list", ..] => true,
+        // Only the listing forms of `remote`: `remote -v update`, `show` and `prune` contact the remote.
+        ["remote"] | ["remote", "-v"] | ["remote", "get-url", ..] | ["worktree", "list", ..] | ["stash", "list", ..] => true,
         ["config", rest @ ..] => rest.iter().any(|arg| matches!(*arg, "--get" | "--get-all" | "--get-regexp" | "--list" | "-l")),
         _ => false,
     }
@@ -1923,12 +1924,13 @@ mod detached_read_tests {
         let git = std::ffi::OsString::from(crate::prefs::git_program());
         for args in [&["--no-optional-locks", "status", "--porcelain=v1", "-z"][..], &["--no-optional-locks", "-c", "diff.autoRefreshIndex=false", "diff", "--name-status"],
             &["--literal-pathspecs", "log", "-n1"], &["config", "--file", ".gitmodules", "--get-regexp", "path"], &["config", "--get", "core.autocrlf"],
-            &["stash", "list"], &["worktree", "list", "--porcelain", "-z"], &["remote"], &["remote", "get-url", "--", "origin"], &["cat-file", "--batch-check"],
+            &["stash", "list"], &["worktree", "list", "--porcelain", "-z"], &["remote"], &["remote", "-v"], &["remote", "get-url", "--", "origin"], &["cat-file", "--batch-check"],
             &["rev-parse", "--show-toplevel"], &["for-each-ref", "refs/heads"], &["show", "HEAD:file"], &["blame", "--porcelain", "file"]] {
             assert!(starts_detached(&git, args), "{args:?}");
         }
         for args in [&["fetch"][..], &["ls-remote", "origin"], &["-c", "x=y", "push"], &["commit", "-m", "status"], &["config", "user.name", "Someone"],
-            &["stash", "push"], &["remote", "add", "origin", "url"], &["worktree", "add", "folder"], &["lfs", "env"], &["-c", "alias.x=!sh", "x"], &["apply", "--check"]] {
+            &["stash", "push"], &["remote", "add", "origin", "url"], &["remote", "-v", "update"], &["remote", "-v", "show", "origin"], &["remote", "-v", "prune", "origin"],
+            &["worktree", "add", "folder"], &["lfs", "env"], &["-c", "alias.x=!sh", "x"], &["apply", "--check"]] {
             assert!(!starts_detached(&git, args), "{args:?}");
         }
         assert!(!starts_detached(std::ffi::OsStr::new("ssh-keygen"), &["status"]), "only the configured Git program is detached");
