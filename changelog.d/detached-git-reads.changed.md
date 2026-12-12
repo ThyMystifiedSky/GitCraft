@@ -1,0 +1,1 @@
+On Windows, GitCraft starts read-only Git commands such as status, log and diff without a hidden console window, which halves the processes each refresh starts and makes repository opens, diffs and blame faster. Commands that can ask for credentials or run hooks still start as before.
