@@ -321,6 +321,10 @@ pub struct App {
     pub(crate) update: crate::app::updater::UpdateState,
     fetching: bool,
     fetch_warned: std::collections::HashSet<String>,
+    /// Whether the window had the focus on the last frame, and when it last got it back, with the
+    /// tab that was in front then.
+    window_focused: bool,
+    focus_regained: Option<(std::time::Instant, u64)>,
 }
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -335,6 +339,12 @@ pub(crate) fn chosen_language(setting: &str) -> gitcraft_l10n::Language {
     }
 }
 const DEFAULT_AUTO_FETCH_MINUTES: f64 = 1.0;
+/// When the window comes back to the front, the open repository is fetched if its last fetch is
+/// older than this (and auto-fetch is on): something may have changed on the remote while the
+/// person was elsewhere, such as a pull request merged in the browser.
+const FOCUS_FETCH_AFTER: Duration = Duration::from_secs(15);
+/// How long after the window came back to the front its repository may be fetched for that reason.
+const FOCUS_FETCH_WINDOW: Duration = Duration::from_secs(5);
 
 impl App {
     /// Show the interface in the language Preferences names, from the next frame, once it
@@ -451,6 +461,8 @@ impl App {
             update: Default::default(),
             fetching: false,
             fetch_warned: Default::default(),
+            window_focused: true,
+            focus_regained: None,
         };
         app.drafts = app.settings.get_root("drafts").unwrap_or_default();
         // Long jobs report progress to the status bar.
@@ -537,6 +549,50 @@ impl App {
         (paths, next)
     }
 
+    /// Remember that the window had the focus (or not) on this frame. When it has just come back
+    /// to the front, catch up with what changed meanwhile: the file lists now, the remote through
+    /// the fetch `fetches_to_start` allows.
+    fn note_focus(&mut self, focused: bool, now: std::time::Instant) -> bool {
+        let regained = focused && !self.window_focused;
+        if regained {
+            self.focus_regained = Some((now, self.active));
+        }
+        self.window_focused = focused;
+        regained
+    }
+
+    fn window_focus(&mut self, ctx: &egui::Context) {
+        let focused = ctx.input(|input| input.focused);
+        if self.note_focus(focused, std::time::Instant::now()) {
+            self.refresh_status_after_focus(self.active);
+        }
+    }
+
+    /// The repositories to fetch now: the ones due at the configured interval, and, just after
+    /// the window came back to the front, the one that was open then if it was last fetched a
+    /// while ago. Switching tabs afterwards does not make another one eligible.
+    fn fetches_to_start(&self, now: std::time::Instant, every: Duration) -> (Vec<(u64, String)>, Option<Duration>) {
+        let (mut paths, mut next) = self.due_fetches(now, every);
+        let open = self.focus_regained
+            .map(|(at, tab)| (FOCUS_FETCH_WINDOW.saturating_sub(now.saturating_duration_since(at)), tab))
+            .filter(|(left, _)| !left.is_zero());
+        if let Some((left, front)) = open {
+            let (soon, wait) = self.due_fetches(now, every.min(FOCUS_FETCH_AFTER));
+            // A repository that becomes due while the window is open needs a frame then: with no
+            // input or animation nothing else would draw one before the window closes.
+            if let Some(wait) = wait.filter(|wait| *wait < left) {
+                next = Some(next.map_or(wait, |other| other.min(wait)));
+            }
+            for (tab, path) in soon {
+                if tab == front && !paths.iter().any(|(_, other)| same_folder(other, &path)) {
+                    paths.push((tab, path));
+                }
+            }
+            paths.sort_by_key(|(tab, _)| *tab != self.active);
+        }
+        (paths, next)
+    }
+
     fn group_fetches(&self, paths: &[(u64, String)]) -> Vec<Vec<String>> {
         let mut groups: Vec<Vec<String>> = Vec::new();
         let mut by_repository = HashMap::new();
@@ -564,7 +620,7 @@ impl App {
         if every.is_zero() || self.screenshot.is_some() || self.fetching {
             return;
         }
-        let (paths, next) = self.due_fetches(std::time::Instant::now(), every);
+        let (paths, next) = self.fetches_to_start(std::time::Instant::now(), every);
         if let Some(next) = next {
             ctx.request_repaint_after(next);
         }
@@ -1036,6 +1092,7 @@ impl eframe::App for App {
         }
         self.sync_backend();
         self.pump_terminals();
+        self.window_focus(&ctx);
         self.auto_fetch(&ctx);
         self.schedule_updates(&ctx);
         ctx.data_mut(|d| d.insert_temp(egui::Id::NULL.with("dialog_open"), self.dialog.is_some()));
@@ -1603,6 +1660,71 @@ mod tests {
             refs_changed: true, error: None,
         });
         assert_eq!(app.repo(tab).unwrap().deferred, Some(true));
+    }
+
+    #[test]
+    fn headless_the_open_repository_is_fetched_when_the_window_comes_back_to_the_front() {
+        use std::time::{Duration, Instant};
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx);
+        let mut app = App::new(&cc, StartOptions::default(), crate::settings::Store::in_memory());
+        let root = std::env::temp_dir().join(format!("gitcraft-focus-fetch-{}", std::process::id()));
+        let mut open = |name: &str| {
+            let path = root.join(name).to_string_lossy().into_owned();
+            let tab = app.repo_tab_id(&path);
+            let data = gitcraft_core::git::RepoData { remotes: vec!["origin".into()], ..Default::default() };
+            let view = gitcraft_core::session::RepoView {
+                path: path.clone(), name: String::new(), data,
+                graph: Default::default(), history_cursor: None, undo: Default::default(),
+            };
+            app.repo_mut(tab).unwrap().view = Some(view);
+            (tab, path)
+        };
+        let (front, front_path) = open("front");
+        let (behind, _) = open("behind");
+        app.activate(front);
+        let now = Instant::now();
+        let interval = Duration::from_secs(300);
+        let fetched = |app: &mut App, ago: u64| {
+            for tab in [front, behind] {
+                app.repo_mut(tab).unwrap().last_fetch = Some(now - Duration::from_secs(ago));
+            }
+        };
+        // Fetched 20 seconds ago: not due at the interval, and the window never left.
+        fetched(&mut app, 20);
+        assert!(app.fetches_to_start(now, interval).0.is_empty());
+        app.note_focus(true, now);
+        assert!(app.fetches_to_start(now, interval).0.is_empty());
+        // Back at the front: the open repository is fetched, the one behind it is not.
+        app.note_focus(false, now);
+        app.note_focus(true, now);
+        assert_eq!(app.fetches_to_start(now, interval).0, vec![(front, front_path.clone())]);
+        // Switching tabs afterwards does not give the other one the same chance.
+        app.activate(behind);
+        assert_eq!(app.fetches_to_start(now, interval).0, vec![(front, front_path.clone())]);
+        app.repo_mut(front).unwrap().last_fetch = Some(now);
+        assert!(app.fetches_to_start(now, interval).0.is_empty());
+        app.activate(front);
+        fetched(&mut app, 20);
+        // Fetched 14 seconds ago: it becomes due 1 second in, so a frame is asked for then, since
+        // nothing else may draw one before the window closes. One that would only be due after the
+        // window is left to the regular schedule.
+        fetched(&mut app, 14);
+        let (due, next) = app.fetches_to_start(now, interval);
+        assert!(due.is_empty());
+        assert_eq!(next, Some(Duration::from_secs(1)));
+        fetched(&mut app, 10);
+        assert!(app.fetches_to_start(now, interval).1.unwrap() > FOCUS_FETCH_WINDOW);
+        // Fetched a moment ago, or the moment has passed: nothing to do.
+        fetched(&mut app, 5);
+        assert!(app.fetches_to_start(now, interval).0.is_empty());
+        fetched(&mut app, 20);
+        assert!(app.fetches_to_start(now + FOCUS_FETCH_WINDOW, interval).0.is_empty());
+        // A repository due at the interval is still listed once, with the open one first.
+        fetched(&mut app, 400);
+        let (due, _) = app.fetches_to_start(now, interval);
+        assert_eq!(due.iter().filter(|(tab, _)| *tab == front).count(), 1);
+        assert_eq!(due.first().map(|(tab, _)| *tab), Some(front));
     }
 
     #[test]
