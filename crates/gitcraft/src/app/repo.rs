@@ -530,6 +530,8 @@ pub struct RepoTab {
     again: bool,
     status_loading: bool,
     status_again: bool,
+    /// The read `status_again` asks for stays a quiet check when everything that asked for it was one.
+    status_again_quiet: bool,
     /// The status read under way is only a check when the window came back to the front: if it
     /// finds nothing new, what is on screen (an open diff, picked lines) stays as it is.
     status_quiet: bool,
@@ -597,6 +599,7 @@ impl RepoTab {
             again: false,
             status_loading: false,
             status_again: false,
+            status_again_quiet: false,
             status_quiet: false,
             status_during_read: false,
             page_loading: false,
@@ -1105,6 +1108,11 @@ impl App {
 
     /// Re-read only the file lists (after edits in the working folder or the index).
     pub(crate) fn refresh_status(&mut self, tab: u64) {
+        self.refresh_status_as(tab, false);
+    }
+
+    /// `quiet`: a check only, which leaves what is on screen alone when it finds nothing new.
+    fn refresh_status_as(&mut self, tab: u64, quiet: bool) {
         let active = tab == self.active;
         let Some(r) = self.repo_mut(tab) else { return };
         if !active {
@@ -1114,11 +1122,15 @@ impl App {
             return;
         }
         if r.status_loading {
+            // The read under way is not touched; the one that follows is quiet only if every request for it was.
+            r.status_again_quiet = quiet && (r.status_again_quiet || !r.status_again);
             r.status_again = true;
             return;
         }
         r.status_loading = true;
         r.status_again = false;
+        r.status_again_quiet = false;
+        r.status_quiet = quiet;
         let (path, generation) = (r.path.clone(), r.generation);
         self.spawn(move || Msg::Status { tab, generation, result: git::try_status(std::path::Path::new(&path)) });
     }
@@ -1131,18 +1143,18 @@ impl App {
         if r.view.is_none() || r.loading || r.running.is_some() {
             return;
         }
-        r.status_quiet = true;
-        self.refresh_status(tab);
+        self.refresh_status_as(tab, true);
     }
 
     pub(crate) fn status_loaded(&mut self, tab: u64, generation: u64, result: Result<WorkStatus, String>) {
         let Some(r) = self.repo_mut(tab) else { return };
         r.status_loading = false;
         let again = std::mem::take(&mut r.status_again);
+        let again_quiet = std::mem::take(&mut r.status_again_quiet);
         let quiet = std::mem::take(&mut r.status_quiet);
         if quiet && r.generation == generation && matches!(&result, Ok(status) if r.view.as_ref().is_some_and(|view| view.data.status == *status)) {
             if again {
-                self.refresh_status(tab);
+                self.refresh_status_as(tab, again_quiet);
             }
             return;
         }
@@ -1162,7 +1174,7 @@ impl App {
             Err(_) => return self.load_repo(tab),
         }
         if again {
-            self.refresh_status(tab);
+            self.refresh_status_as(tab, again_quiet);
         }
     }
 
@@ -2045,4 +2057,47 @@ fn headless_a_status_check_after_the_window_returns_leaves_the_screen_alone_unle
     repo.loading = true;
     app.refresh_status_after_focus(tab);
     assert!(!app.repo(tab).unwrap().status_loading);
+}
+
+#[cfg(test)]
+#[test]
+fn headless_a_queued_focus_check_stays_quiet_unless_something_else_asked_for_the_retry() {
+    let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+    let mut app = App::new(&cc, super::StartOptions::default(), crate::settings::Store::in_memory());
+    let path = std::env::temp_dir().join(format!("gitcraft-focus-retry-{}", std::process::id())).to_string_lossy().into_owned();
+    let tab = app.repo_tab_id(&path);
+    let view = gitcraft_core::session::RepoView {
+        path: path.clone(), name: String::new(), data: Default::default(),
+        graph: Default::default(), history_cursor: None, undo: Default::default(),
+    };
+    app.repo_mut(tab).unwrap().view = Some(view);
+    app.activate(tab);
+    let same = || Ok(Default::default());
+    let picked = Some((1, vec![2], 3));
+
+    // The window comes back twice before the first check finishes: the retry is a check too, so
+    // nothing changes on screen when the lists are the same.
+    app.refresh_status_after_focus(tab);
+    let generation = app.repo(tab).unwrap().generation;
+    app.refresh_status_after_focus(tab);
+    let repo = app.repo(tab).unwrap();
+    assert!(repo.status_again && repo.status_again_quiet);
+    app.repo_mut(tab).unwrap().diff_ui.picked = picked.clone();
+    app.status_loaded(tab, generation, same());
+    let repo = app.repo(tab).unwrap();
+    assert!(repo.status_loading && repo.status_quiet && !repo.status_again, "the retry started, as a check");
+    app.status_loaded(tab, generation, same());
+    assert_eq!(app.repo(tab).unwrap().diff_ui.picked, picked, "the retry found nothing new");
+
+    // The watcher asks for a refresh while a check runs: that retry is an ordinary one.
+    app.refresh_status_after_focus(tab);
+    app.refresh_status_after_focus(tab);
+    app.refresh_status(tab);
+    assert!(!app.repo(tab).unwrap().status_again_quiet);
+    app.status_loaded(tab, generation, same());
+    let repo = app.repo(tab).unwrap();
+    assert!(repo.status_loading && !repo.status_quiet, "the retry started, as an ordinary read");
+    app.status_loaded(tab, generation, same());
+    assert_eq!(app.repo(tab).unwrap().diff_ui.picked, None, "an ordinary read refreshes the diff");
+    assert!(!app.repo(tab).unwrap().status_again_quiet);
 }

@@ -321,9 +321,10 @@ pub struct App {
     pub(crate) update: crate::app::updater::UpdateState,
     fetching: bool,
     fetch_warned: std::collections::HashSet<String>,
-    /// Whether the window had the focus on the last frame, and when it last got it back.
+    /// Whether the window had the focus on the last frame, and when it last got it back, with the
+    /// tab that was in front then.
     window_focused: bool,
-    focus_regained: Option<std::time::Instant>,
+    focus_regained: Option<(std::time::Instant, u64)>,
 }
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -554,7 +555,7 @@ impl App {
     fn note_focus(&mut self, focused: bool, now: std::time::Instant) -> bool {
         let regained = focused && !self.window_focused;
         if regained {
-            self.focus_regained = Some(now);
+            self.focus_regained = Some((now, self.active));
         }
         self.window_focused = focused;
         regained
@@ -568,13 +569,22 @@ impl App {
     }
 
     /// The repositories to fetch now: the ones due at the configured interval, and, just after
-    /// the window came back to the front, the open one if it was last fetched a while ago.
+    /// the window came back to the front, the one that was open then if it was last fetched a
+    /// while ago. Switching tabs afterwards does not make another one eligible.
     fn fetches_to_start(&self, now: std::time::Instant, every: Duration) -> (Vec<(u64, String)>, Option<Duration>) {
-        let (mut paths, next) = self.due_fetches(now, every);
-        if self.focus_regained.is_some_and(|at| now.saturating_duration_since(at) < FOCUS_FETCH_WINDOW) {
-            let (soon, _) = self.due_fetches(now, every.min(FOCUS_FETCH_AFTER));
+        let (mut paths, mut next) = self.due_fetches(now, every);
+        let open = self.focus_regained
+            .map(|(at, tab)| (FOCUS_FETCH_WINDOW.saturating_sub(now.saturating_duration_since(at)), tab))
+            .filter(|(left, _)| !left.is_zero());
+        if let Some((left, front)) = open {
+            let (soon, wait) = self.due_fetches(now, every.min(FOCUS_FETCH_AFTER));
+            // A repository that becomes due while the window is open needs a frame then: with no
+            // input or animation nothing else would draw one before the window closes.
+            if let Some(wait) = wait.filter(|wait| *wait < left) {
+                next = Some(next.map_or(wait, |other| other.min(wait)));
+            }
             for (tab, path) in soon {
-                if tab == self.active && !paths.iter().any(|(_, other)| same_folder(other, &path)) {
+                if tab == front && !paths.iter().any(|(_, other)| same_folder(other, &path)) {
                     paths.push((tab, path));
                 }
             }
@@ -583,12 +593,37 @@ impl App {
         (paths, next)
     }
 
+    /// The folder a repository tab shares its remotes and refs with: its main worktree.
+    fn fetch_target<'a>(&'a self, tab: u64, path: &'a String) -> &'a String {
+        self.repo(tab).and_then(|repo| repo.view.as_ref())
+            .and_then(|view| view.data.worktrees.first()).map_or(path, |worktree| &worktree.path)
+    }
+
+    /// The other open worktrees of the repositories in `group`, which a fetch of the group
+    /// brings up to date as well.
+    fn linked_tabs(&self, group: &[String]) -> Vec<String> {
+        let targets: Vec<&String> = group.iter().filter_map(|path| self.tab_of(path).map(|tab| self.fetch_target(tab, path))).collect();
+        self.tabs.iter().filter_map(|t| match &t.kind {
+            TabKind::Repo(path) if !group.iter().any(|other| same_folder(other, path))
+                && targets.iter().any(|target| same_folder(target, self.fetch_target(t.id, path))) => Some(path.clone()),
+            _ => None,
+        }).collect()
+    }
+
+    /// Count a fetch that ran for another worktree as this one's last fetch too.
+    fn note_fetched(&mut self, paths: &[String], finished: std::time::Instant) {
+        for path in paths {
+            if let Some(repo) = self.tab_of(path).and_then(|tab| self.repo_mut(tab)) {
+                repo.last_fetch = repo.last_fetch.max(Some(finished));
+            }
+        }
+    }
+
     fn group_fetches(&self, paths: &[(u64, String)]) -> Vec<Vec<String>> {
         let mut groups: Vec<Vec<String>> = Vec::new();
         let mut by_repository = HashMap::new();
         for (tab, path) in paths {
-            let key = self.repo(*tab).and_then(|repo| repo.view.as_ref())
-                .and_then(|view| view.data.worktrees.first()).map_or(path, |worktree| &worktree.path);
+            let key = self.fetch_target(*tab, path);
             let index = *by_repository.entry(key.as_str()).or_insert_with(|| {
                 groups.push(Vec::new());
                 groups.len() - 1
@@ -619,29 +654,37 @@ impl App {
         }
         self.fetching = true;
         self.busy_repos.extend(paths.iter().map(|(_, p)| p.clone()));
-        let groups = self.group_fetches(&paths);
+        let groups: Vec<_> = self.group_fetches(&paths).into_iter().map(|group| {
+            let linked = self.linked_tabs(&group);
+            (group, linked)
+        }).collect();
         let prune = self.settings.flag("autoPrune", false);
         let engine = self.engine.clone();
         let inbox = self.inbox.clone();
         let repaint = ctx.clone();
         self.spawn(move || {
-            for group in groups {
+            for (group, linked) in groups {
                 // Linked worktrees normally share remote config and refs. Keep separate
                 // fetches when Git enables worktree-specific config.
-                let batches = if group.len() > 1 && {
+                let split = (group.len() > 1 || !linked.is_empty()) && {
                     let config = gitcraft_core::git::run(std::path::Path::new(&group[0]), &[
                         "config", "--bool", "--default", "false", "--get", "extensions.worktreeConfig",
                     ]);
                     !config.ok || config.stdout.trim() != "false"
-                } {
-                    group.into_iter().map(|path| vec![path]).collect()
+                };
+                let (batches, covered) = if split {
+                    (group.into_iter().map(|path| vec![path]).collect(), Vec::new())
                 } else {
-                    vec![group]
+                    (vec![group], linked)
                 };
                 for paths in batches {
                     let result = engine.auto_fetch(std::path::Path::new(&paths[0]), prune);
                     let finished = std::time::Instant::now();
-                    inbox.post(Msg::Apply(Box::new(move |app: &mut App| app.auto_fetch_done(paths, finished, result))));
+                    let covered = covered.clone();
+                    inbox.post(Msg::Apply(Box::new(move |app: &mut App| {
+                        app.auto_fetch_done(paths, finished, result);
+                        app.note_fetched(&covered, finished);
+                    })));
                     repaint.request_repaint();
                 }
             }
@@ -1653,6 +1696,42 @@ mod tests {
     }
 
     #[test]
+    fn headless_a_fetch_counts_for_the_linked_worktrees_that_share_its_remotes() {
+        use std::time::{Duration, Instant};
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx);
+        let mut app = App::new(&cc, StartOptions::default(), crate::settings::Store::in_memory());
+        let root = std::env::temp_dir().join(format!("gitcraft-linked-fetch-{}", std::process::id()));
+        let main = root.join("main").to_string_lossy().into_owned();
+        let linked = root.join("linked").to_string_lossy().into_owned();
+        let other = root.join("other").to_string_lossy().into_owned();
+        let worktree = |path: &str| gitcraft_core::git::Worktree {
+            path: path.into(), branch: String::new(), detached: false, locked: false, prunable: false,
+        };
+        for (path, worktrees) in [(&main, vec![&main, &linked]), (&linked, vec![&main, &linked]), (&other, vec![&other])] {
+            let tab = app.repo_tab_id(path);
+            let data = gitcraft_core::git::RepoData {
+                remotes: vec!["origin".into()], worktrees: worktrees.into_iter().map(|path| worktree(path)).collect(), ..Default::default()
+            };
+            app.repo_mut(tab).unwrap().view = Some(gitcraft_core::session::RepoView {
+                path: path.clone(), name: String::new(), data,
+                graph: Default::default(), history_cursor: None, undo: Default::default(),
+            });
+        }
+        assert_eq!(app.linked_tabs(&[linked.clone()]), vec![main.clone()]);
+        assert_eq!(app.linked_tabs(&[main.clone(), linked.clone()]), Vec::<String>::new());
+        let now = Instant::now();
+        app.note_fetched(&[main.clone()], now);
+        let last = |app: &App, path: &str| app.repo(app.tab_of(path).unwrap()).unwrap().last_fetch;
+        assert_eq!(last(&app, &main), Some(now));
+        assert_eq!(last(&app, &linked), None);
+        assert_eq!(last(&app, &other), None);
+        // An older fetch never moves it back.
+        app.note_fetched(&[main.clone()], now - Duration::from_secs(5));
+        assert_eq!(last(&app, &main), Some(now));
+    }
+
+    #[test]
     fn headless_the_open_repository_is_fetched_when_the_window_comes_back_to_the_front() {
         use std::time::{Duration, Instant};
         let ctx = egui::Context::default();
@@ -1689,6 +1768,22 @@ mod tests {
         app.note_focus(false, now);
         app.note_focus(true, now);
         assert_eq!(app.fetches_to_start(now, interval).0, vec![(front, front_path.clone())]);
+        // Switching tabs afterwards does not give the other one the same chance.
+        app.activate(behind);
+        assert_eq!(app.fetches_to_start(now, interval).0, vec![(front, front_path.clone())]);
+        app.repo_mut(front).unwrap().last_fetch = Some(now);
+        assert!(app.fetches_to_start(now, interval).0.is_empty());
+        app.activate(front);
+        fetched(&mut app, 20);
+        // Fetched 14 seconds ago: it becomes due 1 second in, so a frame is asked for then, since
+        // nothing else may draw one before the window closes. One that would only be due after the
+        // window is left to the regular schedule.
+        fetched(&mut app, 14);
+        let (due, next) = app.fetches_to_start(now, interval);
+        assert!(due.is_empty());
+        assert_eq!(next, Some(Duration::from_secs(1)));
+        fetched(&mut app, 10);
+        assert!(app.fetches_to_start(now, interval).1.unwrap() > FOCUS_FETCH_WINDOW);
         // Fetched a moment ago, or the moment has passed: nothing to do.
         fetched(&mut app, 5);
         assert!(app.fetches_to_start(now, interval).0.is_empty());
