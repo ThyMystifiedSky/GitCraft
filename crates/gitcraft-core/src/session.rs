@@ -146,7 +146,8 @@ pub fn commit_files(path: &str, sha: &str) -> Vec<git::CommitFile> {
 /// asked as before, so the answer is the same either way.
 pub fn commit_files_and_signature(path: &str, sha: &str) -> (Vec<git::CommitFile>, String) {
     let dir = Path::new(path);
-    let output = git::run(dir, &["show", "--no-color", "--no-show-signature", "--root", "--diff-merges=first-parent", "--name-status", "-z", "-M",
+    // UTF-8 whatever i18n.logOutputEncoding says: in UTF-16 the header would be full of NULs.
+    let output = git::run(dir, &["show", "--no-color", "--no-show-signature", "--encoding=UTF-8", "--root", "--diff-merges=first-parent", "--name-status", "-z", "-M",
         "--format=%P%x00%G?", "--end-of-options", sha, "--"]);
     // "<parents>\0<signature state>\0", a newline when files follow, then the name-status records.
     let parsed = output.ok.then(|| {
@@ -685,6 +686,15 @@ mod commit_selection_tests {
         checked(&["config", "diff.orderFile", "order"]);
         same("diff.orderFile");
         checked(&["config", "--unset", "diff.orderFile"]);
+        // A log printed in UTF-16 still gives the same files and signature states.
+        let signatures: Vec<String> = commits.iter().map(|sha| commit_signature(&path, sha).unwrap()).collect();
+        checked(&["config", "i18n.logOutputEncoding", "UTF-16LE"]);
+        for (sha, expected) in commits.iter().zip(&signatures) {
+            let (files, signature) = commit_files_and_signature(&path, sha);
+            assert_eq!(serde_json::to_value(&files).unwrap(), serde_json::to_value(commit_files(&path, sha)).unwrap(), "UTF-16 log: files of {sha}");
+            assert_eq!(&signature, expected, "UTF-16 log: signature of {sha}");
+        }
+        checked(&["config", "--unset", "i18n.logOutputEncoding"]);
         let (stash_files, _) = commit_files_and_signature(&path, &commits[4]);
         assert!(stash_files.iter().any(|file| file.change.path == "untracked.txt" && file.storage.is_some()), "the stash's untracked file is listed");
         if commits.len() > 5 {
