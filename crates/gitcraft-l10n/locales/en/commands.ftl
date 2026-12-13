@@ -582,6 +582,8 @@ commands-add-submodule = Add Submodule
 commands-compare-commit-ranges = Compare commit ranges
 commands-repository-maintenance = Repository maintenance
 commands-go-to-head = Go to HEAD
+commands-next-change = Next Change
+commands-previous-change = Previous Change
 commands-fetch-more-repository-history = Fetch more repository history
 commands-recover-commits-from-reflog = Recover commits from reflog
 commands-clean-up-local-branches = Clean Up Local Branches
@@ -736,3 +738,7 @@ commands-discard-inverse-preview =
 
     { $changes }
 commands-discard-preview-limited = Preview shortened. The action includes the full selection.
+commands-select-the-line-in-the-file-editor = Select the line in the file editor, then the next
+commands-insert-a-line-below-or-above-in-the = Insert a line below or above in the file editor
+commands-indent-or-outdent-lines-in-the-file = Indent or outdent lines in the file editor
+commands-expand-or-shrink-the-selection-in-the = Expand or shrink the selection in the file editor
