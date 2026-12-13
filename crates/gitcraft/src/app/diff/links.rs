@@ -48,6 +48,10 @@ pub(super) fn at(galley: &Galley, pos: Pos2) -> Option<Link> {
         places.push(next);
         here = next;
     }
+    // Refuse a truncated token instead of opening a prefix with a different destination.
+    if step(galley, here, true).is_some_and(|(r, g)| !rows[r].row.glyphs[g].chr.is_whitespace()) {
+        return None;
+    }
     let chars: Vec<char> = places.iter().map(|&(row, glyph)| rows[row].row.glyphs[glyph].chr).collect();
     let range = link_in(&chars, pointer)?;
     let url = super::super::markdown::web_url(&chars[range.clone()].iter().collect::<String>(), "")?;
@@ -97,21 +101,22 @@ fn link_in(text: &[char], at: usize) -> Option<Range<usize>> {
         let host = start + scheme(&text[start..])?;
         let mut end = text[host..].iter().position(|&c| c.is_whitespace() || c.is_control() || STOPS.contains(&c)).map_or(text.len(), |n| host + n);
         // Punctuation after an address ends the sentence or the brackets around it.
+        let next = end;
+        let count = |c| text[start..end].iter().filter(|&&have| have == c).count();
+        let mut parens = count(')').saturating_sub(count('('));
+        let mut brackets = count(']').saturating_sub(count('['));
         while end > host {
-            let link = &text[start..end];
-            let count = |c| link.iter().filter(|&&have| have == c).count();
-            let unmatched = |open, close| count(close) > count(open);
             match text[end - 1] {
                 '.' | ',' | ';' | ':' | '!' | '?' | '*' | '_' => end -= 1,
-                ')' if unmatched('(', ')') => end -= 1,
-                ']' if unmatched('[', ']') => end -= 1,
+                ')' if parens > 0 => { parens -= 1; end -= 1; }
+                ']' if brackets > 0 => { brackets -= 1; end -= 1; }
                 _ => break,
             }
         }
         if end > host && at < end {
             return Some(start..end);
         }
-        from = start + 1;
+        from = next;
     }
     None
 }
