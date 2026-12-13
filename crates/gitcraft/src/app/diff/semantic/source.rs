@@ -94,6 +94,28 @@ fn index<'a>(file: &str, text: &'a str) -> Option<Index<'a>> {
     Some(out)
 }
 
+// Collapse each one-sided declaration and its own line ending, retaining
+// everything else on the same side of each surviving declaration.
+fn gaps(index: &Index<'_>, other: &Index<'_>) -> Vec<String> {
+    let mut gaps = Vec::new();
+    let mut gap = index.other[0].to_owned();
+    for (name, after) in index.order.iter().zip(index.other.iter().skip(1)) {
+        if other.blocks.contains_key(name) {
+            gaps.push(gap);
+            gap = after.to_string();
+        } else {
+            gap.push_str(
+                after
+                    .strip_prefix("\r\n")
+                    .or_else(|| after.strip_prefix('\n'))
+                    .unwrap_or(after),
+            );
+        }
+    }
+    gaps.push(gap);
+    gaps
+}
+
 pub(super) fn report(file: &str, old: &str, new: &str) -> String {
     let (Some(a), Some(b)) = (index(file, old), index(file, new)) else {
         return tr!("diff-structure-source-limit").into();
@@ -114,10 +136,7 @@ pub(super) fn report(file: &str, old: &str, new: &str) -> String {
     }
     // Compare gap boundaries as well as text. Moving an import across an
     // otherwise unchanged block must not appear to be a no-op.
-    if a.other != b.other
-        && (a.blocks.len() == b.blocks.len()
-            || a.other.iter().chain(&b.other).any(|s| !s.trim().is_empty()))
-    {
+    if gaps(&a, &b) != gaps(&b, &a) {
         rows.push_str(tr!("diff-structure-other"));
         rows.push('\n');
     }
@@ -169,6 +188,20 @@ mod tests {
         let before = "fn run() {}\nuse lib::foo;\n";
         let after = "use lib::foo;\nfn run() {}\n";
         assert!(report("a.rs", before, after).contains(tr!("diff-structure-other")));
+    }
+    #[test]
+    fn adding_a_declaration_keeps_unrelated_gaps_comparable() {
+        for nl in ["\n", "\r\n"] {
+            let before = format!("use foo;{nl}fn a() {{}}{nl}");
+            let after = format!("use foo;{nl}fn b() {{}}{nl}fn a() {{}}{nl}");
+            for (a, b) in [(&before, &after), (&after, &before)] {
+                assert!(!report("x.rs", a, b).contains(tr!("diff-structure-other")));
+            }
+        }
+        assert!(
+            report("x.rs", "fn a() {}\n", "\n\nfn a() {}\nfn b() {}\n")
+                .contains(tr!("diff-structure-other"))
+        );
     }
     #[test]
     fn skips_comments_and_does_not_overwrite_repeated_names() {
