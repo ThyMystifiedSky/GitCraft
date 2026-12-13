@@ -1114,6 +1114,7 @@ impl App {
             let revision = (generation, r.diff_ui.draft.as_ref().map(|_| r.diff_ui.edits));
             let jump = r.diff_ui.outline.show(ui, &target.file, r.diff_ui.draft.as_deref().unwrap_or(base), revision);
             if let Some(line) = jump {
+                r.diff_ui.go_to.reveal(line);
                 r.diff_ui.folds.reveal(line);
             }
             let file = FileEditor { file: &target.file, base,
