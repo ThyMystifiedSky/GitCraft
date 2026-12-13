@@ -374,3 +374,7 @@ gitcraft/src/app/manage.rs: {ms} ms
 gitcraft/src/app/keys.rs: ⌘ Enter / ⇧⌘ Enter
 gitcraft/src/app/keys.rs: Ctrl+Enter / Ctrl+Shift+Enter
 gitcraft/src/app/keys.rs: Ctrl+] / Ctrl+[
+
+# Installation directory and application bundle names.
+gitcraft/src/app/vs_themes/catalog.rs: Microsoft VS Code
+gitcraft/src/app/vs_themes/catalog.rs: Visual Studio Code

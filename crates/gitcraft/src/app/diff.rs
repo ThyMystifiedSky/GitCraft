@@ -142,7 +142,7 @@ pub struct DiffUi {
 
 pub(super) type ComparisonUnicode = [Arc<unicode_highlight::Report>; 2];
 type FileRevision = (u64, Option<u64>);
-type FileHighlightKey = (FileRevision, bool, bool);
+type FileHighlightKey = (FileRevision, bool, bool, u64);
 type FileRowsKey = (FileRevision, usize, u32, u64);
 const VIRTUAL_PREVIEW_THRESHOLD: usize = 512 * 1024;
 
@@ -212,7 +212,7 @@ fn syntax_runs(
     file: &str,
     text: &str,
 ) -> Option<Arc<Vec<Runs>>> {
-    let (_, dark, enabled) = key;
+    let (_, dark, enabled, _) = key;
     if !enabled {
         cache.ready = None;
         return None;
@@ -514,6 +514,7 @@ impl App {
     pub(super) fn compare_later(&mut self, tab: u64, key: String, file: String, old: String, new: String, wanted: (Matching, Option<(u64, u64)>, bool)) {
         let Some(e) = self.diffs.get_mut(&(tab, key.clone())).filter(|entry| entry.comparing.is_none()) else { return };
         e.comparing = Some(wanted);
+        let colors = super::vs_themes::revision();
         let generation = e.generation;
         let old_unicode = e.unicode.as_ref().map(|reports| reports[0].clone());
         let normalize_crlf = matches!(&e.versions, Some(Loaded::Ready(v)) if v.normalize_worktree_crlf);
@@ -527,7 +528,7 @@ impl App {
                 Arc::new(if edits.is_none() { unicode_highlight::Report::scan(&file, &new) } else { unicode_highlight::Report::default() }),
             ];
             super::Msg::Apply(Box::new(move |app: &mut App| {
-                if let Some(e) = app.diffs.get_mut(&(tab, key)).filter(|e| e.generation == generation && e.comparing == Some(wanted)) {
+                if let Some(e) = app.diffs.get_mut(&(tab, key)).filter(|e| e.generation == generation && e.comparing == Some(wanted) && colors == super::vs_themes::revision()) {
                     e.comparison = Some((matching, cmp));
                     e.compared_edits = edits;
                     e.hl = Some((dark, hl_old, hl_new));
@@ -1338,11 +1339,12 @@ impl App {
             later.push(Box::new(move |app| {
                 let Some(e) = app.diffs.get_mut(&(tab, k.clone())) else { return };
                 e.highlighting = Some(dark);
+                let colors = super::vs_themes::revision();
                 let generation = e.generation;
                 app.spawn(move || {
                     let hl = hunk_highlights(&f, &l, &old_seed, &new_seed, dark);
                     super::Msg::Apply(Box::new(move |app: &mut App| {
-                        if let Some(e) = app.diffs.get_mut(&(tab, k)).filter(|e| e.generation == generation && e.lines_options == shown_options && e.highlighting == Some(dark)) {
+                        if let Some(e) = app.diffs.get_mut(&(tab, k)).filter(|e| e.generation == generation && e.lines_options == shown_options && e.highlighting == Some(dark) && colors == super::vs_themes::revision()) {
                             e.hunk_hl = Some((dark, hl));
                             e.highlighting = None;
                         }
@@ -1390,7 +1392,7 @@ impl App {
             };
             tail_hidden = tail.len - tail_shown;
             // The shown lines are coloured away from the window when they change.
-            let wanted = (c.dark, context.ranges(above, tail));
+            let wanted = (c.dark, context.ranges(above, tail), super::vs_themes::revision());
             if !wanted.1.is_empty()
                 && text.len() <= VIRTUAL_PREVIEW_THRESHOLD
                 && highlight::syntax_for(&target.file).is_some()
@@ -1404,7 +1406,7 @@ impl App {
                     super::Msg::Apply(Box::new(move |app: &mut App| {
                         let Some(repo) = app.repo_mut(tab) else { return };
                         let context = &mut repo.diff_ui.hunk_context;
-                        if repo.diff_ui.key == ui_key && context.generation() == Some(context_key) {
+                        if repo.diff_ui.key == ui_key && context.generation() == Some(context_key) && wanted.2 == super::vs_themes::revision() {
                             if context.colouring.as_ref() == Some(&wanted) {
                                 context.colouring = None;
                             }
@@ -2174,7 +2176,8 @@ fn hunk_highlights(file: &str, lines: &[DiffLine], old_text: &str, new_text: &st
         return out;
     }
     let (_, hunks) = textdiff::split_hunks(lines);
-    let (mut old, mut new) = (highlight::Lines::new(syntax, dark), highlight::Lines::new(syntax, dark));
+    let selected = super::vs_themes::syntax();
+    let (mut old, mut new) = (highlight::Lines::new(syntax, dark, selected.as_deref()), highlight::Lines::new(syntax, dark, selected.as_deref()));
     let (mut old_cursor, mut new_cursor) = (0usize, 0usize);
     for (hi, h) in hunks.iter().enumerate() {
         let start = |side: fn(&DiffLine) -> Option<usize>| h.lines.iter().filter_map(side).min();
@@ -3063,7 +3066,7 @@ fn file_lines(ui: &mut Ui, file: &str, text: &str, wrap: bool, dark: bool, prefs
     });
     let runs = syntax_runs(
         &mut parsed.lock().expect("syntax cache lock"), ui.ctx(),
-        (revision, dark, prefs.syntax), file, text,
+        (revision, dark, prefs.syntax, super::vs_themes::revision()), file, text,
     );
     type CachedUnicode = Arc<Mutex<ParseCache<FileRevision, unicode_highlight::Report>>>;
     let parsed_unicode = ui.data_mut(|data| {

@@ -127,7 +127,7 @@ impl Text {
 }
 
 /// Colours for dark or light, of these lines.
-pub type Colours = (bool, Vec<RangeInclusive<usize>>);
+pub type Colours = (bool, Vec<RangeInclusive<usize>>, u64);
 
 /// What the Hunk view shows besides the hunks, for one diff.
 #[derive(Default)]
@@ -189,7 +189,8 @@ pub fn lines(text: &str, lines: &Text, gap: &Gap, range: RangeInclusive<usize>) 
 pub fn colours(file: &str, text: &str, ranges: &[RangeInclusive<usize>], dark: bool) -> HashMap<usize, Runs> {
     let mut out = HashMap::new();
     let Some(syntax) = highlight::syntax_for(file) else { return out };
-    let mut lines = highlight::Lines::new(syntax, dark);
+    let selected = super::super::vs_themes::syntax();
+    let mut lines = highlight::Lines::new(syntax, dark, selected.as_deref());
     let mut read = 0;
     let mut all = text.lines();
     for range in ranges {
