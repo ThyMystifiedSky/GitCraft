@@ -80,7 +80,7 @@ impl DiffCache {
 #[derive(Default)]
 pub struct DiffUi {
     pub(super) format_preview: Option<u64>,
-    pub(super) formatting: bool,
+    pub(super) formatting_editor: Option<u64>,
     pub key: String,
     /// The file this view is of, which a save writes to.
     pub target: Option<DiffTarget>,
@@ -985,7 +985,7 @@ impl App {
                             }
                         }
                         if !self.settings.string("formatterPath", "").is_empty()
-                            && widgets::button(ui, Kind::Default, None, tr!("diff-format-buffer"), 22.0, !r.diff_ui.saving && !r.diff_ui.formatting).clicked()
+                            && widgets::button(ui, Kind::Default, None, tr!("diff-format-buffer"), 22.0, !r.diff_ui.saving && r.diff_ui.formatting_editor != Some(r.diff_ui.editor)).clicked()
                             && let Some(source) = r.diff_ui.draft.as_ref().or_else(|| v.and_then(|v| v.new.as_ref()))
                         {
                             let (source, editor, edits) = (source.clone(), r.diff_ui.editor, r.diff_ui.edits);

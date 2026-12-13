@@ -434,3 +434,4 @@ core-system-formatter-executable = Select an executable formatter using its abso
 core-system-formatter-input-limit = The external formatter accepts files up to 1 MiB.
 core-system-formatter-failed = The external formatter failed. { $error }
 core-system-formatter-invalid = The formatter returned empty or invalid UTF-8 text.
+core-system-formatter-output-limit = The formatter exceeded the output limit.

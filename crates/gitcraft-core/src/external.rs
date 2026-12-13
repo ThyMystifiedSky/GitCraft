@@ -394,10 +394,9 @@ pub fn format_buffer(program: &str, args: &str, source: &str) -> Result<String, 
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x0800_0000);
     }
-    // An external tool must never be retried as if it were a Git read.
-    let result = crate::read_jobs::scope_for(None, std::time::Duration::from_secs(15), || {
-        crate::read_jobs::with_console(|| crate::read_jobs::run_bytes(command, LIMIT, Some(source.as_bytes().to_vec())))
-    });
+    let result = crate::read_jobs::run_formatter(
+        command, source.as_bytes().to_vec(), LIMIT, std::time::Duration::from_secs(15),
+    );
     if !result.ok {
         return Err(tr!(
             "core-system-formatter-failed",
