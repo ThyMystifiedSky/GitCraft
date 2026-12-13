@@ -16,6 +16,7 @@ pub struct Cursors {
     /// The selections Expand Selection grew from, for Shrink Selection to go back through.
     expansions: Vec<(CCursorRange, CCursorRange)>,
     pointer_origin: Option<CCursorRange>,
+    rectangle: Option<egui::Vec2>,
     last_galley: Option<Arc<egui::Galley>>,
 }
 
@@ -37,6 +38,7 @@ impl Cursors {
         self.expansions.clear();
         self.others.clear();
         self.pointer_origin = None;
+        self.rectangle = None;
     }
 
     fn selections(&self, primary: CCursorRange) -> impl Iterator<Item = CCursorRange> + '_ {
@@ -48,6 +50,12 @@ impl Cursors {
             .any(|old| overlaps(&range(old), &range(next)))
     }
 
+    pub fn dragging_rectangle(&self, ui: &Ui) -> bool {
+        self.rectangle.is_some() && ui.input(|input| {
+            !input.pointer.primary_pressed() && (input.pointer.primary_down() || input.pointer.primary_released())
+        })
+    }
+
     pub fn pointer(
         &mut self,
         ui: &Ui,
@@ -55,11 +63,29 @@ impl Cursors {
         before: Option<CCursorRange>,
     ) {
         let alt = ui.input(|input| input.modifiers.alt);
-        if alt
-            && ui.input(|input| input.pointer.primary_pressed())
-            && out.response.contains_pointer()
+        if ui.input(|input| input.pointer.primary_pressed()) {
+            self.rectangle = None;
+            if alt && out.response.contains_pointer() {
+                self.pointer_origin = before;
+                self.rectangle = out.response.interact_pointer_pos().map(|pos| pos - out.galley_pos);
+            }
+        }
+        if let Some(origin) = self.rectangle
+            && (out.response.dragged_by(egui::PointerButton::Primary)
+                || out.response.drag_stopped_by(egui::PointerButton::Primary))
+            && let Some(pos) = out.response.interact_pointer_pos()
         {
-            self.pointer_origin = before;
+            self.expansions.clear();
+            self.others = rectangle(&out.galley, origin, pos - out.galley_pos);
+            if let Some(primary) = self.others.pop() {
+                out.cursor_range = Some(primary);
+                out.state.cursor.set_char_range(Some(primary));
+                out.state.clone().store(ui.ctx(), out.response.id);
+            }
+            if out.response.drag_stopped() {
+                self.rectangle = None;
+            }
+            return;
         }
         if !out.response.clicked() && !out.response.drag_started() {
             return;
@@ -82,6 +108,7 @@ impl Cursors {
             } else if self.others.len() + 1 < MAX_CURSORS && !self.overlaps(primary, cursor) {
                 self.others.push(cursor);
             }
+            out.cursor_range = Some(primary);
             out.state.cursor.set_char_range(Some(primary));
             out.state.clone().store(ui.ctx(), out.response.id);
         } else {
@@ -93,7 +120,7 @@ impl Cursors {
         &mut self,
         ui: &Ui,
         out: &egui::text_edit::TextEditOutput,
-        color: Color32,
+        paint_primary: bool,
         positions: Option<&super::folding::Positions>,
         visible_rows: Range<usize>,
         visible_chars: Range<usize>,
@@ -108,7 +135,9 @@ impl Cursors {
             return;
         }
         let painter = ui.painter().with_clip_rect(out.text_clip_rect);
-        for selection in &self.others {
+        let color = super::ACCENT;
+        let primary = out.cursor_range.as_ref().filter(|_| paint_primary);
+        for selection in self.others.iter().chain(primary) {
             let selection = positions.map_or(*selection, |positions| positions.in_view(*selection));
             let [from, to] = selection.sorted_cursors();
             if to.index.0 < visible_chars.start || from.index.0 >= visible_chars.end {
@@ -151,6 +180,29 @@ impl Cursors {
             }
         }
     }
+}
+
+/// Map each edge independently on every displayed row, including short and wrapped rows.
+/// The moving end comes last, so it becomes the primary selection.
+fn rectangle(galley: &egui::Galley, from: egui::Vec2, to: egui::Vec2) -> Vec<CCursorRange> {
+    let rows = &galley.rows;
+    if rows.is_empty() { return Vec::new(); }
+    let row_at = |y| rows.partition_point(|row| row.max_y() < y).min(rows.len() - 1);
+    let first = row_at(from.y);
+    let last = row_at(to.y).clamp(first.saturating_sub(MAX_CURSORS - 1), first + MAX_CURSORS - 1);
+    let start = first.min(last);
+    let mut offset: usize = rows[..start].iter().map(|row| row.char_count_including_newline().0).sum();
+    let mut ranges = Vec::with_capacity(first.abs_diff(last) + 1);
+    for row in &rows[start..=first.max(last)] {
+        let cursor = |x: f32| {
+            let column = row.char_at(x - row.pos.x);
+            CCursor { index: CharIndex(offset + column.0), prefer_next_row: column == CharIndex::ZERO }
+        };
+        ranges.push(CCursorRange::two(cursor(from.x), cursor(to.x)));
+        offset += row.char_count_including_newline().0;
+    }
+    if first > last { ranges.reverse(); }
+    ranges
 }
 
 fn range(selection: CCursorRange) -> Range<usize> {
@@ -548,7 +600,17 @@ pub(super) fn expand_bytes(file: Option<&str>, text: &str, bytes: Range<usize>) 
     if text[start..end].chars().all(word) {
         candidates.push(word_start..word_end);
     }
-    for (open, close) in file.into_iter().flat_map(|file| highlight::brackets(file, text)) {
+    let pairs = file.map(|file| highlight::structure(file, text, |span| {
+        if span.start <= start && end <= span.end {
+            let raw = &text[span.clone()];
+            let trimmed = raw.trim();
+            if !trimmed.is_empty() {
+                let at = span.start + raw.len() - raw.trim_start().len();
+                candidates.push(at..at + trimmed.len());
+            }
+        }
+    }));
+    for (open, close) in pairs.into_iter().flatten() {
         if open < close && open < start && end <= close {
             candidates.push(open + 1..close);
         }
@@ -770,11 +832,110 @@ fn adjacent_line(text: &str, primary: CCursorRange, up: bool) -> Option<CCursorR
 #[derive(Clone, Copy)]
 enum Change<'a> {
     Insert(&'a str),
-    Enter,
+    Enter(&'a str),
     Tab,
     Backspace(bool),
     Delete(bool),
     Cut,
+}
+
+/// Enter only examines the prefix of the current line. A hash following a quoted
+/// value starts a comment, but one inside a string does not.
+fn opens_block(file: &str, line: &str) -> bool {
+    let ext = file.rsplit_once('.').map_or("", |(_, ext)| ext);
+    let python = matches!(ext, "py" | "pyi" | "pyw");
+    let yaml = matches!(ext, "yaml" | "yml");
+    let ruby = ext == "rb";
+    let shell = matches!(ext, "sh" | "bash" | "zsh");
+    let mut code = line.trim();
+    let mut command_start = 0;
+    if python || yaml || ruby || shell {
+        let mut quote = None;
+        let mut escaped = false;
+        for (byte, ch) in code.char_indices() {
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' && !((shell || yaml) && quote == Some('\'')) {
+                escaped = true;
+            } else if quote == Some(ch) {
+                quote = None;
+            } else if quote.is_none() {
+                if shell && ch == ';' {
+                    command_start = byte + 1;
+                }
+                let previous = code.as_bytes().get(byte.wrapping_sub(1)).copied();
+                let boundary = previous.is_none_or(|b| b.is_ascii_whitespace());
+                let quoted_key = boundary || matches!(previous, Some(b'[' | b'{' | b',' | b':'));
+                if matches!(ch, '\'' | '"') && (!yaml || quoted_key) {
+                    quote = Some(ch);
+                } else if ch == '#' && (boundary || (!shell && !yaml)
+                    || (shell && matches!(previous, Some(b';' | b'|' | b'&' | b'(' | b')' | b'<' | b'>')))) {
+                    code = code[..byte].trim_end();
+                    break;
+                }
+            }
+        }
+        if quote.is_some() { return false; }
+    }
+    if code.ends_with(['{', '[', '(']) {
+        return true;
+    }
+    let first = code.split_whitespace().next().unwrap_or("");
+    if python {
+        code.ends_with(':') && (matches!(first.trim_end_matches(':'), "if" | "elif" | "else" | "for" | "while" | "with" | "def" | "class" | "try" | "except" | "except*" | "finally" | "match" | "case" | "async")
+            || code.ends_with("):") || code.starts_with("if("))
+    } else if yaml {
+        // Literal and folded scalars may specify chomping and indentation in either order.
+        let header = match code.rsplit_once(':') {
+            Some((_, value)) if value.starts_with(char::is_whitespace) => value.trim_start(),
+            _ => code.strip_prefix("- ").unwrap_or(code).trim_start(),
+        };
+        code.ends_with(':') || header.strip_prefix(['|', '>']).is_some_and(|suffix| {
+            matches!(suffix.as_bytes(),
+                [] | [b'+' | b'-' | b'1'..=b'9'] |
+                [b'+' | b'-', b'1'..=b'9'] | [b'1'..=b'9', b'+' | b'-'])
+        })
+    } else if ruby {
+        matches!(first, "def" | "module" | "class" | "if" | "unless" | "elsif" | "else" | "begin" | "case" | "when" | "while" | "until" | "for")
+            || code.ends_with(" do") || (code.contains(" do |") && code.ends_with('|'))
+    } else if shell {
+        matches!(code[command_start..].trim_start(), "then" | "do" | "else")
+    } else {
+        false
+    }
+}
+
+#[test]
+fn enter_uses_the_language_of_the_current_line() {
+    assert!(opens_block("a.py", "    if k == '#': # comment"));
+    assert!(opens_block("a.py", "async def example():"));
+    assert!(opens_block("a.py", "    else:"));
+    assert!(!opens_block("a.py", "  # if condition:"));
+    assert!(!opens_block("a.py", "    x = 'literal:"));
+    assert!(!opens_block("a.rs", "field:"));
+    assert!(opens_block("a.rs", "fn main() {"));
+    assert!(opens_block("a.yaml", "description: |"));
+    for header in ["|-", ">-", "|+", ">+2", "|2-", "|2"] {
+        assert!(opens_block("a.yaml", &format!("description: {header} # text")));
+    }
+    assert!(!opens_block("a.yaml", "literal:|-"));
+    for header in ["|--", ">0", "|20", "|words"] {
+        assert!(!opens_block("a.yaml", &format!("description: {header}")));
+    }
+    for keyword in ["then", "do", "else"] {
+        assert!(opens_block("a.sh", keyword));
+        assert!(!opens_block("a.sh", &format!("echo {keyword}")));
+    }
+    assert!(!opens_block("a.sh", r"echo \; then"));
+    assert!(opens_block("a.rb", "items.each do |item|"));
+    assert!(opens_block("a.sh", "if true; then # comment"));
+    assert!(opens_block("a.sh", r"printf '%s' '\' && {"));
+    assert!(opens_block("a.sh", "if [ $# -gt 0 ]; then"));
+    assert!(!opens_block("a.sh", "echo x;# then"));
+    assert!(opens_block("a.yaml", "don't:"));
+    assert!(opens_block("a.yaml", "\"don't\":"));
+    assert!(opens_block("a.yaml", "key#id:"));
+    assert!(!opens_block("a.yaml", "'unfinished:"));
 }
 
 fn replacement(
@@ -789,7 +950,7 @@ fn replacement(
     let line = before.rsplit('\n').next().unwrap_or_default();
     match change {
         Change::Insert(s) => (chars, inserted_text(s, prefs.crlf).into_owned()),
-        Change::Enter => {
+        Change::Enter(file) => {
             let indent: String = line
                 .chars()
                 .take_while(|&c| c == ' ' || c == '\t')
@@ -800,7 +961,7 @@ fn replacement(
                 "\n".to_owned()
             };
             inserted.push_str(&indent);
-            if line.trim_end().ends_with(['{', '[', '(']) {
+            if opens_block(file, line) {
                 inserted.push_str(&indent_unit(prefs.tab, prefs.hard_tabs));
             }
             (chars, inserted)
@@ -1333,7 +1494,7 @@ pub fn input(
             Event::Text(s) | Event::Paste(s) => (!s.is_empty()).then_some(Change::Insert(s)),
             Event::Key {
                 key: Key::Enter, ..
-            } => Some(Change::Enter),
+            } => Some(Change::Enter(file)),
             Event::Key { key: Key::Tab, .. } => Some(Change::Tab),
             Event::Key {
                 key: Key::Backspace,
@@ -1387,7 +1548,9 @@ fn headless_multiple_cursors_edit_unicode_and_crlf_in_document_order() {
         hard_tabs: false,
         syntax: true,
         numbers: true,
-        minimap: false,
+        sticky: false, minimap: false,
+        guides: false,
+        whitespace: Default::default(),
     };
     let (edited, primary, others) = apply(text, primary, &cursors, Change::Insert("é\n字"), &prefs);
     assert_eq!(edited, "π é\r\n字\r\né\r\n字\r\né\r\n字");
@@ -1427,7 +1590,7 @@ fn headless_editorconfig_sets_the_indentation_and_new_line_endings() {
         hard_tabs: false,
         syntax: true,
         numbers: true,
-        minimap: false,
+        guides: false, whitespace: Default::default(), sticky: false, minimap: false,
     };
     let tabs = user.clone().follow(&EditorConfig {
         indent_style: Some(IndentStyle::Tab),
@@ -1453,7 +1616,7 @@ fn headless_editorconfig_sets_the_indentation_and_new_line_endings() {
     let at = |offset| CCursorRange::one(CCursor::new(offset));
     assert_eq!(apply("ab", at(1), &cursors, Change::Tab, &tabs).0, "a\tb");
     assert_eq!(apply("ab", at(1), &cursors, Change::Tab, &spaces).0, "a b", "spaces to the next indent");
-    assert_eq!(apply("\tf() {", at(6), &cursors, Change::Enter, &tabs).0, "\tf() {\n\t\t");
+    assert_eq!(apply("\tf() {", at(6), &cursors, Change::Enter("main.rs"), &tabs).0, "\tf() {\n\t\t");
     let text = "a\nb";
     let (indented, shifted, _) = prefix_lines(text, selection(0..3), &cursors, LinePrefix::Indent, 8, true);
     assert_eq!(indented, "\ta\n\tb");
@@ -1504,6 +1667,23 @@ fn comment_markers_cover_common_formats() {
     ] {
         assert_eq!(comment_marker(file), marker, "{file}");
     }
+}
+
+#[test]
+fn headless_rectangle_selects_columns_and_clamps_short_rows() {
+    let ctx = egui::Context::default();
+    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let galley = ui.painter().layout_no_wrap("abcd\nx\nwxyz".into(), egui::FontId::monospace(14.0), Color32::WHITE);
+        let point = |row: usize, col| {
+            let r = &galley.rows[row];
+            egui::vec2(r.pos.x + r.x_offset(CharIndex(col)), r.pos.y + r.height() / 2.0)
+        };
+        let ranges = |a, b| rectangle(&galley, a, b).into_iter().map(range).collect::<Vec<_>>();
+        assert_eq!(ranges(point(0, 1), point(2, 3)), [1..3, 6..6, 8..10]);
+        assert_eq!(ranges(point(2, 3), point(0, 1)), [8..10, 6..6, 1..3]);
+        assert_eq!(ranges(point(0, 1), point(2, 1)), [1..1, 6..6, 8..8]);
+    });
+    out.textures_delta.clear();
 }
 
 #[cfg(test)]
@@ -1577,4 +1757,33 @@ fn headless_expand_selection_grows_by_word_brackets_line_and_file() {
         Some(5..9),
         "character offsets around a multi-byte word"
     );
+}
+
+#[test]
+fn headless_expand_selection_takes_literals_and_complete_arguments() {
+    let text = r#"run(one, nested("a, b", two) + three, last); // context"#;
+    let next = |part: &str| {
+        let start = text.find(part).unwrap();
+        &text[expand_bytes(Some("example.rs"), text, start..start + part.len()).unwrap()]
+    };
+    assert_eq!(next("a, b"), "\"a, b\"");
+    assert_eq!(next("three"), "nested(\"a, b\", two) + three");
+    assert_eq!(next("context"), "// context");
+    let start = text.find("three").unwrap();
+    let virtual_step = expand_bytes(None, text, start..start+5).unwrap();
+    assert_eq!(&text[virtual_step], text);
+}
+
+#[test]
+fn headless_expand_selection_keeps_generic_arguments_together() {
+    for (path, text, word, expected) in [
+        ("a.rs", "run(make::<A, B>(), last);", "make", "make::<A, B>()"),
+        ("a.rs", "run(make::<A, B>(), last);", "B", "make::<A, B>()"),
+        ("a.ts", "run(make<A, B>(), last);", "make", "make<A, B>()"),
+        ("a.rs", "run(x < y, z);", "x", "x < y"),
+    ] {
+        let start = text.find(word).unwrap();
+        let next = expand_bytes(Some(path), text, start..start + word.len()).unwrap();
+        assert_eq!(&text[next], expected);
+    }
 }

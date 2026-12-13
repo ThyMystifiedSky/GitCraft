@@ -186,7 +186,7 @@ mod tests {
             crlf: false,
             syntax: false,
             numbers: true,
-            minimap: false,
+            guides: false, whitespace: Default::default(), sticky: false, minimap: false,
         };
         for split in [false, true] {
             let ctx = egui::Context::default();
@@ -214,6 +214,8 @@ mod tests {
                             false,
                             &(true, Vec::new(), Vec::new()),
                             ComparisonSource {
+                                blame: None,
+                                collapse: false,
                                 texts: [old, new],
                                 unicode: None,
                             },
