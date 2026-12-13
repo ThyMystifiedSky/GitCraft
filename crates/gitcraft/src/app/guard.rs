@@ -40,9 +40,22 @@ pub fn conflict_dirty(c: &ConflictUi) -> bool {
 
 pub fn discard_conflict(c: &mut ConflictUi) {
     c.base = None;
+    // The file can reopen with the same editor id but different output.
+    c.revision += 1;
+    c.find.source_changed();
     c.history = Default::default();
     c.picks.clear();
     c.manual = None;
+}
+
+#[test]
+fn discard_conflict_invalidates_find_for_the_same_editor() {
+    let mut conflict = ConflictUi { manual: Some("changed".into()), revision: 5, ..Default::default() };
+    conflict.find.show();
+    discard_conflict(&mut conflict);
+    assert_eq!(conflict.revision, 6);
+    assert!(conflict.find.open);
+    assert!(conflict.manual.is_none());
 }
 
 fn discard(r: &mut RepoTab) {
