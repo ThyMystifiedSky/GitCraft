@@ -90,6 +90,8 @@ diff-stage-file = Indexer le fichier
 diff-binary = Binaire
 diff-previous-change = Modification précédente
 diff-next-change = Modification suivante
+diff-previous-change-shortcut = Modification précédente ({ $shortcut })
+diff-next-change-shortcut = Modification suivante ({ $shortcut })
 diff-diff-view = Vue diff
 diff-file-view = Vue fichier
 diff-hunk-view = Vue par blocs
@@ -98,7 +100,20 @@ diff-split-view = Vue côte à côte
 diff-diff-display-settings = Réglages d’affichage du diff
 diff-display = Affichage
 diff-word-wrap = Retour à la ligne
-diff-ignore-leading-trailing-whitespace = Ignorer les espaces de début et de fin
+diff-diff-options = Options du diff
+diff-whitespace = Espaces
+diff-show-all-whitespace-changes = Afficher toutes les modifications d’espaces
+diff-ignore-whitespace-at-line-ends = Ignorer les espaces en fin de ligne
+diff-ignore-changes-in-indentation-and-spacing = Ignorer les modifications d’indentation et d’espacement
+diff-ignore-all-whitespace = Ignorer tous les espaces
+diff-line-matching = Correspondance des lignes
+diff-algorithm-git-default = Choix de Git
+diff-algorithm-myers = Myers
+diff-algorithm-minimal = Minimal
+diff-algorithm-patience = Patience
+diff-algorithm-histogram = Histogram
+diff-context-lines = Lignes de contexte
+diff-reset-diff-options = Réinitialiser les options du diff
 diff-preview-the-markdown = Prévisualiser le Markdown
 diff-show-the-markdown-code = Afficher le code Markdown
 diff-find-in-file = Rechercher dans le fichier
@@ -148,6 +163,19 @@ diff-unstage-lines =
         [one] Désindexer { $count } ligne
        *[other] Désindexer { $count } lignes
     }
+diff-stash-lines =
+    { $count ->
+        [one] Remiser { $count } ligne
+       *[other] Remiser { $count } lignes
+    }
+diff-select-all-changes-in-hunk = Sélectionner toutes les modifications du bloc
+diff-clear-line-selection = Effacer la sélection de lignes
+diff-copy-lines =
+    { $count ->
+        [one] Copier { $count } ligne
+       *[other] Copier { $count } lignes
+    }
+diff-copy-hunk = Copier le bloc
 diff-revert-hunk-in-working-tree = Inverser le bloc dans l’arbre de travail
 diff-revert-lines-in-working-tree =
     { $count ->
@@ -208,6 +236,10 @@ diff-use-regular-expression = Utiliser une expression régulière
 diff-invalid-regular-expression = Expression régulière non valide
 diff-no-matches = Aucun résultat
 diff-close-find = Fermer la recherche
+diff-go-to-line-hint = Ligne (1–{ $lines }) ou ligne:colonne
+diff-enter-a-line-from-1-to = Saisissez une ligne de 1 à { $lines }
+diff-close-go-to-line = Fermer Aller à la ligne
+diff-open-a-text-file-to-go-to = Ouvrez un fichier texte pour aller à une ligne
 diff-replace = Remplacer
 diff-show-replacement-controls = Afficher les options de remplacement
 diff-replace-with = Remplacer par
