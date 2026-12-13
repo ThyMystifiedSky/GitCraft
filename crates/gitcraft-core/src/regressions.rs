@@ -3280,3 +3280,21 @@ fn audit_tag_checkout_uses_peeled_commit_despite_same_named_branch() {
     assert!(engine.perform(repo, Action::Undo).ok);
     assert_eq!(current_branch(d), "main");
 }
+
+#[test]
+fn audit_repository_root_preserves_trailing_whitespace() {
+    let folder = tempfile::tempdir().unwrap();
+    let sibling = folder.path().join("repo");
+    let selected = folder.path().join("repo\u{a0}");
+    for dir in [&sibling, &selected] {
+        std::fs::create_dir(dir).unwrap();
+        assert!(git::run(dir, &["init", "-q", "-b", "main"]).ok);
+    }
+    let root = git::repo_root(&selected).unwrap();
+    assert_eq!(root.canonicalize().unwrap(), selected.canonicalize().unwrap());
+    let snapshot = crate::actions::discard_snapshot(&selected, None).unwrap();
+    std::fs::write(sibling.join("other"), "unrelated").unwrap();
+    assert_eq!(snapshot, crate::actions::discard_snapshot(&selected, None).unwrap());
+    std::fs::write(selected.join("work"), "edited").unwrap();
+    assert_ne!(snapshot, crate::actions::discard_snapshot(&selected, None).unwrap());
+}
