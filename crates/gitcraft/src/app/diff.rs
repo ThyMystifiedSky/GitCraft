@@ -1417,7 +1417,7 @@ impl App {
                 })));
             }
         }
-        let revealed_runs = r.diff_ui.hunk_context.runs.clone();
+        let revealed_runs = context.current_runs(c.dark, super::vs_themes::revision());
         let pairs: Vec<HashMap<usize, usize>> = shown.iter().map(|h| textdiff::replacement_lines(&h.lines)).collect();
         let font = FontId::monospace(12.0);
         let compose_emoji = super::fonts::use_emoji_font(ui.ctx());
@@ -1559,7 +1559,7 @@ impl App {
                         let base = if l.kind == DiffLineKind::Meta { c.fg3 } else { c.white(0.85) };
                         let runs = match original(li) {
                             Some(o) => hl.and_then(|h| h.get(&(hi, o))),
-                            None => l.new_no.and_then(|n| revealed_runs.get(&n)),
+                            None => l.new_no.and_then(|n| revealed_runs.as_ref()?.get(&n)),
                         };
                         let mut job = highlight::job(&l.text, runs, base, font.clone(), &marks);
                         layout_hunk_line(&mut job, wrap_width, compose_emoji);
@@ -2435,6 +2435,7 @@ pub(super) fn compare_view(ui: &mut Ui, id: egui::Id, revision: (u64, Matching),
         let left = Rect::from_min_max(pos2((split_x + gutter).min(left_edge), clip.top()), pos2(left_edge, clip.bottom()));
         let right = Rect::from_min_max(pos2((divider + gutter.max(4.0)).min(clip.right()), clip.top()), clip.max);
         let whole = Rect::from_min_max(pos2((clip.left() + gutter).min(clip.right()), clip.top()), clip.max);
+        let selection_color = super::vs_themes::selection().unwrap_or_else(|| ACCENT.gamma_multiply(0.27));
         let selection = [0, 1].map(|side| {
             (split || side == 1).then(|| {
                 let rect = if split { [left, right][side] } else { whole };
@@ -2511,7 +2512,7 @@ pub(super) fn compare_view(ui: &mut Ui, id: egui::Id, revision: (u64, Matching),
                     (side, i)
                 };
                 if let Some(raw) = indices[side].line(source.texts[side], line) {
-                    select.line(&painter, rect, &g, pos, raw, raw.as_ptr().addr() - source.texts[side].as_ptr().addr(), side, ACCENT);
+                    select.line(&painter, rect, &g, pos, raw, raw.as_ptr().addr() - source.texts[side].as_ptr().addr(), side, selection_color);
                 }
             }
             painter.galley(pos, g.clone(), c.fg);
@@ -3169,6 +3170,7 @@ fn file_lines(ui: &mut Ui, file: &str, text: &str, wrap: bool, dark: bool, prefs
         let (_, _) = ui.allocate_exact_size(vec2(width, total.max(viewport.height())), Sense::hover());
         let clip = ui.clip_rect();
         let select_rect = Rect::from_min_max(pos2((clip.left() + gutter).min(clip.right()), clip.top()), clip.max);
+        let selection_color = super::vs_themes::selection().unwrap_or_else(|| ACCENT.gamma_multiply(0.27));
         let mut selection = PreviewSelection::new(ui, id.with("selection"), select_rect, revision, [text, text], 1);
         let origin = ui.min_rect().min;
         let onscreen = if let Some(tops) = &tops {
@@ -3221,7 +3223,7 @@ fn file_lines(ui: &mut Ui, file: &str, text: &str, wrap: bool, dark: bool, prefs
             let pos = pos2(origin.x + gutter + 8.0, top);
             let row_rect = Rect::from_min_max(pos2(origin.x + gutter, y), pos2(origin.x + width, y + row_top(row + 1) - row_top(row)));
             let painter = ui.painter().with_clip_rect(row_rect.intersect(ui.clip_rect()));
-            selection.line(&painter, row_rect, &g, pos, line, line.as_ptr().addr() - text.as_ptr().addr(), 1, ACCENT);
+            selection.line(&painter, row_rect, &g, pos, line, line.as_ptr().addr() - text.as_ptr().addr(), 1, selection_color);
             ui.painter().galley(pos, g.clone(), c.fg);
             if let Some(label) = view.blame.and_then(|rows| rows.get(i)) {
                 inline_blame::paint(ui, &painter, label, pos.x + g.size().x, y + height / 2.0);

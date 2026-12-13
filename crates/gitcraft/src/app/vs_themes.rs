@@ -55,10 +55,23 @@ pub(super) fn selection() -> Option<Color32> {
 }
 
 impl Active {
+    fn clear_window(&mut self) -> bool {
+        let changed = self.palette.is_some() || self.selection.is_some();
+        self.palette = None;
+        self.selection = None;
+        changed
+    }
+
     fn new(data: Loaded, dark: bool, window: bool) -> Self {
         let color = |key: &str| {
             data.colors
                 .get(key)
+                .copied()
+                .or(match key {
+                    "editor.background" => data.syntax.settings.background,
+                    "editor.selectionBackground" => data.syntax.settings.selection,
+                    _ => None,
+                })
                 .map(|c| Color32::from_rgba_unmultiplied(c.r, c.g, c.b, c.a))
         };
         let selection = window
@@ -122,6 +135,18 @@ impl App {
             .is_some_and(|(key, w)| *key == id && *w == window)
         {
             return;
+        }
+        // Restore native window colors even if the syntax reload stalls.
+        if !window {
+            let changed = ACTIVE
+                .write()
+                .unwrap_or_else(|e| e.into_inner())
+                .as_mut()
+                .is_some_and(Active::clear_window);
+            if changed {
+                theme::refresh(&self.ctx);
+                self.ctx.request_repaint();
+            }
         }
         self.vs_themes.version += 1;
         let version = self.vs_themes.version;

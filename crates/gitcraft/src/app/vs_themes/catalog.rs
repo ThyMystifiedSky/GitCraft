@@ -129,7 +129,12 @@ fn discover(roots: Vec<PathBuf>) -> Vec<Entry> {
                 let Some(path) = relative_file(&root, &root, relative) else {
                     continue;
                 };
-                let id = format!("{publisher}.{name}/{relative}");
+                // Bind the preference to the canonical installation and file. A
+                // different extension root cannot claim the saved manifest identity.
+                let Ok(id) = serde_json::to_string(&(&root, &path, publisher, name, relative))
+                else {
+                    continue;
+                };
                 let raw = item["label"]
                     .as_str()
                     .or_else(|| item["id"].as_str())
@@ -153,6 +158,13 @@ fn discover(roots: Vec<PathBuf>) -> Vec<Entry> {
     }
     let mut items: Vec<_> = found.into_values().collect();
     items.sort_by_cached_key(|entry| entry.label.to_lowercase());
+    for group in items.chunk_by_mut(|left, right| left.label.eq_ignore_ascii_case(&right.label)) {
+        if group.len() > 1 {
+            for entry in group {
+                entry.label = format!("{}  ·  {}", entry.label, entry.path.display());
+            }
+        }
+    }
     items
 }
 
@@ -282,7 +294,15 @@ impl Entry {
         for (path, data) in chain.into_iter().rev() {
             if let Some(colors) = data["colors"].as_object() {
                 for (key, value) in colors {
-                    if let Some(c) = color(value) {
+                    if value.as_str() == Some("default") {
+                        result.colors.remove(key);
+                        match key.as_str() {
+                            "editor.foreground" => result.syntax.settings.foreground = None,
+                            "editor.background" => result.syntax.settings.background = None,
+                            "editor.selectionBackground" => result.syntax.settings.selection = None,
+                            _ => {}
+                        }
+                    } else if let Some(c) = color(value) {
                         if key == "editor.foreground" {
                             result.syntax.settings.foreground = Some(c);
                         }
@@ -410,6 +430,57 @@ mod tests {
     }
 
     #[test]
+    fn duplicate_installations_and_explicit_resets() {
+        let dir = tempfile::tempdir().unwrap();
+        let roots = [dir.path().join("user"), dir.path().join("system")];
+        for base in &roots {
+            let folder = base.join("example");
+            fs::create_dir_all(&folder).unwrap();
+            fs::write(
+                folder.join("package.json"),
+                r#"{"publisher":"a","name":"b","contributes":{"themes":[{"path":"theme.json"}]}}"#,
+            )
+            .unwrap();
+            fs::write(folder.join("base.json"), r##"{"colors":{"editor.background":"#123","editor.foreground":"#456","editor.selectionBackground":"#abcf","sideBar.background":"#abc"}}"##).unwrap();
+            fs::write(folder.join("theme.json"), r#"{"include":"base.json","colors":{"editor.background":"default","editor.foreground":"default","editor.selectionBackground":"default"}}"#).unwrap();
+        }
+        let saved = discover(vec![roots[1].clone()]).pop().unwrap();
+        let entries = discover(roots.to_vec());
+        assert_eq!(entries.len(), 2);
+        assert_ne!(entries[0].label, entries[1].label);
+        assert_eq!(
+            entries.iter().find(|e| e.id == saved.id).unwrap().path,
+            saved.path
+        );
+        assert!(
+            discover(vec![roots[0].clone()])
+                .iter()
+                .all(|e| e.id != saved.id)
+        );
+        let loaded = saved.load().unwrap();
+        assert_eq!(loaded.colors.len(), 1);
+        assert_eq!(loaded.syntax.settings.foreground, Some(Color::WHITE));
+        assert!(loaded.colors.contains_key("sideBar.background"));
+    }
+
+    #[test]
+    fn plist_window_colors_and_opt_out() {
+        let mut data = Loaded::default();
+        data.syntax.settings.background = Some(Color::BLACK);
+        data.syntax.settings.selection = Some(Color {
+            a: 128,
+            ..Color::WHITE
+        });
+        let mut active = super::super::Active::new(data, true, true);
+        assert_eq!(active.palette.unwrap().app, egui::Color32::BLACK);
+        assert_eq!(active.selection.unwrap().a(), 128);
+        assert!(active.clear_window());
+        assert!(active.selection.is_none() && active.palette.is_none());
+        assert!(!active.clear_window());
+        assert_eq!(active.syntax.settings.background, Some(Color::BLACK));
+    }
+
+    #[test]
     fn missing_installations_cycles_and_unrelated_files_are_ignored() {
         let dir = tempfile::tempdir().unwrap();
         assert!(discover(vec![dir.path().join("absent")]).is_empty());
@@ -443,7 +514,7 @@ mod tests {
         eprintln!("found {} installed themes", entries.len());
         let entry = entries
             .iter()
-            .find(|item| item.id.ends_with("/themes/dark_plus.json"))
+            .find(|item| item.path.ends_with("themes/dark_plus.json"))
             .unwrap();
         let theme = entry.load().unwrap();
         assert!(!theme.syntax.scopes.is_empty() && theme.colors.contains_key("editor.background"));
