@@ -792,14 +792,18 @@ fn opens_block(file: &str, line: &str) -> bool {
         for (byte, ch) in code.char_indices() {
             if escaped {
                 escaped = false;
-            } else if ch == '\\' {
+            } else if ch == '\\' && !((shell || yaml) && quote == Some('\'')) {
                 escaped = true;
             } else if quote == Some(ch) {
                 quote = None;
             } else if quote.is_none() {
-                if matches!(ch, '\'' | '"') {
+                let previous = code.as_bytes().get(byte.wrapping_sub(1)).copied();
+                let boundary = previous.is_none_or(|b| b.is_ascii_whitespace());
+                let quoted_key = boundary || matches!(previous, Some(b'[' | b'{' | b',' | b':'));
+                if matches!(ch, '\'' | '"') && (!yaml || quoted_key) {
                     quote = Some(ch);
-                } else if ch == '#' {
+                } else if ch == '#' && (boundary || (!shell && !yaml)
+                    || (shell && matches!(previous, Some(b';' | b'|' | b'&' | b'(' | b')' | b'<' | b'>')))) {
                     code = code[..byte].trim_end();
                     break;
                 }
@@ -838,6 +842,13 @@ fn enter_uses_the_language_of_the_current_line() {
     assert!(opens_block("a.yaml", "description: |"));
     assert!(opens_block("a.rb", "items.each do |item|"));
     assert!(opens_block("a.sh", "if true; then # comment"));
+    assert!(opens_block("a.sh", r"printf '%s' '\' && {"));
+    assert!(opens_block("a.sh", "if [ $# -gt 0 ]; then"));
+    assert!(!opens_block("a.sh", "echo x;# then"));
+    assert!(opens_block("a.yaml", "don't:"));
+    assert!(opens_block("a.yaml", "\"don't\":"));
+    assert!(opens_block("a.yaml", "key#id:"));
+    assert!(!opens_block("a.yaml", "'unfinished:"));
 }
 
 fn replacement(
