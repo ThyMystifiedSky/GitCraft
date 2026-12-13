@@ -10,6 +10,7 @@ pub struct Outline {
     pending: Option<(FileRevision, mpsc::Receiver<Vec<Symbol>>)>,
     ready: Option<(FileRevision, Vec<Symbol>)>,
     filtered: Vec<usize>,
+    filtered_query: Option<String>,
 }
 
 struct Symbol {
@@ -35,14 +36,17 @@ fn collect(file: &str, text: &str) -> Vec<Symbol> {
             continue;
         }
         if md {
-            if let Some(marker) = ["\x60\x60\x60", "~~~"]
-                .into_iter()
-                .find(|marker| s.starts_with(marker))
-            {
-                if fence == Some(marker) {
-                    fence = None;
-                } else if fence.is_none() {
-                    fence = Some(marker);
+            if let Some(marker @ ('~' | '\x60')) = s.chars().next() {
+                let rest = s.trim_start_matches(marker);
+                let count = s.len() - rest.len();
+                match fence {
+                    Some((open, width)) if marker == open && count >= width && rest.is_empty() => {
+                        fence = None
+                    }
+                    None if count >= 3 && (marker != '\x60' || !rest.contains(marker)) => {
+                        fence = Some((marker, count))
+                    }
+                    _ => {}
                 }
                 continue;
             }
@@ -80,19 +84,17 @@ impl Outline {
         if !self.open {
             return None;
         }
-        let mut changed = ui
-            .add(
-                egui::TextEdit::singleline(&mut self.query)
-                    .hint_text(tr!("diff-filter-symbols"))
-                    .char_limit(128),
-            )
-            .changed();
+        ui.add(
+            egui::TextEdit::singleline(&mut self.query)
+                .hint_text(tr!("diff-filter-symbols"))
+                .char_limit(128),
+        );
         if let Some((key, rx)) = &self.pending {
             match rx.try_recv() {
                 Ok(symbols) => {
                     if *key == revision {
                         self.ready = Some((revision, symbols));
-                        changed = true;
+                        self.filtered_query = None;
                     }
                     self.pending = None;
                 }
@@ -114,7 +116,8 @@ impl Outline {
             ui.spinner();
             return None;
         };
-        if changed {
+        if self.filtered_query.as_ref() != Some(&self.query) {
+            self.filtered_query = Some(self.query.clone());
             let query = self.query.to_lowercase();
             self.filtered = symbols
                 .iter()
@@ -141,9 +144,13 @@ impl Outline {
                         let symbol = &symbols[index];
                         if ui
                             .add(
-                                egui::Button::new(tr!("diff-outline-entry", line = symbol.line + 1, label = symbol.label.as_str()))
-                                    .truncate()
-                                    .frame(false),
+                                egui::Button::new(tr!(
+                                    "diff-outline-entry",
+                                    line = symbol.line + 1,
+                                    label = symbol.label.as_str()
+                                ))
+                                .truncate()
+                                .frame(false),
                             )
                             .clicked()
                         {
@@ -159,6 +166,40 @@ impl Outline {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn outline_collects_only_headings_after_complete_closing_fences() {
+        let text =
+            "~~~~markdown\n~~~\n## Example\n~~~~ trailing\n## Still hidden\n~~~~~\n## Real\n";
+        let symbols = collect("page.md", text);
+        assert_eq!(symbols.len(), 1);
+        assert_eq!(symbols[0].label, "## Real");
+    }
+
+    #[test]
+    fn headless_outline_rechecks_filter_after_returning_to_cached_revision() {
+        let ctx = egui::Context::default();
+        let (tx, rx) = mpsc::channel();
+        let base = (1, None);
+        let draft = (1, Some(1));
+        let text = "fn first() {}\nfn second() {}\n";
+        let mut outline = Outline {
+            open: true,
+            ready: Some((base, collect("a.rs", text))),
+            pending: Some((draft, rx)),
+            query: "first".into(),
+            ..Default::default()
+        };
+        for (revision, query) in [(base, "first"), (draft, "second"), (base, "second")] {
+            outline.query = query.into();
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                outline.show(ui, "a.rs", text, revision);
+            });
+            out.textures_delta.clear();
+        }
+        drop(tx);
+        assert_eq!(outline.filtered, [1]);
+    }
+
     #[test]
     fn outline_collects_declarations_in_source_order() {
         let text = "// fn skipped()\r\npub(crate) async fn greet() {\r\n  return greet()\r\n}\r\nclass Other {\n  public void Work() {\n  }\n}\n";
