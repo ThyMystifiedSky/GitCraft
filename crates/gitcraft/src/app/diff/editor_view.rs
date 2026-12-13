@@ -179,6 +179,8 @@ fn show_file_editor(
             reveal,
             FileLines {
                 jump: file.jump,
+                added: file.changed,
+                scroll: file.scroll,
                 jump_column: d.go_to.take_cursor().map(|(_, column)| column),
                 folds: Some(&mut d.folds),
                 ..Default::default()
@@ -232,7 +234,7 @@ pub(super) fn edit_comparison(
     comparison: Option<&Comparison>,
     previous: Option<&Comparison>,
     hl: &(bool, Vec<Runs>, Vec<Runs>),
-    old_unicode: Option<&Report>,
+    reports: Option<&super::ComparisonUnicode>,
     mut file: FileEditor<'_>,
     d: &mut DiffUi,
     nav: (bool, bool),
@@ -296,13 +298,24 @@ pub(super) fn edit_comparison(
                 ..file
             },
             false,
-            old_unicode,
+            reports.map(|pair| pair[0].as_ref()),
         );
         return;
     }
 
     // Keep the last alignment while the background comparison catches up with typing.
     let scroll_comparison = comparison.or(previous);
+    let read_only = !file.editable;
+    let (search_original, reveal) = if read_only && d.find.open {
+        ui.horizontal(|ui| {
+            let before = d.find_original;
+            ui.selectable_value(&mut d.find_original, false, tr!("diff-find-in-modified"));
+            ui.selectable_value(&mut d.find_original, true, tr!("diff-find-in-original"));
+            if before != d.find_original { d.find.source_changed(); }
+        });
+        let text = if d.find_original { original } else { d.draft.as_deref().unwrap_or(file.base) };
+        (d.find_original, d.find.bar(ui, text, (file.generation, d.draft.as_ref().map(|_| d.edits))))
+    } else { (false, false) };
     let full = ui.available_rect_before_wrap();
     let (rect, overview) = split_view::reserve_ruler(full);
     let x = rect.left() + rect.width() * split_ratio(ui, id, rect);
@@ -328,7 +341,7 @@ pub(super) fn edit_comparison(
 
     // Retain the exactly aligned rows used for small unwrapped edits. Large or wrapped
     // documents stay in their own layouts and scroll together by corresponding logical line.
-    let aligned = !file.wrap
+    let aligned = !read_only && !file.wrap
         && !d.folds.has_collapsed()
         && d.draft
             .as_deref()
@@ -370,10 +383,12 @@ pub(super) fn edit_comparison(
         file.prefs,
         d.editor,
         (file.generation, None),
-        None,
-        false,
+        d.find.hit().filter(|_| search_original),
+        search_original && reveal,
         FileLines {
             removed,
+            added: &[],
+            report: reports.map(|pair| &pair[0]),
             aligned: aligned.then_some(rows.as_slice()),
             jump: old_jump,
             jump_column: None,
@@ -384,7 +399,21 @@ pub(super) fn edit_comparison(
     );
     // Split view has its own overview ruler, aligned or not, so its panes get no minimap.
     let split_prefs = EditorPrefs { minimap: false, ..file.prefs.clone() };
-    let new_pane = show_file_editor(
+    let new_pane = if read_only {
+        file_lines(
+            &mut modified, file.file, d.draft.as_deref().unwrap_or(file.base),
+            file.wrap, file.dark, &split_prefs, d.editor,
+            (file.generation, d.draft.as_ref().map(|_| d.edits)),
+            d.find.hit().filter(|_| !search_original), !search_original && reveal,
+            FileLines {
+                added, jump: file.jump, scroll: new_pending,
+                report: reports.filter(|_| d.draft.is_none()).map(|pair| &pair[1]),
+                row_height: Some(editor_line_height(&file.prefs.font)),
+                ..Default::default()
+            },
+        )
+    } else {
+        show_file_editor(
         &mut modified,
         d,
         FileEditor {
@@ -397,7 +426,8 @@ pub(super) fn edit_comparison(
         },
         !aligned,
         None,
-    );
+        )
+    };
     let panes = [&old_pane, &new_pane];
     let layout = id.with((
         (
@@ -414,6 +444,8 @@ pub(super) fn edit_comparison(
             right.width().to_bits(),
             ui.pixels_per_point().to_bits(),
         ],
+        // Synchronizing again lines the follower up with the pane in front at once.
+        d.split_unsynced,
     ));
     let preferred = usize::from(old_jump.is_some() || !ui.rect_contains_pointer(left));
     let map = |from: usize, to: usize, y: f32| {
@@ -432,7 +464,11 @@ pub(super) fn edit_comparison(
             },
         )
     };
-    if sync.update(panes, layout, preferred, map) {
+    // Unsynchronized, each pane keeps its own place (the follower is mapped to where it is);
+    // jumps to a change and ruler clicks still move both.
+    let unsynced = d.split_unsynced;
+    let follow = |from: usize, to: usize, y: f32| if unsynced { panes[to].scroll.top } else { map(from, to, y) };
+    if sync.update(panes, layout, preferred, follow) {
         ui.ctx().request_repaint();
     }
     if let Some(cmp) = comparison {
@@ -1169,6 +1205,21 @@ fn editor(
             if !folded {
                 d.cursors.pointer(ui, &mut out, cursor_before);
             }
+            // Ctrl+click (Cmd+click) opens the web address under the pointer.
+            if let Some(pointer) = out.response.hover_pos()
+                && ui.input(|input| input.modifiers.command)
+                && let Some(link) = super::links::at(&out.galley, (pointer - out.galley_pos).to_pos2())
+            {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                for rect in &link.rects {
+                    let rect = rect.translate(out.galley_pos.to_vec2());
+                    ui.painter().hline(rect.x_range(), rect.bottom() - 1.0, Stroke::new(1.0, ACCENT));
+                }
+                if out.response.clicked() {
+                    d.follow_link = Some(link.url);
+                    ui.ctx().request_repaint();
+                }
+            }
             d.cursors.paint(
                 ui,
                 &out,
@@ -1855,11 +1906,18 @@ mod editor_tests {
     #[test]
     fn headless_large_split_scrolls_both_ways_with_wrapping_and_ruler_navigation() {
         for wrap in [false, true] {
-            check_large_split_scroll(wrap);
+            check_large_split_scroll(wrap, false);
         }
     }
 
-    fn check_large_split_scroll(wrap: bool) {
+    #[test]
+    fn headless_unsynchronized_split_panes_scroll_on_their_own_until_synchronized_again() {
+        check_large_split_scroll(false, true);
+    }
+
+    /// With `unsynced_check`, the old pane scrolls alone while synchronized scrolling is off,
+    /// and the new pane catches up once it is on again.
+    fn check_large_split_scroll(wrap: bool, unsynced_check: bool) {
         use super::{Sync, edit_comparison, pos2, vec2};
         use egui::{Event, Key, Modifiers, PointerButton, RawInput};
         let ctx = egui::Context::default();
@@ -1871,10 +1929,11 @@ mod editor_tests {
         let base = format!("{heading}{}{common}", "// added line\n".repeat(5));
         assert!(base.len() > super::VIRTUAL_PREVIEW_THRESHOLD);
         let comparison = crate::app::textdiff::compare(&old, &base, false);
-        let mut draft = DiffUi {
+        let draft = std::cell::RefCell::new(DiffUi {
             editor: 82,
+            split_unsynced: unsynced_check,
             ..Default::default()
-        };
+        });
         let id = egui::Id::unique("large_split");
         let prefs = EditorPrefs {
             font: egui::FontId::monospace(12.0),
@@ -1924,7 +1983,7 @@ mod editor_tests {
                             scroll: None,
                             spacers: false,
                         },
-                        &mut draft,
+                        &mut draft.borrow_mut(),
                         (false, false),
                     );
                 },
@@ -1956,16 +2015,25 @@ mod editor_tests {
         };
         run(wheel(115.0, -2300.0));
         let after_old = settle(&mut run);
-        assert!(
+        if unsynced_check {
+            assert!(after_old[0] > 900.0 && after_old[1] == 0.0, "only the old pane scrolls: {after_old:?}");
+            draft.borrow_mut().split_unsynced = false;
+            let synchronized = settle(&mut run);
+            assert!(synchronized[0] == after_old[0] && synchronized[1] > 400.0, "the new pane catches up: {synchronized:?}");
+        }
+        assert!(unsynced_check ||
             after_old[0] > 900.0 && after_old[1] > 400.0,
             "old to new: {after_old:?}"
         );
-        if !wrap {
+        if !wrap && !unsynced_check {
             let expected = 43.0 * super::editor_line_height(&prefs.font);
             assert!(
                 (after_old[0] - after_old[1] - expected).abs() < 5.0,
                 "{after_old:?}"
             );
+        }
+        if unsynced_check {
+            return;
         }
         run(wheel(570.0, -1100.0));
         let after_new = settle(&mut run);
@@ -2015,7 +2083,7 @@ mod editor_tests {
         }]);
         assert_eq!(run(vec![]), [0.0; 2]);
         assert!(
-            draft.draft.is_none(),
+            draft.borrow().draft.is_none(),
             "navigation never edits the working text"
         );
     }
@@ -2835,4 +2903,75 @@ fn headless_split_view_has_no_minimap_even_when_its_rows_are_aligned() {
         output.textures_delta.clear();
     }
     assert!(ctx.read_response(map_id).is_none(), "Split view keeps its overview ruler instead");
+}
+
+#[cfg(test)]
+#[test]
+fn headless_ctrl_click_on_a_web_address_follows_it() {
+    use egui::{Event, Modifiers, PointerButton, RawInput};
+    let ctx = egui::Context::default();
+    let text = "https://example.com/docs and more text\nplain line\n";
+    let mut draft = DiffUi::default();
+    let id = editor_id(draft.editor);
+    let prefs = EditorPrefs {
+        font: egui::FontId::monospace(12.0),
+        tab: 4,
+        crlf: false,
+        syntax: true,
+        numbers: true,
+        hard_tabs: false, guides: false, whitespace: Default::default(), minimap: false,
+    };
+    let run = |draft: &mut DiffUi, modifiers: Modifiers, events: Vec<Event>| {
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(900.0, 600.0))),
+                events: std::iter::once(Event::ModifiersChanged(modifiers)).chain(events).collect(),
+                ..Default::default()
+            },
+            |ui| {
+                file_editor(
+                    ui,
+                    draft,
+                    FileEditor {
+                        file: "notes.txt",
+                        base: text,
+                        generation: 1,
+                        wrap: false,
+                        dark: true,
+                        prefs: &prefs,
+                        editable: false,
+                        changed: &[],
+                        removed: &[],
+                        old_runs: &[],
+                        jump: None,
+                        scroll: None,
+                        spacers: false,
+                    },
+                );
+            },
+        );
+        output.textures_delta.clear();
+        output.platform_output.cursor_icon
+    };
+    run(&mut draft, Modifiers::NONE, vec![]);
+    let area = ctx.read_response(id).expect("the editor is shown").rect;
+    let on_link = area.min + vec2(40.0, 6.0);
+    let on_plain = area.min + vec2(40.0, 6.0 + editor_line_height(&prefs.font));
+    let click = |pos, modifiers| {
+        vec![
+            Event::PointerMoved(pos),
+            Event::PointerButton { pos, button: PointerButton::Primary, pressed: true, modifiers },
+            Event::PointerButton { pos, button: PointerButton::Primary, pressed: false, modifiers },
+        ]
+    };
+    // Without Ctrl, a click only places the caret.
+    run(&mut draft, Modifiers::NONE, click(on_link, Modifiers::NONE));
+    assert_eq!(draft.follow_link, None);
+    let ctrl = Modifiers::COMMAND;
+    let icon = run(&mut draft, ctrl, vec![Event::PointerMoved(on_link)]);
+    assert_eq!(icon, egui::CursorIcon::PointingHand, "a hand over the link with Ctrl held");
+    run(&mut draft, ctrl, click(on_plain, ctrl));
+    assert_eq!(draft.follow_link, None, "no link on the plain line");
+    run(&mut draft, ctrl, click(on_link, ctrl));
+    assert_eq!(draft.follow_link.as_deref(), Some("https://example.com/docs"));
 }
