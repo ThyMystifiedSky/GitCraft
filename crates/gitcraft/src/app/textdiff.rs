@@ -730,8 +730,16 @@ fn character_marks_keep_combining_sequences_intact() {
     let text = "let abc = 'e\u{301}';";
     let marks=changed_words(text,"let adc = 'a';",true).unwrap();
     assert_eq!(marks.into_iter().map(|r| &text[r]).collect::<Vec<_>>(),["b","e\u{301}"]);
-    let long="x ".repeat(55);
-    let a=format!("{long}before");
-    let b=format!("{long}after");
-    assert_eq!(changed_words(&a,&b,true),changed_words(&a,&b,false));
+}
+
+#[test]
+fn character_marks_fall_back_to_word_marks_beyond_the_grapheme_limit() {
+    // Exceed 100 graphemes but stay below the word-token budget.
+    let prefix = "word ".repeat(25);
+    let a = format!("{prefix}before");
+    let b = format!("{prefix}after");
+    let words = changed_words(&a, &b, false).expect("word marks fit within the budget");
+    assert_eq!(words.len(), 1);
+    assert_eq!(&a[words[0].clone()], "before");
+    assert_eq!(changed_words(&a, &b, true), Some(words));
 }
