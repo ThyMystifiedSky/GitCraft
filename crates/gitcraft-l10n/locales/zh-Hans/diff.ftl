@@ -39,6 +39,17 @@ diff-line-endings = 换行符
 diff-keep-normal-save-behavior = 保持常规保存方式
 diff-convert-all-to-lf = 全部转换为 LF
 diff-convert-all-to-crlf = 全部转换为 CRLF
+# $old and $new are crlf, lf or mixed: the line breaks before and after.
+diff-only-the-line-endings-changed =
+    仅换行符发生了变化，从 { $old ->
+        [crlf] CRLF
+        [lf] LF
+       *[mixed] CRLF 与 LF 混合
+    } 变为 { $new ->
+        [crlf] CRLF
+        [lf] LF
+       *[mixed] CRLF 与 LF 混合
+    }。所有行均显示为未更改。
 diff-preview = 预览
 diff-review-file-format = 审阅文件格式
 diff-file-format-preview-unavailable = 文件格式预览不可用
@@ -70,6 +81,8 @@ diff-stage-file = 暂存文件
 diff-binary = 二进制
 diff-previous-change = 上一处更改
 diff-next-change = 下一处更改
+diff-previous-change-shortcut = 上一处更改（{ $shortcut }）
+diff-next-change-shortcut = 下一处更改（{ $shortcut }）
 diff-diff-view = 差异视图
 diff-file-view = 文件视图
 diff-hunk-view = 代码块视图
@@ -78,7 +91,20 @@ diff-split-view = 分栏视图
 diff-diff-display-settings = 差异显示设置
 diff-display = 显示
 diff-word-wrap = 自动换行
-diff-ignore-leading-trailing-whitespace = 忽略首尾空白
+diff-diff-options = 差异选项
+diff-whitespace = 空白
+diff-show-all-whitespace-changes = 显示所有空白更改
+diff-ignore-whitespace-at-line-ends = 忽略行尾空白
+diff-ignore-changes-in-indentation-and-spacing = 忽略缩进和间距更改
+diff-ignore-all-whitespace = 忽略所有空白
+diff-line-matching = 行匹配
+diff-algorithm-git-default = Git 默认
+diff-algorithm-myers = Myers
+diff-algorithm-minimal = 最小
+diff-algorithm-patience = Patience
+diff-algorithm-histogram = Histogram
+diff-context-lines = 上下文行数
+diff-reset-diff-options = 重置差异选项
 diff-preview-the-markdown = 预览 Markdown
 diff-show-the-markdown-code = 显示 Markdown 源码
 diff-find-in-file = 在文件中查找
@@ -108,6 +134,8 @@ diff-find-in-original = 在原始版本中查找
 diff-comparing = 正在比较…
 diff-loading-diff = 正在加载差异…
 diff-no-text-changes-to-show = 没有可显示的文本更改。
+diff-show-unchanged-lines-above = 在上方多显示 { $count } 行未更改的内容
+diff-show-unchanged-lines-below = 多显示 { $count } 行未更改的内容
 diff-stage-hunk = 暂存代码块
 diff-stage-lines = 暂存 { $count } 行
 diff-discard-hunk = 丢弃代码块
@@ -116,6 +144,11 @@ diff-stash-hunk = 贮藏代码块
 diff-stash-selected-lines = 贮藏所选行
 diff-unstage-hunk = 取消暂存代码块
 diff-unstage-lines = 取消暂存 { $count } 行
+diff-stash-lines = 贮藏 { $count } 行
+diff-select-all-changes-in-hunk = 选择此代码块中的所有更改
+diff-clear-line-selection = 清除行选择
+diff-copy-lines = 复制 { $count } 行
+diff-copy-hunk = 复制代码块
 diff-revert-hunk-in-working-tree = 在工作树中还原代码块
 diff-revert-lines-in-working-tree = 在工作树中还原 { $count } 行
 diff-apply-the-inverse-of-this-hunk = 将此代码块的反向更改应用到工作目录
@@ -144,6 +177,7 @@ diff-loading-image = 正在加载图像…
 diff-could-not-preview-this-image = 无法预览此图像
 
 diff-json-syntax-error = JSON 语法错误。{ $error }
+diff-synchronize-scrolling = 同步滚动
 diff-resize-comparison-panes = 调整比较窗格大小
 diff-original = 原始
 diff-modified = 修改后
@@ -162,6 +196,10 @@ diff-use-regular-expression = 使用正则表达式
 diff-invalid-regular-expression = 正则表达式无效
 diff-no-matches = 无匹配项
 diff-close-find = 关闭查找
+diff-go-to-line-hint = 行（1–{ $lines }）或 行:列
+diff-enter-a-line-from-1-to = 请输入 1 到 { $lines } 之间的行号
+diff-close-go-to-line = 关闭转到行
+diff-open-a-text-file-to-go-to = 打开文本文件后才能转到行
 diff-replace = 替换
 diff-show-replacement-controls = 显示替换选项
 diff-replace-with = 替换为

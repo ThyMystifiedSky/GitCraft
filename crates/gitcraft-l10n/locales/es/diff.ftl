@@ -43,6 +43,17 @@ diff-line-endings = Finales de línea
 diff-keep-normal-save-behavior = Guardar como siempre
 diff-convert-all-to-lf = Convertir todo a LF
 diff-convert-all-to-crlf = Convertir todo a CRLF
+# $old and $new are crlf, lf or mixed: the line breaks before and after.
+diff-only-the-line-endings-changed =
+    Solo cambiaron los finales de línea, de { $old ->
+        [crlf] CRLF
+        [lf] LF
+       *[mixed] CRLF y LF mezclados
+    } a { $new ->
+        [crlf] CRLF
+        [lf] LF
+       *[mixed] CRLF y LF mezclados
+    }. Todas las líneas se muestran sin cambios.
 diff-preview = Vista previa
 diff-review-file-format = Revisar el formato del archivo
 diff-file-format-preview-unavailable = Vista previa del formato del archivo no disponible
@@ -79,6 +90,8 @@ diff-stage-file = Preparar archivo
 diff-binary = Binario
 diff-previous-change = Cambio anterior
 diff-next-change = Cambio siguiente
+diff-previous-change-shortcut = Cambio anterior ({ $shortcut })
+diff-next-change-shortcut = Cambio siguiente ({ $shortcut })
 diff-diff-view = Vista de diff
 diff-file-view = Vista de archivo
 diff-hunk-view = Vista por fragmentos
@@ -87,7 +100,20 @@ diff-split-view = Vista dividida
 diff-diff-display-settings = Opciones de visualización del diff
 diff-display = Visualización
 diff-word-wrap = Ajuste de línea
-diff-ignore-leading-trailing-whitespace = Ignorar espacios al principio y al final
+diff-diff-options = Opciones del diff
+diff-whitespace = Espacios en blanco
+diff-show-all-whitespace-changes = Mostrar todos los cambios de espacios
+diff-ignore-whitespace-at-line-ends = Ignorar espacios al final de las líneas
+diff-ignore-changes-in-indentation-and-spacing = Ignorar cambios de sangría y espaciado
+diff-ignore-all-whitespace = Ignorar todos los espacios
+diff-line-matching = Correspondencia de líneas
+diff-algorithm-git-default = Predeterminado de Git
+diff-algorithm-myers = Myers
+diff-algorithm-minimal = Mínimo
+diff-algorithm-patience = Patience
+diff-algorithm-histogram = Histogram
+diff-context-lines = Líneas de contexto
+diff-reset-diff-options = Restablecer opciones del diff
 diff-preview-the-markdown = Previsualizar el Markdown
 diff-show-the-markdown-code = Mostrar el código Markdown
 diff-find-in-file = Buscar en el archivo
@@ -117,6 +143,16 @@ diff-find-in-original = Buscar en el original
 diff-comparing = Comparando…
 diff-loading-diff = Cargando diff…
 diff-no-text-changes-to-show = No hay cambios de texto que mostrar.
+diff-show-unchanged-lines-above =
+    { $count ->
+        [one] Mostrar 1 línea más sin cambios arriba
+       *[other] Mostrar { $count } líneas más sin cambios arriba
+    }
+diff-show-unchanged-lines-below =
+    { $count ->
+        [one] Mostrar 1 línea más sin cambios
+       *[other] Mostrar { $count } líneas más sin cambios
+    }
 diff-stage-hunk = Preparar fragmento
 diff-stage-lines =
     { $count ->
@@ -137,6 +173,19 @@ diff-unstage-lines =
         [one] Retirar { $count } línea
        *[other] Retirar { $count } líneas
     }
+diff-stash-lines =
+    { $count ->
+        [one] Guardar { $count } línea en un stash
+       *[other] Guardar { $count } líneas en un stash
+    }
+diff-select-all-changes-in-hunk = Seleccionar todos los cambios del fragmento
+diff-clear-line-selection = Borrar la selección de líneas
+diff-copy-lines =
+    { $count ->
+        [one] Copiar { $count } línea
+       *[other] Copiar { $count } líneas
+    }
+diff-copy-hunk = Copiar fragmento
 diff-revert-hunk-in-working-tree = Revertir fragmento en el árbol de trabajo
 diff-revert-lines-in-working-tree =
     { $count ->
@@ -171,6 +220,7 @@ diff-no-image = Sin imagen
 diff-loading-image = Cargando imagen…
 diff-could-not-preview-this-image = No se pudo previsualizar esta imagen
 diff-json-syntax-error = Error de sintaxis JSON. { $error }
+diff-synchronize-scrolling = Sincronizar el desplazamiento
 diff-resize-comparison-panes = Cambiar el tamaño de los paneles de comparación
 diff-original = Original
 diff-modified = Modificado
@@ -188,6 +238,10 @@ diff-use-regular-expression = Usar expresión regular
 diff-invalid-regular-expression = Expresión regular no válida
 diff-no-matches = Sin coincidencias
 diff-close-find = Cerrar la búsqueda
+diff-go-to-line-hint = Línea (1–{ $lines }) o línea:columna
+diff-enter-a-line-from-1-to = Escribe una línea del 1 al { $lines }
+diff-close-go-to-line = Cerrar Ir a la línea
+diff-open-a-text-file-to-go-to = Abre un archivo de texto para ir a una línea
 diff-replace = Reemplazar
 diff-show-replacement-controls = Mostrar los controles de reemplazo
 diff-replace-with = Reemplazar por
