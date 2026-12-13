@@ -32,6 +32,7 @@ mod go_to;
 mod minimap;
 mod preview_selection;
 mod split_view;
+mod sticky;
 mod stage_parts;
 pub(super) mod unicode_highlight;
 
@@ -89,6 +90,8 @@ pub struct DiffUi {
     pub md_preview: bool,
     pub editing: bool,
     pub draft: Option<String>,
+    /// A sticky line clicked in the file editor, which the next frame goes to.
+    pub(super) sticky_jump: Option<usize>,
     /// A web address Ctrl+clicked in the file editor, opened after the frame.
     pub(super) follow_link: Option<String>,
     pub token: Option<String>,
@@ -2426,7 +2429,7 @@ fn headless_unchanged_lines_fold_in_inline_and_split_until_clicked() {
     let old: String = (1..=100).map(|n| format!("line {n}\n")).collect();
     let new = old.replace("line 50\n", "line fifty\n");
     let cmp = textdiff::compare(&old, &new, false);
-    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, guides: false, whitespace: Default::default(), minimap: false };
+    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, guides: false, whitespace: Default::default(), sticky: false, minimap: false };
     let run = |split, collapse, events| {
         let mut out = ctx.run_ui(
             RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 460.0))), events, ..Default::default() },
@@ -2470,7 +2473,7 @@ fn headless_split_overview_paints_both_sides_and_navigates_at_high_dpi() {
     let id = egui::Id::unique("split_overview_test");
     let text: String = (0..900).map(|i| format!("Line {i} stays the same.\n")).collect();
     let cmp = textdiff::compare(&format!("Removed\n{text}"), &format!("{text}Added\n"), false);
-    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, guides: false, whitespace: Default::default(), minimap: false };
+    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, guides: false, whitespace: Default::default(), sticky: false, minimap: false };
     let run = |split, events| {
         let mut out = ctx.run_ui(
             RawInput {
@@ -2522,7 +2525,7 @@ fn headless_unicode_decorations_cover_original_and_modified_comparisons() {
     let new = "café 👩🏽‍💻\nmodified payp\u{430}l\n";
     let cmp = textdiff::compare(old, new, false);
     let data = [old, new].map(|text| Arc::new(unicode_highlight::Report::scan("fixture.txt", text)));
-    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, guides: false, whitespace: Default::default(), minimap: false };
+    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, guides: false, whitespace: Default::default(), sticky: false, minimap: false };
     let color = unicode_highlight::ink(p().dark);
     for split in [false, true] {
         let mut outcome = ctx.run_ui(
@@ -2556,7 +2559,7 @@ fn headless_read_only_split_selects_and_copies_each_source() {
     let old = "old first\r\ncafé 👩🏽‍💻\r\nold third\r\n";
     let new = "new first\ncafé 👩🏽‍💻\nnew third\n";
     let cmp = textdiff::compare(old, new, false);
-    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, guides: false, whitespace: Default::default(), minimap: false };
+    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, guides: false, whitespace: Default::default(), sticky: false, minimap: false };
     let run = |events| {
         let mut outcome = ctx.run_ui(
             RawInput {
@@ -2602,7 +2605,7 @@ fn headless_read_only_copy_uses_the_draft_after_a_disk_view() {
     let draft: String = (0..70).map(|_| "x\n").collect();
     let cmp_disk = textdiff::compare(old, &disk, false);
     let cmp_draft = textdiff::compare(old, &draft, false);
-    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, guides: false, whitespace: Default::default(), minimap: false };
+    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, guides: false, whitespace: Default::default(), sticky: false, minimap: false };
     for (n, split) in [false, true].into_iter().enumerate() {
         let id = egui::Id::unique(("draft_copy", n));
         let editor = 10 + n as u64;
