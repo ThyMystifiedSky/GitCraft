@@ -285,6 +285,7 @@ Recorded results:
 - In a disposable repo with a conflicting stash, use **Create branch from stash**. Confirm that it starts from the stash’s base and the restored changes appear on the new branch. For a modify/delete conflict, verify both **Keep deletion** and **Keep modified file** on separate fixtures.
 - Abort a conflicting merge after GitCraft prefills the commit message. Check that the generated message clears when the repository refreshes. Repeat after typing a custom message and check that it remains.
 - Try an existing name in **Create Branch** and **Create Tag**. Check that the dialog flags the name inline. Create a ref outside GitCraft after opening the dialog and verify that a rejected submission preserves the form and its annotation.
+- Open a long source file with nested blocks in File View and scroll into a function inside a class or module. The first lines of the blocks around the top of the editor stay there, outermost first, with their line numbers and colours, and change as you scroll past each block's end. Click one: the caret goes to that line and it scrolls to the top. Repeat with word wrap on, with a block folded above, and in a Markdown file with nested headings. Turn off **Preferences > Editor > Sticky Scroll** and check that nothing stays. Run `cargo test -p gitcraft sticky` and `cargo test -p gitcraft enclosing_regions` for the regressions.
 
 ### General checks
 
