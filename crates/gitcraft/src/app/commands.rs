@@ -31,7 +31,7 @@ fn discard_preview(action: &Action) -> Option<String> {
         Action::Discard {paths} => Some(list(paths.iter().map(|path|format!("{path:?}")))),
         Action::DiscardReviewed { status, .. } => Some(list(status.staged.iter().chain(&status.unstaged).map(|entry| {
             match &entry.original_path {
-                Some(old) => format!("{} {old:?} \u{2192} {:?}", entry.status, entry.path),
+                Some(old) => format!("{} {:?} {} {:?}", entry.status, old, '\u{2192}', entry.path),
                 None => format!("{} {:?}", entry.status, entry.path),
             }
         }))),
