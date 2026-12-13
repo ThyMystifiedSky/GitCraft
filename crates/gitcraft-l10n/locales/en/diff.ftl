@@ -297,6 +297,12 @@ diff-diff-overview = Diff overview
 # The zoomed-out map of the file beside the editor, for screen readers.
 diff-minimap = Minimap
 
+## git_gutter.rs
+
+diff-gutter-staged = Staged change. Right-click to unstage its hunk.
+diff-gutter-unstaged = Unstaged change. Right-click for hunk actions.
+diff-gutter-hunk = Hunk { $number }
+
 ## unicode_highlight.rs
 
 diff-more-unicode-characters-in-this-file = More Unicode characters in this file. Showing the first 1,000 matches.
@@ -304,4 +310,16 @@ diff-invisible-unicode-character-u = Invisible Unicode character U+{ $code }
 diff-unicode-character-u-resembles = Unicode character U+{ $code } resembles { $other }
 diff-unicode-character-u-resembles-u = Unicode character U+{ $code } resembles U+{ $other }
 
+diff-outline = Outline
+diff-filter-symbols = Filter declarations and headings
+diff-outline-empty = No matching declarations or headings.
+diff-outline-limit = Showing results from the first { $count } entries.
+diff-outline-entry = { $line }  { $label }
+diff-search-every-line = All Lines
+diff-search-deletions = Removed Lines
+diff-search-additions = Added Lines
+diff-search-context = Unchanged Lines
+diff-inline-blame = Inline Blame
+diff-inline-blame-paused = Inline blame is paused while this file has unsaved edits.
+diff-inline-blame-stale = Blame no longer matches this file. Refresh the diff to try again.
 diff-ignore-blank-lines = Ignore Changes to Blank Lines
