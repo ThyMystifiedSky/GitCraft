@@ -298,3 +298,5 @@ diff-recovery-remove = Delete Saved Draft
 diff-recovery-unavailable = Draft backup is unavailable. Another window may be editing this file, or the backup could not be written.
 diff-recovery-conflict = The file on disk has changed. Copy the text below before closing this draft. GitCraft will keep the disk version.
 diff-recovery-loading = Checking for an unsaved draft...
+diff-recovery-cleanup = GitCraft could not remove the backup. Reopen the file to review the saved draft or try deleting it again.
+diff-recovery-retry = Retry Draft Backup

@@ -612,7 +612,7 @@ impl App {
                     let current_file = file.clone();
                     let is_current = move |app: &App| app.active == tab && app.repo(tab).is_some_and(|repo| {
                         let diff = &repo.diff_ui;
-                        diff.editing && !diff.saving && diff.editor == editor && diff.edits == edits
+                        diff.editing && diff.recovery.ready() && !diff.saving && diff.editor == editor && diff.edits == edits
                             && diff.format_preview == Some(request)
                             && diff.token.as_deref() == Some(token.as_str())
                             && repo.ui.diff.as_ref().is_some_and(|target| target.file == current_file)
@@ -661,9 +661,10 @@ impl App {
         match result {
             Ok(()) => {
                 let mut all_saved = false;
+                let mut cleaned = true;
                 if same_editor && let Some(r) = self.repo_mut(tab) {
                     if r.diff_ui.edits == edits {
-                        r.diff_ui.recovery.clear();
+                        cleaned = r.diff_ui.recovery.clear();
                         r.diff_ui.draft = None;
                         r.diff_ui.editing = false;
                         all_saved = true;
@@ -673,6 +674,7 @@ impl App {
                 }
                 let name = file.rsplit('/').next().unwrap_or(&file).to_owned();
                 self.toast(true, tr!("diff-saved", name = name));
+                if !cleaned { self.toast(false, tr!("diff-recovery-cleanup")); }
                 self.diff_changed(tab);
                 self.load_repo(tab);
                 // Edits made while saving are still unsaved: whatever waited for the save stays put.
@@ -987,7 +989,7 @@ impl App {
                                 }));
                             }
                         }
-                        if widgets::small(ui, Kind::Default, tr!("diff-review-format")).clicked()
+                        if r.diff_ui.recovery.ready() && widgets::small(ui, Kind::Default, tr!("diff-review-format")).clicked()
                             && let Some(token) = r.diff_ui.token.clone()
                             && let Some(text) = r.diff_ui.draft.clone().or_else(|| v.and_then(|v| v.new.clone()))
                         {
@@ -1025,7 +1027,7 @@ impl App {
                 });
                 (next, prev)
             }).inner;
-        if r.diff_ui.editing && r.diff_ui.recovery.show(ui, &self.settings, &r.path, &target.file, &mut r.diff_ui.token, &mut r.diff_ui.draft, &mut r.diff_ui.edits, r.diff_ui.saving) {
+        if r.diff_ui.editing && r.diff_ui.recovery.show(ui, &self.settings, &r.path, &target.file, &mut r.diff_ui.token, &mut r.diff_ui.draft, &mut r.diff_ui.edits) {
             return;
         }
         // F7 and Shift+F7 (or their bindings) press the buttons.

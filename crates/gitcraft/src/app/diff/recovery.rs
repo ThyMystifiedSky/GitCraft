@@ -18,7 +18,7 @@ struct Snapshot {
 
 enum Command {
     Save(String, String),
-    Clear,
+    Clear(mpsc::Sender<bool>),
 }
 enum Event {
     Ready(Option<Snapshot>),
@@ -33,6 +33,7 @@ pub struct Recovery {
     loading: bool,
     writing: bool,
     failed: bool,
+    cleanup_failed: bool,
     saved: Option<(u64, String)>,
     due: Option<Instant>,
 }
@@ -81,13 +82,12 @@ fn serve(
                 write_replacing(&path, &serde_json::to_vec(&snapshot)?)?;
                 report(Event::Saved);
             }
-            Command::Clear => {
-                if let Err(e) = fs::remove_file(&path)
-                    && e.kind() != io::ErrorKind::NotFound
-                {
-                    return Err(e);
-                }
-                report(Event::Saved);
+            Command::Clear(reply) => {
+                let removed = match fs::remove_file(&path) {
+                    Ok(()) => true,
+                    Err(e) => e.kind() == io::ErrorKind::NotFound,
+                };
+                let _ = reply.send(removed);
             }
         }
     }
@@ -95,11 +95,85 @@ fn serve(
 }
 
 impl Recovery {
-    pub fn clear(&mut self) {
-        if let Some((tx, _)) = &self.worker {
-            let _ = tx.send(Command::Clear);
+    // Explicit save/discard may close the process immediately. Wait for the worker's
+    // acknowledgement, bounded in case the filesystem stalls.
+    fn remove(&mut self) -> bool {
+        let Some((tx, _)) = &self.worker else {
+            return false;
+        };
+        let (reply, ack) = mpsc::channel();
+        let ok = tx.send(Command::Clear(reply)).is_ok()
+            && ack.recv_timeout(Duration::from_secs(2)).unwrap_or(false);
+        self.cleanup_failed = !ok;
+        ok
+    }
+
+    pub fn clear(&mut self) -> bool {
+        // A draft found on disk belongs to the previous session until explicitly restored.
+        if self.pending.is_some() || self.loading || self.saved.is_none() {
+            *self = Self::default();
+            return true;
+        }
+        if !self.remove() {
+            return false;
         }
         *self = Self::default();
+        true
+    }
+
+    pub fn ready(&self) -> bool {
+        self.worker.is_some() && !self.loading && self.pending.is_none() && !self.failed
+    }
+
+    fn poll(&mut self) {
+        let Some((_, events)) = &self.worker else {
+            return;
+        };
+        for event in events.try_iter() {
+            match event {
+                Event::Ready(pending) => {
+                    self.pending = pending;
+                    self.loading = false;
+                }
+                Event::Saved => self.writing = false,
+                Event::Error => {
+                    self.loading = false;
+                    self.failed = true;
+                }
+            }
+        }
+    }
+
+    pub fn tick(
+        &mut self,
+        ctx: &egui::Context,
+        token: &Option<String>,
+        draft: &Option<String>,
+        edits: u64,
+    ) {
+        self.poll();
+        let Some((tx, _)) = &self.worker else { return };
+        if self.pending.is_none()
+            && !self.loading
+            && !self.failed
+            && !self.writing
+            && let (Some(text), Some(token)) = (draft.as_ref(), token.as_ref())
+            && self
+                .saved
+                .as_ref()
+                .is_none_or(|(n, t)| *n != edits || t != token)
+        {
+            let due = *self
+                .due
+                .get_or_insert_with(|| Instant::now() + Duration::from_millis(600));
+            if Instant::now() >= due {
+                self.due = None;
+                self.writing = tx.send(Command::Save(token.clone(), text.clone())).is_ok();
+                self.saved = Some((edits, token.clone()));
+            } else {
+                ctx.request_repaint_after(due.saturating_duration_since(Instant::now()));
+            }
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -112,7 +186,6 @@ impl Recovery {
         token: &mut Option<String>,
         draft: &mut Option<String>,
         edits: &mut u64,
-        saving: bool,
     ) -> bool {
         if self.worker.is_none() {
             let Some(dir) = settings.recovery_dir() else {
@@ -133,24 +206,17 @@ impl Recovery {
                 }
             });
         }
-        let Some((tx, events)) = &self.worker else {
-            return false;
-        };
-        for event in events.try_iter() {
-            match event {
-                Event::Ready(pending) => {
-                    self.pending = pending;
-                    self.loading = false;
-                }
-                Event::Saved => self.writing = false,
-                Event::Error => {
-                    self.loading = false;
-                    self.failed = true;
-                }
-            }
+        self.poll();
+        if self.cleanup_failed {
+            ui.label(tr!("diff-recovery-cleanup"));
         }
         if self.failed {
             ui.label(tr!("diff-recovery-unavailable"));
+            if ui.button(tr!("diff-recovery-retry")).clicked() {
+                *self = Self::default();
+                ui.ctx().request_repaint();
+                return true;
+            }
             return false;
         }
         if self.loading {
@@ -180,31 +246,11 @@ impl Recovery {
             if restore {
                 *draft = self.pending.take().map(|s| s.text);
                 *edits += 1;
-            } else if remove {
+                self.saved = Some((*edits, token.clone().unwrap_or_default()));
+            } else if remove && self.remove() {
                 self.pending = None;
-                let _ = tx.send(Command::Clear);
             }
             return true;
-        }
-        if !saving
-            && !self.writing
-            && let (Some(text), Some(token)) = (draft.as_ref(), token.as_ref())
-            && self
-                .saved
-                .as_ref()
-                .is_none_or(|(n, t)| n != edits || t != token)
-        {
-            let due = *self
-                .due
-                .get_or_insert_with(|| Instant::now() + Duration::from_millis(600));
-            if Instant::now() >= due {
-                self.due = None;
-                self.writing = tx.send(Command::Save(token.clone(), text.clone())).is_ok();
-                self.saved = Some((*edits, token.clone()));
-            } else {
-                ui.ctx()
-                    .request_repaint_after(due.saturating_duration_since(Instant::now()));
-            }
         }
         false
     }
@@ -213,6 +259,46 @@ impl Recovery {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn failed_cleanup_can_be_retried_without_forgetting_the_backup() {
+        let (tx, rx) = mpsc::channel();
+        let mut r = Recovery {
+            worker: Some((tx, mpsc::channel().1)),
+            saved: Some((1, "token".into())),
+            ..Default::default()
+        };
+        let t = std::thread::spawn(move || {
+            for ok in [false, true] {
+                let Command::Clear(reply) = rx.recv().unwrap() else {
+                    panic!()
+                };
+                reply.send(ok).unwrap();
+            }
+        });
+        assert!(!r.clear());
+        assert!(r.saved.is_some());
+        assert!(r.clear());
+        assert!(r.worker.is_none());
+        t.join().unwrap();
+    }
+
+    #[test]
+    fn background_tick_saves_without_drawing_the_tab() {
+        let (tx, rx) = mpsc::channel();
+        let mut r = Recovery {
+            worker: Some((tx, mpsc::channel().1)),
+            due: Some(Instant::now()),
+            ..Default::default()
+        };
+        r.tick(
+            &egui::Context::default(),
+            &Some("base".into()),
+            &Some("text".into()),
+            4,
+        );
+        assert!(matches!(rx.try_recv(), Ok(Command::Save(_,text)) if text == "text"));
+    }
+
     #[test]
     fn interrupted_session_recovers_latest_and_explicit_clear_removes_it() {
         let dir = tempfile::tempdir().unwrap();
@@ -242,7 +328,7 @@ mod tests {
             .is_none()
         );
         assert!(run("two", vec![]).is_none());
-        let recovered = run("one", vec![Command::Clear]).unwrap();
+        let recovered = run("one", vec![Command::Clear(mpsc::channel().0)]).unwrap();
         assert_eq!(recovered.text, "new");
         assert_eq!(recovered.token, "base");
         assert!(run("one", vec![]).is_none());

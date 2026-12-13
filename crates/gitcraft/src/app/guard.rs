@@ -44,13 +44,6 @@ pub fn discard_conflict(c: &mut ConflictUi) {
     c.manual = None;
 }
 
-fn discard(r: &mut RepoTab) {
-    r.diff_ui.recovery.clear();
-    r.diff_ui.draft = None;
-    r.diff_ui.editing = false;
-    discard_conflict(&mut r.conflict_ui);
-}
-
 /// The tab's editors with unsaved text, and the file each one is of.
 fn unsaved(r: &RepoTab) -> Vec<(Editor, String)> {
     let mut out = Vec::new();
@@ -113,6 +106,13 @@ impl App {
         let tabs: Vec<u64> = self.repos.keys().copied().collect();
         for tab in tabs {
             let Some(r) = self.repos.get_mut(&tab) else { continue };
+            let d = &mut r.diff_ui;
+            if d.editing && d.draft.is_some() {
+                d.recovery.tick(&self.ctx, &d.token, &d.draft, d.edits);
+            } else if r.ui.diff.is_none() {
+                d.recovery = Default::default();
+                d.editing = false;
+            }
             if unsaved(r).is_empty() {
                 r.guard = None;
                 continue;
@@ -176,18 +176,27 @@ impl App {
         };
         let then: Then = Rc::new(RefCell::new(Some(then)));
         let (discard_then, save_then) = (then.clone(), then);
-        let discard_tabs: Vec<u64> = pending.iter().map(|(id, ..)| *id).collect();
         let waiting: Vec<(u64, Editor)> = pending.iter().map(|(id, e, _)| (*id, *e)).collect();
         let mut dialog = Dialog::new(title, Body::Text(text))
             .choice(tr!("app-discard"), Kind::Danger, move |app, _| {
-                if clear {
-                    for id in &discard_tabs {
-                        if let Some(r) = app.repo_mut(*id) {
-                            discard(r);
-                            r.guard = None;
-                        }
+                for (id, editor, _) in &pending {
+                    let Some(r) = app.repo_mut(*id) else { continue };
+                    if *editor == Editor::File && !r.diff_ui.recovery.clear() {
+                        app.toast(false, tr!("diff-recovery-cleanup"));
+                        return;
                     }
-                } else {
+                    if clear {
+                        match editor {
+                            Editor::File => {
+                                r.diff_ui.draft = None;
+                                r.diff_ui.editing = false;
+                            }
+                            Editor::Conflict => discard_conflict(&mut r.conflict_ui),
+                        }
+                        r.guard = None;
+                    }
+                }
+                if !clear {
                     app.discarding = true;
                 }
                 if let Some(f) = discard_then.borrow_mut().take() {
