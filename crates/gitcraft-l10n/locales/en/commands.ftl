@@ -582,6 +582,7 @@ commands-add-submodule = Add Submodule
 commands-compare-commit-ranges = Compare commit ranges
 commands-repository-maintenance = Repository maintenance
 commands-go-to-head = Go to HEAD
+commands-go-to-line = Go to Line
 commands-fetch-more-repository-history = Fetch more repository history
 commands-recover-commits-from-reflog = Recover commits from reflog
 commands-clean-up-local-branches = Clean Up Local Branches

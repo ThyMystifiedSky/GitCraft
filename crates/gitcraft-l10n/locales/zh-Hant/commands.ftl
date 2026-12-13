@@ -544,6 +544,7 @@ commands-add-submodule = 新增子模組
 commands-compare-commit-ranges = 比較提交範圍
 commands-repository-maintenance = 儲存庫維護
 commands-go-to-head = 轉到 HEAD
+commands-go-to-line = 轉到行
 commands-fetch-more-repository-history = 取得更多儲存庫歷史
 commands-recover-commits-from-reflog = 從引用記錄恢復提交
 commands-clean-up-local-branches = 清理本地分支

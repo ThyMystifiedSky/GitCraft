@@ -24,6 +24,7 @@ mod editing;
 mod editor_view;
 mod find;
 mod folding;
+mod go_to;
 mod minimap;
 mod preview_selection;
 mod split_view;
@@ -93,6 +94,7 @@ pub struct DiffUi {
     pub(super) editor_positions: Option<Arc<folding::Positions>>,
     pub(super) editor_cache: editor_view::EditorCache,
     pub(super) comparison_change: Option<usize>,
+    pub(super) go_to: go_to::GoToLine,
     /// Counts edits in the editor, so a save or a comparison knows which text it was of.
     pub edits: u64,
     /// This view of the file (a run-wide id): a save or comparison from a view closed since
@@ -333,6 +335,27 @@ impl App {
             r.ui.diff.is_some() && (r.diff_ui.file_view || r.diff_ui.editing) && editing::shortcut(key, mods)
                 && ctx.memory(|memory| memory.has_focus(editor_id(r.diff_ui.editor)) || memory.has_focus(editor_id(r.diff_ui.editor).with("folded")))
         })
+    }
+
+    /// Show Go to Line for the open text file. A diff switches to the file view, where lines
+    /// are the file's own; the editor of an edit in progress stays.
+    pub(crate) fn open_go_to_line(&mut self, tab: u64) {
+        let Some(r) = self.repo(tab) else { return };
+        let text_file = r.ui.diff.as_ref().is_some_and(|target| {
+            r.diff_ui.key == diff_key(target, false)
+                && self.diffs.get(&(tab, diff_key(target, r.diff_ui.allow_large)))
+                    .and_then(|entry| entry.versions.as_ref())
+                    .is_some_and(|versions| matches!(versions, Loaded::Ready(v) if !v.binary && !v.too_large))
+        });
+        if !text_file {
+            return self.toast(false, tr!("diff-open-a-text-file-to-go-to"));
+        }
+        let Some(r) = self.repo_mut(tab) else { return };
+        if !r.diff_ui.editing && !r.diff_ui.file_view {
+            r.diff_ui.find.source_changed();
+            r.diff_ui.file_view = true;
+        }
+        r.diff_ui.go_to.show();
     }
 
     pub(crate) fn open_file_find(&mut self, replace: bool) -> bool {
@@ -875,6 +898,14 @@ impl App {
         let typing = ui.ctx().egui_wants_keyboard_input();
         if !super::dialog_open(ui.ctx()) && !popup_was_open && !egui::Popup::is_any_open(ui.ctx()) {
             let (mut esc, s_key, u_key, save) = ui.input(|i| (i.key_pressed(egui::Key::Escape), i.key_pressed(egui::Key::S) && i.modifiers.is_none(), i.key_pressed(egui::Key::U) && i.modifiers.is_none(), i.key_pressed(egui::Key::S) && i.modifiers.command));
+            if esc && r.diff_ui.go_to.is_open() {
+                ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+                r.diff_ui.go_to.close();
+                let id = editor_id(r.diff_ui.editor);
+                let id = if r.diff_ui.editor_positions.is_some() { id.with("folded") } else { id };
+                ui.memory_mut(|memory| memory.request_focus(id));
+                esc = false;
+            }
             if esc && r.diff_ui.find.open && (r.diff_ui.file_view || mode != "hunk") {
                 ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
                 r.diff_ui.find.open = false;
