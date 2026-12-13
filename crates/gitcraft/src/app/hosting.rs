@@ -362,9 +362,6 @@ pub struct ReviewProgress {
     reviewed: std::collections::HashSet<String>,
 }
 
-const REVIEW_MARKS: &str = "reviewedFiles";
-const MAX_REVIEW_MARKS: usize = 2_000;
-
 impl ReviewProgress {
     /// Refresh on comparison changes and settings reloads. A steady frame does
     /// no hashing, settings deserialization or rebuilding of the path set.
@@ -376,9 +373,10 @@ impl ReviewProgress {
         self.comparison = comparison.to_owned();
         self.settings_revision = Some(settings.revision);
         self.reviewed.clear();
-        if !comparison.is_empty() && let Some(marks) = settings.value(REVIEW_MARKS).and_then(Value::as_object) {
-            for path in files.iter().filter_map(|file| file["path"].as_str()) {
-                let key = hosting::review_progress_id(comparison, path);
+        if !comparison.is_empty() && let Some(marks) = settings.reviewed_files() {
+            for file in files {
+                let (Some(path), Some(digest)) = (file["path"].as_str(), file["patch_digest"].as_str()) else { continue };
+                let key = hosting::review_progress_id(comparison, path, digest);
                 if marks.get(&key).is_some_and(Value::is_u64) {
                     self.reviewed.insert(path.to_owned());
                 }
@@ -387,28 +385,6 @@ impl ReviewProgress {
         changed
     }
 
-    fn save(settings: &mut crate::settings::Store, key: &str, checked: bool) {
-        if !checked {
-            settings.set_entry(REVIEW_MARKS, key, None);
-            return;
-        }
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default().as_millis() as u64;
-        settings.set_entry(REVIEW_MARKS, key, Some(Value::from(now)));
-        // Keep changes per entry so concurrent windows can mark different files.
-        if let Some(marks) = settings.value(REVIEW_MARKS).and_then(Value::as_object)
-            && marks.len() > MAX_REVIEW_MARKS
-        {
-            let mut candidates: Vec<_> = marks.iter().filter(|(id, _)| id.as_str() != key)
-                .map(|(id, time)| (time.as_u64().unwrap_or(0), id)).collect();
-            let excess = marks.len() - MAX_REVIEW_MARKS;
-            candidates.select_nth_unstable(excess - 1);
-            let evicted: Vec<_> = candidates.into_iter().take(excess).map(|(_, id)| id.clone()).collect();
-            for id in evicted {
-                settings.set_entry(REVIEW_MARKS, &id, None);
-            }
-        }
-    }
 }
 
 /// Match both side and number. A removed line can share its number with the replacement.
@@ -2007,7 +1983,8 @@ impl App {
                 });
             });
         }
-        let patch = files.iter().find(|f| f["path"].as_str() == Some(pu.review_file.as_str())).and_then(|f| f["patch"].as_str());
+        let selected = files.iter().find(|f| f["path"].as_str() == Some(pu.review_file.as_str()));
+        let patch = selected.and_then(|f| f["patch"].as_str());
         let comparison = &pu.progress.comparison;
         let reviewed = &mut pu.progress.reviewed;
         const MAX: usize = 1500;
@@ -2020,9 +1997,10 @@ impl App {
                     let mut checked = reviewed.contains(&pu.review_file);
                     if widgets::checkbox(ui, &mut checked, tr!("hosting-reviewed-file"), 12.5).changed() {
                         if checked { reviewed.insert(pu.review_file.clone()); } else { reviewed.remove(&pu.review_file); }
-                        if !comparison.is_empty() {
-                            let key = hosting::review_progress_id(comparison, &pu.review_file);
-                            later.push(Box::new(move |app| ReviewProgress::save(&mut app.settings, &key, checked)));
+                        if !comparison.is_empty() && let Some(digest) = selected.and_then(|file| file["patch_digest"].as_str()) {
+                            let key = hosting::review_progress_id(comparison, &pu.review_file, digest);
+                            let profile = self.settings.review_profile().to_owned();
+                            later.push(Box::new(move |app| app.settings.set_reviewed(profile, key, checked)));
                         }
                     }
                 }
@@ -3843,15 +3821,18 @@ mod review_tests {
         use crate::settings::Store;
         let temp = tempfile::tempdir().unwrap();
         let file = temp.path().join("settings.json");
-        let files = [serde_json::json!({"path":"private-a.rs"}), serde_json::json!({"path":"private-b.rs"})];
-        let key = hosting::review_progress_id("repo/one@first", "private-a.rs");
+        let files = [serde_json::json!({"path":"private-a.rs","patch_digest":"first-patch"}), serde_json::json!({"path":"private-b.rs"})];
+        let key = hosting::review_progress_id("repo/one@first", "private-a.rs", "first-patch");
         let mut settings = Store::open_at(file.clone());
-        ReviewProgress::save(&mut settings, &key, true);
+        settings.set_reviewed("default".into(), key.clone(), true);
         settings.flush().unwrap();
         drop(settings);
         let saved = std::fs::read_to_string(&file).unwrap();
         assert!(!saved.contains("private-a.rs") && !saved.contains("repo/one"));
         let mut settings = Store::open_at(file.clone());
+        let mut different = ReviewProgress::default();
+        different.update("repo/one@first", &[serde_json::json!({"path":"private-a.rs","patch_digest":"other-patch"})], &settings);
+        assert!(different.reviewed.is_empty());
         let mut progress = ReviewProgress::default();
         assert!(progress.update("repo/one@first", &files, &settings));
         assert_eq!(progress.reviewed.len(), 1);
@@ -3863,7 +3844,7 @@ mod review_tests {
         }
         assert!(progress.update("repo/one@first", &files[1..], &settings));
         assert!(progress.reviewed.is_empty());
-        ReviewProgress::save(&mut settings, &key, false);
+        settings.set_reviewed("default".into(), key, false);
         settings.flush().unwrap();
         let mut reopened = ReviewProgress::default();
         reopened.update("repo/one@first", &files, &Store::open_at(file));
@@ -3871,15 +3852,42 @@ mod review_tests {
     }
 
     #[test]
-    fn review_progress_evicts_the_oldest_mark_at_the_limit() {
-        let mut settings = crate::settings::Store::in_memory();
-        let existing: HashMap<_, _> = (0..MAX_REVIEW_MARKS).map(|i| (i.to_string(), i)).collect();
-        settings.set(REVIEW_MARKS, existing);
-        ReviewProgress::save(&mut settings, "new", true);
-        let saved = settings.value(REVIEW_MARKS).unwrap().as_object().unwrap();
+    fn review_progress_merges_under_the_limit_and_survives_stale_profile_switches() {
+        use crate::settings::Store;
+        use gitcraft_core::settings_file::MAX_REVIEW_MARKS;
+        let temp = tempfile::tempdir().unwrap();
+        let file = temp.path().join("settings.json");
+        let mut initial = Store::open_at(file.clone());
+        let profiles = serde_json::json!([{"id":"default","settings":{}},{"id":"b","settings":{}}]);
+        initial.set_root("profiles", profiles.clone());
+        let existing: HashMap<_, _> = (0..MAX_REVIEW_MARKS-1).map(|i| (i.to_string(), i)).collect();
+        initial.set_root("reviewedFiles", serde_json::json!({"default": existing}));
+        initial.flush().unwrap();
+        let mut first = Store::open_at(file.clone());
+        let mut second = Store::open_at(file.clone());
+        let mut switcher = Store::open_at(file.clone());
+        first.set_reviewed("default".into(), "first".into(), true);
+        second.set_reviewed("default".into(), "second".into(), true);
+        first.flush().unwrap();
+        switcher.set_root("profiles", profiles);
+        switcher.set_root("activeProfile", "b");
+        switcher.replace_settings(serde_json::json!({}));
+        switcher.set_reviewed("b".into(), "second".into(), true);
+        switcher.flush().unwrap();
+        second.flush().unwrap();
+        let mut reopened = Store::open_at(file.clone());
+        assert_eq!(reopened.reviewed_files().unwrap().len(), 1);
+        reopened.set_root("activeProfile", "default");
+        let saved = reopened.reviewed_files().unwrap();
         assert_eq!(saved.len(), MAX_REVIEW_MARKS);
         assert!(!saved.contains_key("0"));
-        assert!(saved.contains_key("new"));
+        assert!(saved.contains_key("first") && saved.contains_key("second"));
+        second.set_reviewed("default".into(), "second".into(), false);
+        second.flush().unwrap();
+        let mut after = Store::open_at(file);
+        assert!(after.reviewed_files().unwrap().contains_key("second"));
+        after.set_root("activeProfile", "default");
+        assert!(!after.reviewed_files().unwrap().contains_key("second"));
     }
 
     #[test]
