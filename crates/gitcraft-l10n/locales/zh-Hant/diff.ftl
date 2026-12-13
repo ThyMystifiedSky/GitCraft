@@ -136,6 +136,8 @@ diff-find-in-original = 在原始版本中查詢
 diff-comparing = 正在比較…
 diff-loading-diff = 正在載入差異…
 diff-no-text-changes-to-show = 沒有可顯示的文字更改。
+diff-show-unchanged-lines-above = 在上方多顯示 { $count } 行未變更的內容
+diff-show-unchanged-lines-below = 多顯示 { $count } 行未變更的內容
 diff-stage-hunk = 暫存程式碼區塊
 diff-stage-lines = 暫存 { $count } 行
 diff-discard-hunk = 丟棄程式碼區塊
@@ -177,6 +179,7 @@ diff-loading-image = 正在載入影像…
 diff-could-not-preview-this-image = 無法預覽此影像
 
 diff-json-syntax-error = JSON 語法錯誤。{ $error }
+diff-synchronize-scrolling = 同步捲動
 diff-resize-comparison-panes = 調整比較窗格大小
 diff-original = 原始
 diff-modified = 修改後

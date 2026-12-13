@@ -145,6 +145,16 @@ diff-find-in-original = Buscar en el original
 diff-comparing = Comparando…
 diff-loading-diff = Cargando diff…
 diff-no-text-changes-to-show = No hay cambios de texto que mostrar.
+diff-show-unchanged-lines-above =
+    { $count ->
+        [one] Mostrar 1 línea más sin cambios arriba
+       *[other] Mostrar { $count } líneas más sin cambios arriba
+    }
+diff-show-unchanged-lines-below =
+    { $count ->
+        [one] Mostrar 1 línea más sin cambios
+       *[other] Mostrar { $count } líneas más sin cambios
+    }
 diff-stage-hunk = Preparar fragmento
 diff-stage-lines =
     { $count ->
@@ -212,6 +222,7 @@ diff-no-image = Sin imagen
 diff-loading-image = Cargando imagen…
 diff-could-not-preview-this-image = No se pudo previsualizar esta imagen
 diff-json-syntax-error = Error de sintaxis JSON. { $error }
+diff-synchronize-scrolling = Sincronizar el desplazamiento
 diff-resize-comparison-panes = Cambiar el tamaño de los paneles de comparación
 diff-original = Original
 diff-modified = Modificado
