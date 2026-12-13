@@ -6,6 +6,7 @@ use std::sync::{LazyLock, mpsc};
 #[derive(Default)]
 pub struct Outline {
     pub open: bool,
+    pub(super) selected: Option<(usize, usize)>,
     query: String,
     pending: Option<(FileRevision, mpsc::Receiver<Vec<Symbol>>)>,
     ready: Option<(FileRevision, Vec<Symbol>)>,
@@ -123,7 +124,8 @@ impl Outline {
         file: &str,
         text: &str,
         revision: FileRevision,
-    ) -> Option<(usize, usize)> {
+    ) -> Option<usize> {
+        self.selected = None;
         if !self.open {
             return None;
         }
@@ -202,7 +204,8 @@ impl Outline {
                     }
                 },
             );
-        jump
+        self.selected = jump;
+        jump.map(|(line, _)| line)
     }
 }
 

@@ -103,6 +103,10 @@ pub(super) struct FileEditor<'a> {
 }
 
 pub(super) fn file_editor(ui: &mut Ui, d: &mut DiffUi, file: FileEditor<'_>) {
+    // File and conflict editors share this path, including the virtual preview.
+    if let Some((line, column)) = d.outline.selected.take() && file.jump == Some(line) {
+        d.go_to.refine_target(line, column);
+    }
     show_file_editor(ui, d, file, false, None);
 }
 
