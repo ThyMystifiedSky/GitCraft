@@ -1280,7 +1280,17 @@ fn editor(
                     numbers: prefs.numbers,
                     id: active_id,
                 };
-                if let Some(line) = super::sticky::show(ui, &mut d.folds, view) {
+                let (clicked, band) = super::sticky::show(ui, &mut d.folds, view);
+                if band > 0.0 && (reveal_caret || out.cursor_range != cursor_before || sticky_cursor.is_some())
+                    && let Some(cursor) = out.cursor_range
+                {
+                    let mut position = out.galley.pos_from_cursor(cursor.primary).translate(out.galley_pos.to_vec2());
+                    if position.top() < clip.top() + band {
+                        position.min.y -= band;
+                        ui.scroll_to_rect(position, None);
+                    }
+                }
+                if let Some(line) = clicked {
                     d.sticky_jump = Some(line);
                     ui.ctx().request_repaint();
                 }

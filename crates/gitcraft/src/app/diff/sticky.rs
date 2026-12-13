@@ -70,22 +70,24 @@ fn headers(folds: &mut Folds, view: &View<'_>, height: f32) -> Vec<usize> {
     let mut shown: Vec<usize> = Vec::new();
     // The sticky lines cover the top of the editor, so the block that counts is the one around
     // the first line below them.
-    for _ in 0..2 {
+    for _ in 0..=max {
         let Some(top) = view.line_at(view.clip.top() + shown.len() as f32 * height) else {
             return Vec::new();
         };
         let found = folds.enclosing(view.lines[top].original);
-        shown = found[found.len().saturating_sub(max)..].to_vec();
+        let next = &found[found.len().saturating_sub(max)..];
+        if shown == next { break; }
+        shown = next.to_vec();
     }
     shown
 }
 
 /// Paint the sticky lines over the top of the editor. Returns the document line clicked.
-pub(super) fn show(ui: &Ui, folds: &mut Folds, view: View<'_>) -> Option<usize> {
+pub(super) fn show(ui: &Ui, folds: &mut Folds, view: View<'_>) -> (Option<usize>, f32) {
     let height = super::editor_view::editor_line_height(view.font);
     let shown = headers(folds, &view, height);
     if shown.is_empty() {
-        return None;
+        return (None, 0.0);
     }
     let c = p();
     let painter = ui.painter().with_clip_rect(view.clip);
@@ -111,7 +113,7 @@ pub(super) fn show(ui: &Ui, folds: &mut Folds, view: View<'_>) -> Option<usize> 
             clicked = Some(header);
         }
     }
-    clicked
+    (clicked, band.height())
 }
 
 /// A galley of `source`'s row `row` alone, at the top, sharing its laid-out glyphs.
