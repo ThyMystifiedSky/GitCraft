@@ -33,6 +33,10 @@ pub struct EditorPrefs {
     pub syntax: bool,
     pub numbers: bool,
     pub minimap: bool,
+    /// Lines at each indentation level.
+    pub guides: bool,
+    /// Which spaces and tabs get a mark.
+    pub whitespace: super::display_aids::Whitespace,
 }
 
 impl EditorPrefs {
@@ -73,6 +77,8 @@ impl App {
             syntax: self.settings.flag("editorSyntax", true),
             numbers: self.settings.flag("editorLineNumbers", true),
             minimap: self.settings.flag("editorMinimap", true),
+            guides: self.settings.flag("editorIndentGuides", true),
+            whitespace: super::display_aids::Whitespace::from_setting(&self.settings.string("editorWhitespace", "none")),
         }
     }
 }
@@ -1202,6 +1208,21 @@ fn editor(
             if !folded {
                 d.cursors.pointer(ui, &mut out, cursor_before);
             }
+            // Ctrl+click (Cmd+click) opens the web address under the pointer.
+            if let Some(pointer) = out.response.hover_pos()
+                && ui.input(|input| input.modifiers.command)
+                && let Some(link) = super::links::at(&out.galley, (pointer - out.galley_pos).to_pos2())
+            {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                for rect in &link.rects {
+                    let rect = rect.translate(out.galley_pos.to_vec2());
+                    ui.painter().hline(rect.x_range(), rect.bottom() - 1.0, Stroke::new(1.0, ACCENT));
+                }
+                if out.response.clicked() {
+                    d.follow_link = Some(link.url);
+                    ui.ctx().request_repaint();
+                }
+            }
             d.cursors.paint(
                 ui,
                 &out,
@@ -1224,6 +1245,20 @@ fn editor(
                     &projection.positions,
                     cursor,
                     &mut d.editor_cache.brackets,
+                );
+            }
+            if prefs.guides || prefs.whitespace != super::display_aids::Whitespace::None {
+                super::display_aids::paint(
+                    &ui.painter().with_clip_rect(out.text_clip_rect),
+                    &out.galley,
+                    out.galley_pos,
+                    visible_rows.clone(),
+                    &super::display_aids::Aids {
+                        guides: prefs.guides,
+                        whitespace: prefs.whitespace,
+                        tab: prefs.tab,
+                        color: c.line,
+                    },
                 );
             }
             let mut toggle = None;
@@ -1705,6 +1740,8 @@ mod editor_tests {
             syntax: false,
             numbers: true,
             minimap: false,
+            guides: false,
+            whitespace: Default::default(),
         };
         let send = |draft: &mut DiffUi, events| {
             let mut output = ctx.run_ui(
@@ -1808,6 +1845,8 @@ mod editor_tests {
             syntax: false,
             numbers: true,
             minimap: false,
+            guides: false,
+            whitespace: Default::default(),
         };
         let run = |draft: &mut DiffUi, jump, events| {
             let mut gutter_id = egui::Id::NULL;
@@ -1914,6 +1953,8 @@ mod editor_tests {
             syntax: false,
             numbers: true,
             minimap: false,
+            guides: false,
+            whitespace: Default::default(),
         };
         ctx.data_mut(|data| data.insert_temp(id.with("split_size"), 0.29f32));
         let ready = std::cell::Cell::new(true);
@@ -2077,6 +2118,8 @@ mod editor_tests {
             syntax: false,
             numbers: true,
             minimap: false,
+            guides: false,
+            whitespace: Default::default(),
         };
         let send = |draft: &mut DiffUi, events| {
             let mut output = ctx.run_ui(
@@ -2206,7 +2249,7 @@ mod editor_tests {
             crlf: false, hard_tabs: false,
             syntax: false,
             numbers: true,
-            minimap: false,
+            guides: false, whitespace: Default::default(), minimap: false,
         };
         let send = |draft: &mut DiffUi, events| {
             let mut output = ctx.run_ui(
@@ -2321,7 +2364,7 @@ mod editor_tests {
                 hard_tabs: false,
                 syntax: false,
                 numbers: true,
-                minimap: false,
+                guides: false, whitespace: Default::default(), minimap: false,
             };
             let send = |draft: &mut DiffUi, events| {
                 let mut output = ctx.run_ui(RawInput { events, ..Default::default() }, |ui| {
@@ -2434,6 +2477,8 @@ mod editor_tests {
             syntax: false,
             numbers: true,
             minimap: false,
+            guides: false,
+            whitespace: Default::default(),
         };
         let run = |draft: &mut DiffUi| {
             let mut output = ctx.run_ui(
@@ -2510,6 +2555,8 @@ mod editor_tests {
             syntax: false,
             numbers: true,
             minimap: false,
+            guides: false,
+            whitespace: Default::default(),
         };
         let run = |draft: &mut DiffUi, events| {
             let mut result = ctx.run_ui(
@@ -2582,6 +2629,8 @@ mod editor_tests {
             syntax: false,
             numbers: true,
             minimap: false,
+            guides: false,
+            whitespace: Default::default(),
         };
         let mut state = DiffUi::default();
         let mut selection = egui::Id::NULL;
@@ -2666,6 +2715,8 @@ mod editor_tests {
             syntax: true,
             numbers: true,
             minimap: false,
+            guides: false,
+            whitespace: Default::default(),
         };
         let removed = [super::folding::RemovedLine {
             before: Some(0),
@@ -2734,6 +2785,8 @@ fn headless_minimap_shows_beside_the_editor_and_drags_the_text() {
             syntax: true,
             numbers: true,
             minimap,
+            guides: false,
+            whitespace: Default::default(),
         };
         let mut output = ctx.run_ui(
             RawInput {
@@ -2817,6 +2870,8 @@ fn headless_split_view_has_no_minimap_even_when_its_rows_are_aligned() {
         syntax: false,
         numbers: true,
         minimap: true,
+        guides: false,
+        whitespace: Default::default(),
     };
     let map_id = editor_id(draft.editor).with("minimap");
     for _ in 0..3 {
@@ -2858,4 +2913,75 @@ fn headless_split_view_has_no_minimap_even_when_its_rows_are_aligned() {
         output.textures_delta.clear();
     }
     assert!(ctx.read_response(map_id).is_none(), "Split view keeps its overview ruler instead");
+}
+
+#[cfg(test)]
+#[test]
+fn headless_ctrl_click_on_a_web_address_follows_it() {
+    use egui::{Event, Modifiers, PointerButton, RawInput};
+    let ctx = egui::Context::default();
+    let text = "https://example.com/docs and more text\nplain line\n";
+    let mut draft = DiffUi::default();
+    let id = editor_id(draft.editor);
+    let prefs = EditorPrefs {
+        font: egui::FontId::monospace(12.0),
+        tab: 4,
+        crlf: false,
+        syntax: true,
+        numbers: true,
+        hard_tabs: false, guides: false, whitespace: Default::default(), minimap: false,
+    };
+    let run = |draft: &mut DiffUi, modifiers: Modifiers, events: Vec<Event>| {
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(900.0, 600.0))),
+                events: std::iter::once(Event::ModifiersChanged(modifiers)).chain(events).collect(),
+                ..Default::default()
+            },
+            |ui| {
+                file_editor(
+                    ui,
+                    draft,
+                    FileEditor {
+                        file: "notes.txt",
+                        base: text,
+                        generation: 1,
+                        wrap: false,
+                        dark: true,
+                        prefs: &prefs,
+                        editable: false,
+                        changed: &[],
+                        removed: &[],
+                        old_runs: &[],
+                        jump: None,
+                        scroll: None,
+                        spacers: false,
+                    },
+                );
+            },
+        );
+        output.textures_delta.clear();
+        output.platform_output.cursor_icon
+    };
+    run(&mut draft, Modifiers::NONE, vec![]);
+    let area = ctx.read_response(id).expect("the editor is shown").rect;
+    let on_link = area.min + vec2(40.0, 6.0);
+    let on_plain = area.min + vec2(40.0, 6.0 + editor_line_height(&prefs.font));
+    let click = |pos, modifiers| {
+        vec![
+            Event::PointerMoved(pos),
+            Event::PointerButton { pos, button: PointerButton::Primary, pressed: true, modifiers },
+            Event::PointerButton { pos, button: PointerButton::Primary, pressed: false, modifiers },
+        ]
+    };
+    // Without Ctrl, a click only places the caret.
+    run(&mut draft, Modifiers::NONE, click(on_link, Modifiers::NONE));
+    assert_eq!(draft.follow_link, None);
+    let ctrl = Modifiers::COMMAND;
+    let icon = run(&mut draft, ctrl, vec![Event::PointerMoved(on_link)]);
+    assert_eq!(icon, egui::CursorIcon::PointingHand, "a hand over the link with Ctrl held");
+    run(&mut draft, ctrl, click(on_plain, ctrl));
+    assert_eq!(draft.follow_link, None, "no link on the plain line");
+    run(&mut draft, ctrl, click(on_link, ctrl));
+    assert_eq!(draft.follow_link.as_deref(), Some("https://example.com/docs"));
 }
