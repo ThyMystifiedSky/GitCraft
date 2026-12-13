@@ -225,6 +225,36 @@ pub struct Comparison {
     pub split_changes: Vec<usize>,
     pub added: usize,
     pub removed: usize,
+    /// The old and new text's line breaks, when they are all that changed: the lines then
+    /// compare as unchanged, and the view says so once instead.
+    pub line_endings: Option<[LineBreaks; 2]>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LineBreaks {
+    Lf,
+    Crlf,
+    Mixed,
+}
+
+impl LineBreaks {
+    fn of(text: &str) -> Self {
+        let breaks = text.bytes().filter(|&byte| byte == b'\n').count();
+        match text.matches("\r\n").count() {
+            0 => Self::Lf,
+            crlf if crlf == breaks => Self::Crlf,
+            _ => Self::Mixed,
+        }
+    }
+
+    /// The key a message selects its wording by.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Lf => "lf",
+            Self::Crlf => "crlf",
+            Self::Mixed => "mixed",
+        }
+    }
 }
 
 /// A text's lines as shown, and the keys they are compared by. A last line without a line
@@ -250,8 +280,21 @@ pub fn compare(old: &str, new: &str, ignore_ws: bool) -> Comparison {
 }
 
 pub fn compare_worktree(old: &str, new: &str, ignore_ws: bool, normalize_worktree_crlf: bool) -> Comparison {
-    let (old_lines, a) = keyed_lines(old, ignore_ws, false);
-    let (new_lines, b) = keyed_lines(new, ignore_ws, normalize_worktree_crlf);
+    let (old_lines, mut a) = keyed_lines(old, ignore_ws, false);
+    let (new_lines, mut b) = keyed_lines(new, ignore_ws, normalize_worktree_crlf);
+    // Only CRLF and LF apart, every line would show as changed: compare without them and say so.
+    let plain = |key: &String| key.strip_suffix("\0crlf").map(str::to_owned);
+    let line_endings = (a != b
+        && a.len() == b.len()
+        && a.iter().zip(&b).all(|(x, y)| plain(x).as_ref().unwrap_or(x) == plain(y).as_ref().unwrap_or(y)))
+    .then(|| [LineBreaks::of(old), LineBreaks::of(new)]);
+    if line_endings.is_some() {
+        for key in a.iter_mut().chain(b.iter_mut()) {
+            if let Some(stripped) = plain(key) {
+                *key = stripped;
+            }
+        }
+    }
     let ops = similar::capture_diff_slices_deadline(similar::Algorithm::Myers, &a, &b, Some(std::time::Instant::now() + std::time::Duration::from_secs(2)));
     let mut rows = Vec::new();
     let mut split = Vec::new();
@@ -305,12 +348,32 @@ pub fn compare_worktree(old: &str, new: &str, ignore_ws: bool, normalize_worktre
     }
     let split_index = SplitIndex::new(&split);
     let longest = [&old_lines, &new_lines].map(|lines| lines.iter().map(String::len).max().unwrap_or(0));
-    Comparison { old: old_lines, new: new_lines, rows, split, split_index, longest, changes, split_changes, added, removed }
+    Comparison { old: old_lines, new: new_lines, rows, split, split_index, longest, changes, split_changes, added, removed, line_endings }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_change_of_line_endings_alone_shows_every_line_unchanged() {
+        let crlf = "one\r\ntwo\r\nthree\r\n";
+        let lf = "one\ntwo\nthree\n";
+        let only = compare(crlf, lf, false);
+        assert_eq!(only.line_endings, Some([LineBreaks::Crlf, LineBreaks::Lf]));
+        assert_eq!((only.added, only.removed), (0, 0));
+        assert!(only.changes.is_empty() && only.split.iter().all(|row| !row.changed));
+        let mixed = compare("one\r\ntwo\nthree\r\n", crlf, false);
+        assert_eq!(mixed.line_endings, Some([LineBreaks::Mixed, LineBreaks::Crlf]));
+
+        let edited = compare(crlf, "one\ntwo!\nthree\n", false);
+        assert_eq!(edited.line_endings, None, "with a real change, lines show as before");
+        assert_eq!((edited.added, edited.removed), (3, 3));
+        assert_eq!(compare(crlf, crlf, false).line_endings, None, "nothing changed");
+        assert_eq!(compare("a\r\nb", "a\nb\n", false).line_endings, None, "a final line break added is a change");
+        assert_eq!(compare(crlf, lf, true).line_endings, None, "Ignore Whitespace already ignores them");
+        assert_eq!(compare_worktree(lf, crlf, false, true).line_endings, None, "nor when Git normalizes the working copy");
+    }
 
     #[test]
     fn normalized_worktree_breaks_keep_unchanged_context() {
