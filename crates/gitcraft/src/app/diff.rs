@@ -1512,7 +1512,7 @@ pub(super) fn compare_view(ui: &mut Ui, id: egui::Id, revision: (u64, bool), dra
     };
     let expanded_id = cache_id.with(("expanded_folds", revision, split));
     let mut expanded = ui.data_mut(|d| d.get_temp::<Vec<usize>>(expanded_id)).unwrap_or_default();
-    let match_row = search.as_ref().filter(|search| search.reveal)
+    let match_row = search.as_ref()
         .and_then(|search| comparison_line(cmp, split, search.original, search.hit.line));
     if let Some(row) = match_row
         && let Some(region) = regions.iter().find(|region| region.contains(&row))
@@ -1521,7 +1521,15 @@ pub(super) fn compare_view(ui: &mut Ui, id: egui::Id, revision: (u64, bool), dra
         expanded.push(region.start);
         ui.data_mut(|d| d.insert_temp(expanded_id, expanded.clone()));
     }
-    let folds = collapse::Folds::new(regions.to_vec(), &expanded);
+    let mut folds = collapse::Folds::new(regions.to_vec(), &expanded);
+    // Do not hide Unicode warnings behind a collapsed unchanged block.
+    if let Some(reports) = unicode {
+        folds.regions.retain(|region| {
+            let row = region.start;
+            let lines = if split { [cmp.split[row].left, cmp.split[row].right] } else { [cmp.rows[row].old, cmp.rows[row].new] };
+            !lines.into_iter().enumerate().any(|(side, line)| line.is_some_and(|line| reports[side].contains_mark(line, region.len())))
+        });
+    }
     let tops_id = cache_id.with("comparison_tops");
     let geometry = cache_id.with((revision, split, wrap, full_cols, left_cols, right_cols, height.to_bits(), &folds.regions));
     let cached = ui.data_mut(|d| d.get_temp::<(egui::Id, Arc<Vec<f32>>)>(tops_id));
@@ -1570,7 +1578,7 @@ pub(super) fn compare_view(ui: &mut Ui, id: egui::Id, revision: (u64, bool), dra
     } else {
         None
     }.map(|&row| tops[row]);
-    let match_top = match_row.and_then(|row| tops.get(row)).copied();
+    let match_top = match_row.filter(|_| search.as_ref().is_some_and(|search| search.reveal)).and_then(|row| tops.get(row)).copied();
     if let Some(t) = overview_jump.or_else(|| match_top.or(target).or(jump.take()).map(|t| (t - view_h / 3.0).max(0.0))) {
         scroll = scroll.vertical_scroll_offset(t);
     }
@@ -1678,13 +1686,18 @@ pub(super) fn compare_view(ui: &mut Ui, id: egui::Id, revision: (u64, bool), dra
             }
         };
         let mut open = None;
-        for row in visible_rows(&tops, viewport.top(), viewport.bottom()) {
+        let mut visible = visible_rows(&tops, viewport.top(), viewport.bottom());
+        while let Some(row) = visible.next() {
             let y = origin.y + tops[row];
             let h = tops[row + 1] - tops[row];
             match folds.row(row) {
-                Some(false) => continue,
+                Some(false) => {
+                    if let Some(region) = folds.region(row) { visible.start = region.end; }
+                    continue;
+                }
                 Some(true) => {
                     let hidden = folds.region(row).map_or(0, |region| region.len());
+                    visible.start = row + hidden.max(1);
                     let rect = Rect::from_min_size(pos2(origin.x + viewport.left(), y), vec2(viewport.width(), h));
                     let response = ui.interact(rect, id.with(("fold", row)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
                     let label = tr!("diff-show-hidden-unchanged-lines", count = hidden);
