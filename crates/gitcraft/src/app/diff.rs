@@ -1240,10 +1240,11 @@ impl App {
             let base = v.new.as_deref().or(v.old.as_deref()).unwrap_or("");
             let revision = (generation, r.diff_ui.draft.as_ref().map(|_| r.diff_ui.edits));
             let jump = r.diff_ui.outline.show(ui, &target.file, r.diff_ui.draft.as_deref().unwrap_or(base), revision);
-            if let Some(line) = jump {
-                r.diff_ui.go_to.reveal(line);
+            let jump = jump.map(|(line, column)| {
+                r.diff_ui.go_to.reveal(line, column);
                 r.diff_ui.folds.reveal(line);
-            }
+                line
+            });
             let file = FileEditor { file: &target.file, base,
                 generation, wrap, dark, prefs: &prefs, editable: editing, changed: &[], removed: &[], old_runs: &[], jump, scroll: None, spacers: false };
             file_editor(ui, &mut r.diff_ui, file);

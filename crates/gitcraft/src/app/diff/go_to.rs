@@ -28,9 +28,9 @@ impl GoToLine {
     }
 
     /// An outline result uses the same folded/virtual caret path as Go to Line.
-    pub(super) fn reveal(&mut self, line: usize) {
+    pub(super) fn reveal(&mut self, line: usize, column: usize) {
         self.open = false;
-        self.cursor = Some((line, 0));
+        self.cursor = Some((line, column));
     }
 
     /// The caret position asked for, once.
