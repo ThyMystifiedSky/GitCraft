@@ -77,20 +77,8 @@ fn launch_intent(argument: &str, cwd: &std::path::Path) -> Option<gitcraft_core:
     }
 }
 
-mod plain_path;
-use plain_path::plain_path;
-
-/// The app icon for the window and task bar, built into the program.
-fn window_icon() -> egui::IconData {
-    let bytes: &[u8] = include_bytes!("../../../icons/128x128.png");
-    let decoded = (|| {
-        let mut reader = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().ok()?;
-        let mut buf = vec![0u8; reader.output_buffer_size()?];
-        let info = reader.next_frame(&mut buf).ok()?;
-        (info.color_type == png::ColorType::Rgba).then(|| egui::IconData { rgba: buf[..info.buffer_size()].to_vec(), width: info.width, height: info.height })
-    })();
-    decoded.unwrap_or_default()
-}
+mod desktop;
+use desktop::{plain_path, window_icon};
 
 fn main() {
     app::bench::mark("main");

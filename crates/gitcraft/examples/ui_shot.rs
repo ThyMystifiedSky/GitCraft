@@ -265,6 +265,10 @@ fn parses_steps_with_embedded_delimiters() {
         assert!(parse(bad).is_none());
     }
 }
-#[path = "../src/plain_path.rs"]
-mod plain_path;
-use plain_path::plain_path;
+#[path = "../src/desktop.rs"]
+mod desktop;
+use desktop::plain_path;
+
+fn window_icon() -> egui::IconData {
+    desktop::window_icon()
+}
