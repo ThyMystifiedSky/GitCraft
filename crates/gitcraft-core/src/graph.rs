@@ -94,7 +94,7 @@ impl LayoutCursor {
                     up.push(segment(i, col, i));
                 }
             }
-            let up_runs = active.display();
+            let up_runs = active.display(col);
 
             let mut down = Vec::new();
             if let Some((first, others)) = commit.parents.split_first() {
@@ -118,11 +118,11 @@ impl LayoutCursor {
             // A diagonal to a merge parent replaces the straight segment
             // below this row only. It remains active for the next row.
             let down_runs = if down.is_empty() {
-                active.display()
+                active.display(col)
             } else {
                 let mut straight = active.clone();
                 for &target in &down { straight.remove(target); }
-                straight.display()
+                straight.display(col)
             };
             let down = down.into_iter().map(|target| segment(col, target, target)).collect();
             out.rows.push(GraphRow {
@@ -187,8 +187,17 @@ impl LaneRuns {
         }
     }
 
-    fn display(&self) -> Vec<[u16; 2]> {
-        self.0.iter().map(|&[lo, hi]| [column(lo), column(hi)]).collect()
+    fn display(&self, col: usize) -> Vec<[u16; 2]> {
+        // A clipped through-lane must never bend into an unrelated node.
+        // Reserve the final column for the node when it is itself clipped.
+        let last = usize::from(u16::MAX) - 1;
+        let limit = if col > last { last - 1 } else { last };
+        let mut runs = Vec::with_capacity(self.0.len());
+        for &[lo, hi] in &self.0 {
+            if lo <= limit { runs.push([lo as u16, hi.min(limit) as u16]); }
+            if col > last && (lo..=hi).contains(&col) { runs.push([column(col); 2]); }
+        }
+        runs
     }
 }
 
@@ -211,14 +220,14 @@ mod tests {
     fn removing_and_reusing_lanes_splits_and_rejoins_runs() {
         let mut active = LaneRuns::default();
         for i in [3, 0, 2, 1, 4, 4] { active.insert(i); }
-        assert_eq!(active.display(), [[0, 4]]);
+        assert_eq!(active.display(0), [[0, 4]]);
         active.remove(2);
         active.remove(0);
         assert_eq!(active.free(0), 0);
         assert_eq!(active.free(1), 2);
-        assert_eq!(active.display(), [[1, 1], [3, 4]]);
+        assert_eq!(active.display(0), [[1, 1], [3, 4]]);
         active.insert(2);
-        assert_eq!(active.display(), [[1, 4]]);
+        assert_eq!(active.display(0), [[1, 4]]);
         active.remove(4);
         assert_eq!(active.width(), 4);
     }
@@ -239,6 +248,17 @@ mod tests {
         cursor.lanes[u16::MAX as usize] = Some("side".into());
         let page = cursor.append(&[c("tip", &["main", "side"])]);
         assert_eq!(page.rows[0].down_runs, [[0, 0]]);
+    }
+
+    #[test]
+    fn overflow_through_lane_never_joins_the_last_visible_root() {
+        let mut cursor = LayoutCursor::new(None);
+        cursor.lanes = vec![None; usize::from(u16::MAX) + 1];
+        cursor.lanes[65534] = Some("end".into());
+        cursor.lanes[65535] = Some("other".into());
+        let page = cursor.append(&[c("end", &[]), c("other", &[])]);
+        assert!(page.rows[0].down_runs.is_empty());
+        assert_eq!(page.rows[1].up_runs, [[65534, 65534]]);
     }
 
     #[test]

@@ -455,6 +455,14 @@ impl UndoRec {
         }
     }
 
+    fn redoable(&self) -> bool {
+        if let Self::Discard { redo_state, .. } = self {
+            return redo_state.as_deref().and_then(|s| s.strip_prefix(DISCARD_DIGEST_VERSION))
+                .is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()));
+        }
+        self.replayable()
+    }
+
     fn label(&self) -> String {
         match self {
             UndoRec::Commit { label, .. } | UndoRec::InitialCommit { label, .. } => label.clone(),
@@ -735,7 +743,7 @@ impl Engine {
             }
         };
         state.undo.retain(UndoRec::replayable);
-        state.redo.retain(UndoRec::replayable);
+        state.redo.retain(UndoRec::redoable);
         state.store = Some(store);
         self.stacks.lock().unwrap_or_else(|error| error.into_inner()).entry(undo_key(repo).into_owned()).or_insert(state);
     }
@@ -969,8 +977,20 @@ impl Engine {
                 if discard_snapshot(dir, None)? != snapshot {
                     return Err(tr!("core-git-the-working-changes-no-longer-match").into());
                 }
-                match self.stash_for_discard(dir, None, "Auto stash before discard") {
-                    Ok(oid) => prepared.discard = Some((source, oid)),
+                // Linked worktrees share refs/stash. Bind an automatic rollback
+                // to this invocation, even if a second writer changed the tip.
+                static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                let serial = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+                let subject = format!("Auto stash before discard [{}-{time}-{serial}]", std::process::id());
+                match self.stash_for_discard(dir, None, &subject) {
+                    Ok(oid) => {
+                        let info = git::run(dir, &["show", "-s", "--no-show-signature", "--format=%s", &oid]);
+                        if !info.ok || !info.stdout.trim_end().ends_with(&subject) || self.rev(dir, &format!("{oid}^1")) != source.1 {
+                            return Err(tr!("core-git-could-not-verify-the-stash-git").into());
+                        }
+                        prepared.discard = Some((source, oid));
+                    }
                     Err(out) if gitcraft_l10n::is_message!(&out.message(), "core-git-there-are-no-changes-to-discard") => {}
                     Err(out) => return Err(out.message()),
                 }
@@ -1147,13 +1167,19 @@ impl Engine {
         let update = (|| {
             if !already_on_local {
                 let from = self.checkout_start(dir);
-                if exists {
-                    run(&["switch", "-q", "--no-guess", "--no-overwrite-ignore", "--", local], &mut notice, &mut stash)?;
+                let switched = if exists {
+                    run(&["switch", "-q", "--no-guess", "--no-overwrite-ignore", "--", local], &mut notice, &mut stash)
                 } else {
-                    run(&["switch", "-q", "--no-overwrite-ignore", "--track", "-c", local, &selected], &mut notice, &mut stash)?;
+                    run(&["switch", "-q", "--no-overwrite-ignore", "--track", "-c", local, &selected], &mut notice, &mut stash)
+                };
+                let expected = if exists { &local_sha } else { &target };
+                if self.branch_ref(dir) == local_ref && self.rev(dir, "HEAD") == *expected {
+                    notice = self.finish_checkout_discard(repo, dir, &mut discard, true).or_else(|| notice.take());
+                    self.record_checkout(repo, dir, from, stash.take());
+                } else if switched.is_ok() {
+                    return Err(tr!("core-git-the-local-branch-changed-during-checkout").into());
                 }
-                notice = self.finish_checkout_discard(repo, dir, &mut discard, true).or_else(|| notice.take());
-                self.record_checkout(repo, dir, from, stash.take());
+                switched?;
             }
             if behind {
                 if self.branch_ref(dir) != local_ref || self.rev(dir, "HEAD") != local_sha {
@@ -2614,10 +2640,14 @@ impl Engine {
                 if let Err(e) = crate::files::save_checked_mode(dir, &file, &content, expected.as_deref(), utf8.unwrap_or(false)) {
                     return ActionResult { ok: false, message: e };
                 }
-                if let Err(message) = crate::rewrite::verify_conflict(dir, &file, stages.as_deref()) {
-                    return ActionResult { ok: false, message };
+                let published = crate::rewrite::verify_conflict(dir, &file, stages.as_deref()).and_then(|()| {
+                    let add = self.git(dir, &["add", "--", &file]);
+                    if add.ok { Ok(()) } else { Err(add.message()) }
+                });
+                match published {
+                    Ok(()) => ActionResult { ok: true, message: tr!("core-git-saved-and-resolved", file = file) },
+                    Err(message) => ActionResult { ok: false, message: tr!("core-git-resolution-saved-not-staged", file = file, message = message) },
                 }
-                done(self.git(dir, &["add", "--", &file]), &tr!("core-git-saved-and-resolved", file = file))
             }
             Action::FastForward { branch, to } => {
                 let head = git::run(dir, &["symbolic-ref", "--short", "-q", "HEAD"]).stdout.trim().to_string();
@@ -3047,7 +3077,11 @@ impl Engine {
         // A failing post-checkout hook reports an error after HEAD has moved.
         // Advance history only when both the ref and its commit really match.
         let mut switched = |mut out: git::GitOut, target: &str, oid: &str| {
-            if !out.ok && self.checkout_location(dir) == target && self.rev(dir, "HEAD") == oid {
+            let reached = self.checkout_location(dir) == target && self.rev(dir, "HEAD") == oid;
+            if out.ok && !reached {
+                return git::GitOut::failed(tr!("core-git-return-to-the-original-branch-and"));
+            }
+            if !out.ok && reached {
                 *warning = Some(out.message());
                 out.ok = true;
             }
@@ -3320,16 +3354,27 @@ pub fn discard_snapshot(dir: &Path, paths: Option<&[String]>) -> Result<[u8; 32]
     use std::io::Read;
     let stale = || tr!("core-git-the-working-changes-no-longer-match").to_string();
     let root = git::repo_root(dir).ok_or_else(stale)?;
-    let mut cmd = git::git_cmd(&root);
-    cmd.args(["--literal-pathspecs", "--no-optional-locks", "status", "--porcelain=v2", "--branch",
-        "--no-ahead-behind", "--no-renames", "-z", "--untracked-files=all", "--ignore-submodules=dirty"]);
+    let mut args = vec!["--literal-pathspecs", "--no-optional-locks", "status", "--porcelain=v2", "--branch",
+        "--no-ahead-behind", "--no-renames", "-z", "--untracked-files=all", "--ignore-submodules=dirty"];
+    let mut digest = Sha256::new();
     if let Some(paths) = paths {
         if paths.is_empty() { return Err(stale()); }
-        cmd.arg("--").args(paths);
+        // Path-limited status cannot see the other half of a staged rename.
+        // Bind the same rename classification that stash_for_discard uses.
+        let status = git::try_status(&root)?;
+        for change in status.staged.iter().filter(|c| c.status == 'R' && paths.contains(&c.path)) {
+            let original = change.original_path.as_deref().ok_or_else(stale)?;
+            digest.update(b"R\0");
+            digest.update(change.path.as_bytes());
+            digest.update([0]);
+            digest.update(original.as_bytes());
+            digest.update([0]);
+        }
+        args.push("--");
+        args.extend(paths.iter().map(String::as_str));
     }
-    let out = cmd.output().map_err(|e| e.to_string())?;
-    if !out.status.success() { return Err(String::from_utf8_lossy(&out.stderr).into_owned()); }
-    let mut digest = Sha256::new();
+    let out = crate::read_jobs::run_bytes(git::git_command(&root, &args), 64 * 1024 * 1024, None);
+    if !out.ok { return Err(String::from_utf8_lossy(&out.stderr).into_owned()); }
     // Fetches can change branch.upstream and branch.ab without any local edit.
     let mut buf = [0; 32768];
     let records = std::str::from_utf8(&out.stdout).map_err(|_| tr!("core-git-cannot-safely-verify-a-non-utf"))?;
@@ -3359,6 +3404,10 @@ pub fn discard_snapshot(dir: &Path, paths: Option<&[String]>) -> Result<[u8; 32]
             digest.update(Sha256::digest(dest.as_os_str().as_encoded_bytes()));
         } else if meta.is_file() {
             digest.update([2]);
+            #[cfg(unix)] {
+                use std::os::unix::fs::PermissionsExt;
+                digest.update([u8::from(meta.permissions().mode() & 0o100 != 0)]);
+            }
             let mut file = std::fs::File::open(path).map_err(|e| e.to_string())?;
             let mut contents = Sha256::new();
             loop {
@@ -3376,8 +3425,13 @@ pub fn discard_snapshot(dir: &Path, paths: Option<&[String]>) -> Result<[u8; 32]
     Ok(digest.finalize().into())
 }
 
+const DISCARD_DIGEST_VERSION: &str = "v1:";
+
 fn discard_state(dir: &Path) -> Result<String, String> {
-    discard_snapshot(dir, None).map(|digest| digest.iter().map(|byte| format!("{byte:02x}")).collect())
+    discard_snapshot(dir, None).map(|digest| {
+        let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+        format!("{DISCARD_DIGEST_VERSION}{hex}")
+    })
 }
 
 #[cfg(test)]
@@ -4303,6 +4357,17 @@ mod tests {
         assert_eq!(crate::manage::remote_destinations(dir, "origin").push.unwrap(), [
             "ssh://mirror-one.example/project", "ssh://mirror-two.example/project",
         ]);
+    }
+
+    #[test]
+    fn incompatible_redo_digests_do_not_block_older_history() {
+        let mut record = UndoRec::Discard { stash: String::new(), paths: None, source: None, redo_state: Some("deadbeef".into()) };
+        assert!(record.replayable());
+        assert!(!record.redoable());
+        if let UndoRec::Discard { redo_state, .. } = &mut record {
+            *redo_state = Some(format!("{DISCARD_DIGEST_VERSION}{}", "a".repeat(64)));
+        }
+        assert!(record.redoable());
     }
 
     #[test]

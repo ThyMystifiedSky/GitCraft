@@ -3162,6 +3162,16 @@ fn stale_conflict_editor_cannot_replace_an_external_resolution() {
     g(&["commit", "-qam", "main"]);
     assert!(!git::run(dir, &["merge", "other"]).ok);
     let info = crate::rewrite::conflict_info(dir, "file.txt");
+    // A busy index can prevent staging even though the editor wrote the file.
+    let markers = std::fs::read(&file).unwrap();
+    let lock = dir.join(".git/index.lock");
+    std::fs::write(&lock, b"busy").unwrap();
+    let action = Action::SaveResolved { stages: Some(info.stages.clone()), file: "file.txt".into(), content: "draft\n".into(), expected: Some(info.working_token.clone()), utf8: None };
+    let partial = Engine::default().perform(dir.to_str().unwrap(), action);
+    std::fs::remove_file(&lock).unwrap();
+    assert!(!partial.ok && gitcraft_l10n::mentions!(&partial.message, "core-git-resolution-saved-not-staged", file, message), "{}", partial.message);
+    assert_eq!(std::fs::read(&file).unwrap(), b"draft\n");
+    std::fs::write(&file, markers).unwrap();
     // An external tool stages its resolution, then restores the same working
     // bytes. The editor's content token is unchanged, but the conflict is gone.
     let working = std::fs::read(&file).unwrap();
@@ -3224,14 +3234,7 @@ fn audit_checkout_undo_tracks_completed_switch_after_hook_error() {
     let engine = Engine::default();
     assert!(git::run(dir, &["branch", "topic"]).ok);
     assert!(engine.perform(repo, Action::Checkout { target: "topic".into(), changes: Default::default(), branch: true }).ok);
-    let hook = dir.join(".git/hooks/post-checkout");
-    std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
-    assert!(git::run(dir, &["config", "core.hooksPath", ".git/hooks"]).ok);
-    std::fs::write(&hook, "#!/bin/sh\necho hook-failed >&2\nexit 1\n").unwrap();
-    #[cfg(unix)] {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    install_checkout_hook(dir, "echo hook-failed >&2\nexit 1");
     let undo = engine.perform(repo, Action::Undo);
     assert_eq!(current_branch(dir), "main");
     assert!(undo.message.contains("hook-failed"), "{}", undo.message);
@@ -3297,4 +3300,75 @@ fn audit_repository_root_preserves_trailing_whitespace() {
     assert_eq!(snapshot, crate::actions::discard_snapshot(&selected, None).unwrap());
     std::fs::write(selected.join("work"), "edited").unwrap();
     assert_ne!(snapshot, crate::actions::discard_snapshot(&selected, None).unwrap());
+}
+
+#[test]
+fn reviewed_rename_cannot_turn_into_an_added_file_discard() {
+    let folder = fixture("gitcraft-rename-review-");
+    let d = folder.path();
+    assert!(git::run(d, &["mv", "file.txt", "new.txt"]).ok);
+    std::fs::write(d.join("new.txt"), "work\n").unwrap();
+    let paths = vec!["new.txt".to_string()];
+    let snapshot = crate::actions::discard_snapshot(d, Some(&paths)).unwrap();
+    assert!(git::run(d, &["restore", "--source=HEAD", "--staged", "--worktree", "--", "file.txt"]).ok);
+    let out = Engine::default().perform(d.to_str().unwrap(), Action::DiscardSelected { paths, snapshot });
+    assert!(!out.ok);
+    assert_eq!(std::fs::read(d.join("new.txt")).unwrap(), b"work\n");
+    assert_eq!(git::run(d, &["show", ":new.txt"]).stdout, "base\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn reviewed_untracked_file_checks_executable_mode() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = fixture("gitcraft-mode-review-");
+    let d = folder.path();
+    let file = d.join("build.sh");
+    std::fs::write(&file, "echo hello\n").unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let snapshot = crate::actions::discard_snapshot(d, None).unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_ne!(snapshot, crate::actions::discard_snapshot(d, None).unwrap());
+}
+
+fn install_checkout_hook(dir: &Path, script: &str) {
+    let hook = dir.join(".git/hooks/post-checkout");
+    std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    assert!(git::run(dir, &["config", "core.hooksPath", ".git/hooks"]).ok);
+    std::fs::write(&hook, format!("#!/bin/sh\n{script}\n")).unwrap();
+    #[cfg(unix)] {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+}
+
+#[test]
+fn reviewed_remote_checkout_records_a_switch_before_hook_failure() {
+    let (folder, _, _) = tracked_topic_behind("gitcraft-remote-hook-", 0);
+    let d = folder.path();
+    let repo = d.to_str().unwrap();
+    let engine = Engine::default();
+    install_checkout_hook(d, "exit 1");
+    std::fs::write(d.join("file.txt"), "keep\n").unwrap();
+    let changes = crate::actions::CheckoutChanges::Discard(crate::actions::discard_snapshot(d, None).unwrap());
+    assert!(!engine.perform(repo, Action::CheckoutRemote { remote_branch: "origin/topic".into(), stash_if_needed: false, changes }).ok);
+    assert_eq!(current_branch(d), "topic");
+    assert!(engine.perform(repo, Action::Undo).ok);
+    assert_eq!(current_branch(d), "main");
+    assert!(engine.perform(repo, Action::Undo).ok);
+    assert_eq!(std::fs::read(d.join("file.txt")).unwrap(), b"keep\n");
+}
+
+#[test]
+fn reviewed_checkout_replay_checks_successful_hook_destination() {
+    let (folder, _, remote) = tracked_topic_behind("gitcraft-moved-replay-", 1);
+    let d = folder.path();
+    let repo = d.to_str().unwrap();
+    let engine = Engine::default();
+    assert!(engine.perform(repo, Action::Checkout { target: "topic".into(), branch: true, changes: Default::default() }).ok);
+    install_checkout_hook(d, "git update-ref HEAD refs/remotes/origin/topic");
+    let out = engine.perform(repo, Action::Undo);
+    assert_eq!(head(d), remote);
+    assert!(!out.ok);
+    assert!(engine.undo_info(repo).redo.is_none());
 }
