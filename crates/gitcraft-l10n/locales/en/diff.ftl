@@ -53,6 +53,17 @@ diff-line-endings = Line endings
 diff-keep-normal-save-behavior = Keep normal save behavior
 diff-convert-all-to-lf = Convert all to LF
 diff-convert-all-to-crlf = Convert all to CRLF
+# $old and $new are crlf, lf or mixed: the line breaks before and after.
+diff-only-the-line-endings-changed =
+    Only the line endings changed, from { $old ->
+        [crlf] CRLF
+        [lf] LF
+       *[mixed] mixed CRLF and LF
+    } to { $new ->
+        [crlf] CRLF
+        [lf] LF
+       *[mixed] mixed CRLF and LF
+    }. Every line is shown as unchanged.
 diff-preview = Preview
 diff-review-file-format = Review file format
 diff-file-format-preview-unavailable = File format preview unavailable
@@ -90,6 +101,8 @@ diff-stage-file = Stage File
 diff-binary = Binary
 diff-previous-change = Previous change
 diff-next-change = Next change
+diff-previous-change-shortcut = Previous change ({ $shortcut })
+diff-next-change-shortcut = Next change ({ $shortcut })
 diff-diff-view = Diff View
 diff-file-view = File View
 diff-hunk-view = Hunk View
@@ -98,6 +111,16 @@ diff-split-view = Split View
 diff-diff-display-settings = Diff display settings
 diff-display = Display
 diff-word-wrap = Word Wrap
+# Beside the first line of a block of lines that moved. $line is its line number at the other place; clicking goes there.
+diff-moved-to-line = Moved to line { $line }
+diff-moved-from-line = Moved from line { $line }
+diff-collapse-unchanged-lines = Collapse Unchanged Lines
+# A row standing for unchanged lines folded away in the Inline and Split views; clicking it shows them.
+diff-show-hidden-unchanged-lines =
+    { $count ->
+        [one] Show 1 unchanged line
+       *[other] Show { $count } unchanged lines
+    }
 diff-diff-options = Diff Options
 diff-whitespace = Whitespace
 diff-show-all-whitespace-changes = Show All Whitespace Changes
@@ -144,6 +167,18 @@ diff-find-in-original = Find in Original
 diff-comparing = Comparing…
 diff-loading-diff = Loading diff…
 diff-no-text-changes-to-show = No text changes to show.
+# A button in a hunk's header of the Hunk view. $count is how many more lines it shows.
+diff-show-unchanged-lines-above =
+    { $count ->
+        [one] Show 1 more unchanged line above
+       *[other] Show { $count } more unchanged lines above
+    }
+# A button after the last hunk of the Hunk view. $count is how many more lines it shows.
+diff-show-unchanged-lines-below =
+    { $count ->
+        [one] Show 1 more unchanged line
+       *[other] Show { $count } more unchanged lines
+    }
 diff-stage-hunk = Stage Hunk
 diff-stage-lines =
     { $count ->
@@ -164,6 +199,20 @@ diff-unstage-lines =
         [one] Unstage { $count } Line
        *[other] Unstage { $count } Lines
     }
+diff-stash-lines =
+    { $count ->
+        [one] Stash { $count } Line
+       *[other] Stash { $count } Lines
+    }
+diff-select-all-changes-in-hunk = Select All Changes in Hunk
+diff-clear-line-selection = Clear Line Selection
+diff-copy-lines =
+    { $count ->
+        [one] Copy { $count } Line
+       *[other] Copy { $count } Lines
+    }
+# Copies the hunk as unified diff text: its @@ header and its lines with +, - or a space.
+diff-copy-hunk = Copy Hunk
 diff-revert-hunk-in-working-tree = Revert Hunk in Working Tree
 diff-revert-lines-in-working-tree =
     { $count ->
@@ -185,6 +234,8 @@ diff-fold-line =
         [unfold] Unfold line { $line }
        *[fold] Fold line { $line }
     }
+# What a screen reader says for a sticky line at the top of the file editor. $line is its line number.
+diff-go-to-sticky-line = Go to line { $line }
 diff-fold-all = Fold All
 diff-unfold-all = Unfold All
 diff-overlay = Overlay
@@ -202,6 +253,8 @@ diff-could-not-preview-this-image = Could not preview this image
 ## editor_view.rs
 
 diff-json-syntax-error = JSON syntax error. { $error }
+# A switch in the Split view: both sides scroll together while it is on.
+diff-synchronize-scrolling = Synchronize Scrolling
 diff-resize-comparison-panes = Resize comparison panes
 diff-original = Original
 diff-modified = Modified
@@ -222,6 +275,10 @@ diff-use-regular-expression = Use regular expression
 diff-invalid-regular-expression = Invalid regular expression
 diff-no-matches = No matches
 diff-close-find = Close find
+diff-go-to-line-hint = Line (1–{ $lines }) or line:column
+diff-enter-a-line-from-1-to = Enter a line from 1 to { $lines }
+diff-close-go-to-line = Close Go to Line
+diff-open-a-text-file-to-go-to = Open a text file to go to a line
 diff-replace = Replace
 diff-show-replacement-controls = Show replacement controls
 diff-replace-with = Replace with

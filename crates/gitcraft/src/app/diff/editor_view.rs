@@ -6,6 +6,7 @@ use super::{
     ACCENT, App, BAD, DiffUi, FileHighlightKey, FileLines, FileRevision, GOOD, GUTTER, ParseCache,
     REMOVED, VIRTUAL_PREVIEW_THRESHOLD, editing, editor_id, file_lines, folding, highlight,
     minimap, p,
+    go_to,
     split_view::{self, LineTops, Pane, Scroll, Sync},
     syntax_runs, widgets,
 };
@@ -32,6 +33,12 @@ pub struct EditorPrefs {
     pub syntax: bool,
     pub numbers: bool,
     pub minimap: bool,
+    /// The first lines of the blocks around the top of the editor stay in view.
+    pub sticky: bool,
+    /// Lines at each indentation level.
+    pub guides: bool,
+    /// Which spaces and tabs get a mark.
+    pub whitespace: super::display_aids::Whitespace,
 }
 
 impl EditorPrefs {
@@ -72,6 +79,9 @@ impl App {
             syntax: self.settings.flag("editorSyntax", true),
             numbers: self.settings.flag("editorLineNumbers", true),
             minimap: self.settings.flag("editorMinimap", true),
+            sticky: self.settings.flag("editorStickyScroll", true),
+            guides: self.settings.flag("editorIndentGuides", true),
+            whitespace: super::display_aids::Whitespace::from_setting(&self.settings.string("editorWhitespace", "none")),
         }
     }
 }
@@ -99,7 +109,7 @@ pub(super) fn file_editor(ui: &mut Ui, d: &mut DiffUi, file: FileEditor<'_>) {
 fn show_file_editor(
     ui: &mut Ui,
     d: &mut DiffUi,
-    file: FileEditor<'_>,
+    mut file: FileEditor<'_>,
     track_scroll: bool,
     old_unicode: Option<&Report>,
 ) -> Pane {
@@ -131,6 +141,9 @@ fn show_file_editor(
     }
     let shown = d.draft.as_deref().unwrap_or(file.base);
     let revision = (file.generation, d.draft.as_ref().map(|_| d.edits));
+    if d.go_to.is_open() && let Some(line) = d.go_to.bar(ui, go_to::line_count(shown)) {
+        file.jump = Some(line);
+    }
     if file.editable
         && std::path::Path::new(file.file)
             .extension()
@@ -150,6 +163,9 @@ fn show_file_editor(
         editor(ui, d, file, revision, reveal, track_scroll, old_unicode)
     } else {
         d.folds.update(revision, file.file, shown, file.prefs.tab);
+        if let Some(line) = file.jump {
+            d.folds.reveal(line);
+        }
         if reveal && let Some(hit) = d.find.hit() {
             d.folds.reveal(hit.line);
         }
@@ -166,6 +182,9 @@ fn show_file_editor(
             reveal,
             FileLines {
                 jump: file.jump,
+                added: file.changed,
+                scroll: file.scroll,
+                jump_column: d.go_to.take_cursor().map(|(_, column)| column),
                 folds: Some(&mut d.folds),
                 ..Default::default()
             },
@@ -218,7 +237,7 @@ pub(super) fn edit_comparison(
     comparison: Option<&Comparison>,
     previous: Option<&Comparison>,
     hl: &(bool, Vec<Runs>, Vec<Runs>),
-    old_unicode: Option<&Report>,
+    reports: Option<&super::ComparisonUnicode>,
     mut file: FileEditor<'_>,
     d: &mut DiffUi,
     nav: (bool, bool),
@@ -282,13 +301,24 @@ pub(super) fn edit_comparison(
                 ..file
             },
             false,
-            old_unicode,
+            reports.map(|pair| pair[0].as_ref()),
         );
         return;
     }
 
     // Keep the last alignment while the background comparison catches up with typing.
     let scroll_comparison = comparison.or(previous);
+    let read_only = !file.editable;
+    let (search_original, reveal) = if read_only && d.find.open {
+        ui.horizontal(|ui| {
+            let before = d.find_original;
+            ui.selectable_value(&mut d.find_original, false, tr!("diff-find-in-modified"));
+            ui.selectable_value(&mut d.find_original, true, tr!("diff-find-in-original"));
+            if before != d.find_original { d.find.source_changed(); }
+        });
+        let text = if d.find_original { original } else { d.draft.as_deref().unwrap_or(file.base) };
+        (d.find_original, d.find.bar(ui, text, (file.generation, d.draft.as_ref().map(|_| d.edits))))
+    } else { (false, false) };
     let full = ui.available_rect_before_wrap();
     let (rect, overview) = split_view::reserve_ruler(full);
     let x = rect.left() + rect.width() * split_ratio(ui, id, rect);
@@ -314,7 +344,7 @@ pub(super) fn edit_comparison(
 
     // Retain the exactly aligned rows used for small unwrapped edits. Large or wrapped
     // documents stay in their own layouts and scroll together by corresponding logical line.
-    let aligned = !file.wrap
+    let aligned = !read_only && !file.wrap
         && !d.folds.has_collapsed()
         && d.draft
             .as_deref()
@@ -356,12 +386,15 @@ pub(super) fn edit_comparison(
         file.prefs,
         d.editor,
         (file.generation, None),
-        None,
-        false,
+        d.find.hit().filter(|_| search_original),
+        search_original && reveal,
         FileLines {
             removed,
+            added: &[],
+            report: reports.map(|pair| &pair[0]),
             aligned: aligned.then_some(rows.as_slice()),
             jump: old_jump,
+            jump_column: None,
             scroll: old_pending,
             row_height: Some(editor_line_height(&file.prefs.font)),
             folds: None,
@@ -369,7 +402,21 @@ pub(super) fn edit_comparison(
     );
     // Split view has its own overview ruler, aligned or not, so its panes get no minimap.
     let split_prefs = EditorPrefs { minimap: false, ..file.prefs.clone() };
-    let new_pane = show_file_editor(
+    let new_pane = if read_only {
+        file_lines(
+            &mut modified, file.file, d.draft.as_deref().unwrap_or(file.base),
+            file.wrap, file.dark, &split_prefs, d.editor,
+            (file.generation, d.draft.as_ref().map(|_| d.edits)),
+            d.find.hit().filter(|_| !search_original), !search_original && reveal,
+            FileLines {
+                added, jump: file.jump, scroll: new_pending,
+                report: reports.filter(|_| d.draft.is_none()).map(|pair| &pair[1]),
+                row_height: Some(editor_line_height(&file.prefs.font)),
+                ..Default::default()
+            },
+        )
+    } else {
+        show_file_editor(
         &mut modified,
         d,
         FileEditor {
@@ -382,7 +429,8 @@ pub(super) fn edit_comparison(
         },
         !aligned,
         None,
-    );
+        )
+    };
     let panes = [&old_pane, &new_pane];
     let layout = id.with((
         (
@@ -399,6 +447,8 @@ pub(super) fn edit_comparison(
             right.width().to_bits(),
             ui.pixels_per_point().to_bits(),
         ],
+        // Synchronizing again lines the follower up with the pane in front at once.
+        d.split_unsynced,
     ));
     let preferred = usize::from(old_jump.is_some() || !ui.rect_contains_pointer(left));
     let map = |from: usize, to: usize, y: f32| {
@@ -417,7 +467,11 @@ pub(super) fn edit_comparison(
             },
         )
     };
-    if sync.update(panes, layout, preferred, map) {
+    // Unsynchronized, each pane keeps its own place (the follower is mapped to where it is);
+    // jumps to a change and ruler clicks still move both.
+    let unsynced = d.split_unsynced;
+    let follow = |from: usize, to: usize, y: f32| if unsynced { panes[to].scroll.top } else { map(from, to, y) };
+    if sync.update(panes, layout, preferred, follow) {
         ui.ctx().request_repaint();
     }
     if let Some(cmp) = comparison {
@@ -736,6 +790,7 @@ fn editor(
         spacers,
         ..
     } = view;
+    let sticky_jump = d.sticky_jump.take();
     let c = p();
     let had_draft = d.draft.is_some();
     let mut text = d.draft.take().map_or(Cow::Borrowed(base), Cow::Owned);
@@ -747,6 +802,7 @@ fn editor(
         .flatten();
     let hit = d.find.hit();
     let mut changed = false;
+    let mut go_to_caret = None;
     let mut reveal_caret = false;
     let mut restore_folds = None;
     let mut restore_scroll = None;
@@ -805,6 +861,10 @@ fn editor(
             d.folds.reveal(hit.line);
         } else if let Some(line) = jump {
             d.folds.reveal(line);
+        }
+        if let Some(line) = sticky_jump {
+            d.folds.reveal(line);
+            d.cursors.clear();
         }
         let projection = presentation(
             &mut d.editor_cache.presentation,
@@ -875,6 +935,23 @@ fn editor(
             );
             d.cursors.restore_secondary(selection.secondary);
             restore_scroll = Some(selection.scroll);
+        }
+        // Go to Line puts the caret on the line it scrolls to, at the column or the line's end.
+        if let Some((line, column)) = d.go_to.take_cursor()
+            && let Some(row) = projection
+                .positions
+                .lines
+                .iter()
+                .find(|row| row.original == line && row.removed.is_none())
+        {
+            let length = text
+                .split('\n')
+                .nth(line)
+                .map_or(0, |line| line.trim_end_matches('\r').chars().count());
+            let caret = egui::text::CCursor::new(row.start + column.min(length));
+            go_to_caret = Some(caret);
+            d.cursors.clear();
+            set_editor_selection(ui, target, egui::text::CCursorRange::one(caret), true);
         }
         if projection.text.is_some()
             && ui.memory(|memory| memory.has_focus(folded_id))
@@ -959,7 +1036,7 @@ fn editor(
         .text
         .as_ref()
         .map(|_| projection.positions.clone());
-    let find_cursor = hit
+    let find_cursor = go_to_caret.or(hit
         .filter(|_| reveal)
         .and_then(|hit| text.get(..hit.start()))
         .map(|before| {
@@ -967,7 +1044,7 @@ fn editor(
                 egui::text::CCursorRange::one(egui::text::CCursor::new(before.chars().count()));
             projection.positions.in_view(point).primary
         })
-        .or_else(|| {
+        ).or_else(|| {
             jump.and_then(|line| {
                 projection
                     .positions
@@ -977,6 +1054,16 @@ fn editor(
                     .map(|row| egui::text::CCursor::new(row.start))
             })
         });
+    // A sticky line clicked: the caret goes to the start of its line, which scrolls to the top.
+    let sticky_cursor = sticky_jump.and_then(|line| {
+        let lines = &projection.positions.lines;
+        let at = lines.partition_point(|row| row.original < line);
+        lines[at..]
+            .iter()
+            .take_while(|row| row.original == line)
+            .find(|row| row.removed.is_none())
+            .map(|row| egui::text::CCursor::new(row.start))
+    });
     let mutations = Cell::new(0);
     let compose_emoji = crate::app::fonts::use_emoji_font(ui.ctx());
     let mut layouter = |ui: &Ui, buf: &dyn egui::TextBuffer, width: f32| {
@@ -1080,6 +1167,9 @@ fn editor(
                 unmodified = text.as_ref();
                 &mut unmodified
             };
+            if let Some(cursor) = sticky_cursor {
+                set_editor_selection(ui, active_id, egui::text::CCursorRange::one(cursor), true);
+            }
             let edit = egui::TextEdit::multiline(buffer)
                 .id(active_id)
                 .code_editor()
@@ -1109,7 +1199,13 @@ fn editor(
                     );
                 }
             }
-            if let Some(cursor) = find_cursor {
+            if let Some(cursor) = sticky_cursor {
+                let position = out
+                    .galley
+                    .pos_from_cursor(cursor)
+                    .translate(out.galley_pos.to_vec2());
+                ui.scroll_to_rect(position, Some(egui::Align::Min));
+            } else if let Some(cursor) = find_cursor {
                 let position = out
                     .galley
                     .pos_from_cursor(cursor)
@@ -1136,6 +1232,21 @@ fn editor(
             if !folded {
                 d.cursors.pointer(ui, &mut out, cursor_before);
             }
+            // Ctrl+click (Cmd+click) opens the web address under the pointer.
+            if let Some(pointer) = out.response.hover_pos()
+                && ui.input(|input| input.modifiers.command)
+                && let Some(link) = super::links::at(&out.galley, (pointer - out.galley_pos).to_pos2())
+            {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                for rect in &link.rects {
+                    let rect = rect.translate(out.galley_pos.to_vec2());
+                    ui.painter().hline(rect.x_range(), rect.bottom() - 1.0, Stroke::new(1.0, ACCENT));
+                }
+                if out.response.clicked() {
+                    d.follow_link = Some(link.url);
+                    ui.ctx().request_repaint();
+                }
+            }
             d.cursors.paint(
                 ui,
                 &out,
@@ -1158,6 +1269,20 @@ fn editor(
                     &projection.positions,
                     cursor,
                     &mut d.editor_cache.brackets,
+                );
+            }
+            if prefs.guides || prefs.whitespace != super::display_aids::Whitespace::None {
+                super::display_aids::paint(
+                    &ui.painter().with_clip_rect(out.text_clip_rect),
+                    &out.galley,
+                    out.galley_pos,
+                    visible_rows.clone(),
+                    &super::display_aids::Aids {
+                        guides: prefs.guides,
+                        whitespace: prefs.whitespace,
+                        tab: prefs.tab,
+                        color: c.line,
+                    },
                 );
             }
             let mut toggle = None;
@@ -1258,6 +1383,36 @@ fn editor(
                     if button.clicked() {
                         toggle = Some(line.original);
                     }
+                }
+            }
+            if prefs.sticky && d.folds.any() {
+                let row_starts = (wrap || out.galley.rows.len() != lines)
+                    .then(|| d.editor_cache.wrapped_rows.as_ref().map(|(_, starts)| starts.as_slice()))
+                    .flatten();
+                let view = super::sticky::View {
+                    galley: &out.galley,
+                    galley_pos: out.galley_pos,
+                    clip,
+                    gutter,
+                    lines: &projection.positions.lines,
+                    row_starts,
+                    font: &font,
+                    numbers: prefs.numbers,
+                    id: active_id,
+                };
+                let (clicked, band) = super::sticky::show(ui, &mut d.folds, view);
+                if band > 0.0 && (reveal_caret || out.cursor_range != cursor_before || sticky_cursor.is_some())
+                    && let Some(cursor) = out.cursor_range
+                {
+                    let mut position = out.galley.pos_from_cursor(cursor.primary).translate(out.galley_pos.to_vec2());
+                    if position.top() < clip.top() + band {
+                        position.min.y -= band;
+                        ui.scroll_to_rect(position, None);
+                    }
+                }
+                if let Some(line) = clicked {
+                    d.sticky_jump = Some(line);
+                    ui.ctx().request_repaint();
                 }
             }
             observed_cursor = out.state.cursor.char_range();
@@ -1631,7 +1786,9 @@ mod editor_tests {
             hard_tabs: false,
             syntax: false,
             numbers: true,
-            minimap: false,
+            sticky: false, minimap: false,
+            guides: false,
+            whitespace: Default::default(),
         };
         let send = |draft: &mut DiffUi, events| {
             let mut output = ctx.run_ui(
@@ -1734,7 +1891,9 @@ mod editor_tests {
             hard_tabs: false,
             syntax: false,
             numbers: true,
-            minimap: false,
+            sticky: false, minimap: false,
+            guides: false,
+            whitespace: Default::default(),
         };
         let run = |draft: &mut DiffUi, jump, events| {
             let mut gutter_id = egui::Id::NULL;
@@ -1804,11 +1963,18 @@ mod editor_tests {
     #[test]
     fn headless_large_split_scrolls_both_ways_with_wrapping_and_ruler_navigation() {
         for wrap in [false, true] {
-            check_large_split_scroll(wrap);
+            check_large_split_scroll(wrap, false);
         }
     }
 
-    fn check_large_split_scroll(wrap: bool) {
+    #[test]
+    fn headless_unsynchronized_split_panes_scroll_on_their_own_until_synchronized_again() {
+        check_large_split_scroll(false, true);
+    }
+
+    /// With `unsynced_check`, the old pane scrolls alone while synchronized scrolling is off,
+    /// and the new pane catches up once it is on again.
+    fn check_large_split_scroll(wrap: bool, unsynced_check: bool) {
         use super::{Sync, edit_comparison, pos2, vec2};
         use egui::{Event, Key, Modifiers, PointerButton, RawInput};
         let ctx = egui::Context::default();
@@ -1820,10 +1986,11 @@ mod editor_tests {
         let base = format!("{heading}{}{common}", "// added line\n".repeat(5));
         assert!(base.len() > super::VIRTUAL_PREVIEW_THRESHOLD);
         let comparison = crate::app::textdiff::compare(&old, &base, false);
-        let mut draft = DiffUi {
+        let draft = std::cell::RefCell::new(DiffUi {
             editor: 82,
+            split_unsynced: unsynced_check,
             ..Default::default()
-        };
+        });
         let id = egui::Id::unique("large_split");
         let prefs = EditorPrefs {
             font: egui::FontId::monospace(12.0),
@@ -1832,7 +1999,9 @@ mod editor_tests {
             hard_tabs: false,
             syntax: false,
             numbers: true,
-            minimap: false,
+            sticky: false, minimap: false,
+            guides: false,
+            whitespace: Default::default(),
         };
         ctx.data_mut(|data| data.insert_temp(id.with("split_size"), 0.29f32));
         let ready = std::cell::Cell::new(true);
@@ -1871,7 +2040,7 @@ mod editor_tests {
                             scroll: None,
                             spacers: false,
                         },
-                        &mut draft,
+                        &mut draft.borrow_mut(),
                         (false, false),
                     );
                 },
@@ -1903,16 +2072,25 @@ mod editor_tests {
         };
         run(wheel(115.0, -2300.0));
         let after_old = settle(&mut run);
-        assert!(
+        if unsynced_check {
+            assert!(after_old[0] > 900.0 && after_old[1] == 0.0, "only the old pane scrolls: {after_old:?}");
+            draft.borrow_mut().split_unsynced = false;
+            let synchronized = settle(&mut run);
+            assert!(synchronized[0] == after_old[0] && synchronized[1] > 400.0, "the new pane catches up: {synchronized:?}");
+        }
+        assert!(unsynced_check ||
             after_old[0] > 900.0 && after_old[1] > 400.0,
             "old to new: {after_old:?}"
         );
-        if !wrap {
+        if !wrap && !unsynced_check {
             let expected = 43.0 * super::editor_line_height(&prefs.font);
             assert!(
                 (after_old[0] - after_old[1] - expected).abs() < 5.0,
                 "{after_old:?}"
             );
+        }
+        if unsynced_check {
+            return;
         }
         run(wheel(570.0, -1100.0));
         let after_new = settle(&mut run);
@@ -1962,7 +2140,7 @@ mod editor_tests {
         }]);
         assert_eq!(run(vec![]), [0.0; 2]);
         assert!(
-            draft.draft.is_none(),
+            draft.borrow().draft.is_none(),
             "navigation never edits the working text"
         );
     }
@@ -1986,7 +2164,9 @@ mod editor_tests {
             hard_tabs: false,
             syntax: false,
             numbers: true,
-            minimap: false,
+            sticky: false, minimap: false,
+            guides: false,
+            whitespace: Default::default(),
         };
         let send = |draft: &mut DiffUi, events| {
             let mut output = ctx.run_ui(
@@ -2095,6 +2275,127 @@ mod editor_tests {
     }
 
     #[test]
+    fn headless_go_to_line_moves_the_caret_to_the_line_and_column() {
+        for editable in [true, false] {
+            check_go_to_line(editable);
+        }
+    }
+
+    fn check_go_to_line(editable: bool) {
+        use egui::{Event, Key, Modifiers, RawInput};
+        let ctx = egui::Context::default();
+        let mut draft = DiffUi {
+            editor: 84,
+            ..Default::default()
+        };
+        let id = editor_id(draft.editor);
+        let base: String = (1..=200).map(|n| format!("line {n}\n")).collect();
+        let prefs = EditorPrefs {
+            font: egui::FontId::monospace(12.0),
+            tab: 4,
+            crlf: false, hard_tabs: false,
+            syntax: false,
+            numbers: true,
+            guides: false, whitespace: Default::default(), sticky: false, minimap: false,
+        };
+        let send = |draft: &mut DiffUi, events| {
+            let mut output = ctx.run_ui(
+                RawInput {
+                    events,
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(800.0, 400.0),
+                    )),
+                    ..Default::default()
+                },
+                |ui| {
+                    file_editor(
+                        ui,
+                        draft,
+                        FileEditor {
+                            file: "fixture.txt",
+                            base: &base,
+                            generation: 1,
+                            wrap: false,
+                            dark: true,
+                            prefs: &prefs,
+                            editable,
+                            changed: &[],
+                            removed: &[],
+                            old_runs: &[],
+                            jump: None,
+                            scroll: None,
+                            spacers: false,
+                        },
+                    );
+                },
+            );
+            output.textures_delta.clear();
+        };
+        let enter = Event::Key {
+            key: Key::Enter,
+            modifiers: Modifiers::NONE,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+        };
+        let caret = || {
+            egui::TextEdit::load_state(&ctx, id)
+                .and_then(|state| state.cursor.char_range())
+                .map(|range| range.primary.index)
+        };
+        let at = |offset| Some(egui::text::CCursor::new(offset).index);
+        let start_of = |line: usize| -> usize {
+            base.split_inclusive('\n')
+                .take(line)
+                .map(|text| text.chars().count())
+                .sum()
+        };
+        let go = |draft: &mut DiffUi, query: &str| {
+            draft.go_to.show();
+            send(draft, vec![]);
+            send(draft, vec![Event::Text(query.into())]);
+            send(draft, vec![enter.clone()]);
+            send(draft, vec![]);
+        };
+
+        send(&mut draft, vec![]);
+        go(&mut draft, "150:4");
+        assert!(!draft.go_to.is_open(), "Enter closes the field");
+        assert_eq!(caret(), at(start_of(149) + 3), "editable: {editable}");
+        assert!(
+            ctx.memory(|memory| memory.has_focus(id)),
+            "the editor takes the keyboard back"
+        );
+        assert!(draft.draft.is_none(), "going to a line edits nothing");
+
+        go(&mut draft, "7,99");
+        assert_eq!(
+            caret(),
+            at(start_of(6) + "line 7".len()),
+            "a column past the end is the line's end"
+        );
+
+        // A line outside the file keeps the field open and the caret where it was.
+        go(&mut draft, "202");
+        assert!(draft.go_to.is_open());
+        let field_focused = ctx.memory(|memory| memory.focused()).is_some_and(|focused| focused != id);
+        assert!(field_focused, "the field keeps the keyboard for a correction");
+        assert_eq!(caret(), at(start_of(6) + "line 7".len()));
+        send(
+            &mut draft,
+            vec![Event::Key {
+                key: Key::Escape,
+                modifiers: Modifiers::NONE,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+            }],
+        );
+        assert!(!draft.go_to.is_open(), "Escape closes the field");
+    }
+
+    #[test]
     fn headless_editor_commands_select_lines_insert_lines_indent_and_expand() {
         use egui::text::{CCursor, CCursorRange};
         use egui::{Event, Key, Modifiers, RawInput};
@@ -2110,7 +2411,7 @@ mod editor_tests {
                 hard_tabs: false,
                 syntax: false,
                 numbers: true,
-                minimap: false,
+                guides: false, whitespace: Default::default(), sticky: false, minimap: false,
             };
             let send = |draft: &mut DiffUi, events| {
                 let mut output = ctx.run_ui(RawInput { events, ..Default::default() }, |ui| {
@@ -2222,7 +2523,9 @@ mod editor_tests {
             hard_tabs: false,
             syntax: false,
             numbers: true,
-            minimap: false,
+            sticky: false, minimap: false,
+            guides: false,
+            whitespace: Default::default(),
         };
         let run = |draft: &mut DiffUi| {
             let mut output = ctx.run_ui(
@@ -2298,7 +2601,9 @@ mod editor_tests {
             hard_tabs: false,
             syntax: false,
             numbers: true,
-            minimap: false,
+            sticky: false, minimap: false,
+            guides: false,
+            whitespace: Default::default(),
         };
         let run = |draft: &mut DiffUi, events| {
             let mut result = ctx.run_ui(
@@ -2370,7 +2675,9 @@ mod editor_tests {
             hard_tabs: false,
             syntax: false,
             numbers: true,
-            minimap: false,
+            sticky: false, minimap: false,
+            guides: false,
+            whitespace: Default::default(),
         };
         let mut state = DiffUi::default();
         let mut selection = egui::Id::NULL;
@@ -2454,7 +2761,9 @@ mod editor_tests {
             hard_tabs: false,
             syntax: true,
             numbers: true,
-            minimap: false,
+            sticky: false, minimap: false,
+            guides: false,
+            whitespace: Default::default(),
         };
         let removed = [super::folding::RemovedLine {
             before: Some(0),
@@ -2523,6 +2832,9 @@ fn headless_minimap_shows_beside_the_editor_and_drags_the_text() {
             syntax: true,
             numbers: true,
             minimap,
+            sticky: false,
+            guides: false,
+            whitespace: Default::default(),
         };
         let mut output = ctx.run_ui(
             RawInput {
@@ -2605,7 +2917,9 @@ fn headless_split_view_has_no_minimap_even_when_its_rows_are_aligned() {
         hard_tabs: false,
         syntax: false,
         numbers: true,
-        minimap: true,
+        sticky: false, minimap: true,
+        guides: false,
+        whitespace: Default::default(),
     };
     let map_id = editor_id(draft.editor).with("minimap");
     for _ in 0..3 {
@@ -2647,4 +2961,149 @@ fn headless_split_view_has_no_minimap_even_when_its_rows_are_aligned() {
         output.textures_delta.clear();
     }
     assert!(ctx.read_response(map_id).is_none(), "Split view keeps its overview ruler instead");
+}
+
+#[cfg(test)]
+#[test]
+fn headless_ctrl_click_on_a_web_address_follows_it() {
+    use egui::{Event, Modifiers, PointerButton, RawInput};
+    let ctx = egui::Context::default();
+    let text = "https://example.com/docs and more text\nplain line\n";
+    let mut draft = DiffUi::default();
+    let id = editor_id(draft.editor);
+    let prefs = EditorPrefs {
+        font: egui::FontId::monospace(12.0),
+        tab: 4,
+        crlf: false,
+        syntax: true,
+        numbers: true,
+        hard_tabs: false, guides: false, whitespace: Default::default(), sticky: false, minimap: false,
+    };
+    let run = |draft: &mut DiffUi, modifiers: Modifiers, events: Vec<Event>| {
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(900.0, 600.0))),
+                events: std::iter::once(Event::ModifiersChanged(modifiers)).chain(events).collect(),
+                ..Default::default()
+            },
+            |ui| {
+                file_editor(
+                    ui,
+                    draft,
+                    FileEditor {
+                        file: "notes.txt",
+                        base: text,
+                        generation: 1,
+                        wrap: false,
+                        dark: true,
+                        prefs: &prefs,
+                        editable: false,
+                        changed: &[],
+                        removed: &[],
+                        old_runs: &[],
+                        jump: None,
+                        scroll: None,
+                        spacers: false,
+                    },
+                );
+            },
+        );
+        output.textures_delta.clear();
+        output.platform_output.cursor_icon
+    };
+    run(&mut draft, Modifiers::NONE, vec![]);
+    let area = ctx.read_response(id).expect("the editor is shown").rect;
+    let on_link = area.min + vec2(40.0, 6.0);
+    let on_plain = area.min + vec2(40.0, 6.0 + editor_line_height(&prefs.font));
+    let click = |pos, modifiers| {
+        vec![
+            Event::PointerMoved(pos),
+            Event::PointerButton { pos, button: PointerButton::Primary, pressed: true, modifiers },
+            Event::PointerButton { pos, button: PointerButton::Primary, pressed: false, modifiers },
+        ]
+    };
+    // Without Ctrl, a click only places the caret.
+    run(&mut draft, Modifiers::NONE, click(on_link, Modifiers::NONE));
+    assert_eq!(draft.follow_link, None);
+    let ctrl = Modifiers::COMMAND;
+    let icon = run(&mut draft, ctrl, vec![Event::PointerMoved(on_link)]);
+    assert_eq!(icon, egui::CursorIcon::PointingHand, "a hand over the link with Ctrl held");
+    run(&mut draft, ctrl, click(on_plain, ctrl));
+    assert_eq!(draft.follow_link, None, "no link on the plain line");
+    run(&mut draft, ctrl, click(on_link, ctrl));
+    assert_eq!(draft.follow_link.as_deref(), Some("https://example.com/docs"));
+}
+
+#[cfg(test)]
+#[test]
+fn headless_sticky_lines_name_the_blocks_above_and_go_to_them() {
+    use egui::{Event, Modifiers, PointerButton, RawInput};
+    let ctx = egui::Context::default();
+    let body: String = (0..200).map(|i| format!("        work({i});\n")).collect();
+    let text = format!("mod outer {{\n    fn inner() {{\n{body}    }}\n}}\n");
+    let mut draft = DiffUi::default();
+    let id = editor_id(draft.editor);
+    let font = egui::FontId::monospace(12.0);
+    let height = editor_line_height(&font);
+    let run = |draft: &mut DiffUi, sticky: bool, scroll: Option<f32>, events: Vec<Event>| {
+        let prefs = EditorPrefs { font: font.clone(), tab: 4, crlf: false, syntax: false, numbers: true, hard_tabs: false, guides: false, whitespace: Default::default(), minimap: false, sticky };
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(900.0, 600.0))),
+                events,
+                ..Default::default()
+            },
+            |ui| {
+                file_editor(
+                    ui,
+                    draft,
+                    FileEditor {
+                        file: "lib.rs",
+                        base: &text,
+                        generation: 1,
+                        wrap: false,
+                        dark: true,
+                        prefs: &prefs,
+                        editable: true,
+                        changed: &[],
+                        removed: &[],
+                        old_runs: &[],
+                        jump: None,
+                        scroll,
+                        spacers: false,
+                    },
+                );
+            },
+        );
+        output.textures_delta.clear();
+    };
+    let sticky = |row: usize| ctx.read_response(id.with(("sticky", row)));
+    run(&mut draft, true, None, vec![]);
+    assert!(sticky(0).is_none(), "nothing is sticky at the top of the file");
+    run(&mut draft, true, Some(height * 100.0), vec![]);
+    run(&mut draft, true, None, vec![]);
+    let (outer, inner) = (sticky(0).expect("the outer block"), sticky(1).expect("the inner block"));
+    assert!(sticky(2).is_none());
+    assert_eq!(inner.rect.top(), outer.rect.bottom());
+    let scrolled = ctx.read_response(id).unwrap().rect.top();
+    // Click the inner block's line: the editor goes to it.
+    let at = inner.rect.center();
+    let press = |pressed| Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    run(&mut draft, true, None, vec![Event::PointerMoved(at), press(true)]);
+    run(&mut draft, true, None, vec![press(false)]);
+    assert_eq!(draft.sticky_jump, Some(1));
+    // The scroll is animated.
+    for _ in 0..90 {
+        run(&mut draft, true, None, vec![]);
+    }
+    assert_eq!(draft.sticky_jump, None);
+    let state = egui::TextEdit::load_state(&ctx, id).unwrap();
+    let caret = state.cursor.char_range().unwrap().primary.index;
+    assert_eq!(caret, egui::text::CCursor::new("mod outer {\n".chars().count()).index, "the caret is on line 2");
+    let top = ctx.read_response(id).unwrap().rect.top();
+    assert!(top > scrolled + height * 90.0, "scrolled back up to the block: {scrolled} -> {top}");
+    // Turned off, nothing stays at the top.
+    run(&mut draft, false, Some(height * 100.0), vec![]);
+    run(&mut draft, false, None, vec![]);
+    assert!(sticky(0).is_none());
 }
