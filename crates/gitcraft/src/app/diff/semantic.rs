@@ -5,6 +5,24 @@ use std::fmt::Write;
 const MAX_INPUT: usize = 1024 * 1024;
 const MAX_OUTPUT: usize = 64 * 1024;
 
+// Render non-ASCII code points as JSON escapes in both pointers and values.
+// This also distinguishes invisible and confusable characters from literal escapes.
+fn row(out: &mut String, sign: char, path: &str, value: &Value) {
+    let line = format!("{sign} {}  {value}\n", Value::String(path.to_owned()));
+    for ch in line.chars() {
+        if out.len() >= MAX_OUTPUT {
+            break;
+        }
+        if ch.is_ascii_graphic() || matches!(ch, ' ' | '\n') {
+            out.push(ch);
+        } else {
+            for unit in ch.encode_utf16(&mut [0; 2]) {
+                let _ = write!(out, "\\u{unit:04x}");
+            }
+        }
+    }
+}
+
 fn visit(left: Option<&Value>, right: Option<&Value>, path: &mut String, out: &mut String) {
     if out.len() >= MAX_OUTPUT {
         return;
@@ -34,10 +52,10 @@ fn visit(left: Option<&Value>, right: Option<&Value>, path: &mut String, out: &m
         }
         _ if left != right => {
             if let Some(v) = left {
-                let _ = writeln!(out, "- {path:?}  {v}");
+                row(out, '-', path, v);
             }
             if let Some(v) = right {
-                let _ = writeln!(out, "+ {path:?}  {v}");
+                row(out, '+', path, v);
             }
         }
         _ => {}
@@ -89,6 +107,12 @@ mod tests {
         let report = compare(&input, "null");
         assert!(report.len() <= MAX_OUTPUT);
         assert!(report.ends_with(tr!("diff-json-shortened")));
+    }
+    #[test]
+    fn paths_and_values_expose_invisible_and_confusable_characters() {
+        let mut out = String::new();
+        row(&mut out, '+', "/a\u{200b}", &serde_json::json!("\u{430}\u{202e}\u{1f600}"));
+        assert_eq!(out, "+ \"/a\\u200b\"  \"\\u0430\\u202e\\ud83d\\ude00\"\n");
     }
     #[test]
     fn key_order_is_not_a_change() {
