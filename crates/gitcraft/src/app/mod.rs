@@ -13,6 +13,7 @@ mod ctxmenu;
 mod dialogs;
 mod diff;
 mod external_tools;
+pub(crate) mod askpass;
 mod fonts;
 mod graph;
 mod guard;
@@ -126,6 +127,29 @@ pub struct Job {
     pub percent: Option<u32>,
 }
 
+impl Job {
+    fn update(self, jobs: &mut Vec<Job>) {
+        // Empty progress means just this invocation finished. Keep other jobs
+        // available for cancellation when the most recent one finishes.
+        jobs.retain(|job| job.id != self.id);
+        if !self.text.is_empty() { jobs.push(self); }
+    }
+}
+
+#[test]
+fn overlapping_clone_jobs_keep_the_other_cancel_target() {
+    let mut jobs = Vec::new();
+    let event = |id: &str, text: &str| Job { id: id.into(), text: text.into(), percent: None };
+    event("clone-1", "A").update(&mut jobs);
+    event("clone-2", "B").update(&mut jobs);
+    event("clone-1", "C").update(&mut jobs);
+    assert_eq!(jobs.len(), 2);
+    event("clone-1", "").update(&mut jobs);
+    assert_eq!(jobs.last().unwrap().id, "clone-2");
+    event("clone-2", "").update(&mut jobs);
+    assert!(jobs.is_empty());
+}
+
 /// What background work hands back to the window.
 pub enum Msg {
     Nothing,
@@ -222,7 +246,7 @@ pub struct App {
     shot_at: u64,
     shot_since: Instant,
     shot_wait: u64,
-    screenshot_sent: bool,
+    pub(crate) screenshot_sent: bool,
     frames: u64,
     movable: Option<bool>,
     /// Where the tabs bar ends, so Preferences start below it.
@@ -236,7 +260,7 @@ pub struct App {
     pub(crate) busy: Option<String>,
     sample_loading: bool,
     guided_demo: Option<(String, gitcraft_core::sample::GuidedWorkflow)>,
-    pub(crate) job: Option<Job>,
+    pub(crate) jobs: Vec<Job>,
     pub(crate) drafts: HashMap<String, repo::Draft>,
     /// Drafts to set once the action that asked for them is queued.
     pub(crate) pending_drafts: Vec<(String, repo::Draft)>,
@@ -408,7 +432,7 @@ impl App {
             busy: None,
             sample_loading: false,
             guided_demo: None,
-            job: None,
+            jobs: Vec::new(),
             drafts: HashMap::new(),
             pending_drafts: Vec::new(),
             leaving: None,
@@ -508,10 +532,10 @@ impl App {
             app.new_tab();
         }
         if app.screenshot.is_none() {
-            let (git, gitlab) = (app.settings.string("gitPath", ""), app.settings.string("gitlabHost", ""));
+            let git = app.settings.string("gitPath", "");
             app.spawn(move || {
                 let r = gitcraft_core::git::check_version(&git);
-                gitcraft_core::hosting::sync_git_credentials(&gitlab);
+                gitcraft_core::hosting::sync_git_credentials();
                 Msg::Apply(Box::new(move |app: &mut App| {
                     if let Err(e) = r {
                         app.toast(false, e);
@@ -541,7 +565,7 @@ impl App {
                 && r.view.as_ref().is_some_and(|v| !v.data.remotes.is_empty()) && r.error.is_none()
             {
                 let wait = r.last_fetch.map_or(std::time::Duration::ZERO, |last| every.saturating_sub(now.saturating_duration_since(last)));
-                if !wait.is_zero() || self.repo_pull_busy(p) || self.busy.is_some() || self.job.is_some() {
+                if !wait.is_zero() || self.repo_pull_busy(p) || self.busy.is_some() || !self.jobs.is_empty() {
                     let retry = wait.max(std::time::Duration::from_secs(1));
                     next = Some(next.map_or(retry, |delay: std::time::Duration| delay.min(retry)));
                 } else if !paths.iter().any(|(_, other)| same_folder(other, p)) {
@@ -1161,7 +1185,7 @@ impl eframe::App for App {
 
 impl App {
     /// Picture-taking runs: open a view of the first repository tab.
-    fn show_for_picture(&mut self, view: &str) {
+    pub(crate) fn show_for_picture(&mut self, view: &str) {
         // The palette needs no repository: it shows over the Start tab too.
         if view == "palette" {
             self.open_palette(keys::Picker::Root);
@@ -1185,9 +1209,12 @@ impl App {
             "diff" | "file" | "inline" | "split" => {
                 if let Some((path, untracked, source)) = file {
                     let target = repo::DiffTarget { source, file: path, untracked, parent: None };
-                    if view == "file" {
-                        r.diff_ui = diff::DiffUi { key: diff::diff_key(&target, false), target: Some(target.clone()), file_view: true, editor: unique_id(), ..Default::default() };
+                    let key = diff::diff_key(&target, false);
+                    if r.diff_ui.key != key {
+                        r.diff_ui = diff::DiffUi { key, target: Some(target.clone()), editor: unique_id(), ..Default::default() };
                     }
+                    r.diff_ui.file_view = view == "file";
+                    r.ui.history = None;
                     r.ui.diff = Some(target);
                 }
                 let mode = if matches!(view, "diff" | "file") { "hunk" } else { view };
@@ -1196,6 +1223,7 @@ impl App {
             "history" | "blame" => {
                 let tracked = gitcraft_core::files::tracked_files(std::path::Path::new(&r.path)).ok().and_then(|f| f.into_iter().next());
                 if let Some(f) = tracked {
+                    r.ui.diff = None;
                     r.ui.history = Some(repo::HistoryTarget { file: f, mode: if view == "blame" { repo::HistoryMode::Blame } else { repo::HistoryMode::History }, start: None, sha: None });
                 }
             }
@@ -1386,7 +1414,7 @@ impl App {
             },
             Msg::Job(job) => {
                 self.engine.jobs.acknowledge(&job.id);
-                self.job = Some(job);
+                job.update(&mut self.jobs);
             }
             Msg::Tracked { request, result } => self.tracked_loaded(request, result),
             Msg::Diff { tab, key, generation, versions, lines, options, editorconfig } => self.diff_loaded(tab, key, generation, *versions, lines, options, *editorconfig),
