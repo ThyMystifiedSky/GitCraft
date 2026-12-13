@@ -166,7 +166,7 @@ pub enum CheckoutChanges {
     #[default]
     Carry,
     Stash,
-    Discard,
+    Discard([u8; 32]),
 }
 
 /// A remote branch to delete, as it was reviewed: the local branch it is the upstream of, the
@@ -194,7 +194,8 @@ pub enum Action {
     Discard { paths: Vec<String> },
     DeleteWorkingFile { file: String },
     DiscardAll,
-    DiscardReviewed { head: String, branch: String, status: git::WorkStatus },
+    DiscardReviewed { head: String, branch: String, status: git::WorkStatus, snapshot: [u8; 32] },
+    DiscardSelected { paths: Vec<String>, snapshot: [u8; 32] },
     RestoreDiscard { reference: String },
     Commit {
         summary: String,
@@ -361,10 +362,20 @@ pub struct AutoFetchResult {
     pub error: Option<String>,
 }
 
+type CheckoutDiscard = ((String, String), String);
+
+#[derive(Default)]
+struct PreparedCheckout {
+    notice: Option<String>,
+    stash: Option<String>,
+    discard: Option<CheckoutDiscard>,
+}
+
 pub enum DesktopActionResult {
     /// The worktree is gone even if a subsequent branch deletion failed.
     WorktreeRemoved(ActionResult),
     Performed(ActionResult),
+    CheckoutReview { result: ActionResult, snapshot: [u8; 32] },
     StashConflicts { result: ActionResult, recovery: StashRecovery },
     Rebased { result: ActionResult, review: RebaseReview },
     PushRejected { result: ActionResult, review: PushReview },
@@ -418,8 +429,8 @@ impl Action {
 enum UndoRec {
     Commit { before: String, after: String, label: String, branch: String },
     InitialCommit { after: String, branch: String, label: String },
-    Checkout { from: String, to: String, #[serde(default)] stash: Option<String> },
-    CreateBranch { name: String, sha: String, #[serde(default)] from: Option<String> },
+    Checkout { from: String, to: String, #[serde(default)] commits: [String; 2], #[serde(default)] stash: Option<String> },
+    CreateBranch { name: String, sha: String, #[serde(default)] from: Option<String>, #[serde(default)] source: String },
     RenameBranch { from: String, to: String, sha: String },
     DeleteBranch { name: String, sha: String, config: Vec<(String,String)> },
     Reset { before: String, after: String, mode: String, branch: String },
@@ -438,6 +449,7 @@ impl UndoRec {
         match self {
             UndoRec::Commit { label, .. } | UndoRec::InitialCommit { label, .. } => label.clone(),
             UndoRec::Checkout { to, stash, .. } => {
+                let to = ref_name(to);
                 if stash.is_some() { tr!("core-git-checkout-and-restore-stashed-changes", to = to) } else { tr!("core-git-undo-checkout", to = to) }
             }
             UndoRec::CreateBranch { name, .. } => tr!("core-git-create-branch", name = name),
@@ -614,9 +626,9 @@ impl UndoRec {
     fn objects(&self) -> [Option<&str>; 2] {
         match self {
             Self::Commit { before, after, .. } | Self::Reset { before, after, .. } | Self::Rewrite { before, after, .. } | Self::UpdateRef { before, after, .. } => [Some(before), Some(after)],
-            Self::Checkout { from, to, .. } => [Some(from), Some(to)],
+            Self::Checkout { commits, .. } => [Some(&commits[0]), Some(&commits[1])],
             Self::InitialCommit { after, .. } => [Some(after), None],
-            Self::CreateBranch { sha, from, .. } => [Some(sha), from.as_deref()],
+            Self::CreateBranch { sha, source, .. } => [Some(sha), Some(source)],
             Self::RenameBranch { sha, .. } | Self::DeleteBranch { sha, .. }
                 | Self::CreateTag { sha, .. } | Self::DeleteTag { sha, .. } => [Some(sha), None],
             Self::Discard { stash, .. } => [Some(stash), None],
@@ -855,6 +867,28 @@ impl Engine {
         if branch.is_empty() { self.rev(dir, "HEAD") } else { branch }
     }
 
+    fn checkout_start(&self, dir: &Path) -> (String, String) {
+        (self.checkout_location(dir), self.rev(dir, "HEAD"))
+    }
+
+    fn record_checkout(&self, repo: &str, dir: &Path, (from, before): (String, String), stash: Option<String>) {
+        let (to, after) = self.checkout_start(dir);
+        self.push_undo(repo, UndoRec::Checkout { from, to, commits: [before, after], stash });
+    }
+
+    fn replay_checkout(&self, dir: &Path, location: &str, oid: &str) -> git::GitOut {
+        if !valid_undo_oid(oid) || self.rev(dir, location) != oid {
+            return git::GitOut::failed(tr!("core-git-return-to-the-original-branch-and"));
+        }
+        if let Some(branch) = location.strip_prefix("refs/heads/") {
+            self.git(dir, &["switch", "-q", "--no-guess", "--no-overwrite-ignore", "--", branch])
+        } else if location == oid {
+            self.git(dir, &["switch", "-q", "--detach", "--no-overwrite-ignore", "--", oid])
+        } else {
+            git::GitOut::failed(tr!("core-git-return-to-the-original-branch-and"))
+        }
+    }
+
     fn head_name(&self, dir: &Path) -> String {
         let o = git::run(dir, &["symbolic-ref", "--short", "-q", "HEAD"]);
         if o.ok {
@@ -896,23 +930,51 @@ impl Engine {
         Ok(Some(stash))
     }
 
-    fn prepare_checkout_changes(&self, repo: &str, dir: &Path, name: &str, changes: CheckoutChanges) -> Result<(Option<String>, Option<String>), String> {
+    fn prepare_checkout_changes(&self, dir: &Path, name: &str, changes: CheckoutChanges, local: Option<&str>) -> Result<PreparedCheckout, String> {
         self.review_checkout_changes(dir, changes)?;
+        let mut prepared = PreparedCheckout::default();
+        if matches!(changes, CheckoutChanges::Stash | CheckoutChanges::Discard(_)) {
+            if let Some(branch) = local {
+                if self.branch_ref(dir) != format!("refs/heads/{branch}") && git::try_worktrees(dir)?.iter().any(|w| w.has_branch(branch)) {
+                    return Err(tr!("core-git-the-checkout-target-is-unavailable-refresh").into());
+                }
+            }
+        }
         match changes {
             CheckoutChanges::Stash => {
-                let stash = self.save_checkout_changes(dir, name)?;
-                let notice = stash.as_ref().map(|_| tr!("core-git-your-local-changes-are-saved-in", name = name));
-                Ok((notice, stash))
+                prepared.stash = self.save_checkout_changes(dir, name)?;
+                prepared.notice = prepared.stash.as_ref().map(|_| tr!("core-git-your-local-changes-are-saved-in", name = name));
             }
-            CheckoutChanges::Discard => {
+            CheckoutChanges::Discard(snapshot) => {
                 self.check_stash_allowed(dir).map_err(|error| error.message())?;
-                let discarded = self.discard(repo, dir, None);
-                if discarded.ok { Ok((Some(discarded.message), None)) }
-                else if discarded.message == gitcraft_l10n::text(DISCARD_NOTHING) { Ok((None, None)) }
-                else { Err(discarded.message) }
+                let source = self.checkout_start(dir);
+                if discard_snapshot(dir, None)? != snapshot {
+                    return Err(tr!("core-git-the-working-changes-no-longer-match").into());
+                }
+                match self.stash_for_discard(dir, None, "Auto stash before discard") {
+                    Ok(oid) => prepared.discard = Some((source, oid)),
+                    Err(out) if gitcraft_l10n::is_message!(&out.message(), "core-git-there-are-no-changes-to-discard") => {}
+                    Err(out) => return Err(out.message()),
+                }
             }
-            _ => Ok((None, None)),
+            _ => {}
         }
+        Ok(prepared)
+    }
+
+    // Keep the stash until Git accepts the switch. On failure, restore the
+    // exact staging split only if no other operation changed the source.
+    fn finish_checkout_discard(&self, repo: &str, dir: &Path, pending: &mut Option<CheckoutDiscard>, switched: bool) -> Option<String> {
+        let (source, oid) = pending.take()?;
+        if !switched && self.checkout_start(dir) == source
+            && self.review_checkout_changes(dir, CheckoutChanges::Ask).is_ok()
+            && self.check_stash_allowed(dir).is_ok()
+            && self.git(dir, &["stash", "apply", "--index", "-q", &oid]).ok
+        {
+            self.drop_current_backup(dir, &oid);
+            return Some(tr!("core-git-restored-discarded-changes").into());
+        }
+        Some(self.keep_discard(repo, dir, oid, None).message)
     }
 
     fn checkout_result(result: Result<String, String>, notice: Option<String>) -> Result<String, String> {
@@ -969,22 +1031,27 @@ impl Engine {
 
     fn checkout_target(&self, repo: &str, target: &str, changes: CheckoutChanges, branch: bool) -> Result<String, String> {
         let dir = Path::new(repo);
-        let revision = self.rev(dir, &format!("{target}^{{commit}}"));
+        let local = target.strip_prefix("refs/heads/").unwrap_or(target);
+        let reference = if branch { format!("refs/heads/{local}") } else { target.to_owned() };
+        let revision = self.rev(dir, &format!("{reference}^{{commit}}"));
         if target.starts_with('-') || revision.is_empty() { return Err(tr!("core-git-the-checkout-target-is-unavailable-refresh").into()); }
-        let from = self.head_name(dir);
-        if self.branch_ref(dir) == target || (branch && target == from) { return Ok(tr!("core-git-already-checked-out", target = target)); }
+        let from = self.checkout_start(dir);
+        if from.0 == reference && branch { return Ok(tr!("core-git-already-checked-out", target = target)); }
         crate::manage::require_lfs_for_checkout(dir, &revision)?;
         let name = tr!("core-git-changes-before-checking-out", target = target);
-        let (notice, stash) = self.prepare_checkout_changes(repo, dir, &name, changes)?;
+        let mut prepared = self.prepare_checkout_changes(dir, &name, changes, branch.then_some(local))?;
         // A branch can be named like a 40- or 64-character object ID; a branch action still checks out the branch.
         let detach = valid_undo_oid(target) && !branch;
-        let out = if detach {
+        let out = if branch {
+            self.git(dir, &["switch", "-q", "--no-guess", "--no-overwrite-ignore", "--", local])
+        } else if detach {
             self.git(dir, &["checkout", "-q", "--no-overwrite-ignore", "--detach", &format!("{target}^{{commit}}"), "--"])
         } else {
             self.git(dir, &["checkout", "-q", "--no-overwrite-ignore", target, "--"])
         };
+        let notice = self.finish_checkout_discard(repo, dir, &mut prepared.discard, out.ok).or(prepared.notice);
         let result = if out.ok {
-            self.push_undo(repo, UndoRec::Checkout { from, to: if detach { format!("{target}^{{commit}}") } else { target.to_string() }, stash });
+            self.record_checkout(repo, dir, from, prepared.stash);
             Ok(tr!("core-git-checked-out", target = target))
         } else if checkout_would_overwrite(&out) && matches!(changes, CheckoutChanges::Ask | CheckoutChanges::Carry) {
             Err(tr!("core-git-local-changes-block-this-checkout", message = out.message()))
@@ -1036,9 +1103,9 @@ impl Engine {
         }
 
         let stash_name = tr!("core-git-changes-before-checking-out-2", remote_branch = remote_branch);
-        let (mut notice, mut stash) = if !already_on_local || behind && changes == CheckoutChanges::Discard {
-            self.prepare_checkout_changes(repo, dir, &stash_name, changes)?
-        } else { (None, None) };
+        let PreparedCheckout { mut notice, mut stash, mut discard } = if !already_on_local || behind && matches!(changes, CheckoutChanges::Discard(_)) {
+            self.prepare_checkout_changes(dir, &stash_name, changes, Some(local))?
+        } else { PreparedCheckout::default() };
         let run = |args: &[&str], notice: &mut Option<String>, stash: &mut Option<String>| -> Result<(), String> {
             let out = self.git(dir, args);
             if out.ok { return Ok(()); }
@@ -1058,13 +1125,14 @@ impl Engine {
 
         let update = (|| {
             if !already_on_local {
-                let from = self.head_name(dir);
+                let from = self.checkout_start(dir);
                 if exists {
                     run(&["switch", "-q", "--no-guess", "--no-overwrite-ignore", "--", local], &mut notice, &mut stash)?;
                 } else {
                     run(&["switch", "-q", "--no-overwrite-ignore", "--track", "-c", local, &selected], &mut notice, &mut stash)?;
                 }
-                self.push_undo(repo, UndoRec::Checkout { from, to: local.to_string(), stash: stash.take() });
+                notice = self.finish_checkout_discard(repo, dir, &mut discard, true).or_else(|| notice.take());
+                self.record_checkout(repo, dir, from, stash.take());
             }
             if behind {
                 if self.branch_ref(dir) != local_ref || self.rev(dir, "HEAD") != local_sha {
@@ -1075,6 +1143,7 @@ impl Engine {
                 if self.branch_ref(dir) != local_ref || self.rev(dir, "HEAD") != target {
                     return Err(tr!("core-git-the-local-branch-changed-during-the").into());
                 }
+                notice = self.finish_checkout_discard(repo, dir, &mut discard, true).or_else(|| notice.take());
                 self.push_undo(repo, UndoRec::Rewrite { before: local_sha, after: target.clone(), branch: local_ref, label: tr!("core-git-undo-fast-forward", branch = local), protect_index: true });
                 return Ok(if already_on_local { tr!("core-git-fast-forwarded-to", local = local, remote_branch = remote_branch) } else { tr!("core-git-checked-out-and-fast-forwarded-it", local = local, remote_branch = remote_branch) });
             }
@@ -1096,6 +1165,7 @@ impl Engine {
             let set = self.git(dir, &["branch", &format!("--set-upstream-to={selected}"), local]);
             if set.ok { tr!("core-git-linked-to", local = local, remote_branch = remote_branch, message = message) } else { tr!("core-git-could-not-be-linked-to", message = message, local = local, remote_branch = remote_branch, detail = set.message()) }
         });
+        let notice = self.finish_checkout_discard(repo, dir, &mut discard, update.is_ok()).or(notice);
         Self::checkout_result(update, notice)
     }
 
@@ -1209,6 +1279,13 @@ impl Engine {
             }
             if let Some(path) = retry_target.and_then(|action| self.checkout_worktree(dir, &action)) {
                 return DesktopActionResult::OpenWorktree { path, action: None };
+            }
+        }
+        if !result.ok && (gitcraft_l10n::is_message!(&result.message, "core-git-choose-how-to-handle-your-uncommitted")
+            || gitcraft_l10n::mentions!(&result.message, "core-git-local-changes-block-this-checkout", message))
+        {
+            if let Ok(snapshot) = discard_snapshot(dir, None) {
+                return DesktopActionResult::CheckoutReview { result, snapshot };
             }
         }
         DesktopActionResult::Performed(result)
@@ -1333,12 +1410,19 @@ impl Engine {
                 }
             }
             Action::DiscardAll => self.discard(repo, dir, None),
-            Action::DiscardReviewed { head, branch, status } => {
+            Action::DiscardSelected { paths, snapshot } => {
+                if discard_snapshot(dir, Some(&paths)).ok() != Some(snapshot) {
+                    return done(git::GitOut::failed(tr!("core-git-the-working-changes-no-longer-match")), "");
+                }
+                self.discard(repo, dir, Some(paths))
+            }
+            Action::DiscardReviewed { head, branch, status, snapshot } => {
                 let current = match git::try_status(dir) {
                     Ok(current) => current,
                     Err(error) => return done(git::GitOut::failed(&error), ""),
                 };
-                if current != status || current.conflicted || self.rev(dir, "HEAD") != head || self.branch_ref(dir) != branch {
+                if current != status || current.conflicted || self.rev(dir, "HEAD") != head || self.branch_ref(dir) != branch
+                    || discard_snapshot(dir, None).ok() != Some(snapshot) {
                     return done(git::GitOut::failed(tr!("core-git-the-working-changes-no-longer-match")), "");
                 }
                 self.discard(repo, dir, None)
@@ -1395,7 +1479,6 @@ impl Engine {
                 if !matches!(expected.len(), 40 | 64) || !expected.bytes().all(|c| c.is_ascii_hexdigit()) || reference.starts_with('-') {
                     return done(git::GitOut::failed(tr!("core-git-the-pull-request-has-an-invalid")), "");
                 }
-                let from = self.head_name(dir);
                 let fetched = self.job(repo, "fetch", dir, &["fetch", "--no-tags", "--", &url, &reference]);
                 if !fetched.ok { return done(fetched, ""); }
                 if self.rev(dir, "FETCH_HEAD^{commit}") != expected {
@@ -1404,8 +1487,9 @@ impl Engine {
                 if let Err(error) = crate::manage::require_lfs_for_checkout(dir, &expected) {
                     return done(git::GitOut::failed(&error), "");
                 }
+                let from = self.checkout_start(dir);
                 let result = self.git(dir, &["checkout", "--detach", "-q", "--no-overwrite-ignore", &expected, "--"]);
-                if result.ok { self.push_undo(repo, UndoRec::Checkout { from, to: expected, stash: None }); }
+                if result.ok { self.record_checkout(repo, dir, from, None); }
                 done(result, tr!("core-git-checked-out-the-pull-requests-source"))
             }
             Action::CheckoutRemote { remote_branch, stash_if_needed, changes } => {
@@ -1423,7 +1507,7 @@ impl Engine {
                         return done(git::GitOut::failed(&error), "");
                     }
                 }
-                let from = checkout.then(|| self.checkout_location(dir));
+                let start = checkout.then(|| self.checkout_start(dir));
                 let o = self.git(dir, &["branch", "--", &name, &at]);
                 if !o.ok {
                     return done(o, "");
@@ -1431,13 +1515,14 @@ impl Engine {
                 let sha = self.rev(dir, &format!("refs/heads/{name}"));
                 if checkout {
                     let o = self.git(dir, &["switch", "-q", "--no-guess", "--no-overwrite-ignore", "--", &name]);
-                    self.push_undo(repo, UndoRec::CreateBranch { name: name.clone(), sha, from: if o.ok { from } else { None } });
+                    let (from, source) = start.filter(|_| o.ok).map(|(location, oid)| (Some(location), oid)).unwrap_or_default();
+                    self.push_undo(repo, UndoRec::CreateBranch { name: name.clone(), sha, from, source });
                     if !o.ok {
                         return ActionResult { ok: false, message: tr!("core-git-created-branch-but-could-not-check", name = name, message = o.message()) };
                     }
                     return done(o, &tr!("core-git-created-and-checked-out", name = name));
                 }
-                self.push_undo(repo, UndoRec::CreateBranch { name: name.clone(), sha, from: None });
+                self.push_undo(repo, UndoRec::CreateBranch { name: name.clone(), sha, from: None, source: String::new() });
                 ActionResult { ok: true, message: tr!("core-git-created-branch", name = name) }
             }
             Action::DeleteBranch { ref name } | Action::DeleteMergedLocal { ref name, .. } => {
@@ -2862,6 +2947,10 @@ impl Engine {
         // Git writes the stash before cleanup. Check for Windows file locks before either step.
         #[cfg(windows)]
         self.check_discard_locks(dir, paths)?;
+        // Git treats a bare trailing "--" like an unrestricted stash.
+        if paths.is_some_and(|p| p.is_empty() || p.iter().any(|name| name.is_empty())) {
+            return Err(git::GitOut::failed(gitcraft_l10n::text(DISCARD_NOTHING)));
+        }
         // Keep an automatic stash so the discard can be undone.
         let mut a = vec!["stash", "push", "--include-untracked", "-m", subject];
         if let Some(p) = paths {
@@ -2911,8 +3000,16 @@ impl Engine {
             Ok(sha) => sha,
             Err(error) => return ActionResult { ok: false, message: error.message() },
         };
+        self.keep_discard(repo, dir, sha, paths)
+    }
+
+    fn drop_current_backup(&self, dir: &Path, sha: &str) {
+        if self.rev(dir, "stash@{0}") == sha { let _ = self.git(dir, &["stash", "drop", "-q"]); }
+    }
+
+    fn keep_discard(&self, repo: &str, dir: &Path, sha: String, paths: Option<Vec<String>>) -> ActionResult {
         let backup = crate::discard_backups::save(dir, &sha);
-        if backup.ok && self.rev(dir, "stash@{0}") == sha { let _ = self.git(dir, &["stash", "drop", "-q"]); }
+        if backup.ok { self.drop_current_backup(dir, &sha); }
         self.push_undo(repo, UndoRec::Discard { stash: sha, paths, redo_state: None });
         let message = if backup.ok { tr!("core-git-discarded-changes-a-backup-is-available") } else { tr!("core-git-discarded-changes-the-backup-was-kept") };
         ActionResult { ok: true, message: message.into() }
@@ -2943,8 +3040,15 @@ impl Engine {
             (UndoRec::InitialCommit { after, branch, .. }, false) => self.git(dir, &["update-ref", branch, after, &"0".repeat(after.len())]),
             (UndoRec::Commit { before, .. }, true) => self.git(dir, &["reset", "-q", "--soft", before]),
             (UndoRec::Commit { after, .. }, false) => self.git(dir, &["reset", "-q", "--soft", after]),
-            (UndoRec::Checkout { from, .. }, true) => self.git(dir, &["checkout", "-q", "--no-overwrite-ignore", from, "--"]),
-            (UndoRec::Checkout { to, .. }, false) => self.git(dir, &["checkout", "-q", "--no-overwrite-ignore", to, "--"]),
+            (UndoRec::Checkout { from, to, commits, .. }, undo) => {
+                let (expected, target) = if undo { (to, from) } else { (from, to) };
+                let index = usize::from(undo);
+                // Legacy records without a recorded commit cannot prove identity.
+                if !valid_undo_oid(&commits[index]) || self.checkout_location(dir) != *expected || self.rev(dir, "HEAD") != commits[index] {
+                    return git::GitOut::failed(tr!("core-git-return-to-the-original-branch-and"));
+                }
+                self.replay_checkout(dir, target, &commits[1 - index])
+            }
             (UndoRec::DeleteBranch { name, sha, config }, false) => {
                 if self.rev(dir,&format!("refs/heads/{name}"))!=*sha || branch_config(dir,name).ok().as_ref()!=Some(config) {
                     return git::GitOut::failed(tr!("core-git-this-branch-or-its-settings-changed"));
@@ -2968,7 +3072,7 @@ impl Engine {
                 }
                 self.git(dir, &["branch", "-m", "--", current, target])
             }
-            (UndoRec::CreateBranch { name, sha, from }, true) => {
+            (UndoRec::CreateBranch { name, sha, from, source }, true) => {
                 let created = format!("refs/heads/{name}");
                 if self.rev(dir, &created) != *sha {
                     return git::GitOut::failed(tr!("core-git-this-branch-has-changed-since-the"));
@@ -2976,21 +3080,17 @@ impl Engine {
                 if let Some(from) = from {
                     let current = self.checkout_location(dir);
                     if current == created {
-                        let result = if let Some(branch) = from.strip_prefix("refs/heads/") {
-                            self.git(dir, &["switch", "-q", "--no-guess", "--no-overwrite-ignore", "--", branch])
-                        } else {
-                            self.git(dir, &["switch", "-q", "--detach", "--no-overwrite-ignore", "--", from])
-                        };
+                        let result = self.replay_checkout(dir, from, source);
                         if !result.ok { return result; }
-                    } else if current != *from {
+                    } else if current != *from || !valid_undo_oid(source) || self.rev(dir, "HEAD") != *source {
                         return git::GitOut::failed(tr!("core-git-return-to-the-created-branch-before"));
                     }
                 }
                 self.git(dir, &["branch", "-D", "--", name])
             }
-            (UndoRec::CreateBranch { name, sha, from }, false) => {
+            (UndoRec::CreateBranch { name, sha, from, source }, false) => {
                 if let Some(from) = from {
-                    if self.checkout_location(dir) != *from {
+                    if self.checkout_location(dir) != *from || !valid_undo_oid(source) || self.rev(dir, "HEAD") != *source {
                         return git::GitOut::failed(tr!("core-git-return-to-the-original-checkout-before"));
                     }
                     self.git(dir, &["switch", "-q", "--no-overwrite-ignore", "-c", name, "--", sha])
@@ -3148,19 +3248,67 @@ impl Engine {
 }
 
 // Conservatively refuse replay after any intervening tracked or untracked edit.
-fn discard_state(dir: &Path) -> Result<String, String> {
-    use std::hash::{Hash, Hasher};
-    let mut hash = std::collections::hash_map::DefaultHasher::new();
-    for args in [vec!["diff", "--binary", "--no-ext-diff", "--no-textconv", "--no-color", "HEAD"], vec!["diff", "--cached", "--binary", "--no-ext-diff", "--no-textconv", "--no-color"], vec!["ls-files", "--others", "--exclude-standard", "-z"]] {
-        let output = git::git_cmd(dir).args(&args).output().map_err(|e| e.to_string())?;
-        if !output.status.success() { return Err(String::from_utf8_lossy(&output.stderr).into_owned()); }
-        output.stdout.hash(&mut hash);
-        if args[0] == "ls-files" {
-            let names = std::str::from_utf8(&output.stdout).map_err(|_| tr!("core-git-cannot-safely-verify-a-non-utf"))?;
-            for name in names.split('\0').filter(|s| !s.is_empty()) { std::fs::read(dir.join(name)).map_err(|e| e.to_string())?.hash(&mut hash); }
+/// The porcelain records bind the branch, HEAD, index object IDs and modes.
+/// Hash actual working bytes too: Git status alone cannot distinguish two
+/// edits to the same file. Never follow symlinks or load whole files in RAM.
+pub fn discard_snapshot(dir: &Path, paths: Option<&[String]>) -> Result<[u8; 32], String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let stale = || tr!("core-git-the-working-changes-no-longer-match").to_string();
+    let root = git::repo_root(dir).ok_or_else(stale)?;
+    let mut cmd = git::git_cmd(&root);
+    cmd.args(["--literal-pathspecs", "--no-optional-locks", "status", "--porcelain=v2", "--branch",
+        "--no-ahead-behind", "--no-renames", "-z", "--untracked-files=all", "--ignore-submodules=dirty"]);
+    if let Some(paths) = paths {
+        if paths.is_empty() { return Err(stale()); }
+        cmd.arg("--").args(paths);
+    }
+    let out = cmd.output().map_err(|e| e.to_string())?;
+    if !out.status.success() { return Err(String::from_utf8_lossy(&out.stderr).into_owned()); }
+    let mut digest = Sha256::new();
+    digest.update(Sha256::digest(&out.stdout));
+    let mut buf = [0; 32768];
+    let records = std::str::from_utf8(&out.stdout).map_err(|_| tr!("core-git-cannot-safely-verify-a-non-utf"))?;
+    for record in records.split_terminator('\0') {
+        if record.starts_with("# ") { continue; }
+        let name = if let Some(name) = record.strip_prefix("? ") {
+            name
+        } else if record.starts_with("1 ") {
+            record.splitn(9, ' ').nth(8).ok_or_else(stale)?
+        } else {
+            return Err(stale());
+        };
+        let path = crate::files::repo_file(&root, name)?;
+        let meta = match path.symlink_metadata() {
+            Ok(meta) => meta,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => { digest.update([0]); continue; }
+            Err(e) => return Err(e.to_string()),
+        };
+        if meta.is_symlink() {
+            digest.update([1]);
+            let dest = std::fs::read_link(path).map_err(|e| e.to_string())?;
+            digest.update(Sha256::digest(dest.as_os_str().as_encoded_bytes()));
+        } else if meta.is_file() {
+            digest.update([2]);
+            let mut file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+            let mut contents = Sha256::new();
+            loop {
+                let n = file.read(&mut buf).map_err(|e| e.to_string())?;
+                if n == 0 { break; }
+                contents.update(&buf[..n]);
+            }
+            digest.update(contents.finalize());
+        } else if meta.is_dir() {
+            digest.update([3]); // nested repository, never read its contents
+        } else {
+            return Err(stale());
         }
     }
-    Ok(format!("{:x}", hash.finish()))
+    Ok(digest.finalize().into())
+}
+
+fn discard_state(dir: &Path) -> Result<String, String> {
+    discard_snapshot(dir, None).map(|digest| digest.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 #[cfg(test)]

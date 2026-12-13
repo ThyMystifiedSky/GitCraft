@@ -481,7 +481,7 @@ fn reviewed_discard_refuses_an_unreviewed_path_and_still_supports_undo() {
     let untracked = dir.join("new.txt");
     std::fs::write(&tracked, "edited\n").unwrap();
     let reviewed = || Action::DiscardReviewed {
-        head: head(dir), branch: "refs/heads/main".into(), status: git::try_status(dir).unwrap(),
+        head: head(dir), branch: "refs/heads/main".into(), status: git::try_status(dir).unwrap(), snapshot: crate::actions::discard_snapshot(dir, None).unwrap(),
     };
     let stale = reviewed();
     std::fs::write(&untracked, "new\n").unwrap();
@@ -1801,7 +1801,7 @@ fn branch_checkout_discards_only_after_validating_the_target_and_can_restore_edi
     let engine = Engine::default();
     let repo = d.to_string_lossy();
     let discard_and_switch = |target: &str| {
-        engine.perform(&repo, Action::Checkout { target: target.into(), changes: CheckoutChanges::Discard, branch: true })
+        engine.perform(&repo, Action::Checkout { target: target.into(), changes: CheckoutChanges::Discard(crate::actions::discard_snapshot(d, None).unwrap()), branch: true })
     };
 
     let original_status = git::run(d, &["status", "--porcelain"]).stdout;
@@ -2989,4 +2989,161 @@ fn a_recompose_plan_made_from_a_subfolder_names_files_from_the_root() {
     assert!(git::run(path, &["commit", "-qm", "private"]).ok);
     let commits = crate::ai::compose_tree(&path.join("sub"), "HEAD~1", "HEAD").unwrap();
     assert_eq!(commits.iter().flat_map(|commit| &commit.files).collect::<Vec<_>>(), ["sub/.env"]);
+}
+
+#[test]
+fn audit_checkout_history_rejects_external_moves_and_keeps_retryable_records() {
+    let folder = fixture("gitcraft-audit-history-");
+    let d = folder.path();
+    let repo = d.to_str().unwrap();
+    let engine = Engine::default();
+    let g = |args: &[&str]| assert!(git::run(d, args).ok, "{args:?}");
+    g(&["branch", "topic"]);
+    g(&["branch", "other"]);
+    assert!(engine.perform(repo, Action::Checkout { target: "topic".into(), changes: Default::default(), branch: true }).ok);
+    g(&["switch", "-q", "other"]);
+    assert!(!engine.perform(repo, Action::Undo).ok);
+    assert_eq!(current_branch(d), "other");
+    g(&["switch", "-q", "topic"]);
+    g(&["commit", "--allow-empty", "-qm", "external"]);
+    let advanced = head(d);
+    assert!(!engine.perform(repo, Action::Undo).ok);
+    assert_eq!(head(d), advanced);
+    g(&["reset", "--soft", "HEAD~"]);
+    assert!(engine.perform(repo, Action::Undo).ok);
+    g(&["branch", "-f", "topic", &advanced]);
+    assert!(!engine.perform(repo, Action::Redo).ok);
+    assert_eq!(current_branch(d), "main");
+    g(&["branch", "-f", "topic", "main"]);
+    assert!(engine.perform(repo, Action::Redo).ok);
+    assert_eq!(current_branch(d), "topic");
+}
+
+#[test]
+fn audit_discard_review_rejects_rewritten_contents_with_identical_status() {
+    let folder = fixture("gitcraft-audit-review-");
+    let dir = folder.path();
+    let file = dir.join("file.txt");
+    std::fs::write(&file, b"before\n").unwrap();
+    let action = Action::DiscardReviewed {
+        head: head(dir), branch: "refs/heads/main".into(), status: git::try_status(dir).unwrap(), snapshot: crate::actions::discard_snapshot(dir, None).unwrap(),
+    };
+    std::fs::write(&file, b"edited\n").unwrap();
+    let result = Engine::default().perform(dir.to_str().unwrap(), action);
+    assert!(!result.ok, "{}", result.message);
+    assert_eq!(std::fs::read(file).unwrap(), b"edited\n");
+}
+
+#[test]
+fn audit_checkout_discard_keeps_edits_if_a_worktree_owns_the_target() {
+    let folder = fixture("gitcraft-audit-occupied-");
+    let dir = folder.path();
+    let outside = tempfile::tempdir().unwrap();
+    let target = outside.path().join("linked");
+    assert!(git::run(dir, &["worktree", "add", "-q", "-b", "busy", target.to_str().unwrap()]).ok);
+    let file = dir.join("file.txt");
+    std::fs::write(&file, b"staged\n").unwrap();
+    assert!(git::run(dir, &["add", "file.txt"]).ok);
+    std::fs::write(&file, b"unstaged\n").unwrap();
+    let action = Action::Checkout { target: "busy".into(), branch: true, changes: crate::actions::CheckoutChanges::Discard(crate::actions::discard_snapshot(dir, None).unwrap()) };
+    assert!(!Engine::default().perform(dir.to_str().unwrap(), action).ok);
+    assert_eq!(git::run(dir, &["show", ":file.txt"]).stdout, "staged\n");
+    assert_eq!(std::fs::read(file).unwrap(), b"unstaged\n");
+    assert!(crate::discard_backups::list(dir).unwrap().is_empty());
+}
+
+#[test]
+fn audit_empty_selected_discard_cannot_become_discard_all() {
+    let folder = fixture("gitcraft-audit-empty-");
+    let dir = folder.path();
+    let file = dir.join("file.txt");
+    std::fs::write(&file, b"keep\n").unwrap();
+    let result = Engine::default().perform(dir.to_str().unwrap(), Action::Discard { paths: vec![] });
+    assert!(!result.ok, "{}", result.message);
+    assert_eq!(std::fs::read(file).unwrap(), b"keep\n");
+}
+
+#[test]
+fn audit_checkout_confirmation_rejects_a_new_source_and_new_bytes() {
+    use crate::actions::{CheckoutChanges, DesktopActionResult};
+    let folder = fixture("gitcraft-audit-confirm-");
+    let dir = folder.path();
+    let repo = dir.to_str().unwrap();
+    let engine = Engine::default();
+    assert!(git::run(dir, &["branch", "topic"]).ok);
+    assert!(git::run(dir, &["branch", "other"]).ok);
+    let file = dir.join("scratch.txt");
+    std::fs::write(&file, b"initial").unwrap();
+    let checkout = |changes| Action::Checkout { target: "topic".into(), changes, branch: true };
+    let DesktopActionResult::CheckoutReview { snapshot, .. } = engine.perform_for_desktop(repo, checkout(CheckoutChanges::Ask)) else {
+        panic!("expected a review for the untracked file");
+    };
+    let confirm = || engine.perform(repo, checkout(CheckoutChanges::Discard(snapshot)));
+    assert!(git::run(dir, &["switch", "-q", "other"]).ok);
+    assert!(!confirm().ok);
+    assert_eq!(current_branch(dir), "other");
+    assert!(git::run(dir, &["switch", "-q", "main"]).ok);
+    std::fs::write(&file, b"changed").unwrap();
+    assert!(!confirm().ok);
+    assert_eq!(std::fs::read(file).unwrap(), b"changed");
+    assert!(crate::discard_backups::list(dir).unwrap().is_empty());
+}
+
+#[test]
+fn audit_failed_switch_restores_the_index_worktree_and_untracked_files() {
+    use crate::actions::{discard_snapshot, CheckoutChanges};
+    let folder = fixture("gitcraft-audit-rollback-");
+    let dir = folder.path();
+    let repo = dir.to_str().unwrap();
+    let engine = Engine::default();
+    let g = |args: &[&str]| assert!(git::run(dir, args).ok, "{args:?}");
+    g(&["switch", "-qc", "tracked"]);
+    std::fs::write(dir.join("private.txt"), b"tracked\n").unwrap();
+    g(&["add", "private.txt"]);
+    g(&["commit", "-qm", "new file"]);
+    g(&["switch", "-q", "main"]);
+    std::fs::write(dir.join(".git/info/exclude"), b"/private.txt\n").unwrap();
+    std::fs::write(dir.join("private.txt"), b"ignored\n").unwrap();
+    std::fs::write(dir.join("file.txt"), b"stage\n").unwrap();
+    g(&["add", "file.txt"]);
+    std::fs::write(dir.join("file.txt"), b"working\n").unwrap();
+    std::fs::write(dir.join("untracked"), b"other\n").unwrap();
+    let snapshot = discard_snapshot(dir, None).unwrap();
+    let result = engine.perform(repo, Action::Checkout {
+        target: "tracked".into(), branch: true, changes: CheckoutChanges::Discard(snapshot),
+    });
+    assert!(!result.ok);
+    assert_eq!(current_branch(dir), "main");
+    assert_eq!(std::fs::read(dir.join("private.txt")).unwrap(), b"ignored\n");
+    assert_eq!(git::run(dir, &["show", ":file.txt"]).stdout, "stage\n");
+    assert_eq!(std::fs::read(dir.join("file.txt")).unwrap(), b"working\n");
+    assert_eq!(std::fs::read(dir.join("untracked")).unwrap(), b"other\n");
+    assert!(engine.undo_info(repo).undo.is_none());
+    assert!(git::run(dir, &["stash", "list"]).stdout.is_empty());
+}
+
+#[test]
+fn audit_selected_discard_checks_staged_content_and_tolerates_unrelated_changes() {
+    let folder = fixture("gitcraft-audit-selected-");
+    let dir = folder.path();
+    let file = dir.join("file.txt");
+    let paths = vec!["file.txt".to_owned()];
+    let prepare = || Action::DiscardSelected {
+        snapshot: crate::actions::discard_snapshot(dir, Some(&paths)).unwrap(), paths: paths.clone(),
+    };
+    std::fs::write(&file, b"first\n").unwrap();
+    assert!(git::run(dir, &["add", "file.txt"]).ok);
+    std::fs::write(&file, b"working\n").unwrap();
+    let stale = prepare();
+    std::fs::write(&file, b"other\n").unwrap();
+    assert!(git::run(dir, &["add", "file.txt"]).ok);
+    std::fs::write(&file, b"working\n").unwrap();
+    let engine = Engine::default();
+    assert!(!engine.perform(dir.to_str().unwrap(), stale).ok);
+    assert_eq!(git::run(dir, &["show", ":file.txt"]).stdout, "other\n");
+    let confirmed = prepare();
+    std::fs::write(dir.join("unrelated"), b"keep").unwrap();
+    assert!(engine.perform(dir.to_str().unwrap(), confirmed).ok);
+    assert_eq!(std::fs::read(dir.join("unrelated")).unwrap(), b"keep");
+    assert_eq!(std::fs::read(file).unwrap(), b"base\n");
 }

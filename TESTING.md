@@ -420,3 +420,11 @@ Report failures with reproduction steps and sanitized logs. Keep platform valida
 ### Column selection
 
 In an unfolded file with short and long lines, Alt-drag down three rows. Type a character and verify all three selections change. Undo once, then Alt-drag straight up to place a column of carets. Check Alt-click still toggles one caret.
+
+### Checkout and discard safety
+
+Use a disposable repository with two branches and run `cargo test --locked -p gitcraft-core --lib regressions::audit_ -- --test-threads=1`.
+
+- Open Discard All or Discard and switch. In a terminal, change the same file again without changing its staged status. Confirm and verify the newer bytes remain.
+- Switch branches using GitCraft, then switch to another branch in a terminal. Undo should refuse. Return to the recorded branch and commit and retry. Repeat with Redo after moving the destination branch.
+- Keep staged, unstaged and untracked changes. Try switching to a branch that tracks an ignored file present locally. Verify the ignored file, index and working files are unchanged after the failure.

@@ -1272,6 +1272,10 @@ impl App {
                 self.finish_busy_repo(&path);
                 let (result, removed_worktree, push_prompt) = match result {
                     DesktopActionResult::Performed(result) => (result, false, false),
+                    DesktopActionResult::CheckoutReview { result, snapshot } => {
+                        let handled = !quiet && self.checkout_changes_dialog(tab, &action, &result.message, Some(snapshot));
+                        (result, false, handled)
+                    }
                     DesktopActionResult::StashConflicts { result, recovery } => {
                         if let Some(repo) = self.repo_mut(tab).filter(|repo| same_folder(&repo.path, &path)) {
                             repo.stash_recovery = Some(recovery);
