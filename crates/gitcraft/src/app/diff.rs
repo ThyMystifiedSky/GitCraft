@@ -19,6 +19,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, mpsc};
 
 mod clipboard;
+mod collapse;
 mod cursor_history;
 mod display_aids;
 mod editing;
@@ -26,12 +27,16 @@ mod editor_view;
 mod find;
 mod folding;
 mod links;
+mod git_gutter;
 mod hunk_context;
 mod go_to;
 mod minimap;
+mod outline;
+mod inline_blame;
 mod semantic;
 mod preview_selection;
 mod split_view;
+mod sticky;
 mod stage_parts;
 pub(super) mod unicode_highlight;
 
@@ -80,15 +85,20 @@ impl DiffCache {
 /// What the open diff shows: the view, the edit in progress, picked lines.
 #[derive(Default)]
 pub struct DiffUi {
+    pub(super) inline_blame: inline_blame::InlineBlame,
     pub(super) format_preview: Option<u64>,
+    pub(super) git_gutter: git_gutter::GitGutter,
     pub key: String,
     /// The file this view is of, which a save writes to.
     pub target: Option<DiffTarget>,
     pub file_view: bool,
+    pub(super) outline: outline::Outline,
     /// File View of a Markdown file shows it rendered (Preview) instead of its text (Code).
     pub md_preview: bool,
     pub editing: bool,
     pub draft: Option<String>,
+    /// A sticky line clicked in the file editor, which the next frame goes to.
+    pub(super) sticky_jump: Option<usize>,
     /// A web address Ctrl+clicked in the file editor, opened after the frame.
     pub(super) follow_link: Option<String>,
     pub token: Option<String>,
@@ -103,6 +113,7 @@ pub struct DiffUi {
     pub saving: bool,
     pub find: find::FileFind,
     pub(super) find_original: bool,
+    pub(super) search_changed: Option<bool>,
     pub(super) json_check: Option<(FileRevision, Option<String>)>,
     pub(super) cursors: editing::Cursors,
     pub(super) folds: folding::Folds,
@@ -732,6 +743,7 @@ impl App {
         let limited_hunk = requested_mode == "hunk" && cache.is_some_and(DiffCache::limited_hunk);
         let mode = if limited_hunk { "inline" } else { requested_mode.as_str() };
         let matching = Matching::of(&options);
+        let collapse = self.settings.flag("diffCollapseUnchanged", true);
         let wrap = self.settings.flag("wordWrap", false);
         let status_list = match target.source {
             DiffSource::Unstaged => Some(&r.view.as_ref().expect("view").data.status.unstaged),
@@ -864,6 +876,7 @@ impl App {
                 ui.set_min_width(ui.available_width());
                 ui.spacing_mut().item_spacing = vec2(5.0, 4.0);
                 let show_diff_controls = !r.diff_ui.file_view;
+                let show_collapse = show_diff_controls && !r.diff_ui.editing && mode != "hunk" && !(mode == "split" && r.diff_ui.split_unsynced);
                 let (next, prev) = ui.horizontal_wrapped(|ui| {
                     let tip = |id: &str, plain: &str, shortcut: fn(&str) -> String| match self.keys_of(id) {
                         Some(keys) => shortcut(&super::keys::label(&keys)),
@@ -887,6 +900,10 @@ impl App {
                                 later.push(Box::new(move |app| app.settings.set("wordWrap", !wrap)));
                                 ui.close();
                             }
+                            if show_collapse && ui.selectable_label(collapse, tr!("diff-collapse-unchanged-lines")).clicked() {
+                                later.push(Box::new(move |app| app.settings.set("diffCollapseUnchanged", !collapse)));
+                                ui.close();
+                            }
                             if show_diff_controls {
                                 ui.menu_button(tr!("diff-diff-options"), |ui| diff_options_menu(ui, options, later));
                                 ui.separator();
@@ -905,6 +922,9 @@ impl App {
                     } else {
                         if toggle(ui, Icon::WrapText, tr!("diff-word-wrap"), wrap) {
                             later.push(Box::new(move |app| app.settings.set("wordWrap", !wrap)));
+                        }
+                        if show_collapse && toggle(ui, Icon::FoldVertical, tr!("diff-collapse-unchanged-lines"), collapse) {
+                            later.push(Box::new(move |app| app.settings.set("diffCollapseUnchanged", !collapse)));
                         }
                         if show_diff_controls {
                             let (rect, button) = ui.allocate_exact_size(vec2(24.0, 22.0), Sense::click());
@@ -941,6 +961,12 @@ impl App {
                     (next, prev)
                 }).inner;
                 ui.horizontal_wrapped(|ui| {
+                    if r.diff_ui.file_view && v.is_some_and(|v| !v.binary && !v.too_large)
+                        && ui.selectable_label(r.diff_ui.outline.open, tr!("diff-outline")).clicked()
+                    {
+                        r.diff_ui.outline.open = !r.diff_ui.outline.open;
+                        r.diff_ui.md_preview = false;
+                    }
                     if lockable {
                         let text = match (&lock, &r.side.locks) {
                             (Some(l), _) if l.ours => tr!("diff-lfs-locked-by-you").to_owned(),
@@ -1015,6 +1041,12 @@ impl App {
                     let src = source_label(&target.source);
                     ui.label(egui::RichText::new(src).size(12.0).monospace().color(c.fg2));
                     ui.add_space(6.0);
+                    if !target.untracked && !matches!(target.source, DiffSource::Staged)
+                        && (r.diff_ui.file_view || mode != "hunk")
+                        && v.is_some_and(|v| !v.binary && !v.too_large && v.new.is_some())
+                    {
+                        ui.toggle_value(&mut r.diff_ui.inline_blame.enabled, tr!("diff-inline-blame"));
+                    }
                     if !r.diff_ui.editing {
                         let historical = match &target.source {
                         DiffSource::Commit(sha) => Some(if status == 'D' { target.parent.clone().unwrap_or_else(|| format!("{sha}^")) } else { sha.clone() }),
@@ -1133,6 +1165,17 @@ impl App {
         let actions = (can_stage || can_unstage || matches!(target.source, DiffSource::Commit(_))) && options.exact() && cache.is_some_and(|c| c.lines_options == options);
         let editing = r.diff_ui.editing && can_edit_locked && !self.update.installing();
         let generation = cache.map_or(0, |entry| entry.generation);
+        // The gutter refers to Git's exact patch, never an unsaved draft or a filtered patch.
+        if (r.diff_ui.file_view || (editing && mode != "hunk") || (mode == "split" && r.diff_ui.split_unsynced)) && r.diff_ui.draft.is_none()
+            && (can_stage || can_unstage) && options.exact() && cache.is_some_and(|c| c.lines_options == options)
+            && let (Some(lines), Some(text)) = (lines, v.new.as_deref())
+            && !lines.first().is_some_and(|l| l.kind == DiffLineKind::Limit)
+        {
+            let mixed = can_stage && r.view.as_ref().is_some_and(|view| view.data.status.staged.iter().any(|entry| entry.path == target.file));
+            r.diff_ui.git_gutter.prepare(ui, generation, options, &r.path, target, mixed, lines, text);
+        } else {
+            r.diff_ui.git_gutter = Default::default();
+        }
         if r.diff_ui.file_view && r.diff_ui.md_preview && !editing && r.diff_ui.draft.is_none() && is_markdown(&target.file) {
             let text = v.new.as_deref().or(v.old.as_deref()).unwrap_or("");
             egui::ScrollArea::vertical().id_salt(("md_preview", &key)).auto_shrink([false, false]).show(ui, |ui| {
@@ -1144,11 +1187,28 @@ impl App {
             });
             return;
         }
+        if (r.diff_ui.file_view || mode != "hunk") && r.diff_ui.inline_blame.enabled {
+            if r.diff_ui.draft.is_some() {
+                ui.label(tr!("diff-inline-blame-paused"));
+            } else if let Some(text) = v.new.as_deref() {
+                r.diff_ui.inline_blame.load(ui, generation, &r.path, target, r.history_ui.ignore_revs, text);
+            }
+        }
         if r.diff_ui.file_view {
             let prefs = self.file_editor_prefs(ui.ctx(), cache);
-            let file = FileEditor { file: &target.file, base: v.new.as_deref().or(v.old.as_deref()).unwrap_or(""),
-                generation, wrap, dark, prefs: &prefs, editable: editing, changed: &[], removed: &[], old_runs: &[], jump: None, scroll: None, spacers: false };
+            let base = v.new.as_deref().or(v.old.as_deref()).unwrap_or("");
+            let revision = (generation, r.diff_ui.draft.as_ref().map(|_| r.diff_ui.edits));
+            let jump = r.diff_ui.outline.show(ui, &target.file, r.diff_ui.draft.as_deref().unwrap_or(base), revision);
+            if let Some(line) = jump {
+                r.diff_ui.go_to.reveal(line);
+                r.diff_ui.folds.reveal(line);
+            }
+            let file = FileEditor { file: &target.file, base,
+                generation, wrap, dark, prefs: &prefs, editable: editing, changed: &[], removed: &[], old_runs: &[], jump, scroll: None, spacers: false };
             file_editor(ui, &mut r.diff_ui, file);
+            if let Some(lines) = lines && r.diff_ui.draft.is_none() {
+                r.diff_ui.git_gutter.dispatch(tab, target, lines, later);
+            }
             return;
         }
         if mode != "hunk" {
@@ -1188,17 +1248,26 @@ impl App {
                 let file = FileEditor { file: &target.file, base: v.new.as_deref().unwrap_or(""),
                     generation, wrap, dark, prefs: &prefs, editable: editing, changed: &[], removed: &[], old_runs: &[], jump: None, scroll: None, spacers: false };
                 let previous = cache.comparison.as_ref().map(|(_, cmp)| cmp);
-                return edit_comparison(ui, comparison_id, mode, v.old.as_deref().unwrap_or(""), comparison, previous, hl, cache.unicode.as_ref(), file, &mut r.diff_ui, (next, prev));
+                edit_comparison(ui, comparison_id, mode, v.old.as_deref().unwrap_or(""), comparison, previous, hl, cache.unicode.as_ref(), file, &mut r.diff_ui, (next, prev));
+                if let Some(lines) = lines && r.diff_ui.draft.is_none() {
+                    r.diff_ui.git_gutter.dispatch(tab, target, lines, later);
+                }
+                return;
             }
             if let Some(comparison) = comparison {
                 let prefs = self.file_editor_prefs(ui.ctx(), Some(cache));
                 if r.diff_ui.find.open && v.old.is_some() && v.new.is_some() {
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         ui.add_space(8.0);
-                        let previous = r.diff_ui.find_original;
+                        let previous = (r.diff_ui.find_original,r.diff_ui.search_changed);
                         ui.selectable_value(&mut r.diff_ui.find_original, false, tr!("diff-find-in-modified"));
                         ui.selectable_value(&mut r.diff_ui.find_original, true, tr!("diff-find-in-original"));
-                        if previous != r.diff_ui.find_original {
+                        ui.separator();
+                        ui.selectable_value(&mut r.diff_ui.search_changed,None,tr!("diff-search-every-line"));
+                        let changed = if r.diff_ui.find_original {tr!("diff-search-deletions")} else {tr!("diff-search-additions")};
+                        ui.selectable_value(&mut r.diff_ui.search_changed,Some(true),changed);
+                        ui.selectable_value(&mut r.diff_ui.search_changed,Some(false),tr!("diff-search-context"));
+                        if previous != (r.diff_ui.find_original,r.diff_ui.search_changed) {
                             r.diff_ui.find.source_changed();
                         }
                     });
@@ -1207,11 +1276,15 @@ impl App {
                 let original = v.new.is_none() || r.diff_ui.find_original && v.old.is_some();
                 let shown = r.diff_ui.draft.as_deref().or(v.new.as_deref()).unwrap_or("");
                 let text = if original { v.old.as_deref().unwrap_or("") } else { shown };
-                let reveal = r.diff_ui.find.bar(ui, text, (generation, draft_revision.map(|(_, edits)| edits)));
+                let filter = r.diff_ui.search_changed.filter(|_|v.old.is_some() && v.new.is_some()).map(|wanted|
+                    (comparison.split_index.changed[usize::from(!original)].as_slice(),wanted));
+                let reveal = r.diff_ui.find.filtered_bar(ui, text, (generation, draft_revision.map(|(_, edits)| edits)), filter, matching);
                 let search = r.diff_ui.find.hit().map(|hit| ComparisonSearch { hit, original, reveal });
                 let input = ComparisonSource {
                     texts: [v.old.as_deref().unwrap_or(""), shown],
                     unicode: cache.unicode.as_ref(),
+                    blame: r.diff_ui.inline_blame.lines(generation, draft_revision.is_some()),
+                    collapse,
                 };
                 let mut menu = PartMenu { target, request: None };
                 let parts = lines.filter(|_| actions && draft_revision.is_none()).map(|l| (l.as_slice(), &mut menu));
@@ -1349,7 +1422,19 @@ impl App {
         let scroll_key = id.with("hunk_scroll_position");
         let cur = ui.data_mut(|data| data.get_temp::<f32>(scroll_key)).unwrap_or(0.0);
         let mut scroll = egui::ScrollArea::both().id_salt("hunk_scroll").auto_shrink([false, false]).content_margin(0);
-        if next {
+        // Lines that moved, worked out once for each diff.
+        let moves_key = id.with(("moved_lines", options));
+        let moves = ui.data_mut(|data| data.get_temp::<(u64, Arc<textdiff::Moves>)>(moves_key)).filter(|(old, _)| *old == generation).map(|(_, moves)| moves).unwrap_or_else(|| {
+            let moves = Arc::new(textdiff::moved_diff_lines(lines));
+            ui.data_mut(|data| data.insert_temp(moves_key, (generation, moves.clone())));
+            moves
+        });
+        // A moved block's label was clicked last frame: where its other place is.
+        let moved_jump_key = id.with("moved_jump");
+        let mut go_to = None;
+        if let Some(y) = ui.data_mut(|data| data.remove_temp::<f32>(moved_jump_key)) {
+            scroll = scroll.vertical_scroll_offset(y);
+        } else if next {
             if let Some(t) = tops.iter().find(|t| **t > cur + 4.0) {
                 scroll = scroll.vertical_scroll_offset(*t);
             }
@@ -1409,7 +1494,14 @@ impl App {
                         let row = Rect::from_min_size(origin + vec2(0.0, body_top + y), vec2(width, row_top(li + 1) - y));
                         let change = matches!(l.kind, DiffLineKind::Added | DiffLineKind::Removed);
                         let on = original(li).is_some_and(|o| mine.contains(&o));
+                        // Lines that moved show as moved on both sides rather than as removed and added.
+                        let moved = match l.kind {
+                            DiffLineKind::Removed => l.old_no.and_then(|n| moves.of_old(n - 1)),
+                            DiffLineKind::Added => l.new_no.and_then(|n| moves.of_new(n - 1)),
+                            _ => None,
+                        };
                         let bg = match l.kind {
+                            _ if moved.is_some() => c.link.gamma_multiply(0.18),
                             DiffLineKind::Added => GOOD.gamma_multiply(0.2),
                             DiffLineKind::Removed => BAD.gamma_multiply(0.2),
                             _ => Color32::TRANSPARENT,
@@ -1445,10 +1537,42 @@ impl App {
                         let mut job = highlight::job(&l.text, runs, base, font.clone(), &marks);
                         layout_hunk_line(&mut job, wrap_width, compose_emoji);
                         let g = ui.painter().layout_job(job);
+                        let text_right = row.left() + GUTTER * 2.0 + 24.0 + g.size().x;
                         let text_top = if wrap { row.top() } else { row.center().y - g.size().y / 2.0 };
                         painter.with_clip_rect(row.intersect(ui.clip_rect())).galley(
                             pos2(row.left() + GUTTER * 2.0 + 20.0, text_top), g, c.fg,
                         );
+                        // The first line of a moved block says where the block went or came from.
+                        let old = l.kind == DiffLineKind::Removed;
+                        if let Some(moved) = moved
+                            && (if old { l.old_no } else { l.new_no }) == Some(if old { moved.old } else { moved.new } + 1)
+                        {
+                            let (label, line) = if old {
+                                (tr!("diff-moved-to-line", line = moved.new + 1), (false, moved.new + 1))
+                            } else {
+                                (tr!("diff-moved-from-line", line = moved.old + 1), (true, moved.old + 1))
+                            };
+                            let galley = painter.layout_no_wrap(label.to_string(), FontId::proportional(11.5), c.link);
+                            let right = row.right().min(ui.clip_rect().right()) - 6.0;
+                            let pill = Rect::from_min_size(pos2(right - galley.size().x - 10.0, row.top() + (LINE - galley.size().y - 4.0) / 2.0), galley.size() + vec2(10.0, 4.0));
+                            if pill.left() < text_right {
+                                let marker = Rect::from_min_size(row.min, vec2(GUTTER * 2.0, LINE));
+                                let marker = marker.translate(vec2(if old { GUTTER } else { 0.0 }, 0.0));
+                                let marker = Rect::from_min_size(marker.min, vec2(GUTTER, LINE));
+                                let response = ui.interact(marker, ui.scope_id().with(("moved", hi, li)), Sense::click()).on_hover_text(label);
+                                super::ctxmenu::attach(&response, later, || hunk_menu(tab, target, actions, options, &expected, hi, &hunks[hi], &mine, original(li)));
+                                icons::paint(ui, Rect::from_center_size(marker.center(), Vec2::splat(14.0)), if line.1 < (if old { moved.old } else { moved.new }) + 1 { Icon::ArrowUp } else { Icon::ArrowDown }, 14.0, c.link);
+                                if response.clicked() { go_to = Some(line); }
+                                continue;
+                            }
+                            let response = ui.interact(pill, ui.scope_id().with(("moved", hi, li)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+                            super::ctxmenu::attach(&response, later, || hunk_menu(tab, target, actions, options, &expected, hi, &hunks[hi], &mine, original(li)));
+                            painter.rect_filled(pill, CornerRadius::same(4), if response.hovered() { c.panel2 } else { c.panel });
+                            painter.galley(pill.min + vec2(5.0, 2.0), galley, c.link);
+                            if response.clicked() {
+                                go_to = Some(line);
+                            }
+                        }
                     }
                     // Header (drawn after the lines so it covers them). Its menu is the hunk's; the
                     // buttons added after it take their own clicks.
@@ -1513,6 +1637,18 @@ impl App {
             None => {}
         }
         ui.data_mut(|data| data.insert_temp(scroll_key, output.state.clamped_offset().y));
+        // Scroll to the moved block's other place, a few lines down from the top.
+        if let Some((original, number)) = go_to {
+            let place = hunks.iter().enumerate().find_map(|(hi, hunk)| {
+                hunk.lines.iter().position(|line| if original { line.old_no == Some(number) && line.kind == DiffLineKind::Removed } else { line.new_no == Some(number) && line.kind == DiffLineKind::Added }).map(|li| (hi, li))
+            });
+            if let Some((hi, li)) = place {
+                let li = li + offsets[hi];
+                let row = measurement.as_ref().map_or(li as f32 * LINE, |tops| tops[hi][li]);
+                ui.data_mut(|data| data.insert_temp(moved_jump_key, (tops[hi] + row - LINE * 3.0).max(0.0)));
+                ui.ctx().request_repaint();
+            }
+        }
         // Line picking: a click picks or drops a line, Shift+click a range from the last one.
         if let Some((hi, li, shift)) = pick {
             let h: &Hunk = &hunks[hi];
@@ -1868,6 +2004,57 @@ fn partial_patch_uses_the_side_whose_lines_did_not_move() {
 
 #[cfg(test)]
 #[test]
+fn headless_moved_jump_respects_expanded_hunk_context() {
+    use egui::{Event, Modifiers, PointerButton, RawInput};
+    let ctx = egui::Context::default();
+    let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+    let app = App::new(&cc, super::StartOptions::default(), crate::settings::Store::in_memory());
+    let moved = "fn this_function_has_moved() {}";
+    let between: String = (1..=40).map(|n| format!("line {n}\n")).collect();
+    let old_text = format!("{moved}\n{between}end\n");
+    let new_text = format!("{between}{moved}\nend\n");
+    let line = |kind, old_no, new_no, text: &str| DiffLine { kind, old_no, new_no, text: text.into() };
+    let lines = vec![
+        line(DiffLineKind::Hunk, None, None, "@@ -1,2 +1 @@"),
+        line(DiffLineKind::Removed, Some(1), None, moved),
+        line(DiffLineKind::Context, Some(2), Some(1), "line 1"),
+        line(DiffLineKind::Hunk, None, None, "@@ -41,2 +40,3 @@"),
+        line(DiffLineKind::Context, Some(41), Some(40), "line 40"),
+        line(DiffLineKind::Added, None, Some(41), moved),
+        line(DiffLineKind::Context, Some(42), Some(42), "end"),
+    ];
+    let target = DiffTarget { source: DiffSource::Unstaged, file: "notes.txt".into(), untracked: false, parent: None };
+    let mut repo = RepoTab::new("/fixture");
+    repo.diff_ui.key = diff_key(&target, false);
+    let render = |repo: &mut RepoTab, events: Vec<Event>| {
+        let mut later = Vec::new();
+        let mut output = ctx.run_ui(RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(900.0, 200.0))), events, ..Default::default() }, |ui| {
+            app.hunk_view(ui, 1, repo, &target, 7, &lines, DiffOptions::default(), Some(&old_text), Some(&new_text), None, true, false, false, false, &mut later);
+        });
+        output.textures_delta.clear();
+        assert!(later.is_empty(), "plain text needs no colouring");
+        output.shapes.into_iter().filter_map(|shape| match shape.shape {
+            egui::Shape::Text(text) => Some((text.galley.text().to_owned(), text.visual_bounding_rect().center())),
+            _ => None,
+        }).collect::<Vec<_>>()
+    };
+    let find = |texts: &[(String, egui::Pos2)], wanted: &str| texts.iter().find(|(text, _)| text == wanted).map(|(_, at)| *at);
+    let click = |at| vec![Event::PointerMoved(at), Event::PointerButton { pos: at, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE }, Event::PointerButton { pos: at, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE }];
+
+    render(&mut repo, vec![]);
+    repo.diff_ui.hunk_context.above.insert(1, 20);
+    let texts = render(&mut repo, vec![]);
+    let jump = find(&texts, &tr!("diff-moved-to-line", line = 41)).expect("source label");
+    render(&mut repo, click(jump));
+    assert!(repo.diff_ui.picked.is_none());
+    let texts = render(&mut repo, vec![]);
+    assert!(find(&texts, &tr!("diff-moved-from-line", line = 1)).is_some(), "{texts:?}");
+    render(&mut repo, click(find(&texts, moved).unwrap()));
+    assert_eq!(repo.diff_ui.picked.as_ref().map(|(hi, rows, _)| (*hi, rows.clone())), Some((1, vec![1])));
+}
+
+#[cfg(test)]
+#[test]
 fn headless_hunk_view_shows_unchanged_lines_on_request_and_still_picks_git_lines() {
     use egui::{Event, Modifiers, PointerButton, RawInput};
     let ctx = egui::Context::default();
@@ -2099,14 +2286,57 @@ pub(super) fn compare_view(ui: &mut Ui, id: egui::Id, revision: (u64, Matching),
     let left_cols = columns(full * ratio);
     let right_cols = columns(full * (1.0 - ratio));
     let cache_id = comparison_cache_id(id, draft_revision);
+    // Unchanged lines fold away, except next to changes, until their fold row is clicked. A search
+    // match in a fold opens it.
+    let regions = if source.collapse {
+        let regions_id = cache_id.with("fold_regions");
+        let key = cache_id.with((revision, split));
+        let cached = ui.data_mut(|d| d.get_temp::<(egui::Id, Arc<Vec<std::ops::Range<usize>>>)>(regions_id));
+        cached.filter(|(old, _)| *old == key).map(|(_, regions)| regions).unwrap_or_else(|| {
+            let regions = Arc::new(if split {
+                collapse::regions(cmp.split.iter().map(|row| row.changed))
+            } else {
+                collapse::regions(cmp.rows.iter().map(|row| row.kind != RowKind::Same))
+            });
+            ui.data_mut(|d| d.insert_temp(regions_id, (key, regions.clone())));
+            regions
+        })
+    } else {
+        Arc::default()
+    };
+    let expanded_id = cache_id.with(("expanded_folds", revision, split));
+    let mut expanded = ui.data_mut(|d| d.get_temp::<Vec<usize>>(expanded_id)).unwrap_or_default();
+    let match_row = search.as_ref()
+        .and_then(|search| comparison_line(cmp, split, search.original, search.hit.line));
+    if let Some(row) = match_row
+        && let Some(region) = regions.iter().find(|region| region.contains(&row))
+        && !expanded.contains(&region.start)
+    {
+        expanded.push(region.start);
+        ui.data_mut(|d| d.insert_temp(expanded_id, expanded.clone()));
+    }
+    let mut folds = collapse::Folds::new(regions.to_vec(), &expanded);
+    // Do not hide Unicode warnings behind a collapsed unchanged block.
+    if let Some(reports) = unicode {
+        folds.regions.retain(|region| {
+            let row = region.start;
+            let lines = if split { [cmp.split[row].left, cmp.split[row].right] } else { [cmp.rows[row].old, cmp.rows[row].new] };
+            !lines.into_iter().enumerate().any(|(side, line)| line.is_some_and(|line| reports[side].contains_mark(line, region.len())))
+        });
+    }
     let tops_id = cache_id.with("comparison_tops");
-    let geometry = cache_id.with((revision, split, wrap, full_cols, left_cols, right_cols, height.to_bits()));
+    let geometry = cache_id.with((revision, split, wrap, full_cols, left_cols, right_cols, height.to_bits(), &folds.regions));
     let cached = ui.data_mut(|d| d.get_temp::<(egui::Id, Arc<Vec<f32>>)>(tops_id));
     let tops = cached.filter(|(key, _)| *key == geometry).map(|(_, tops)| tops).unwrap_or_else(|| {
+        // A fold row takes one line, and the rest of its region none.
+        let folded = |r: usize| folds.row(r).map(usize::from);
         let tops = if !wrap {
-            sized_row_tops(rows, height, |_| 1)
+            sized_row_tops(rows, height, |r| folded(r).unwrap_or(1))
         } else if split {
             sized_row_tops(rows, height, |r| {
+                if let Some(lines) = folded(r) {
+                    return lines;
+                }
                 let s = &cmp.split[r];
                 let l = s.left.map_or(1, |i| wrapped_lines(line_text(true, i), left_cols));
                 let rt = s.right.map_or(1, |i| wrapped_lines(line_text(false, i), right_cols));
@@ -2114,6 +2344,9 @@ pub(super) fn compare_view(ui: &mut Ui, id: egui::Id, revision: (u64, Matching),
             })
         } else {
             sized_row_tops(rows, height, |r| {
+                if let Some(lines) = folded(r) {
+                    return lines;
+                }
                 let rw = &cmp.rows[r];
                 let (no, old) = if rw.kind == RowKind::Removed { (rw.old, true) } else { (rw.new, false) };
                 no.map_or(1, |i| wrapped_lines(line_text(old, i), full_cols))
@@ -2139,9 +2372,7 @@ pub(super) fn compare_view(ui: &mut Ui, id: egui::Id, revision: (u64, Matching),
     } else {
         None
     }.map(|&row| tops[row]);
-    let match_top = search.as_ref().filter(|search| search.reveal)
-        .and_then(|search| comparison_line(cmp, split, search.original, search.hit.line))
-        .and_then(|row| tops.get(row)).copied();
+    let match_top = match_row.filter(|_| search.as_ref().is_some_and(|search| search.reveal)).and_then(|row| tops.get(row)).copied();
     if let Some(t) = overview_jump.or_else(|| match_top.or(target).or(jump.take()).map(|t| (t - view_h / 3.0).max(0.0))) {
         scroll = scroll.vertical_scroll_offset(t);
     }
@@ -2150,6 +2381,8 @@ pub(super) fn compare_view(ui: &mut Ui, id: egui::Id, revision: (u64, Matching),
     let new_hl = &hl.2;
     let mut comparison_ui = ui.new_child(egui::UiBuilder::new().id_salt(id).max_rect(body));
     comparison_ui.set_clip_rect(ui.clip_rect().intersect(body));
+    // A moved block's label was clicked: the other side's line to go to (original, line).
+    let mut go_to = None;
     let output = scroll.show_viewport(&mut comparison_ui, |ui, viewport| {
         let full = ui.available_width();
         let pane_widths = [viewport.width() * ratio, viewport.width() * (1.0 - ratio)];
@@ -2178,7 +2411,14 @@ pub(super) fn compare_view(ui: &mut Ui, id: egui::Id, revision: (u64, Matching),
         });
         let [mut original, mut modified] = selection;
         let mut draw = |painter: &egui::Painter, rect: Rect, no: Option<usize>, old: bool, kind: RowKind, pair: Option<(usize, usize)>, same_old: Option<usize>, horizontal: f32| {
+            // Lines that moved show as moved on both sides rather than as removed and added.
+            let moved = no.and_then(|i| match kind {
+                RowKind::Removed => cmp.moved.of_old(i),
+                RowKind::Added => cmp.moved.of_new(i),
+                RowKind::Same => None,
+            });
             let bg = match kind {
+                _ if moved.is_some() => c.link.gamma_multiply(0.18),
                 RowKind::Added => GOOD.gamma_multiply(0.2),
                 RowKind::Removed => BAD.gamma_multiply(0.2),
                 RowKind::Same => Color32::TRANSPARENT,
@@ -2243,14 +2483,69 @@ pub(super) fn compare_view(ui: &mut Ui, id: egui::Id, revision: (u64, Matching),
                 }
             }
             painter.galley(pos, g.clone(), c.fg);
+            if !old && let Some(label) = source.blame.and_then(|rows| rows.get(i)) {
+                inline_blame::paint(ui, &painter, label, pos.x + g.size().x, y + height / 2.0);
+            }
             if let Some(reports) = unicode {
                 unicode_highlight::paint(ui, id.with(("unicode", old, i)), &painter, &g, pos,
                     reports[usize::from(!old)].line(i), 0, 0..usize::MAX, prefs.syntax, unicode_highlight::ink(c.dark));
             }
+            // The first line of a moved block says where the block went or came from.
+            if let Some(moved) = moved
+                && i == if old { moved.old } else { moved.new }
+            {
+                let (label, line) = if old {
+                    (tr!("diff-moved-to-line", line = moved.new + 1), moved.new)
+                } else {
+                    (tr!("diff-moved-from-line", line = moved.old + 1), moved.old)
+                };
+                let galley = painter.layout_no_wrap(label.to_string(), FontId::proportional(11.5), c.link);
+                let right = rect.right().min(ui.clip_rect().right()) - 6.0;
+                let pill = Rect::from_min_size(pos2(right - galley.size().x - 10.0, rect.top() + (height - galley.size().y - 4.0) / 2.0), galley.size() + vec2(10.0, 4.0));
+                if pill.left() < pos.x + g.size().x + 4.0 {
+                    // Use the gutter as a jump target when the label would hide text or a Unicode mark.
+                    let marker = Rect::from_min_size(rect.min, vec2(gutter.max(8.0), height));
+                    let response = ui.interact(marker, id.with(("moved", old, i)), Sense::click()).on_hover_text(label);
+                    if response.clicked() { go_to = Some((!old, line)); }
+                    ui.painter().vline(marker.left() + 2.0, marker.y_range(), Stroke::new(3.0, c.link));
+                    return;
+                }
+                let response = ui.interact(pill, id.with(("moved", old, i)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+                painter.rect_filled(pill, CornerRadius::same(4), if response.hovered() { c.panel2 } else { c.panel });
+                painter.galley(pill.min + vec2(5.0, 2.0), galley, c.link);
+                if response.clicked() {
+                    go_to = Some((!old, line));
+                }
+            }
         };
-        for row in visible_rows(&tops, viewport.top(), viewport.bottom()) {
+        let mut open = None;
+        let mut visible = visible_rows(&tops, viewport.top(), viewport.bottom());
+        while let Some(row) = visible.next() {
             let y = origin.y + tops[row];
             let h = tops[row + 1] - tops[row];
+            match folds.row(row) {
+                Some(false) => {
+                    if let Some(region) = folds.region(row) { visible.start = region.end; }
+                    continue;
+                }
+                Some(true) => {
+                    let hidden = folds.region(row).map_or(0, |region| region.len());
+                    visible.start = row + hidden.max(1);
+                    let rect = Rect::from_min_size(pos2(origin.x + viewport.left(), y), vec2(viewport.width(), h));
+                    let response = ui.interact(rect, id.with(("fold", row)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+                    let label = tr!("diff-show-hidden-unchanged-lines", count = hidden);
+                    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+                    painter.rect_filled(rect, CornerRadius::ZERO, if response.hovered() { c.hoverrow } else { c.panel2 });
+                    let icon = Rect::from_center_size(pos2(rect.left() + 14.0, rect.center().y), Vec2::splat(14.0));
+                    icons::paint(ui, icon, Icon::FoldVertical, 14.0, c.fg3);
+                    painter.text(pos2(icon.right() + 8.0, rect.center().y), Align2::LEFT_CENTER, label, FontId::proportional(12.0), c.fg2);
+                    if response.clicked() {
+                        open = Some(row);
+                    }
+                    continue;
+                }
+                None => {}
+            }
             if split {
                 let s = &cmp.split[row];
                 let lrect = Rect::from_min_size(pos2(split_x, y), vec2((half - 1.0).max(0.0), h));
@@ -2297,7 +2592,18 @@ pub(super) fn compare_view(ui: &mut Ui, id: egui::Id, revision: (u64, Matching),
                 }
             });
         }
+        if let Some(row) = open {
+            expanded.push(row);
+            ui.data_mut(|d| d.insert_temp(expanded_id, expanded.clone()));
+            ui.ctx().request_repaint();
+        }
     });
+    if let Some((original, line)) = go_to
+        && let Some(row) = comparison_line(cmp, split, original, line)
+    {
+        *jump = Some(tops[row]);
+        ui.ctx().request_repaint();
+    }
     let current = split_view::Scroll::from_output(&output);
     ui.data_mut(|data| data.insert_temp(scroll_key, current));
     if split {
@@ -2312,8 +2618,11 @@ pub(super) fn compare_view(ui: &mut Ui, id: egui::Id, revision: (u64, Matching),
 }
 
 pub(super) struct ComparisonSource<'a> {
+    pub(super) blame: Option<&'a [Arc<str>]>,
     pub(super) texts: [&'a str; 2],
     pub(super) unicode: Option<&'a ComparisonUnicode>,
+    /// Unchanged lines fold away, except next to changes.
+    pub(super) collapse: bool,
 }
 
 pub struct ComparisonSearch<'a> {
@@ -2354,6 +2663,50 @@ fn headless_comparison_search_tracks_original_and_modified_line_numbers() {
 
 #[cfg(test)]
 #[test]
+fn headless_unchanged_lines_fold_in_inline_and_split_until_clicked() {
+    use egui::{Event, Modifiers, PointerButton, RawInput};
+    let ctx = egui::Context::default();
+    let id = egui::Id::unique("fold_test");
+    let old: String = (1..=100).map(|n| format!("line {n}\n")).collect();
+    let new = old.replace("line 50\n", "line fifty\n");
+    let cmp = textdiff::compare(&old, &new, false);
+    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, guides: false, whitespace: Default::default(), sticky: false, minimap: false };
+    let run = |split, collapse, events| {
+        let mut out = ctx.run_ui(
+            RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 460.0))), events, ..Default::default() },
+            |ui| compare_view(ui, id, (1, Matching::default()), None, &cmp, &prefs, split, false, &(true, Vec::new(), Vec::new()), ComparisonSource { blame: None, texts: [&old, &new], unicode: None, collapse }, false, false, &mut None, None, None),
+        );
+        out.textures_delta.clear();
+        out.shapes.into_iter().filter_map(|shape| match shape.shape {
+            egui::Shape::Text(text) => Some((text.galley.text().to_owned(), text.visual_bounding_rect().center())),
+            _ => None,
+        }).collect::<Vec<_>>()
+    };
+    let find = |texts: &[(String, egui::Pos2)], wanted: &str| texts.iter().find(|(text, _)| text == wanted).map(|(_, at)| *at);
+    for split in [false, true] {
+        // Lines 1-46 and 54-100 fold; three lines stay next to the change on each side.
+        let texts = run(split, true, vec![]);
+        let fold = find(&texts, "Show 46 unchanged lines").unwrap_or_else(|| panic!("the first fold row (split: {split})"));
+        assert!(find(&texts, "Show 47 unchanged lines").is_some(), "the fold after the change");
+        assert!(find(&texts, "line 1").is_none() && find(&texts, "line 46").is_none() && find(&texts, "line 54").is_none());
+        for shown in ["line 47", "line 49", "line fifty", "line 51", "line 53"] {
+            assert!(find(&texts, shown).is_some(), "{shown} next to the change (split: {split})");
+        }
+        assert!(fold.y < find(&texts, "line 47").unwrap().y);
+        // Clicking the fold row shows its lines.
+        let press = |pressed| Event::PointerButton { pos: fold, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+        run(split, true, vec![Event::PointerMoved(fold), press(true)]);
+        run(split, true, vec![press(false)]);
+        let texts = run(split, true, vec![]);
+        assert!(find(&texts, "line 1").is_some() && find(&texts, "Show 46 unchanged lines").is_none(), "split: {split}");
+    }
+    // Turned off, every line shows.
+    let texts = run(false, false, vec![]);
+    assert!(find(&texts, "line 1").is_some() && !texts.iter().any(|(text, _)| text.starts_with("Show ")));
+}
+
+#[cfg(test)]
+#[test]
 fn headless_split_overview_paints_both_sides_and_navigates_at_high_dpi() {
     use egui::{Event, Key, Modifiers, PointerButton, RawInput};
     let ctx = egui::Context::default();
@@ -2361,7 +2714,7 @@ fn headless_split_overview_paints_both_sides_and_navigates_at_high_dpi() {
     let id = egui::Id::unique("split_overview_test");
     let text: String = (0..900).map(|i| format!("Line {i} stays the same.\n")).collect();
     let cmp = textdiff::compare(&format!("Removed\n{text}"), &format!("{text}Added\n"), false);
-    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, guides: false, whitespace: Default::default(), minimap: false };
+    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, guides: false, whitespace: Default::default(), sticky: false, minimap: false };
     let run = |split, events| {
         let mut out = ctx.run_ui(
             RawInput {
@@ -2369,7 +2722,7 @@ fn headless_split_overview_paints_both_sides_and_navigates_at_high_dpi() {
                 events,
                 ..Default::default()
             },
-            |ui| compare_view(ui, id, (1, Matching::default()), None, &cmp, &prefs, split, true, &(true, Vec::new(), Vec::new()), ComparisonSource { texts: ["", ""], unicode: None }, false, false, &mut None, None, None),
+            |ui| compare_view(ui, id, (1, Matching::default()), None, &cmp, &prefs, split, true, &(true, Vec::new(), Vec::new()), ComparisonSource { blame: None, texts: ["", ""], unicode: None, collapse: false }, false, false, &mut None, None, None),
         );
         out.textures_delta.clear();
         out.shapes
@@ -2413,7 +2766,7 @@ fn headless_unicode_decorations_cover_original_and_modified_comparisons() {
     let new = "café 👩🏽‍💻\nmodified payp\u{430}l\n";
     let cmp = textdiff::compare(old, new, false);
     let data = [old, new].map(|text| Arc::new(unicode_highlight::Report::scan("fixture.txt", text)));
-    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, guides: false, whitespace: Default::default(), minimap: false };
+    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, guides: false, whitespace: Default::default(), sticky: false, minimap: false };
     let color = unicode_highlight::ink(p().dark);
     for split in [false, true] {
         let mut outcome = ctx.run_ui(
@@ -2421,7 +2774,7 @@ fn headless_unicode_decorations_cover_original_and_modified_comparisons() {
                 screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(900.0, 500.0))),
                 ..Default::default()
             },
-            |ui| compare_view(ui, id, (1, Matching::default()), None, &cmp, &prefs, split, true, &(true, Vec::new(), Vec::new()), ComparisonSource { texts: [old, new], unicode: Some(&data) }, false, false, &mut None, None, None),
+            |ui| compare_view(ui, id, (1, Matching::default()), None, &cmp, &prefs, split, true, &(true, Vec::new(), Vec::new()), ComparisonSource { blame: None, texts: [old, new], unicode: Some(&data), collapse: false }, false, false, &mut None, None, None),
         );
         outcome.textures_delta.clear();
         let markers: Vec<_> = outcome.shapes.iter().filter_map(|shape| {
@@ -2447,7 +2800,7 @@ fn headless_read_only_split_selects_and_copies_each_source() {
     let old = "old first\r\ncafé 👩🏽‍💻\r\nold third\r\n";
     let new = "new first\ncafé 👩🏽‍💻\nnew third\n";
     let cmp = textdiff::compare(old, new, false);
-    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, guides: false, whitespace: Default::default(), minimap: false };
+    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, guides: false, whitespace: Default::default(), sticky: false, minimap: false };
     let run = |events| {
         let mut outcome = ctx.run_ui(
             RawInput {
@@ -2455,7 +2808,7 @@ fn headless_read_only_split_selects_and_copies_each_source() {
                 events,
                 ..Default::default()
             },
-            |ui| compare_view(ui, id, (1, Matching::default()), None, &cmp, &prefs, true, false, &(true, Vec::new(), Vec::new()), ComparisonSource { texts: [old, new], unicode: None }, false, false, &mut None, None, None),
+            |ui| compare_view(ui, id, (1, Matching::default()), None, &cmp, &prefs, true, false, &(true, Vec::new(), Vec::new()), ComparisonSource { blame: None, texts: [old, new], unicode: None, collapse: false }, false, false, &mut None, None, None),
         );
         outcome.textures_delta.clear();
         outcome.platform_output.commands.into_iter().filter_map(|command| {
@@ -2485,6 +2838,48 @@ fn headless_read_only_split_selects_and_copies_each_source() {
 
 #[cfg(test)]
 #[test]
+fn headless_moved_blocks_are_labelled_and_jump_to_their_other_place() {
+    use egui::{Event, Modifiers, PointerButton, RawInput};
+    let ctx = egui::Context::default();
+    let id = egui::Id::unique("moved_test");
+    let block: String = (1..=4).map(|k| format!("fn moved_block_line_{k}() {{ call_something_long(); }}\n")).collect();
+    let lines = |range: std::ops::RangeInclusive<usize>| range.map(|n| format!("line {n}\n")).collect::<String>();
+    let old = format!("{}{block}{}", lines(1..=10), lines(11..=120));
+    let new = format!("{}{block}{}", lines(1..=100), lines(101..=120));
+    let cmp = textdiff::compare(&old, &new, false);
+    assert_eq!(cmp.moved.of_old(10).map(|moved| (moved.new, moved.len)), Some((100, 4)));
+    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, guides: false, sticky: false, whitespace: Default::default(), minimap: false };
+    for split in [false, true] {
+        let mut jump = None;
+        let mut run = |events| {
+            let mut out = ctx.run_ui(
+                RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1400.0, 460.0))), events, ..Default::default() },
+                |ui| compare_view(ui, id.with(split), (1, Matching::default()), None, &cmp, &prefs, split, false, &(true, Vec::new(), Vec::new()), ComparisonSource { blame: None, texts: [&old, &new], unicode: None, collapse: false }, false, false, &mut jump, None, None),
+            );
+            out.textures_delta.clear();
+            out.shapes.into_iter().filter_map(|shape| match shape.shape {
+                egui::Shape::Text(text) => Some((text.galley.text().to_owned(), text.visual_bounding_rect().center())),
+                _ => None,
+            }).collect::<Vec<_>>()
+        };
+        let find = |texts: &[(String, egui::Pos2)], wanted: &str| texts.iter().find(|(text, _)| text == wanted).map(|(_, at)| *at);
+        let texts = run(vec![]);
+        let label = find(&texts, "Moved to line 101").unwrap_or_else(|| panic!("the removed block's label (split: {split})"));
+        assert!(find(&texts, "Moved from line 11").is_none(), "the added block is out of view (split: {split})");
+        let press = |pressed| Event::PointerButton { pos: label, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+        run(vec![Event::PointerMoved(label), press(true)]);
+        run(vec![press(false)]);
+        let mut texts = Vec::new();
+        for _ in 0..90 {
+            texts = run(vec![]);
+        }
+        assert!(find(&texts, "Moved from line 11").is_some(), "the click went to the added block (split: {split})");
+        assert!(find(&texts, "line 5").is_none(), "split: {split}");
+    }
+}
+
+#[cfg(test)]
+#[test]
 fn headless_read_only_copy_uses_the_draft_after_a_disk_view() {
     use egui::{Event, Key, Modifiers, OutputCommand, PointerButton, RawInput};
     let ctx = egui::Context::default();
@@ -2493,7 +2888,7 @@ fn headless_read_only_copy_uses_the_draft_after_a_disk_view() {
     let draft: String = (0..70).map(|_| "x\n").collect();
     let cmp_disk = textdiff::compare(old, &disk, false);
     let cmp_draft = textdiff::compare(old, &draft, false);
-    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, guides: false, whitespace: Default::default(), minimap: false };
+    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, guides: false, whitespace: Default::default(), sticky: false, minimap: false };
     for (n, split) in [false, true].into_iter().enumerate() {
         let id = egui::Id::unique(("draft_copy", n));
         let editor = 10 + n as u64;
@@ -2506,7 +2901,7 @@ fn headless_read_only_copy_uses_the_draft_after_a_disk_view() {
                     events,
                     ..Default::default()
                 },
-                |ui| compare_view(ui, id, (1, Matching::default()), draft_revision, cmp, &prefs, split, false, &(true, Vec::new(), Vec::new()), ComparisonSource { texts, unicode: None }, false, false, &mut None, None, None),
+                |ui| compare_view(ui, id, (1, Matching::default()), draft_revision, cmp, &prefs, split, false, &(true, Vec::new(), Vec::new()), ComparisonSource { blame: None, texts, unicode: None, collapse: false }, false, false, &mut None, None, None),
             );
             outcome.textures_delta.clear();
             outcome.platform_output.commands.into_iter().filter_map(|command| {
@@ -2529,8 +2924,10 @@ fn headless_read_only_copy_uses_the_draft_after_a_disk_view() {
 /// The file, read-only, with line numbers and colours.
 #[derive(Default)]
 struct FileLines<'a> {
+    blame: Option<&'a [Arc<str>]>,
     added: &'a [bool],
     report: Option<&'a Arc<unicode_highlight::Report>>,
+    git: Option<&'a mut git_gutter::GitGutter>,
     removed: &'a [bool],
     aligned: Option<&'a [Option<usize>]>,
     jump: Option<usize>,
@@ -2587,12 +2984,13 @@ fn cached_file_lines(ui: &Ui, id: egui::Id, revision: FileRevision, text: &str) 
 }
 
 #[allow(clippy::too_many_arguments)]
-fn file_lines(ui: &mut Ui, file: &str, text: &str, wrap: bool, dark: bool, prefs: &EditorPrefs, editor: u64, revision: FileRevision, hit: Option<&find::Match>, reveal: bool, view: FileLines<'_>) -> split_view::Pane {
+fn file_lines(ui: &mut Ui, file: &str, text: &str, wrap: bool, dark: bool, prefs: &EditorPrefs, editor: u64, revision: FileRevision, hit: Option<&find::Match>, reveal: bool, mut view: FileLines<'_>) -> split_view::Pane {
     let c = p();
     let compose_emoji = super::fonts::use_emoji_font(ui.ctx());
     let font = &prefs.font;
     let height = view.row_height.unwrap_or_else(|| editor_line_height(font));
-    let gutter = if prefs.numbers { GUTTER } else if view.folds.as_deref().is_some_and(folding::Folds::any) { 18.0 } else { 0.0 };
+    let git_width = view.git.as_deref().map_or(0.0, git_gutter::GitGutter::width);
+    let gutter = git_width + if prefs.numbers { GUTTER } else if view.folds.as_deref().is_some_and(folding::Folds::any) { 18.0 } else { 0.0 };
     let id = ui.scope_id().with(("file_hl", file, editor));
     type CachedSyntax = Arc<Mutex<ParseCache<FileHighlightKey, Vec<Runs>>>>;
     let parsed = ui.data_mut(|data| {
@@ -2729,8 +3127,11 @@ fn file_lines(ui: &mut Ui, file: &str, text: &str, wrap: bool, dark: bool, prefs
             if prefs.numbers {
                 ui.painter().text(pos2(origin.x + gutter - 8.0, y + height / 2.0), Align2::RIGHT_CENTER, (i + 1).to_string(), font.clone(), c.white(0.33));
             }
+            if let Some(git) = view.git.as_deref_mut() {
+                git.paint(ui, id, i, pos2(origin.x, y), height);
+            }
             if let Some(folds) = view.folds.as_deref() && folds.foldable(i) {
-                let rect = Rect::from_min_size(pos2(origin.x, y), vec2(16.0, height));
+                let rect = Rect::from_min_size(pos2(origin.x + git_width, y), vec2(16.0, height));
                 let response = ui.interact(rect, id.with(("fold_line", i)), Sense::click());
                 let collapsed = folds.collapsed(i);
                 let action = if collapsed { "unfold" } else { "fold" };
@@ -2758,6 +3159,9 @@ fn file_lines(ui: &mut Ui, file: &str, text: &str, wrap: bool, dark: bool, prefs
             let painter = ui.painter().with_clip_rect(row_rect.intersect(ui.clip_rect()));
             selection.line(&painter, row_rect, &g, pos, line, line.as_ptr().addr() - text.as_ptr().addr(), 1, ACCENT);
             ui.painter().galley(pos, g.clone(), c.fg);
+            if let Some(label) = view.blame.and_then(|rows| rows.get(i)) {
+                inline_blame::paint(ui, &painter, label, pos.x + g.size().x, y + height / 2.0);
+            }
             if prefs.guides || prefs.whitespace != display_aids::Whitespace::None {
                 display_aids::paint(&painter, &g, pos, 0..g.rows.len(), &display_aids::Aids {
                     guides: prefs.guides, whitespace: prefs.whitespace, tab: prefs.tab, color: c.line,
