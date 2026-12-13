@@ -20,6 +20,7 @@ use std::sync::{Arc, Mutex, mpsc};
 
 mod clipboard;
 mod collapse;
+mod conflict_output;
 mod cursor_history;
 mod display_aids;
 mod editing;
@@ -41,6 +42,8 @@ mod recovery;
 mod split_view;
 mod sticky;
 mod stage_parts;
+#[cfg(test)]
+mod scale;
 pub(super) mod unicode_highlight;
 
 pub use editor_view::EditorPrefs;
@@ -366,16 +369,30 @@ fn binary_file_details(ui: &mut Ui, tab: u64, target: &DiffTarget, file: &FileVe
 }
 
 impl App {
-    pub(super) fn file_editor_shortcut(&self, ctx: &egui::Context, key: egui::Key, mods: egui::Modifiers) -> bool {
+    pub(super) fn editor_focused(&self, ctx: &egui::Context) -> bool {
         self.repo(self.active).is_some_and(|r| {
-            r.ui.diff.is_some() && (r.diff_ui.file_view || r.diff_ui.editing) && editing::shortcut(key, mods)
-                && ctx.memory(|memory| memory.has_focus(editor_id(r.diff_ui.editor)) || memory.has_focus(editor_id(r.diff_ui.editor).with("folded")))
+            if let Some(file) = &r.ui.conflict {
+                return *file == r.conflict_ui.file && r.conflict_ui.manual.as_ref().is_some_and(|m| m.has_editor_focus(ctx));
+            }
+            r.ui.diff.is_some() && (r.diff_ui.file_view || r.diff_ui.editing) && r.diff_ui.has_editor_focus(ctx)
         })
+    }
+
+    pub(super) fn file_editor_shortcut(&self, ctx: &egui::Context, key: egui::Key, mods: egui::Modifiers) -> bool {
+        editing::shortcut(key, mods) && self.editor_focused(ctx)
     }
 
     /// Show Go to Line for the open text file. A diff switches to the file view, where lines
     /// are the file's own; the editor of an edit in progress stays.
     pub(crate) fn open_go_to_line(&mut self, tab: u64) {
+        let Some(r) = self.repo_mut(tab) else { return };
+        if let Some(file) = &r.ui.conflict {
+            if *file == r.conflict_ui.file && let Some(manual) = &mut r.conflict_ui.manual {
+                manual.go_to.show();
+                return;
+            }
+            return self.toast(false, tr!("diff-open-a-text-file-to-go-to"));
+        }
         let Some(r) = self.repo(tab) else { return };
         let text_file = r.ui.diff.as_ref().is_some_and(|target| {
             r.diff_ui.key == diff_key(target, false)
@@ -407,6 +424,19 @@ impl App {
 
     pub(crate) fn open_file_find(&mut self, replace: bool) -> bool {
         let tab = self.active;
+        if let Some(r) = self.repo_mut(tab) && let Some(file) = &r.ui.conflict {
+            let cu = &mut r.conflict_ui;
+            if *file != cu.file { return false; }
+            if let Some(manual) = &mut cu.manual {
+                if replace { manual.find.show_replace(); } else { manual.find.show(); }
+                return true;
+            }
+            if !replace && cu.output_visible {
+                cu.find.show();
+                return true;
+            }
+            return false;
+        }
         let mode = self.settings.string("diffMode", "hunk");
         let Some(r) = self.repo(tab) else { return false };
         let Some(target) = &r.ui.diff else { return false };
@@ -995,18 +1025,26 @@ impl App {
                             later.push(Box::new(move |app| app.act(tab, Action::LfsLock { path: f })));
                         }
                     }
-                    if !r.diff_ui.editing && target.file.rsplit_once('.').is_some_and(|(_,ext)|ext.eq_ignore_ascii_case("json"))
+                    if !r.diff_ui.editing && let Some(kind) = semantic::format(&target.file)
                         && let Some(versions) = v.filter(|v| !v.binary && !v.too_large && !v.decoding_loss)
                         && let (Some(old),Some(new))=(&versions.old,&versions.new)
-                        && widgets::small(ui,Kind::Default,tr!("diff-json-compare")).clicked()
+                        && widgets::small(ui, Kind::Default, kind.label()).clicked()
                     {
-                        let (old,new,file)=(old.clone(),new.clone(),target.file.clone());
+                        let input = (old.len().max(new.len()) <= semantic::MAX_INPUT)
+                            .then(|| (old.clone(), new.clone()));
+                        let file = target.file.clone();
                         later.push(Box::new(move |app| {
-                            let dialog=super::dialogs::Dialog::new(&tr!("diff-json-title",file=&file),super::dialogs::Body::Text(tr!("diff-comparing").into()));
-                            let token=dialog.token;
+                            let dialog=super::dialogs::Dialog::new(&tr!("diff-structure-title", file = &file),super::dialogs::Body::Text(tr!("diff-comparing").into()));
+                            let Some((old, new)) = input else {
+                                let mut dialog = dialog;
+                                dialog.body = super::dialogs::Body::Text(tr!("diff-structure-limit").into());
+                                app.dialog = Some(dialog);
+                                return;
+                            };
+                            let token = dialog.token;
                             app.dialog=Some(dialog);
                             app.spawn(move || {
-                                let result=semantic::compare(&old,&new);
+                                let result = semantic::compare(kind, &file, &old, &new);
                                 super::Msg::Apply(Box::new(move |app| {
                                     if let Some(d)=app.dialog.as_mut().filter(|d|d.token==token) {
                                         d.body=super::dialogs::Body::Mono(result);

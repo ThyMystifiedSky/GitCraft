@@ -730,7 +730,7 @@ impl App {
                 }
             });
         }
-        let open_prs = (!v.data.remotes.is_empty()).then(|| self.graph_open_prs(tab, ui, later)).flatten();
+        let open_prs = (self.screenshot.is_none() && !v.data.remotes.is_empty()).then(|| self.graph_open_prs(tab, ui, later)).flatten();
         let open_pr = |reference: &GitRef, paired: Option<&GitRef>| {
             open_prs.and_then(|prs| prs.for_ref(v, reference).or_else(|| paired.and_then(|r| prs.for_ref(v, r))))
         };
@@ -1710,7 +1710,7 @@ impl App {
                         gp.circle_filled(pos2(x, yc), NODE / 2.0, color.gamma_multiply(fade));
                         let center = pos2(x, yc);
                         let inner = m::AVATAR_INNER_DIAMETER as f32;
-                        match super::avatars::texture(ui.ctx(), &commit.email) {
+                        match super::avatars::author_texture(ui.ctx(), &commit.email, v.data.avatar_source.as_ref(), &commit.sha) {
                             Some(picture) => super::avatars::paint(&gp, &picture, center, inner, fade),
                             None => {
                                 gp.circle_filled(center, inner / 2.0, widgets::author_color(&commit.email.trim().to_lowercase()).gamma_multiply(fade));

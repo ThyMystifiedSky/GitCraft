@@ -65,6 +65,23 @@ to give each test its own process, then run Rust documentation tests separately.
 
 The app is in [crates/gitcraft](crates/gitcraft), its back end in [crates/gitcraft-core](crates/gitcraft-core) and its interface text in [crates/gitcraft-l10n](crates/gitcraft-l10n). Take a picture of the window without touching your preferences with `cargo run --locked -- --screenshot shot.png --theme light`; `--shot-view` shows a particular view first and `--language` shows another interface language (see `--help`).
 
+#### Scripted screenshots without a display
+
+Use a disposable local repository with sample history, an edited file and no private data. The example runs the real interface with in-memory preferences. Input can edit files or trigger Git operations. Review scripts before running them. Automatic graph pull request lookups, avatars and auto-fetch are disabled for this run. A script can still explicitly start network operations.
+
+Screenshots capture the display and never save editor text. Save changes during replay if needed. Unsaved edits block switching file presets and cause a nonzero exit at shutdown. Pass `--discard-edits` immediately after the output directory to explicitly allow losing temporary edits at exit.
+
+```sh
+cargo run --locked --example ui_shot -- ./demo ./pictures shot view:palette type:open wait:150 shot key:Escape view:split wait:500 shot
+```
+
+Each `shot` writes a new 1440 by 900 PNG in the output directory, starting with `shot-001.png`. Use a fresh directory each run. To refresh the README, inspect the first image and copy it to `docs/images/gitcraft-desktop.png`. Use the other images for the command palette and split diff. The CPU renderer draws egui meshes and skips native window decorations. Font rendering can differ from a GPU capture.
+
+- Use `click:100,80` or `rclick:100,80` in screenshot pixels from the top left, even after zooming.
+- Use `key:Escape`, `key:Cmd+Shift+P` or `type:text` to send input. Quote a whole step containing spaces.
+- Use `wait:500` for a half-second of frames when loading data. A wait can last up to 60 seconds.
+- Use `view:palette`, `view:history`, `view:blame`, `view:file`, `view:diff`, `view:inline` or `view:split` for preset views. History and blame need a tracked file. File and diff views need a working change.
+
 The Rust suite uses disposable repositories. Run it serially because some tests change process-wide runtime preferences. Live AI tests are ignored by default and require explicit local setup. Fixtures must not depend on your Git configuration: to check, run the suite with `GIT_CONFIG_GLOBAL` pointing at a file that sets `core.autocrlf = true`, as many Windows machines do.
 
 To smoke-test GitHub Copilot, install the current Copilot CLI, select **GitHub Copilot subscription** under **Preferences → AI**, and use **Sign in with GitHub**. Fetch the model list, then run **Test Connection**. With the signed-in CLI on `PATH`, `cargo test --locked -p gitcraft-core live_copilot_connection -- --ignored` checks discovery, model listing, and a small structured request that uses your Copilot allowance.
@@ -102,6 +119,15 @@ For other shapes of repository, give `benchmark-repo.py` a profile (`small`, `me
 ```sh
 python3 scripts/benchmark-repo.py /tmp/gc-stress --profile history-stress --commits 100000
 ```
+
+### Large editor and diff checks
+
+Run `cargo test --locked -p gitcraft --bin gitcraft editor_scale_ -- --test-threads=1 --nocapture` on Windows, Linux or macOS. These tests are part of the normal desktop suite. They generate their own inputs in memory and need no working repository.
+
+- The index fixture covers one million UTF-8 lines with alternating LF and CRLF endings and no final newline. It checks the number of sparse anchors and verifies 10,006 lookups, including the end of the file and the first stride boundary.
+- The comparison fixture changes three of 100,000 lines. It checks the split row indexes, navigation and folded regions on both sides.
+
+For a timing comparison, run once to warm up, then record the median of five runs on the same idle machine and build profile. Compare index construction, verified lookups, diff construction and folding separately. These timings exclude fixture construction and do not measure rendering. CI checks the results and storage bounds without depending on runner speed.
 
 ### Back-end benchmarks
 
@@ -184,9 +210,20 @@ See [storage and migration](docs/STORAGE.md) for the expected layout and rollbac
 
 ### Mixed-DPI commit graph
 
-1. Open a repository with history on a desktop with two displays set to different scaling values. Note both scaling values and the GitCraft and OS versions.
-2. Move the GitCraft window fully onto each display. Check that text, commit markers and graph lines become sharp on the destination display.
-3. Hover several rows near the top and bottom of the viewport. Check that the highlighted row tracks the pointer, then click a row and verify that Commit Details shows the selected commit. Repeat after moving the window back.
+1. Use two displays with different scaling values. Open a repository with enough commits to scroll. Note a commit subject and short ID. Record the GitCraft build, operating system and both display scales. Leave app zoom unchanged throughout.
+2. Keep the graph open. Perform **all** the checks in step 3 on display A, then move the window fully onto display B and repeat step 3 there. Move it back to A and repeat step 3 once more.
+3. Let the window settle. Inspect text, commit markers and graph lines at native resolution for blur. After scrolling, hover the middle of a known row. Compare the highlighted subject with the one under the pointer. Repeat near the top and bottom. Click a row and compare its ID and subject with Commit Details.
+4. Report sharpness and hover alignment separately for each direction. A simulated resize alone cannot verify a physical display change.
+
+On Windows 11 Pro, GitCraft `8c2f5a46` ran on two physical displays at 100% and 150% with a 48-commit fixture. The check used native window moves and synthetic Windows pointer messages. The following results cover middle rows in repeated runs.
+
+| Display | Graph sharpness | Hover alignment |
+| --- | --- | --- |
+| 100% before moving | Pass | Pass, Update garden 36 |
+| 150% after moving | Pass | Pass, Update garden 37 |
+| 100% after returning | Pass | Pass, Update garden 30 |
+
+Commit Details matched `1088cd` for Update garden 30 on return. The automated clicks did not consistently open Commit Details at 150%, so that additional click check remains unverified.
 
 ### Linux file reveal
 
@@ -216,10 +253,13 @@ Recorded results:
 - Overlap a manual clone and a workspace clone using disposable fixtures. Cancel one from the status bar and confirm the other continues and can still be cancelled.
 
 ### Repository, history, and diff workflows
+- In a public GitHub repository with a commit attributed to a work email, check the graph shows the matching author picture. For GitLab check an uploaded user picture and a user without an upload. The latter should show initials if Gravatar has no real picture. Restart offline to check cached pictures. Enable **Display author initials and generic remote icons instead of avatars** and verify initials replace all pictures.
+
+- In a disposable repository, start with two committed lines, `unchanged` and `old`. Replace `old` with `staged` and stage the file. Replace `staged` with `changed` and insert `inserted` at the top. Keep the original `unchanged` line between the insertion and the replacement so Git reports two edit blocks. Open File view with the minimap enabled. Check the replacement has a blue left marker and both right lanes. The insertion should have a green left marker and only the outer right lane. Start a draft and confirm the Git lanes disappear. Scroll a long file and verify the markers follow the text.
 
 - In Launchpad, verify the signed-out state. Load results from two test providers and make one return a permission error. Confirm the successful rows remain visible, the error names the affected provider, and **Retry** reloads that provider. Apply a search for an absent title to verify the filtered empty state.
 - Load pull requests with passing, pending, failing, and unavailable checks. Confirm the check labels remain visible in a narrow window. Click a label with a check details URL and verify it opens the check. Click the title and verify it opens the pull request.
-- Open a review with a replacement and comments on both sides. Check each comment appears once beside its line, while older or unavailable lines remain below the patch. Type a draft without posting and switch between lines and files. Check the draft follows its line. Mark two files as reviewed, unmark one and verify the local counter. Refresh after the PR source changes and verify the counter resets. Repeat after retargeting to a different base at the same source SHA. Confirm the old inline draft is no longer attached. Check a GitLab note with missing or older diff references appears below the patch.
+- Open a review with a replacement and comments on both sides. Check each comment appears once beside its line, while older or unavailable lines remain below the patch. Type a draft without posting and switch between lines and files. Check the draft follows its line. Mark two files as reviewed, unmark one and verify the local counter. Close GitCraft, reopen the same review and verify only the marked file is checked. Check a different repository with the same PR number and file name starts unchecked. Unmark the file and reopen to verify the mark stays cleared. Refresh after the PR source changes and verify the counter resets. Repeat after retargeting to a different base at the same source SHA. Confirm the old inline draft is no longer attached. Check a GitLab note with missing or older diff references appears below the patch.
 - Load three stacked pull requests, a similar branch in another repository, and a fork. Verify **View Stack** lists only the matching parent and dependents. Review a GitHub base change, cancel it, then advance one of the reviewed branches before confirming to check stale-data handling. Use a disposable repository for any applied base change.
 - In Launchpad, group by reviewer with fixture rows covering two people, a team, an empty reviewer list, and unavailable reviewer data. Search by reviewer name and verify the resulting rows. Select a workspace to limit the same groups to its repositories.
 - Open the Launchpad row actions with the ellipsis or a right-click. Verify **Copy Link** copies the pull request URL, **Check Out** names the destination repository, and Cancel preserves the current branch. Change the destination remote while confirming and verify checkout stops. Use the pull request review view to review the target before merging.
@@ -289,6 +329,7 @@ Recorded results:
 - Inspect a submodule with a custom name, a path with spaces, and local edits. Review and cancel a URL change, then apply it. Check the new URL in `.gitmodules` and local Git config, and check that the submodule revision and dirty files remain the same. Change `.gitmodules` while a second review is open and verify the update is rejected.
 
 - Fetch a local fixture remote and hover the toolbar branch and its graph badge. Verify the tooltip distinguishes local tracking status from fetch results. Temporarily move the fixture remote out of reach, try Fetch again, and check the new failure appears without replacing the last successful fetch time.
+- Compare TOML with reordered keys and one changed value. Only the changed path should appear. In a JSON Lines file, change the second record and check the path starts with /1. In a Rust file, swap two top-level functions and edit one body. **Compare Declarations** should report the order change and line ranges for the edited function. Close the summary and confirm the Git patch is unchanged.
 - Open a working file containing both LF and CRLF. Choose **Edit This File** and **Review Format**, then preview UTF-8 with BOM and LF. Confirm the preview reports the old and new formats and byte counts. Cancel and compare the original bytes. Repeat and save, then verify the BOM and line endings. Change the file on disk after preview to verify the reviewed save is refused. An explicit Git working-tree encoding in `.gitattributes` blocks UTF-8 conversion.
 - In a disposable Gitflow repository, finish a release and verify the review shows the configured production and development branches, tag and deletion choice. Cancel once, then change a branch tip while reviewing and verify the stale confirmation is rejected. Resolve a paused development merge and reopen the preview to verify it reuses the existing release tag.
 - In External Tools select the absolute path of rustfmt with --emit stdout. Edit Rust code and choose Format with External Tool. Cancel the preview and verify the draft is untouched. Apply a second preview, check Undo and verify the working file stays unchanged until Save. Compare the LF and CRLF counts and final newline status in both versions. Verify a failed formatter, an edit during formatting, and a refresh that replaces the loaded file before Apply cannot overwrite the active text.
@@ -325,7 +366,7 @@ Use a disposable repository with a local bare remote. Record the app version, OS
 - Turn on Word Wrap in Hunk View for a long changed line. Verify its continuation is visible and clicking it selects the same logical line for staging. For a patch beyond the hunk limit, confirm that the full comparison opens and file-level actions are available.
 - In a read-only split diff, drag across several original lines and copy them. Use Ctrl+A and Ctrl+C in the modified pane and verify that each copy preserves its side's line endings and Unicode characters.
 - Open a UTF-8 file in File, Inline, and Split views with a Cyrillic lookalike (U+0430 in a Latin identifier), a zero-width space (U+200B), and a bidirectional control (U+202E). Check the markers and hover labels. Verify that café, decomposed accents, and emoji such as 👩🏽‍💻 and 1️⃣ have no markers. Repeat with syntax colors off and a file over 512 KiB.
-- Open a Rust file and click Outline. Filter by part of a function name, click a result and check that the file scrolls to the function and the caret moves to the function name. Check that an example inside a block comment is skipped and that a TypeScript class method appears without calls from its body. Add a declaration without saving and verify the outline refreshes. Check that fenced Markdown examples are skipped.
+- Open a Rust file and click Outline. Filter by part of a function name, click a result and check that the file scrolls to the function and the caret moves to the function name. Check that an example inside a block comment is skipped and that a TypeScript class method appears without calls from its body. Add a declaration without saving and verify the outline refreshes. Click a Rust `let mut count` declaration and verify the caret reaches `count`. Check that fenced Markdown examples are skipped.
 - Open files named `index.ts`, `view.tsx`, `App.swift`, `config.toml`, `style.scss`, `CMakeLists.txt` and `Dockerfile` in File, Inline and Split views and the Hunk view. Verify their keywords, strings, comments and numbers are coloured. Toggle line comments in each file, and verify a hunk that starts inside a multiline comment keeps the comment colour. Verify an unknown extension such as `.txt` remains plain.
 - Type a misspelling in the commit summary and description. Check the underlines, apply a suggestion, and undo it. Toggle spellcheck off in Preferences and verify that the fields continue to accept edits.
 
@@ -362,6 +403,7 @@ Use a disposable repository with a local bare remote. Record the app version, OS
 - Create several refs on one commit. Open the graph's overflow badge with a click or Tab and Enter. Filter by a local name, remote name, or tag and move through the results with Up and Down. Enter moves focus to Check Out, and a second Enter confirms the displayed ref. Escape closes the picker and returns focus to the trigger. Narrow the ref column until the badge becomes a branch icon and verify that the icon still opens the picker. Confirm a tag with Check Out Detached. Verify that hovering the overflow or a branch label and dragging a branch over a stack still show the ref list.
 - In a disposable repository, pop a stash containing a change that conflicts and another file that applies cleanly. Verify the recovery panel names the retained stash, counts affected paths, and offers Review Stash. Resolve the conflict and verify the staged count and explicit review and deletion confirmation. Repeat with Stash and Pull and verify the retained automatic stash is identified when Git reports it. Confirm a stash conflict has no Abort Merge action. Start a separate merge and rebase to check the operation-specific abort confirmations and post-abort status.
 - Reject a non-fast-forward push to a local bare remote. Verify Fetch Remote updates that destination's tracking refs without touching the working tree. Move the remote tip after the force-push review and verify the stale action offers a fresh fetch. Use a rejecting server hook and verify GitCraft shows its reason and opens the terminal from the recovery dialog.
+- Open a source file with a merge conflict. Use **Find in Output** before editing, then click **Edit**. Check that Ctrl+G goes to a line and column without inserting a newline, Ctrl+F finds text, Ctrl+H replaces it and Escape returns focus to the output. Verify that Ctrl+Z undoes a replacement and that Reset followed by Edit starts with fresh undo history. Confirm the outline, folding and multi-cursor commands work. Open another file and cancel the unsaved changes prompt, then confirm the output is intact and the index remains unchanged. Run `cargo test --locked -p gitcraft headless_conflict_output`.
 - Open a merge with multiple unresolved files, change one conflict choice, and choose Next Unresolved File. Cancel the unsaved prompt and check the draft remains intact. Confirm the move and verify the next file opens. Narrow the window and verify that both sides' controls, chunk navigation, and Save Output remain reachable.
 - Open the terminal, external editor, and native file dialogs. Verify preferences persist.
 - Edit a file without saving, then open another file, close the tab, close the window, and restart for an update: each asks to Save, Discard, or Cancel, and Cancel keeps the text. Do the same with conflict picks.

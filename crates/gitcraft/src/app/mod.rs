@@ -245,7 +245,7 @@ pub struct App {
     shot_at: u64,
     shot_since: Instant,
     shot_wait: u64,
-    screenshot_sent: bool,
+    pub(crate) screenshot_sent: bool,
     frames: u64,
     movable: Option<bool>,
     /// Where the tabs bar ends, so Preferences start below it.
@@ -528,10 +528,10 @@ impl App {
             app.new_tab();
         }
         if app.screenshot.is_none() {
-            let (git, gitlab) = (app.settings.string("gitPath", ""), app.settings.string("gitlabHost", ""));
+            let git = app.settings.string("gitPath", "");
             app.spawn(move || {
                 let r = gitcraft_core::git::check_version(&git);
-                gitcraft_core::hosting::sync_git_credentials(&gitlab);
+                gitcraft_core::hosting::sync_git_credentials();
                 Msg::Apply(Box::new(move |app: &mut App| {
                     if let Err(e) = r {
                         app.toast(false, e);
@@ -1180,7 +1180,7 @@ impl eframe::App for App {
 
 impl App {
     /// Picture-taking runs: open a view of the first repository tab.
-    fn show_for_picture(&mut self, view: &str) {
+    pub(crate) fn show_for_picture(&mut self, view: &str) {
         // The palette needs no repository: it shows over the Start tab too.
         if view == "palette" {
             self.open_palette(keys::Picker::Root);
@@ -1204,9 +1204,12 @@ impl App {
             "diff" | "file" | "inline" | "split" => {
                 if let Some((path, untracked, source)) = file {
                     let target = repo::DiffTarget { source, file: path, untracked, parent: None };
-                    if view == "file" {
-                        r.diff_ui = diff::DiffUi { key: diff::diff_key(&target, false), target: Some(target.clone()), file_view: true, editor: unique_id(), ..Default::default() };
+                    let key = diff::diff_key(&target, false);
+                    if r.diff_ui.key != key {
+                        r.diff_ui = diff::DiffUi { key, target: Some(target.clone()), editor: unique_id(), ..Default::default() };
                     }
+                    r.diff_ui.file_view = view == "file";
+                    r.ui.history = None;
                     r.ui.diff = Some(target);
                 }
                 let mode = if matches!(view, "diff" | "file") { "hunk" } else { view };
@@ -1215,6 +1218,7 @@ impl App {
             "history" | "blame" => {
                 let tracked = gitcraft_core::files::tracked_files(std::path::Path::new(&r.path)).ok().and_then(|f| f.into_iter().next());
                 if let Some(f) = tracked {
+                    r.ui.diff = None;
                     r.ui.history = Some(repo::HistoryTarget { file: f, mode: if view == "blame" { repo::HistoryMode::Blame } else { repo::HistoryMode::History }, start: None, sha: None });
                 }
             }
