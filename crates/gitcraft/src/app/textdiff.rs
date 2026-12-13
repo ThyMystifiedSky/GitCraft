@@ -1,7 +1,8 @@
 //! Comparing two versions of a file for the diff views: hunks from Git's diff, the rows of the
 //! inline and split views from the two texts, and which words changed within a replaced line.
 
-use gitcraft_core::git::{DiffLine, DiffLineKind};
+use gitcraft_core::git::{DiffAlgorithm, DiffLine, DiffLineKind, DiffOptions, Whitespace};
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ops::Range;
 
@@ -227,6 +228,7 @@ pub struct Comparison {
     pub removed: usize,
     /// Removed lines that come back unchanged elsewhere.
     pub moved: Moves,
+    pub line_endings: Option<[LineBreaks; 2]>,
 }
 
 /// Lines that moved: removed in one place and added unchanged in another.
@@ -348,18 +350,95 @@ pub fn moved_diff_lines(lines: &[DiffLine]) -> Moves {
     Moves::new(moves)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LineBreaks {
+    Lf,
+    Crlf,
+    Mixed,
+}
+
+impl LineBreaks {
+    fn of(text: &str) -> Self {
+        let breaks = text.bytes().filter(|&byte| byte == b'\n').count();
+        match text.matches("\r\n").count() {
+            0 => Self::Lf,
+            crlf if crlf == breaks => Self::Crlf,
+            _ => Self::Mixed,
+        }
+    }
+
+    /// The key a message selects its wording by.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Lf => "lf",
+            Self::Crlf => "crlf",
+            Self::Mixed => "mixed",
+        }
+    }
+}
+
+/// The diff options the Inline and Split views match lines by, the same as Git's hunks.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Matching {
+    pub whitespace: Whitespace,
+    pub algorithm: DiffAlgorithm,
+}
+
+impl Matching {
+    pub fn of(options: &DiffOptions) -> Self {
+        Self { whitespace: options.whitespace, algorithm: options.algorithm }
+    }
+
+    /// The nearest of `similar`'s algorithms: its Myers finds a shortest edit like Git's Minimal,
+    /// and Patience is what Git's Histogram extends.
+    fn algorithm(self) -> similar::Algorithm {
+        match self.algorithm {
+            DiffAlgorithm::Configured | DiffAlgorithm::Myers | DiffAlgorithm::Minimal => similar::Algorithm::Myers,
+            DiffAlgorithm::Patience | DiffAlgorithm::Histogram => similar::Algorithm::Patience,
+        }
+    }
+}
+
+/// What of `line` counts when whitespace changes are left out, as Git's options compare it.
+fn whitespace_key(line: &str, whitespace: Whitespace) -> Cow<'_, str> {
+    let space = |c: char| matches!(c, ' ' | '\t' | '\r' | '\n');
+    match whitespace {
+        Whitespace::Exact => Cow::Borrowed(line),
+        Whitespace::LineEnd => Cow::Borrowed(line.trim_end_matches(space)),
+        // A run of whitespace counts as one space, and whitespace at the end as none.
+        Whitespace::Amount => {
+            let line = line.trim_end_matches(space);
+            if !line.contains(|c: char| space(c) && c != ' ') && !line.contains("  ") {
+                return Cow::Borrowed(line);
+            }
+            let mut key = String::with_capacity(line.len());
+            for (index, word) in line.split(space).enumerate() {
+                if index > 0 && !key.ends_with(' ') {
+                    key.push(' ');
+                }
+                key.push_str(word);
+            }
+            Cow::Owned(key)
+        }
+        Whitespace::All => {
+            if line.contains(space) { Cow::Owned(line.split(space).collect()) } else { Cow::Borrowed(line) }
+        }
+    }
+}
+
 /// A text's lines as shown, and the keys they are compared by. A last line without a line
 /// break compares unlike the same line with one, so adding or removing the final newline shows
 /// as a change (`str::lines` gives the same lines either way).
-fn keyed_lines(text: &str, ignore_ws: bool, normalize_crlf: bool) -> (Vec<String>, Vec<String>) {
+fn keyed_lines(text: &str, whitespace: Whitespace, normalize_crlf: bool) -> (Vec<String>, Vec<String>) {
     let (mut shown, mut keys) = (Vec::new(), Vec::new());
     for raw in text.split_inclusive('\n') {
         let ended = raw.ends_with('\n');
         let line = raw.strip_suffix('\n').map_or(raw, |l| l.strip_suffix('\r').unwrap_or(l));
-        let key = if ignore_ws { line.trim() } else { line };
-        // Exact comparison also tells CRLF from LF line breaks (the shown text has neither); Ignore Whitespace doesn't.
-        let crlf = ended && raw.ends_with("\r\n") && !ignore_ws && !normalize_crlf;
-        keys.push(if !ended { format!("{key}\0no newline") } else if crlf { format!("{key}\0crlf") } else { key.to_owned() });
+        let key = whitespace_key(line, whitespace);
+        // Exact comparison also tells CRLF from LF line breaks (the shown text has neither); a
+        // CR is whitespace at the end of the line to the other options, as it is to Git.
+        let crlf = ended && raw.ends_with("\r\n") && whitespace == Whitespace::Exact && !normalize_crlf;
+        keys.push(if !ended { format!("{key}\0no newline") } else if crlf { format!("{key}\0crlf") } else { key.into_owned() });
         shown.push(line.to_owned());
     }
     (shown, keys)
@@ -367,13 +446,21 @@ fn keyed_lines(text: &str, ignore_ws: bool, normalize_crlf: bool) -> (Vec<String
 
 #[cfg(test)]
 pub fn compare(old: &str, new: &str, ignore_ws: bool) -> Comparison {
-    compare_worktree(old, new, ignore_ws, false)
+    let whitespace = if ignore_ws { Whitespace::All } else { Whitespace::Exact };
+    compare_worktree(old, new, Matching { whitespace, ..Matching::default() }, false)
 }
 
-pub fn compare_worktree(old: &str, new: &str, ignore_ws: bool, normalize_worktree_crlf: bool) -> Comparison {
-    let (old_lines, a) = keyed_lines(old, ignore_ws, false);
-    let (new_lines, b) = keyed_lines(new, ignore_ws, normalize_worktree_crlf);
-    let ops = similar::capture_diff_slices_deadline(similar::Algorithm::Myers, &a, &b, Some(std::time::Instant::now() + std::time::Duration::from_secs(2)));
+pub fn compare_worktree(old: &str, new: &str, matching: Matching, normalize_worktree_crlf: bool) -> Comparison {
+    let (old_lines, a) = keyed_lines(old, matching.whitespace, false);
+    let (new_lines, mut b) = keyed_lines(new, matching.whitespace, normalize_worktree_crlf);
+    // Only CRLF and LF apart, every line would show as changed: compare without them and say so.
+    // Compare displayed lines so a NUL in the input cannot be mistaken for a marker.
+    let line_endings = (a != b && old_lines == new_lines && old.ends_with('\n') == new.ends_with('\n'))
+        .then(|| [LineBreaks::of(old), if normalize_worktree_crlf { LineBreaks::Lf } else { LineBreaks::of(new) }]);
+    if line_endings.is_some() {
+        b.clone_from(&a);
+    }
+    let ops = similar::capture_diff_slices_deadline(matching.algorithm(), &a, &b, Some(std::time::Instant::now() + std::time::Duration::from_secs(2)));
     let mut rows = Vec::new();
     let mut split = Vec::new();
     let mut changes = Vec::new();
@@ -440,7 +527,7 @@ pub fn compare_worktree(old: &str, new: &str, ignore_ws: bool, normalize_worktre
     } else {
         Moves::default()
     };
-    Comparison { old: old_lines, new: new_lines, rows, split, split_index, longest, changes, split_changes, added, removed, moved }
+    Comparison { old: old_lines, new: new_lines, rows, split, split_index, longest, changes, split_changes, added, removed, moved, line_endings }
 }
 
 #[cfg(test)]
@@ -510,10 +597,33 @@ mod tests {
     }
 
     #[test]
+    fn a_change_of_line_endings_alone_shows_every_line_unchanged() {
+        let crlf = "one\r\ntwo\r\nthree\r\n";
+        let lf = "one\ntwo\nthree\n";
+        let only = compare(crlf, lf, false);
+        assert_eq!(only.line_endings, Some([LineBreaks::Crlf, LineBreaks::Lf]));
+        assert_eq!((only.added, only.removed), (0, 0));
+        assert!(only.changes.is_empty() && only.split.iter().all(|row| !row.changed));
+        let mixed = compare("one\r\ntwo\nthree\r\n", crlf, false);
+        assert_eq!(mixed.line_endings, Some([LineBreaks::Mixed, LineBreaks::Crlf]));
+
+        let edited = compare(crlf, "one\ntwo!\nthree\n", false);
+        assert_eq!(edited.line_endings, None, "with a real change, lines show as before");
+        assert_eq!((edited.added, edited.removed), (3, 3));
+        assert_eq!(compare("a\0crlf\n", "a\n", false).line_endings, None);
+        assert_eq!(compare_worktree(crlf, crlf, Matching::default(), true).line_endings, Some([LineBreaks::Crlf, LineBreaks::Lf]));
+        assert_eq!(compare(crlf, crlf, false).line_endings, None, "nothing changed");
+        assert_eq!(compare("a\r\nb", "a\nb\n", false).line_endings, None, "a final line break added is a change");
+        assert_eq!(compare(lf, crlf, false).line_endings, Some([LineBreaks::Lf, LineBreaks::Crlf]));
+        assert_eq!(compare(crlf, lf, true).line_endings, None, "Ignore Whitespace already ignores them");
+        assert_eq!(compare_worktree(lf, crlf, Matching::default(), true).line_endings, None, "nor when Git normalizes the working copy");
+    }
+
+    #[test]
     fn normalized_worktree_breaks_keep_unchanged_context() {
         let old = "first\nold\nlast\n";
         let working = "first\r\nnew\r\nlast\r\n";
-        let normalized = compare_worktree(old, working, false, true);
+        let normalized = compare_worktree(old, working, Matching::default(), true);
         assert_eq!((normalized.added, normalized.removed), (1, 1));
         assert_eq!(normalized.split.iter().map(|row| row.changed).collect::<Vec<_>>(), [false, true, false]);
         let exact = compare(old, working, false);
@@ -548,6 +658,44 @@ mod tests {
         assert_eq!(c.changes.len(), 2);
         let ws = compare("  a\n", "a\n", true);
         assert_eq!(ws.added + ws.removed, 0);
+    }
+
+    #[test]
+    fn each_whitespace_option_matches_lines_as_git_does() {
+        let changed = |old: &str, new: &str, whitespace: Whitespace| {
+            let c = compare_worktree(old, new, Matching { whitespace, ..Matching::default() }, false);
+            c.added + c.removed
+        };
+        // Trailing spaces, a CRLF line break, other indentation and spacing, indentation added,
+        // a space inside a word.
+        let cases = [("a\n", "a  \n"), ("a\n", "a\r\n"), ("  a b\n", "\ta  b\n"), ("a\n", "  a\n"), ("ab\n", "a b\n")];
+        let expect = [
+            // Exact detects a pure LF/CRLF conversion via the file-level notice instead.
+            (Whitespace::Exact, [2, 0, 2, 2, 2]),
+            (Whitespace::LineEnd, [0, 0, 2, 2, 2]),
+            (Whitespace::Amount, [0, 0, 0, 2, 2]),
+            (Whitespace::All, [0, 0, 0, 0, 0]),
+        ];
+        for (whitespace, counts) in expect {
+            assert_eq!(changed("a\x0bb\n", "ab\n", whitespace), 2);
+            assert_eq!(changed("a\u{a0}\n", "a\n", whitespace), 2);
+            assert_eq!(changed("a\u{a0}b\n", "a b\n", whitespace), 2);
+            for ((old, new), count) in cases.iter().zip(counts) {
+                assert_eq!(changed(old, new, whitespace), count, "{old:?} -> {new:?} with {whitespace:?}");
+            }
+        }
+        assert_eq!(whitespace_key("a  b \t", Whitespace::Amount), "a b");
+        assert!(matches!(whitespace_key("a b", Whitespace::Amount), Cow::Borrowed(_)), "a line without runs of whitespace isn't copied");
+    }
+
+    #[test]
+    fn every_algorithm_compares_the_same_texts() {
+        let (old, new) = ("a\nb\nc\nd\n", "a\nc\nb\nd\ne\n");
+        for algorithm in [DiffAlgorithm::Configured, DiffAlgorithm::Myers, DiffAlgorithm::Minimal, DiffAlgorithm::Patience, DiffAlgorithm::Histogram] {
+            let c = compare_worktree(old, new, Matching { algorithm, ..Matching::default() }, false);
+            assert_eq!((c.old.len(), c.new.len()), (4, 5), "{algorithm:?}");
+            assert!(c.added >= 2 && c.removed >= 1, "{algorithm:?}");
+        }
     }
 
     #[test]

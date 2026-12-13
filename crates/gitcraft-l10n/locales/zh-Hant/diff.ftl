@@ -39,6 +39,17 @@ diff-line-endings = 換行字元
 diff-keep-normal-save-behavior = 保持一般儲存方式
 diff-convert-all-to-lf = 全部轉換為 LF
 diff-convert-all-to-crlf = 全部轉換為 CRLF
+# $old and $new are crlf, lf or mixed: the line breaks before and after.
+diff-only-the-line-endings-changed =
+    僅換行字元有所變更，從 { $old ->
+        [crlf] CRLF
+        [lf] LF
+       *[mixed] CRLF 與 LF 混合
+    } 變為 { $new ->
+        [crlf] CRLF
+        [lf] LF
+       *[mixed] CRLF 與 LF 混合
+    }。所有行皆顯示為未變更。
 diff-preview = 預覽
 diff-review-file-format = 審閱檔案格式
 diff-file-format-preview-unavailable = 檔案格式預覽不可用
@@ -70,6 +81,8 @@ diff-stage-file = 暫存檔案
 diff-binary = 二進位
 diff-previous-change = 上一處更改
 diff-next-change = 下一處更改
+diff-previous-change-shortcut = 上一處更改（{ $shortcut }）
+diff-next-change-shortcut = 下一處更改（{ $shortcut }）
 diff-diff-view = 差異檢視
 diff-file-view = 檔案檢視
 diff-hunk-view = 程式碼區塊檢視
@@ -80,7 +93,20 @@ diff-display = 顯示
 diff-word-wrap = 自動換行
 diff-moved-to-line = 已移至第 { $line } 行
 diff-moved-from-line = 從第 { $line } 行移來
-diff-ignore-leading-trailing-whitespace = 忽略首尾空白
+diff-diff-options = 差異選項
+diff-whitespace = 空白
+diff-show-all-whitespace-changes = 顯示所有空白變更
+diff-ignore-whitespace-at-line-ends = 忽略行尾空白
+diff-ignore-changes-in-indentation-and-spacing = 忽略縮排和間距變更
+diff-ignore-all-whitespace = 忽略所有空白
+diff-line-matching = 行比對
+diff-algorithm-git-default = Git 預設
+diff-algorithm-myers = Myers
+diff-algorithm-minimal = 最小
+diff-algorithm-patience = Patience
+diff-algorithm-histogram = Histogram
+diff-context-lines = 上下文行數
+diff-reset-diff-options = 重設差異選項
 diff-preview-the-markdown = 預覽 Markdown
 diff-show-the-markdown-code = 顯示 Markdown 原始碼
 diff-find-in-file = 在檔案中查詢
@@ -118,6 +144,11 @@ diff-stash-hunk = 貯藏程式碼區塊
 diff-stash-selected-lines = 貯藏所選行
 diff-unstage-hunk = 取消暫存程式碼區塊
 diff-unstage-lines = 取消暫存 { $count } 行
+diff-stash-lines = 貯藏 { $count } 行
+diff-select-all-changes-in-hunk = 選取此程式碼區塊中的所有變更
+diff-clear-line-selection = 清除行選取
+diff-copy-lines = 複製 { $count } 行
+diff-copy-hunk = 複製程式碼區塊
 diff-revert-hunk-in-working-tree = 在工作樹中還原始碼塊
 diff-revert-lines-in-working-tree = 在工作樹中還原 { $count } 行
 diff-apply-the-inverse-of-this-hunk = 將此程式碼區塊的反向更改套用到工作目錄
@@ -164,6 +195,10 @@ diff-use-regular-expression = 使用正規表示式
 diff-invalid-regular-expression = 正規表示式無效
 diff-no-matches = 無符合項
 diff-close-find = 關閉查詢
+diff-go-to-line-hint = 行（1–{ $lines }）或 行:欄
+diff-enter-a-line-from-1-to = 請輸入 1 到 { $lines } 之間的行號
+diff-close-go-to-line = 關閉轉到行
+diff-open-a-text-file-to-go-to = 開啟文字檔後才能轉到行
 diff-replace = 替換
 diff-show-replacement-controls = 顯示替換選項
 diff-replace-with = 替換為

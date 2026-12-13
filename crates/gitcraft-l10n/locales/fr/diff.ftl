@@ -53,6 +53,17 @@ diff-line-endings = Fins de ligne
 diff-keep-normal-save-behavior = Conserver le comportement d’enregistrement normal
 diff-convert-all-to-lf = Tout convertir en LF
 diff-convert-all-to-crlf = Tout convertir en CRLF
+# $old and $new are crlf, lf or mixed: the line breaks before and after.
+diff-only-the-line-endings-changed =
+    Seules les fins de ligne ont changé, de { $old ->
+        [crlf] CRLF
+        [lf] LF
+       *[mixed] CRLF et LF mélangés
+    } à { $new ->
+        [crlf] CRLF
+        [lf] LF
+       *[mixed] CRLF et LF mélangés
+    }. Toutes les lignes sont affichées sans modification.
 diff-preview = Aperçu
 diff-review-file-format = Vérifier le format du fichier
 diff-file-format-preview-unavailable = Aperçu du format de fichier indisponible
@@ -90,6 +101,8 @@ diff-stage-file = Indexer le fichier
 diff-binary = Binaire
 diff-previous-change = Modification précédente
 diff-next-change = Modification suivante
+diff-previous-change-shortcut = Modification précédente ({ $shortcut })
+diff-next-change-shortcut = Modification suivante ({ $shortcut })
 diff-diff-view = Vue diff
 diff-file-view = Vue fichier
 diff-hunk-view = Vue par blocs
@@ -100,7 +113,20 @@ diff-display = Affichage
 diff-word-wrap = Retour à la ligne
 diff-moved-to-line = Déplacé à la ligne { $line }
 diff-moved-from-line = Déplacé depuis la ligne { $line }
-diff-ignore-leading-trailing-whitespace = Ignorer les espaces de début et de fin
+diff-diff-options = Options du diff
+diff-whitespace = Espaces
+diff-show-all-whitespace-changes = Afficher toutes les modifications d’espaces
+diff-ignore-whitespace-at-line-ends = Ignorer les espaces en fin de ligne
+diff-ignore-changes-in-indentation-and-spacing = Ignorer les modifications d’indentation et d’espacement
+diff-ignore-all-whitespace = Ignorer tous les espaces
+diff-line-matching = Correspondance des lignes
+diff-algorithm-git-default = Choix de Git
+diff-algorithm-myers = Myers
+diff-algorithm-minimal = Minimal
+diff-algorithm-patience = Patience
+diff-algorithm-histogram = Histogram
+diff-context-lines = Lignes de contexte
+diff-reset-diff-options = Réinitialiser les options du diff
 diff-preview-the-markdown = Prévisualiser le Markdown
 diff-show-the-markdown-code = Afficher le code Markdown
 diff-find-in-file = Rechercher dans le fichier
@@ -150,6 +176,19 @@ diff-unstage-lines =
         [one] Désindexer { $count } ligne
        *[other] Désindexer { $count } lignes
     }
+diff-stash-lines =
+    { $count ->
+        [one] Remiser { $count } ligne
+       *[other] Remiser { $count } lignes
+    }
+diff-select-all-changes-in-hunk = Sélectionner toutes les modifications du bloc
+diff-clear-line-selection = Effacer la sélection de lignes
+diff-copy-lines =
+    { $count ->
+        [one] Copier { $count } ligne
+       *[other] Copier { $count } lignes
+    }
+diff-copy-hunk = Copier le bloc
 diff-revert-hunk-in-working-tree = Inverser le bloc dans l’arbre de travail
 diff-revert-lines-in-working-tree =
     { $count ->
@@ -208,6 +247,10 @@ diff-use-regular-expression = Utiliser une expression régulière
 diff-invalid-regular-expression = Expression régulière non valide
 diff-no-matches = Aucun résultat
 diff-close-find = Fermer la recherche
+diff-go-to-line-hint = Ligne (1–{ $lines }) ou ligne:colonne
+diff-enter-a-line-from-1-to = Saisissez une ligne de 1 à { $lines }
+diff-close-go-to-line = Fermer Aller à la ligne
+diff-open-a-text-file-to-go-to = Ouvrez un fichier texte pour aller à une ligne
 diff-replace = Remplacer
 diff-show-replacement-controls = Afficher les options de remplacement
 diff-replace-with = Remplacer par
