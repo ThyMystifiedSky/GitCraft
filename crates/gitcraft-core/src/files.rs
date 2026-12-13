@@ -702,7 +702,7 @@ pub fn stash_hunk(dir: &Path, file: &str, hunk: usize, lines: Option<&[usize]>, 
         git::run(dir, &["commit-tree", tree.stdout.trim(), "-p", head, "-p", index_commit.stdout.trim(), "-m", "Selected changes"])
     });
     if !snapshot.ok { return snapshot; }
-    if git::file_diff_opts(dir, &DiffSource::Unstaged, file, false, None, false) != expected {
+    if git::file_diff_with(dir, &DiffSource::Unstaged, file, false, None, options) != expected {
         return git::GitOut::failed(tr!("core-system-the-displayed-diff-changed-refresh-it"));
     }
     let message = format!("Selected changes in {file}");

@@ -252,17 +252,18 @@ impl Matching {
 
 /// What of `line` counts when whitespace changes are left out, as Git's options compare it.
 fn whitespace_key(line: &str, whitespace: Whitespace) -> Cow<'_, str> {
+    let space = |c: char| matches!(c, ' ' | '\t' | '\r' | '\n');
     match whitespace {
         Whitespace::Exact => Cow::Borrowed(line),
-        Whitespace::LineEnd => Cow::Borrowed(line.trim_end()),
+        Whitespace::LineEnd => Cow::Borrowed(line.trim_end_matches(space)),
         // A run of whitespace counts as one space, and whitespace at the end as none.
         Whitespace::Amount => {
-            let line = line.trim_end();
-            if !line.contains(|c: char| c.is_whitespace() && c != ' ') && !line.contains("  ") {
+            let line = line.trim_end_matches(space);
+            if !line.contains(|c: char| space(c) && c != ' ') && !line.contains("  ") {
                 return Cow::Borrowed(line);
             }
             let mut key = String::with_capacity(line.len());
-            for (index, word) in line.split(char::is_whitespace).enumerate() {
+            for (index, word) in line.split(space).enumerate() {
                 if index > 0 && !key.ends_with(' ') {
                     key.push(' ');
                 }
@@ -271,7 +272,7 @@ fn whitespace_key(line: &str, whitespace: Whitespace) -> Cow<'_, str> {
             Cow::Owned(key)
         }
         Whitespace::All => {
-            if line.contains(char::is_whitespace) { Cow::Owned(line.split_whitespace().collect()) } else { Cow::Borrowed(line) }
+            if line.contains(space) { Cow::Owned(line.split(space).collect()) } else { Cow::Borrowed(line) }
         }
     }
 }
@@ -420,6 +421,9 @@ mod tests {
             (Whitespace::All, [0, 0, 0, 0, 0]),
         ];
         for (whitespace, counts) in expect {
+            assert_eq!(changed("a\x0bb\n", "ab\n", whitespace), 2);
+            assert_eq!(changed("a\u{a0}\n", "a\n", whitespace), 2);
+            assert_eq!(changed("a\u{a0}b\n", "a b\n", whitespace), 2);
             for ((old, new), count) in cases.iter().zip(counts) {
                 assert_eq!(changed(old, new, whitespace), count, "{old:?} -> {new:?} with {whitespace:?}");
             }

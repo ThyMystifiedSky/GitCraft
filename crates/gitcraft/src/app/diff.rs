@@ -404,6 +404,9 @@ impl App {
                 // Highlighting is by hunk and line: work it out again for the new hunks.
                 entry.hunk_hl = None;
                 entry.highlighting = None;
+                if let Some(repo) = app.repo_mut(tab).filter(|repo| repo.diff_ui.key == diff_key(&target, false)) {
+                    repo.diff_ui.picked = None;
+                }
             }))
         });
     }
@@ -1098,7 +1101,7 @@ impl App {
                 app.spawn(move || {
                     let hl = hunk_highlights(&f, &l, &old_seed, &new_seed, dark);
                     super::Msg::Apply(Box::new(move |app: &mut App| {
-                        if let Some(e) = app.diffs.get_mut(&(tab, k)).filter(|e| e.generation == generation && e.highlighting == Some(dark)) {
+                        if let Some(e) = app.diffs.get_mut(&(tab, k)).filter(|e| e.generation == generation && e.lines_options == shown_options && e.highlighting == Some(dark)) {
                             e.hunk_hl = Some((dark, hl));
                             e.highlighting = None;
                         }
@@ -1120,7 +1123,7 @@ impl App {
         let wrap_width = wrap.then(|| (ui.available_width() - GUTTER * 2.0 - 30.0).max(1.0));
         let measurement = wrap_width.map(|width| {
             let key = id.with("wrapped_hunk_rows");
-            let revision = id.with((generation, width.to_bits(), ui.pixels_per_point().to_bits(), compose_emoji));
+            let revision = id.with((generation, options, width.to_bits(), ui.pixels_per_point().to_bits(), compose_emoji));
             let cached = ui.data_mut(|data| data.get_temp::<(egui::Id, Arc<Vec<Vec<f32>>>)>(key));
             cached.filter(|(old, _)| *old == revision).map(|(_, tops)| tops).unwrap_or_else(|| {
                 let tops = Arc::new(hunks.iter().map(|hunk| hunk_row_tops(ui, &hunk.lines, &font, width, compose_emoji)).collect::<Vec<_>>());
