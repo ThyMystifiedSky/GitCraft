@@ -6,7 +6,7 @@
   "publisher": "ThyMystifiedSky",
   "license": "GPL-3.0-only",
   "repository": { "type": "git", "url": "https://github.com/ThyMystifiedSky/GitCraft.git", "directory": "extensions/vscode" },
-  "engines": { "vscode": "^1.85.0" },
+  "engines": { "vscode": "^1.91.0" },
   "categories": ["Other"],
   "main": "./extension.js",
   "extensionKind": ["workspace"],

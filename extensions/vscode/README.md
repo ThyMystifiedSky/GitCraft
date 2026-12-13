@@ -1,6 +1,6 @@
 # GitCraft for Visual Studio Code
 
-Use GitCraft from a trusted local VS Code workspace with the built-in Git extension enabled. Browse changes and history directly in VS Code, or open the repository in the [GitCraft desktop app](https://github.com/ThyMystifiedSky/GitCraft/releases).
+Use GitCraft from a trusted local VS Code 1.91 or newer workspace with the built-in Git extension enabled. Browse changes and history directly in VS Code, or open the repository in the [GitCraft desktop app](https://github.com/ThyMystifiedSky/GitCraft/releases).
 
 ## Try it locally
 
@@ -13,6 +13,10 @@ code --install-extension gitcraft.vsix
 ```
 
 Reload VS Code. In **User Settings**, select **GitCraft › Executable Path** and enter the absolute path of your trusted GitCraft executable if it is outside the standard install folders. On macOS select the executable inside the application bundle. On Windows choose the .exe file. Workspace settings cannot override this value.
+
+## Before opening a repository
+
+GitCraft desktop enables auto-fetch by default. Opening a repository may contact its remotes and update remote-tracking branches, even if another remote fails. To disable this before the first handoff, open GitCraft without a repository and set **Preferences > General > Auto-Fetch Interval** to **0**. The extension shows a notice before its first successful desktop launch.
 
 ## Commands
 

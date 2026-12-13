@@ -3,21 +3,21 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const { EventEmitter } = require("node:events");
-const { run, ids } = require("../extension");
+const { run, ids, installations } = require("../extension");
 const manifest = require("../package.json");
 
 function fixture() {
     const rootUri = { scheme: "file", fsPath: path.resolve("one & two") };
     const file = { scheme: "file", fsPath: path.join(rootUri.fsPath, "a b.txt") };
     const repo = { rootUri, status: async () => {}, state: {} };
-    const git = { repositories: [repo], getRepository: uri => uri === file ? repo : null,
+    const git = { state: "initialized", repositories: [repo], getRepository: uri => uri === file ? repo : null,
         toGitUri: (uri, ref) => ({ uri, ref }) };
     const settings = { globalValue: process.execPath, workspaceValue: "untrusted" };
     const calls = [];
     const vs = {
         l10n: { t: text => text }, env: {},
         workspace: { isTrusted: true, getConfiguration: () => ({ inspect: () => settings }) },
-        window: { activeTextEditor: { document: { uri: file } }, showQuickPick: async rows => rows[0] },
+        window: { showInformationMessage: async (_, __, item) => item, activeTextEditor: { document: { uri: file } }, showQuickPick: async rows => rows[0] },
         commands: { executeCommand: async (...args) => calls.push(args) },
         extensions: { getExtension: () => ({ activate: async () => ({ getAPI: () => git }) }) }
     };
@@ -85,4 +85,38 @@ test("changes distinguish staged and unstaged paths and open deleted files at HE
     };
     await run(vs, ids[1]);
     assert.deepEqual(calls[0], ["vscode.open", { uri: file, ref: "HEAD" }]);
+});
+
+test("the Windows current-user installer location is included", () => {
+    const env = { LOCALAPPDATA: "Local" };
+    assert.ok(installations("win32", env).includes(path.join("Local", "GitCraft", "gitcraft.exe")));
+});
+
+test("waits for Git discovery and disposes its listener", async () => {
+    const { vs, git, repo, file, calls } = fixture();
+    let disposed = false;
+    git.state = "uninitialized";
+    git.getRepository = () => git.state === "initialized" ? repo : null;
+    git.onDidChangeState = listener => {
+        process.nextTick(() => {
+            git.state = "initialized";
+            listener(git.state);
+        });
+        return { dispose() { disposed = true; } };
+    };
+    repo.state.untrackedChanges = [{ uri: file, status: 7 }];
+    await run(vs, ids[1], file);
+    assert.ok(disposed);
+    assert.deepEqual(calls[0], ["vscode.open", file]);
+});
+
+test("cancelling the auto-fetch notice prevents the handoff", async () => {
+    const { vs } = fixture();
+    let shown = false;
+    vs.window.showInformationMessage = async (_, options) => {
+        shown = true;
+        assert.match(options.detail, /Auto-Fetch Interval/);
+    };
+    await run(vs, ids[0], undefined, () => assert.fail("unexpected launch"));
+    assert.ok(shown);
 });

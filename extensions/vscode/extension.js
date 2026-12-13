@@ -8,7 +8,7 @@ const ids = ["gitcraft.openRepository", "gitcraft.showChanges", "gitcraft.fileHi
 
 function installations(platform, env) {
     if (platform === "win32") {
-        return [env.ProgramFiles, env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, "Programs")]
+        return [env.LOCALAPPDATA, env.ProgramFiles, env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, "Programs")]
             .filter(Boolean).map(dir => path.join(dir, "GitCraft", "gitcraft.exe"));
     }
     if (platform === "darwin") {
@@ -49,7 +49,28 @@ function launch(program, folder, start = spawn) {
     });
 }
 
+async function waitForDiscovery(vs, git) {
+    if (git.state === "initialized") return;
+    await new Promise((resolve, reject) => {
+        let timer;
+        const subscription = git.onDidChangeState(state => {
+            if (state === "initialized") complete();
+        });
+        function complete() {
+            clearTimeout(timer);
+            subscription.dispose();
+            resolve();
+        }
+        timer = setTimeout(() => {
+            subscription.dispose();
+            reject(new Error(vs.l10n.t("Git is still discovering repositories. Try again when Source Control is ready.")));
+        }, 15000);
+        if (git.state === "initialized") complete();
+    });
+}
+
 async function repository(vs, git, resource) {
+    await waitForDiscovery(vs, git);
     const uri = resource ?? vs.window.activeTextEditor?.document.uri;
     if (uri?.scheme === "file") {
         const found = git.getRepository(uri);
@@ -103,7 +124,7 @@ async function history(vs, git, repo, uri) {
         vs.l10n.t("{0} at {1} and the working file", path.basename(uri.fsPath), selected.description));
 }
 
-async function run(vs, id, resource, start) {
+async function run(vs, id, resource, start, globalState) {
     if (!vs.workspace.isTrusted || vs.env.remoteName) {
         throw new Error(vs.l10n.t("GitCraft requires a trusted local workspace."));
     }
@@ -118,7 +139,19 @@ async function run(vs, id, resource, start) {
     if (!repo || repo.rootUri.scheme !== "file") return;
     if (file) return history(vs, git, repo, file);
     if (id === "gitcraft.showChanges") return changes(vs, git, repo);
-    return launch(await executable(vs), repo.rootUri.fsPath, start);
+    const program = await executable(vs);
+    const notice = "gitcraft.autoFetchNotice";
+    if (!globalState?.get(notice)) {
+        const open = { title: vs.l10n.t("Open Repository") };
+        const answer = await vs.window.showInformationMessage(
+            vs.l10n.t("GitCraft can fetch from remotes automatically when a repository opens."),
+            { modal: true, detail: vs.l10n.t("Auto-fetch is on by default and can update remote-tracking branches. To turn it off first, set Preferences > General > Auto-Fetch Interval to 0 in GitCraft.") },
+            open
+        );
+        if (answer !== open) return;
+    }
+    await launch(program, repo.rootUri.fsPath, start);
+    await globalState?.update(notice, true);
 }
 
 function activate(context) {
@@ -126,7 +159,7 @@ function activate(context) {
     for (const id of ids) {
         context.subscriptions.push(vs.commands.registerCommand(id, async resource => {
             try {
-                await run(vs, id, resource);
+                await run(vs, id, resource, spawn, context.globalState);
             } catch (error) {
                 await vs.window.showErrorMessage(vs.l10n.t("GitCraft: {0}", String(error?.message ?? error)));
             }
@@ -134,4 +167,4 @@ function activate(context) {
     }
 }
 
-module.exports = { activate, run, ids };
+module.exports = { activate, run, ids, installations };
