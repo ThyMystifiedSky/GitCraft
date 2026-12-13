@@ -899,7 +899,7 @@ impl App {
                     {
                         let (old,new,file)=(old.clone(),new.clone(),target.file.clone());
                         later.push(Box::new(move |app| {
-                            let dialog=super::dialogs::Dialog::new(tr!("diff-json-title",file=&file),super::dialogs::Body::Text(tr!("diff-comparing").into()));
+                            let dialog=super::dialogs::Dialog::new(&tr!("diff-json-title",file=&file),super::dialogs::Body::Text(tr!("diff-comparing").into()));
                             let token=dialog.token;
                             app.dialog=Some(dialog);
                             app.spawn(move || {
