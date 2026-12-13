@@ -26,13 +26,16 @@ mod editing;
 mod editor_view;
 mod find;
 mod folding;
+mod disk_watch;
 mod links;
 mod git_gutter;
 mod hunk_context;
+mod formatter;
 mod go_to;
 mod minimap;
 mod outline;
 mod inline_blame;
+mod semantic;
 mod preview_selection;
 mod recovery;
 mod split_view;
@@ -88,6 +91,7 @@ pub struct DiffUi {
     pub(super) recovery: recovery::Recovery,
     pub(super) inline_blame: inline_blame::InlineBlame,
     pub(super) format_preview: Option<u64>,
+    pub(super) formatting_editor: Option<u64>,
     pub(super) git_gutter: git_gutter::GitGutter,
     pub key: String,
     /// The file this view is of, which a save writes to.
@@ -103,6 +107,7 @@ pub struct DiffUi {
     /// A web address Ctrl+clicked in the file editor, opened after the frame.
     pub(super) follow_link: Option<String>,
     pub token: Option<String>,
+    pub(super) disk_watch: disk_watch::Watch,
     /// Picked lines: hunk, line indexes, the line a Shift+click range starts from.
     pub picked: Option<(usize, Vec<usize>, usize)>,
     /// A line in the unchanged side of a patch, used after rebuilding the hunk list.
@@ -914,7 +919,7 @@ impl App {
                                 ui.close();
                             }
                             if show_diff_controls {
-                                ui.menu_button(tr!("diff-diff-options"), |ui| diff_options_menu(ui, options, later));
+                                ui.menu_button(tr!("diff-diff-options"), |ui| diff_options_menu(ui, options, self.settings.flag("diffCharacters",false), later));
                                 ui.separator();
                                 for (mode, _, label) in modes {
                                     if ui.selectable_label(requested_mode == mode, label).clicked() {
@@ -947,7 +952,7 @@ impl App {
                             icons::paint(ui, rect, Icon::Pilcrow, 14.0, if changed || button.hovered() { c.white(1.0) } else { c.fg2 });
                             let button = button.tip(tr!("diff-diff-options"));
                             egui::Popup::menu(&button).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                                .show(|ui| diff_options_menu(ui, options, later));
+                                .show(|ui| diff_options_menu(ui, options, self.settings.flag("diffCharacters",false), later));
                             for (mode, icon, label) in modes {
                                 if toggle(ui, icon, label, requested_mode == mode) {
                                     later.push(Box::new(move |app| app.settings.set("diffMode", mode)));
@@ -990,6 +995,27 @@ impl App {
                             later.push(Box::new(move |app| app.act(tab, Action::LfsLock { path: f })));
                         }
                     }
+                    if !r.diff_ui.editing && target.file.rsplit_once('.').is_some_and(|(_,ext)|ext.eq_ignore_ascii_case("json"))
+                        && let Some(versions) = v.filter(|v| !v.binary && !v.too_large && !v.decoding_loss)
+                        && let (Some(old),Some(new))=(&versions.old,&versions.new)
+                        && widgets::small(ui,Kind::Default,tr!("diff-json-compare")).clicked()
+                    {
+                        let (old,new,file)=(old.clone(),new.clone(),target.file.clone());
+                        later.push(Box::new(move |app| {
+                            let dialog=super::dialogs::Dialog::new(&tr!("diff-json-title",file=&file),super::dialogs::Body::Text(tr!("diff-comparing").into()));
+                            let token=dialog.token;
+                            app.dialog=Some(dialog);
+                            app.spawn(move || {
+                                let result=semantic::compare(&old,&new);
+                                super::Msg::Apply(Box::new(move |app| {
+                                    if let Some(d)=app.dialog.as_mut().filter(|d|d.token==token) {
+                                        d.body=super::dialogs::Body::Mono(result);
+                                        d.width=720.0;
+                                    }
+                                }))
+                            });
+                        }));
+                    }
                     if editable && !r.diff_ui.editing {
                         let label = if target.source == DiffSource::Staged { tr!("diff-edit-in-working-directory") } else { tr!("diff-edit-this-file") };
                         if widgets::button(ui, Kind::Primary, Some(Icon::Pencil), label, 22.0, true).tip(tr!("diff-edit-the-working-folder-copy-of")).clicked() {
@@ -1023,6 +1049,13 @@ impl App {
                     }
                     // Format tools can replace the draft. Wait for the recovery decision first.
                     if r.diff_ui.editing && !self.update.installing() && r.diff_ui.recovery.ready() {
+                        if !self.settings.string("formatterPath", "").is_empty()
+                            && widgets::button(ui, Kind::Default, None, tr!("diff-format-buffer"), 22.0, !r.diff_ui.saving && r.diff_ui.formatting_editor != Some(r.diff_ui.editor)).clicked()
+                            && let Some(source) = r.diff_ui.draft.as_ref().or_else(|| v.and_then(|v| v.new.as_ref()))
+                        {
+                            let (source, editor, edits) = (source.clone(), r.diff_ui.editor, r.diff_ui.edits);
+                            later.push(Box::new(move |app| formatter::start(app, tab, editor, edits, source)));
+                        }
                         if widgets::small(ui, Kind::Default, tr!("diff-review-format")).clicked()
                             && let Some(token) = r.diff_ui.token.clone()
                             && let Some(text) = r.diff_ui.draft.clone().or_else(|| v.and_then(|v| v.new.clone()))
@@ -1116,6 +1149,19 @@ impl App {
                     later.push(Box::new(move |app| app.act_quiet(tab, Action::Unstage { paths: vec![f] }, true)));
                 }
             }
+        }
+        if r.diff_ui.editing && !r.diff_ui.saving && let Some(token)=r.diff_ui.token.as_deref()
+            && r.diff_ui.disk_watch.changed(ui.ctx(), &r.path, &target.file,token) {
+            ui.horizontal_wrapped(|ui|{
+                ui.colored_label(REMOVED,tr!("diff-external-update"));
+                if let Some(draft)=&r.diff_ui.draft && ui.button(tr!("diff-copy-unsaved")).clicked() {
+                    ui.ctx().copy_text(draft.clone());
+                }
+                if r.diff_ui.draft.is_none() && ui.button(tr!("diff-reload-working")).clicked() {
+                    r.diff_ui.editing=false;
+                    later.push(Box::new(move|app|app.diff_changed(tab)));
+                }
+            });
         }
         // Body.
         let note = |ui: &mut Ui, text: &str, error: bool| {
@@ -1276,6 +1322,7 @@ impl App {
                 let reveal = r.diff_ui.find.filtered_bar(ui, text, (generation, draft_revision.map(|(_, edits)| edits)), filter, matching);
                 let search = r.diff_ui.find.hit().map(|hit| ComparisonSearch { hit, original, reveal });
                 let input = ComparisonSource {
+                    characters: self.settings.flag("diffCharacters",false),
                     texts: [v.old.as_deref().unwrap_or(""), shown],
                     unicode: cache.unicode.as_ref(),
                     blame: r.diff_ui.inline_blame.lines(generation, draft_revision.is_some()),
@@ -1328,6 +1375,7 @@ impl App {
     fn hunk_view(&self, ui: &mut Ui, tab: u64, r: &mut RepoTab, target: &DiffTarget, generation: u64, lines: &[DiffLine], options: DiffOptions, old_text: Option<&str>, new_text: Option<&str>, hl: Option<&HashMap<(usize, usize), Runs>>, actions: bool, wrap: bool, next: bool, prev: bool, later: &mut Vec<Later>) {
         let c = p();
         let (pre, hunks) = textdiff::split_hunks(lines);
+        let characters = self.settings.flag("diffCharacters", false);
         // Unchanged lines shown on request go into the hunks as shown, above a hunk's lines or
         // after the last hunk's. `hunks` stays as Git made it, for staging and line picking.
         let context = &mut r.diff_ui.hunk_context;
@@ -1523,7 +1571,7 @@ impl App {
                             _ => " ",
                         };
                         painter.text(pos2(row.left() + GUTTER * 2.0 + 8.0, row.top() + LINE / 2.0), Align2::LEFT_CENTER, sign, font.clone(), c.fg3);
-                        let marks: Vec<(std::ops::Range<usize>, Color32)> = pairs[hi].get(&li).and_then(|o| textdiff::changed_words(&l.text, &h.lines[*o].text)).map(|m| m.into_iter().map(|r| (r, if l.kind == DiffLineKind::Added { GOOD.gamma_multiply(0.45) } else { BAD.gamma_multiply(0.45) })).collect()).unwrap_or_default();
+                        let marks: Vec<(std::ops::Range<usize>, Color32)> = pairs[hi].get(&li).and_then(|o| textdiff::changed_words(&l.text, &h.lines[*o].text, characters)).map(|m| m.into_iter().map(|r| (r, if l.kind == DiffLineKind::Added { GOOD.gamma_multiply(0.45) } else { BAD.gamma_multiply(0.45) })).collect()).unwrap_or_default();
                         let base = if l.kind == DiffLineKind::Meta { c.fg3 } else { c.white(0.85) };
                         let runs = match original(li) {
                             Some(o) => hl.and_then(|h| h.get(&(hi, o))),
@@ -1813,13 +1861,17 @@ fn hunk_menu(tab: u64, target: &DiffTarget, actions: bool, options: DiffOptions,
 
 /// The diff options: which whitespace changes show, how lines are matched and how many
 /// unchanged lines surround each change. They apply to every diff view.
-fn diff_options_menu(ui: &mut Ui, options: DiffOptions, later: &mut Vec<Later>) {
+fn diff_options_menu(ui: &mut Ui, options: DiffOptions, mut characters:bool, later: &mut Vec<Later>) {
     let heading = |ui: &mut Ui, text: &str| ui.label(egui::RichText::new(text).size(11.0).color(p().fg3));
+    if ui.checkbox(&mut characters,tr!("diff-character-marks")).changed() {
+        later.push(Box::new(move|app|app.settings.set("diffCharacters",characters)));
+    }
     heading(ui, tr!("diff-whitespace"));
     for (whitespace, label) in [
         (Whitespace::Exact, tr!("diff-show-all-whitespace-changes")),
         (Whitespace::LineEnd, tr!("diff-ignore-whitespace-at-line-ends")),
         (Whitespace::Amount, tr!("diff-ignore-changes-in-indentation-and-spacing")),
+        (Whitespace::BlankLines, tr!("diff-ignore-blank-lines")),
         (Whitespace::All, tr!("diff-ignore-all-whitespace")),
     ] {
         if ui.selectable_label(options.whitespace == whitespace, label).clicked() {
@@ -1855,9 +1907,9 @@ fn diff_options_menu(ui: &mut Ui, options: DiffOptions, later: &mut Vec<Later>) 
             }
         }
     });
-    if options != DiffOptions::default() && ui.button(tr!("diff-reset-diff-options")).clicked() {
+    if (characters || options != DiffOptions::default()) && ui.button(tr!("diff-reset-diff-options")).clicked() {
         later.push(Box::new(|app| {
-            for key in ["diffWhitespace", "diffAlgorithm", "diffContext", "ignoreWhitespace"] {
+            for key in ["diffCharacters", "diffWhitespace", "diffAlgorithm", "diffContext", "ignoreWhitespace"] {
                 app.settings.clear(key);
             }
         }));
@@ -2428,7 +2480,7 @@ pub(super) fn compare_view(ui: &mut Ui, id: egui::Id, revision: (u64, Matching),
             }
             let text = line_text(old, i);
             let marks = pair
-                .and_then(|(o, n)| if old { textdiff::changed_words(text, line_text(false, n)) } else { textdiff::changed_words(text, line_text(true, o)) })
+                .and_then(|(o, n)| if old { textdiff::changed_words(text, line_text(false, n),source.characters) } else { textdiff::changed_words(text, line_text(true, o),source.characters) })
                 .into_iter().flatten()
                 .map(|r| (r, if old { BAD.gamma_multiply(0.45) } else { GOOD.gamma_multiply(0.45) }));
             let find = search.as_ref().and_then(|search| {
@@ -2554,6 +2606,7 @@ pub(super) fn compare_view(ui: &mut Ui, id: egui::Id, revision: (u64, Matching),
                 let rect = Rect::from_min_size(pos2(origin.x, y), vec2(width, h));
                 let (no, old) = match rw.kind {
                     RowKind::Removed => (rw.old, true),
+                    RowKind::Same if rw.new.is_none() => (rw.old,true),
                     _ => (rw.new, false),
                 };
                 let unchanged_original = (rw.kind == RowKind::Same).then_some(rw.old).flatten();
@@ -2613,6 +2666,7 @@ pub(super) fn compare_view(ui: &mut Ui, id: egui::Id, revision: (u64, Matching),
 }
 
 pub(super) struct ComparisonSource<'a> {
+    pub(super) characters: bool,
     pub(super) blame: Option<&'a [Arc<str>]>,
     pub(super) texts: [&'a str; 2],
     pub(super) unicode: Option<&'a ComparisonUnicode>,
@@ -2669,7 +2723,7 @@ fn headless_unchanged_lines_fold_in_inline_and_split_until_clicked() {
     let run = |split, collapse, events| {
         let mut out = ctx.run_ui(
             RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 460.0))), events, ..Default::default() },
-            |ui| compare_view(ui, id, (1, Matching::default()), None, &cmp, &prefs, split, false, &(true, Vec::new(), Vec::new()), ComparisonSource { blame: None, texts: [&old, &new], unicode: None, collapse }, false, false, &mut None, None, None),
+            |ui| compare_view(ui, id, (1, Matching::default()), None, &cmp, &prefs, split, false, &(true, Vec::new(), Vec::new()), ComparisonSource { characters: false, blame: None, texts: [&old, &new], unicode: None, collapse }, false, false, &mut None, None, None),
         );
         out.textures_delta.clear();
         out.shapes.into_iter().filter_map(|shape| match shape.shape {
@@ -2717,7 +2771,7 @@ fn headless_split_overview_paints_both_sides_and_navigates_at_high_dpi() {
                 events,
                 ..Default::default()
             },
-            |ui| compare_view(ui, id, (1, Matching::default()), None, &cmp, &prefs, split, true, &(true, Vec::new(), Vec::new()), ComparisonSource { blame: None, texts: ["", ""], unicode: None, collapse: false }, false, false, &mut None, None, None),
+            |ui| compare_view(ui, id, (1, Matching::default()), None, &cmp, &prefs, split, true, &(true, Vec::new(), Vec::new()), ComparisonSource { characters: false, blame: None, texts: ["", ""], unicode: None, collapse: false }, false, false, &mut None, None, None),
         );
         out.textures_delta.clear();
         out.shapes
@@ -2769,7 +2823,7 @@ fn headless_unicode_decorations_cover_original_and_modified_comparisons() {
                 screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(900.0, 500.0))),
                 ..Default::default()
             },
-            |ui| compare_view(ui, id, (1, Matching::default()), None, &cmp, &prefs, split, true, &(true, Vec::new(), Vec::new()), ComparisonSource { blame: None, texts: [old, new], unicode: Some(&data), collapse: false }, false, false, &mut None, None, None),
+            |ui| compare_view(ui, id, (1, Matching::default()), None, &cmp, &prefs, split, true, &(true, Vec::new(), Vec::new()), ComparisonSource { characters: false, blame: None, texts: [old, new], unicode: Some(&data), collapse: false }, false, false, &mut None, None, None),
         );
         outcome.textures_delta.clear();
         let markers: Vec<_> = outcome.shapes.iter().filter_map(|shape| {
@@ -2803,7 +2857,7 @@ fn headless_read_only_split_selects_and_copies_each_source() {
                 events,
                 ..Default::default()
             },
-            |ui| compare_view(ui, id, (1, Matching::default()), None, &cmp, &prefs, true, false, &(true, Vec::new(), Vec::new()), ComparisonSource { blame: None, texts: [old, new], unicode: None, collapse: false }, false, false, &mut None, None, None),
+            |ui| compare_view(ui, id, (1, Matching::default()), None, &cmp, &prefs, true, false, &(true, Vec::new(), Vec::new()), ComparisonSource { characters: false, blame: None, texts: [old, new], unicode: None, collapse: false }, false, false, &mut None, None, None),
         );
         outcome.textures_delta.clear();
         outcome.platform_output.commands.into_iter().filter_map(|command| {
@@ -2849,7 +2903,7 @@ fn headless_moved_blocks_are_labelled_and_jump_to_their_other_place() {
         let mut run = |events| {
             let mut out = ctx.run_ui(
                 RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1400.0, 460.0))), events, ..Default::default() },
-                |ui| compare_view(ui, id.with(split), (1, Matching::default()), None, &cmp, &prefs, split, false, &(true, Vec::new(), Vec::new()), ComparisonSource { blame: None, texts: [&old, &new], unicode: None, collapse: false }, false, false, &mut jump, None, None),
+                |ui| compare_view(ui, id.with(split), (1, Matching::default()), None, &cmp, &prefs, split, false, &(true, Vec::new(), Vec::new()), ComparisonSource { characters: false, blame: None, texts: [&old, &new], unicode: None, collapse: false }, false, false, &mut jump, None, None),
             );
             out.textures_delta.clear();
             out.shapes.into_iter().filter_map(|shape| match shape.shape {
@@ -2896,7 +2950,7 @@ fn headless_read_only_copy_uses_the_draft_after_a_disk_view() {
                     events,
                     ..Default::default()
                 },
-                |ui| compare_view(ui, id, (1, Matching::default()), draft_revision, cmp, &prefs, split, false, &(true, Vec::new(), Vec::new()), ComparisonSource { blame: None, texts, unicode: None, collapse: false }, false, false, &mut None, None, None),
+                |ui| compare_view(ui, id, (1, Matching::default()), draft_revision, cmp, &prefs, split, false, &(true, Vec::new(), Vec::new()), ComparisonSource { characters: false, blame: None, texts, unicode: None, collapse: false }, false, false, &mut None, None, None),
             );
             outcome.textures_delta.clear();
             outcome.platform_output.commands.into_iter().filter_map(|command| {
