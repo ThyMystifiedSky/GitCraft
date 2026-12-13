@@ -201,7 +201,7 @@ impl Store {
     }
 
     /// Change one entry of a map preference, merged with other windows' entries when saved.
-    fn set_entry(&mut self, key: &str, entry: &str, value: Option<Value>) {
+    pub(crate) fn set_entry(&mut self, key: &str, entry: &str, value: Option<Value>) {
         let root = object(&mut self.doc);
         let settings = object(root.entry("settings").or_insert_with(|| Value::Object(Map::new())));
         let map = object(settings.entry(key).or_insert_with(|| Value::Object(Map::new())));

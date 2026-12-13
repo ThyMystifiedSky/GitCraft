@@ -1193,6 +1193,23 @@ fn review_comparison(r: &RemoteRepo, number: u64, detail: &Value) -> String {
     json!([r.service, r.host, r.path, number, refs]).to_string()
 }
 
+/// Stable local mark for one reviewed path. The comparison already binds the
+/// provider, host, repository, PR number and base and head revisions. Avoid writing
+/// repository and file names to the profile just to remember checkboxes.
+pub fn review_progress_id(comparison: &str, path: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    hash.update(comparison.as_bytes());
+    hash.update([0]);
+    hash.update(path.as_bytes());
+    use std::fmt::Write;
+    let mut id = String::with_capacity(64);
+    for byte in hash.finalize() {
+        write!(&mut id, "{byte:02x}").expect("writing to a string cannot fail");
+    }
+    id
+}
+
 fn check_review(r: &RemoteRepo, number: u64, detail: &Value, comparison: &str) -> Result<(), String> {
     if review_comparison(r, number, detail) != comparison {
         return Err(tr!("core-hosting-review-comparison-changed").into());
@@ -1212,6 +1229,9 @@ fn review_comparison_binds_destination_and_base_even_when_head_is_unchanged() {
     let mut repo = crate::hosting::parse_remote("https://github.com/example/one", "").unwrap();
     let detail = json!({"head":{"sha":"head"}, "base":{"ref":"main","sha":"base"}});
     let key = review_comparison(&repo, 17, &detail);
+    let mark = review_progress_id(&key, "a.rs");
+    assert_ne!(mark, review_progress_id(&key, "b.rs"));
+    assert_ne!(mark, review_progress_id(&review_comparison(&repo, 18, &detail), "a.rs"));
     assert!(check_review(&repo, 17, &detail, &key).is_ok());
     let mut changed = detail.clone();
     changed["base"]["ref"] = json!("release");
@@ -1219,7 +1239,9 @@ fn review_comparison_binds_destination_and_base_even_when_head_is_unchanged() {
     changed["base"]["ref"] = json!("main");
     changed["base"]["sha"] = json!("new");
     assert!(check_review(&repo, 17, &changed, &key).is_err());
+    assert_ne!(mark, review_progress_id(&review_comparison(&repo, 17, &changed), "a.rs"));
     repo.path = "example/two".into();
+    assert_ne!(mark, review_progress_id(&review_comparison(&repo, 17, &detail), "a.rs"));
     assert!(check_review(&repo, 17, &detail, &key).is_err());
 }
 
