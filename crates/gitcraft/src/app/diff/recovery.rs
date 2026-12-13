@@ -34,6 +34,7 @@ pub struct Recovery {
     writing: bool,
     failed: bool,
     cleanup_failed: bool,
+    disabled: bool,
     saved: Option<(u64, String)>,
     due: Option<Instant>,
 }
@@ -122,7 +123,7 @@ impl Recovery {
     }
 
     pub fn ready(&self) -> bool {
-        self.worker.is_some() && !self.loading && self.pending.is_none() && !self.failed
+        self.disabled || (self.worker.is_some() && !self.loading && self.pending.is_none() && !self.failed)
     }
 
     fn poll(&mut self) {
@@ -189,6 +190,7 @@ impl Recovery {
     ) -> bool {
         if self.worker.is_none() {
             let Some(dir) = settings.recovery_dir() else {
+                self.disabled = true;
                 return false;
             };
             let (tx, rx) = mpsc::channel();

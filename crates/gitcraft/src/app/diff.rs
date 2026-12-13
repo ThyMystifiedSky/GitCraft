@@ -989,7 +989,10 @@ impl App {
                                 }));
                             }
                         }
-                        if r.diff_ui.recovery.ready() && widgets::small(ui, Kind::Default, tr!("diff-review-format")).clicked()
+                    }
+                    // Format tools can replace the draft. Wait for the recovery decision first.
+                    if r.diff_ui.editing && !self.update.installing() && r.diff_ui.recovery.ready() {
+                        if widgets::small(ui, Kind::Default, tr!("diff-review-format")).clicked()
                             && let Some(token) = r.diff_ui.token.clone()
                             && let Some(text) = r.diff_ui.draft.clone().or_else(|| v.and_then(|v| v.new.clone()))
                         {
