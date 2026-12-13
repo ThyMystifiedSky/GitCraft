@@ -268,7 +268,7 @@ pub enum Action {
     MarkResolved { paths: Vec<String> },
     MarkConflicted { paths: Vec<String> },
     /// Write the merge tool's output and mark the file resolved.
-    SaveResolved { file: String, content: String, expected: Option<String>, utf8: Option<bool> },
+    SaveResolved { file: String, content: String, expected: Option<String>, stages: Option<String>, utf8: Option<bool> },
     FastForward { branch: String, to: String },
     SetUpstream { branch: String, upstream: String },
     StashRename { index: usize, expected: Option<String>, message: String },
@@ -2583,12 +2583,18 @@ impl Engine {
                 a.extend(paths.iter().map(|s| s.as_str()));
                 done(self.git(dir, &a), tr!("core-git-marked-conflicted"))
             }
-            Action::SaveResolved { file, content, expected, utf8 } => {
+            Action::SaveResolved { file, content, expected, stages, utf8 } => {
                 if !utf8.unwrap_or(false) && crate::rewrite::conflict_info(dir,&file).decoding_loss {
                     return ActionResult {ok:false,message:format!("ENCODING_DECODE_LOSS: {}", tr!("core-git-conflict-content-cannot-be-decoded"))};
                 }
+                if let Err(message) = crate::rewrite::verify_conflict(dir, &file, stages.as_deref()) {
+                    return ActionResult { ok: false, message };
+                }
                 if let Err(e) = crate::files::save_checked_mode(dir, &file, &content, expected.as_deref(), utf8.unwrap_or(false)) {
                     return ActionResult { ok: false, message: e };
+                }
+                if let Err(message) = crate::rewrite::verify_conflict(dir, &file, stages.as_deref()) {
+                    return ActionResult { ok: false, message };
                 }
                 done(self.git(dir, &["add", "--", &file]), &tr!("core-git-saved-and-resolved", file = file))
             }
@@ -4185,7 +4191,7 @@ mod tests {
         assert_eq!(read("a.txt"), "side\n");
         assert!(e.perform(&repo, Action::MarkConflicted { paths: vec!["a.txt".into()] }).ok);
         assert!(read("a.txt").contains("<<<<<<<"));
-        assert!(e.perform(&repo, Action::SaveResolved { file: "a.txt".into(), content: "master\nside\n".into(), expected: None, utf8: None }).ok);
+        assert!(e.perform(&repo, Action::SaveResolved { stages: Some(info.stages), file: "a.txt".into(), content: "master\nside\n".into(), expected: None, utf8: None }).ok);
         assert!(!git::status(&d).conflicted);
         assert!(git::load(&d, 50).merge_msg.unwrap().contains("Merge branch 'side'"));
         assert!(e.perform(&repo, Action::Commit { summary: "Merge side".into(), description: String::new(), amend: false, stage_all: false, skip_hooks: false, strip_comments: false, sign_off: false }).ok);

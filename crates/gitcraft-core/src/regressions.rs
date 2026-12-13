@@ -2354,8 +2354,8 @@ fn lossy_conflict_stages_require_explicit_conversion_even_with_valid_working_tex
     let folder=fixture("gitcraft-conflict-decode-");let d=folder.path();std::fs::write(d.join("bad.txt"),b"caf\xe9\n").unwrap();let oid=git::run(d,&["hash-object","-w","--no-filters","bad.txt"]).stdout.trim().to_owned();
     let mut child=git::git_cmd(d).args(["update-index","--index-info"]).stdin(std::process::Stdio::piped()).spawn().unwrap();let input=format!("0 {}\tfile.txt\n100644 {oid} 1\tfile.txt\n100644 {oid} 2\tfile.txt\n100644 {oid} 3\tfile.txt\n","0".repeat(40));child.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();assert!(child.wait().unwrap().success());
     std::fs::write(d.join("file.txt"),"valid working text\n").unwrap();let info=crate::rewrite::conflict_info(d,"file.txt");assert!(info.decoding_loss);let index=git::run(d,&["ls-files","--stage","-z"]).stdout;
-    let engine=Engine::default();let result=engine.perform(&d.to_string_lossy(),Action::SaveResolved {file:"file.txt".into(),content:"reviewed text\n".into(),expected:Some(info.working_token.clone()),utf8:Some(false)});assert!(!result.ok);assert_eq!(std::fs::read(d.join("file.txt")).unwrap(),b"valid working text\n");assert_eq!(git::run(d,&["ls-files","--stage","-z"]).stdout,index);
-    assert!(engine.perform(&d.to_string_lossy(),Action::SaveResolved {file:"file.txt".into(),content:"reviewed text\n".into(),expected:Some(info.working_token),utf8:Some(true)}).ok);
+    let engine=Engine::default();let result=engine.perform(&d.to_string_lossy(),Action::SaveResolved { stages: Some(info.stages.clone()),file:"file.txt".into(),content:"reviewed text\n".into(),expected:Some(info.working_token.clone()),utf8:Some(false)});assert!(!result.ok);assert_eq!(std::fs::read(d.join("file.txt")).unwrap(),b"valid working text\n");assert_eq!(git::run(d,&["ls-files","--stage","-z"]).stdout,index);
+    assert!(engine.perform(&d.to_string_lossy(),Action::SaveResolved { stages: Some(info.stages.clone()),file:"file.txt".into(),content:"reviewed text\n".into(),expected:Some(info.working_token),utf8:Some(true)}).ok);
 }
 
 #[test]
@@ -2793,7 +2793,7 @@ fn stash_restore_retries_index_refusal_and_keeps_conflicting_stash() {
         assert_eq!(info.ours.as_deref(), Some("from main\n"));
         assert_eq!(info.theirs.as_deref(), Some("from stash\n"));
         assert_eq!(info.theirs_label, "Stashed changes");
-        let saved_resolution = engine.perform(path, Action::SaveResolved {
+        let saved_resolution = engine.perform(path, Action::SaveResolved { stages: Some(info.stages.clone()),
             file: "file.txt".into(), content: "from stash\n".into(), expected: Some(info.working_token), utf8: None,
         });
         assert!(saved_resolution.ok, "{}", saved_resolution.message);
@@ -3146,4 +3146,30 @@ fn audit_selected_discard_checks_staged_content_and_tolerates_unrelated_changes(
     assert!(engine.perform(dir.to_str().unwrap(), confirmed).ok);
     assert_eq!(std::fs::read(dir.join("unrelated")).unwrap(), b"keep");
     assert_eq!(std::fs::read(file).unwrap(), b"base\n");
+}
+
+#[test]
+fn stale_conflict_editor_cannot_replace_an_external_resolution() {
+    let folder = fixture("gitcraft-audit-conflict-");
+    let dir = folder.path();
+    let file = dir.join("file.txt");
+    let g = |args: &[&str]| assert!(git::run(dir, args).ok, "{args:?}");
+    g(&["switch", "-qc", "other"]);
+    std::fs::write(&file, "theirs\n").unwrap();
+    g(&["commit", "-qam", "other"]);
+    g(&["switch", "-q", "main"]);
+    std::fs::write(&file, "ours\n").unwrap();
+    g(&["commit", "-qam", "main"]);
+    assert!(!git::run(dir, &["merge", "other"]).ok);
+    let info = crate::rewrite::conflict_info(dir, "file.txt");
+    // An external tool stages its resolution, then restores the same working
+    // bytes. The editor's content token is unchanged, but the conflict is gone.
+    let working = std::fs::read(&file).unwrap();
+    std::fs::write(&file, "external\n").unwrap();
+    g(&["add", "file.txt"]);
+    std::fs::write(&file, &working).unwrap();
+    let action = Action::SaveResolved { stages: Some(info.stages.clone()), file: "file.txt".into(), content: "stale\n".into(), expected: Some(info.working_token), utf8: None };
+    assert!(!Engine::default().perform(dir.to_str().unwrap(), action).ok);
+    assert_eq!(std::fs::read(file).unwrap(), working);
+    assert_eq!(git::run(dir, &["show", ":file.txt"]).stdout, "external\n");
 }
