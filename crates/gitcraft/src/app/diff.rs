@@ -19,6 +19,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, mpsc};
 
 mod clipboard;
+mod collapse;
 mod cursor_history;
 mod editing;
 mod editor_view;
@@ -600,6 +601,7 @@ impl App {
         let limited_hunk = requested_mode == "hunk" && cache.is_some_and(DiffCache::limited_hunk);
         let mode = if limited_hunk { "inline" } else { requested_mode.as_str() };
         let ignore_ws = self.settings.flag("ignoreWhitespace", false);
+        let collapse = self.settings.flag("diffCollapseUnchanged", true);
         let wrap = self.settings.flag("wordWrap", false);
         let status_list = match target.source {
             DiffSource::Unstaged => Some(&r.view.as_ref().expect("view").data.status.unstaged),
@@ -749,6 +751,10 @@ impl App {
                                 later.push(Box::new(move |app| app.settings.set("wordWrap", !wrap)));
                                 ui.close();
                             }
+                            if show_diff_controls && requested_mode != "hunk" && ui.selectable_label(collapse, tr!("diff-collapse-unchanged-lines")).clicked() {
+                                later.push(Box::new(move |app| app.settings.set("diffCollapseUnchanged", !collapse)));
+                                ui.close();
+                            }
                             if show_diff_controls {
                                 if ui.selectable_label(ignore_ws, tr!("diff-ignore-leading-trailing-whitespace")).clicked() {
                                     later.push(Box::new(move |app| app.settings.set("ignoreWhitespace", !ignore_ws)));
@@ -766,6 +772,9 @@ impl App {
                     } else {
                         if toggle(ui, Icon::WrapText, tr!("diff-word-wrap"), wrap) {
                             later.push(Box::new(move |app| app.settings.set("wordWrap", !wrap)));
+                        }
+                        if show_diff_controls && requested_mode != "hunk" && toggle(ui, Icon::FoldVertical, tr!("diff-collapse-unchanged-lines"), collapse) {
+                            later.push(Box::new(move |app| app.settings.set("diffCollapseUnchanged", !collapse)));
                         }
                         if show_diff_controls {
                             if toggle(ui, Icon::Pilcrow, tr!("diff-ignore-leading-trailing-whitespace"), ignore_ws) {
@@ -1017,6 +1026,7 @@ impl App {
                 let input = ComparisonSource {
                     texts: [v.old.as_deref().unwrap_or(""), shown],
                     unicode: cache.unicode.as_ref(),
+                    collapse,
                 };
                 return compare_view(ui, comparison_id, (generation, ignore_ws), draft_revision, comparison, &prefs, mode == "split", wrap, hl, input, next, prev, &mut r.diff_ui.jump, search);
             }
@@ -1482,14 +1492,49 @@ pub(super) fn compare_view(ui: &mut Ui, id: egui::Id, revision: (u64, bool), dra
     let left_cols = columns(full * ratio);
     let right_cols = columns(full * (1.0 - ratio));
     let cache_id = comparison_cache_id(id, draft_revision);
+    // Unchanged lines fold away, except next to changes, until their fold row is clicked. A search
+    // match in a fold opens it.
+    let regions = if source.collapse {
+        let regions_id = cache_id.with("fold_regions");
+        let key = cache_id.with((revision, split));
+        let cached = ui.data_mut(|d| d.get_temp::<(egui::Id, Arc<Vec<std::ops::Range<usize>>>)>(regions_id));
+        cached.filter(|(old, _)| *old == key).map(|(_, regions)| regions).unwrap_or_else(|| {
+            let regions = Arc::new(if split {
+                collapse::regions(cmp.split.iter().map(|row| row.changed))
+            } else {
+                collapse::regions(cmp.rows.iter().map(|row| row.kind != RowKind::Same))
+            });
+            ui.data_mut(|d| d.insert_temp(regions_id, (key, regions.clone())));
+            regions
+        })
+    } else {
+        Arc::default()
+    };
+    let expanded_id = cache_id.with(("expanded_folds", revision, split));
+    let mut expanded = ui.data_mut(|d| d.get_temp::<Vec<usize>>(expanded_id)).unwrap_or_default();
+    let match_row = search.as_ref().filter(|search| search.reveal)
+        .and_then(|search| comparison_line(cmp, split, search.original, search.hit.line));
+    if let Some(row) = match_row
+        && let Some(region) = regions.iter().find(|region| region.contains(&row))
+        && !expanded.contains(&region.start)
+    {
+        expanded.push(region.start);
+        ui.data_mut(|d| d.insert_temp(expanded_id, expanded.clone()));
+    }
+    let folds = collapse::Folds::new(regions.to_vec(), &expanded);
     let tops_id = cache_id.with("comparison_tops");
-    let geometry = cache_id.with((revision, split, wrap, full_cols, left_cols, right_cols, height.to_bits()));
+    let geometry = cache_id.with((revision, split, wrap, full_cols, left_cols, right_cols, height.to_bits(), &folds.regions));
     let cached = ui.data_mut(|d| d.get_temp::<(egui::Id, Arc<Vec<f32>>)>(tops_id));
     let tops = cached.filter(|(key, _)| *key == geometry).map(|(_, tops)| tops).unwrap_or_else(|| {
+        // A fold row takes one line, and the rest of its region none.
+        let folded = |r: usize| folds.row(r).map(usize::from);
         let tops = if !wrap {
-            sized_row_tops(rows, height, |_| 1)
+            sized_row_tops(rows, height, |r| folded(r).unwrap_or(1))
         } else if split {
             sized_row_tops(rows, height, |r| {
+                if let Some(lines) = folded(r) {
+                    return lines;
+                }
                 let s = &cmp.split[r];
                 let l = s.left.map_or(1, |i| wrapped_lines(line_text(true, i), left_cols));
                 let rt = s.right.map_or(1, |i| wrapped_lines(line_text(false, i), right_cols));
@@ -1497,6 +1542,9 @@ pub(super) fn compare_view(ui: &mut Ui, id: egui::Id, revision: (u64, bool), dra
             })
         } else {
             sized_row_tops(rows, height, |r| {
+                if let Some(lines) = folded(r) {
+                    return lines;
+                }
                 let rw = &cmp.rows[r];
                 let (no, old) = if rw.kind == RowKind::Removed { (rw.old, true) } else { (rw.new, false) };
                 no.map_or(1, |i| wrapped_lines(line_text(old, i), full_cols))
@@ -1522,9 +1570,7 @@ pub(super) fn compare_view(ui: &mut Ui, id: egui::Id, revision: (u64, bool), dra
     } else {
         None
     }.map(|&row| tops[row]);
-    let match_top = search.as_ref().filter(|search| search.reveal)
-        .and_then(|search| comparison_line(cmp, split, search.original, search.hit.line))
-        .and_then(|row| tops.get(row)).copied();
+    let match_top = match_row.and_then(|row| tops.get(row)).copied();
     if let Some(t) = overview_jump.or_else(|| match_top.or(target).or(jump.take()).map(|t| (t - view_h / 3.0).max(0.0))) {
         scroll = scroll.vertical_scroll_offset(t);
     }
@@ -1631,9 +1677,29 @@ pub(super) fn compare_view(ui: &mut Ui, id: egui::Id, revision: (u64, bool), dra
                     reports[usize::from(!old)].line(i), 0, 0..usize::MAX, prefs.syntax, unicode_highlight::ink(c.dark));
             }
         };
+        let mut open = None;
         for row in visible_rows(&tops, viewport.top(), viewport.bottom()) {
             let y = origin.y + tops[row];
             let h = tops[row + 1] - tops[row];
+            match folds.row(row) {
+                Some(false) => continue,
+                Some(true) => {
+                    let hidden = folds.region(row).map_or(0, |region| region.len());
+                    let rect = Rect::from_min_size(pos2(origin.x + viewport.left(), y), vec2(viewport.width(), h));
+                    let response = ui.interact(rect, id.with(("fold", row)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+                    let label = tr!("diff-show-hidden-unchanged-lines", count = hidden);
+                    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+                    painter.rect_filled(rect, CornerRadius::ZERO, if response.hovered() { c.hoverrow } else { c.panel2 });
+                    let icon = Rect::from_center_size(pos2(rect.left() + 14.0, rect.center().y), Vec2::splat(14.0));
+                    icons::paint(ui, icon, Icon::FoldVertical, 14.0, c.fg3);
+                    painter.text(pos2(icon.right() + 8.0, rect.center().y), Align2::LEFT_CENTER, label, FontId::proportional(12.0), c.fg2);
+                    if response.clicked() {
+                        open = Some(row);
+                    }
+                    continue;
+                }
+                None => {}
+            }
             if split {
                 let s = &cmp.split[row];
                 let lrect = Rect::from_min_size(pos2(split_x, y), vec2((half - 1.0).max(0.0), h));
@@ -1657,6 +1723,11 @@ pub(super) fn compare_view(ui: &mut Ui, id: egui::Id, revision: (u64, bool), dra
             let runs = if prefs.syntax { [old_hl.as_slice(), new_hl.as_slice()] } else { [&[][..]; 2] };
             select.finish(ui, runs, c.fg, |_| {});
         }
+        if let Some(row) = open {
+            expanded.push(row);
+            ui.data_mut(|d| d.insert_temp(expanded_id, expanded.clone()));
+            ui.ctx().request_repaint();
+        }
     });
     let current = split_view::Scroll::from_output(&output);
     ui.data_mut(|data| data.insert_temp(scroll_key, current));
@@ -1674,6 +1745,8 @@ pub(super) fn compare_view(ui: &mut Ui, id: egui::Id, revision: (u64, bool), dra
 pub(super) struct ComparisonSource<'a> {
     pub(super) texts: [&'a str; 2],
     pub(super) unicode: Option<&'a ComparisonUnicode>,
+    /// Unchanged lines fold away, except next to changes.
+    pub(super) collapse: bool,
 }
 
 pub struct ComparisonSearch<'a> {
@@ -1714,6 +1787,50 @@ fn headless_comparison_search_tracks_original_and_modified_line_numbers() {
 
 #[cfg(test)]
 #[test]
+fn headless_unchanged_lines_fold_in_inline_and_split_until_clicked() {
+    use egui::{Event, Modifiers, PointerButton, RawInput};
+    let ctx = egui::Context::default();
+    let id = egui::Id::unique("fold_test");
+    let old: String = (1..=100).map(|n| format!("line {n}\n")).collect();
+    let new = old.replace("line 50\n", "line fifty\n");
+    let cmp = textdiff::compare(&old, &new, false);
+    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, syntax: false, numbers: true, minimap: false };
+    let run = |split, collapse, events| {
+        let mut out = ctx.run_ui(
+            RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 460.0))), events, ..Default::default() },
+            |ui| compare_view(ui, id, (1, false), None, &cmp, &prefs, split, false, &(true, Vec::new(), Vec::new()), ComparisonSource { texts: [&old, &new], unicode: None, collapse }, false, false, &mut None, None),
+        );
+        out.textures_delta.clear();
+        out.shapes.into_iter().filter_map(|shape| match shape.shape {
+            egui::Shape::Text(text) => Some((text.galley.text().to_owned(), text.visual_bounding_rect().center())),
+            _ => None,
+        }).collect::<Vec<_>>()
+    };
+    let find = |texts: &[(String, egui::Pos2)], wanted: &str| texts.iter().find(|(text, _)| text == wanted).map(|(_, at)| *at);
+    for split in [false, true] {
+        // Lines 1-46 and 54-100 fold; three lines stay next to the change on each side.
+        let texts = run(split, true, vec![]);
+        let fold = find(&texts, "Show 46 unchanged lines").unwrap_or_else(|| panic!("the first fold row (split: {split})"));
+        assert!(find(&texts, "Show 47 unchanged lines").is_some(), "the fold after the change");
+        assert!(find(&texts, "line 1").is_none() && find(&texts, "line 46").is_none() && find(&texts, "line 54").is_none());
+        for shown in ["line 47", "line 49", "line fifty", "line 51", "line 53"] {
+            assert!(find(&texts, shown).is_some(), "{shown} next to the change (split: {split})");
+        }
+        assert!(fold.y < find(&texts, "line 47").unwrap().y);
+        // Clicking the fold row shows its lines.
+        let press = |pressed| Event::PointerButton { pos: fold, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+        run(split, true, vec![Event::PointerMoved(fold), press(true)]);
+        run(split, true, vec![press(false)]);
+        let texts = run(split, true, vec![]);
+        assert!(find(&texts, "line 1").is_some() && find(&texts, "Show 46 unchanged lines").is_none(), "split: {split}");
+    }
+    // Turned off, every line shows.
+    let texts = run(false, false, vec![]);
+    assert!(find(&texts, "line 1").is_some() && !texts.iter().any(|(text, _)| text.starts_with("Show ")));
+}
+
+#[cfg(test)]
+#[test]
 fn headless_split_overview_paints_both_sides_and_navigates_at_high_dpi() {
     use egui::{Event, Key, Modifiers, PointerButton, RawInput};
     let ctx = egui::Context::default();
@@ -1729,7 +1846,7 @@ fn headless_split_overview_paints_both_sides_and_navigates_at_high_dpi() {
                 events,
                 ..Default::default()
             },
-            |ui| compare_view(ui, id, (1, false), None, &cmp, &prefs, split, true, &(true, Vec::new(), Vec::new()), ComparisonSource { texts: ["", ""], unicode: None }, false, false, &mut None, None),
+            |ui| compare_view(ui, id, (1, false), None, &cmp, &prefs, split, true, &(true, Vec::new(), Vec::new()), ComparisonSource { texts: ["", ""], unicode: None, collapse: false }, false, false, &mut None, None),
         );
         out.textures_delta.clear();
         out.shapes
@@ -1781,7 +1898,7 @@ fn headless_unicode_decorations_cover_original_and_modified_comparisons() {
                 screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(900.0, 500.0))),
                 ..Default::default()
             },
-            |ui| compare_view(ui, id, (1, false), None, &cmp, &prefs, split, true, &(true, Vec::new(), Vec::new()), ComparisonSource { texts: [old, new], unicode: Some(&data) }, false, false, &mut None, None),
+            |ui| compare_view(ui, id, (1, false), None, &cmp, &prefs, split, true, &(true, Vec::new(), Vec::new()), ComparisonSource { texts: [old, new], unicode: Some(&data), collapse: false }, false, false, &mut None, None),
         );
         outcome.textures_delta.clear();
         let markers: Vec<_> = outcome.shapes.iter().filter_map(|shape| {
@@ -1815,7 +1932,7 @@ fn headless_read_only_split_selects_and_copies_each_source() {
                 events,
                 ..Default::default()
             },
-            |ui| compare_view(ui, id, (1, false), None, &cmp, &prefs, true, false, &(true, Vec::new(), Vec::new()), ComparisonSource { texts: [old, new], unicode: None }, false, false, &mut None, None),
+            |ui| compare_view(ui, id, (1, false), None, &cmp, &prefs, true, false, &(true, Vec::new(), Vec::new()), ComparisonSource { texts: [old, new], unicode: None, collapse: false }, false, false, &mut None, None),
         );
         outcome.textures_delta.clear();
         outcome.platform_output.commands.into_iter().filter_map(|command| {
@@ -1866,7 +1983,7 @@ fn headless_read_only_copy_uses_the_draft_after_a_disk_view() {
                     events,
                     ..Default::default()
                 },
-                |ui| compare_view(ui, id, (1, false), draft_revision, cmp, &prefs, split, false, &(true, Vec::new(), Vec::new()), ComparisonSource { texts, unicode: None }, false, false, &mut None, None),
+                |ui| compare_view(ui, id, (1, false), draft_revision, cmp, &prefs, split, false, &(true, Vec::new(), Vec::new()), ComparisonSource { texts, unicode: None, collapse: false }, false, false, &mut None, None),
             );
             outcome.textures_delta.clear();
             outcome.platform_output.commands.into_iter().filter_map(|command| {

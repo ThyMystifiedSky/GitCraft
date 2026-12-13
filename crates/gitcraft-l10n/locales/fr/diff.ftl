@@ -98,6 +98,12 @@ diff-split-view = Vue côte à côte
 diff-diff-display-settings = Réglages d’affichage du diff
 diff-display = Affichage
 diff-word-wrap = Retour à la ligne
+diff-collapse-unchanged-lines = Réduire les lignes inchangées
+diff-show-hidden-unchanged-lines =
+    { $count ->
+        [one] Afficher 1 ligne inchangée
+       *[other] Afficher { $count } lignes inchangées
+    }
 diff-ignore-leading-trailing-whitespace = Ignorer les espaces de début et de fin
 diff-preview-the-markdown = Prévisualiser le Markdown
 diff-show-the-markdown-code = Afficher le code Markdown
