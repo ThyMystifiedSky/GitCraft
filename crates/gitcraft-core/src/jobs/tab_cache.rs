@@ -60,6 +60,20 @@ impl TabCache {
     }
 }
 
+// A helper scoped to a user or path may not match an origin-only query.
+// Avoid putting remote userinfo or paths on a command line. Defer to Git
+// whenever a more specific helper exists anywhere on this origin.
+fn scoped_helper(dir: &Path, origin: &str) -> bool {
+    let Ok(keys) = git::git_cmd(dir).args(["config", "--null", "--name-only", "--get-regexp", r"^credential\..+\.helper$"]).output() else { return true };
+    if !keys.status.success() { return keys.status.code() != Some(1); }
+    keys.stdout.split(|byte| *byte == 0).filter(|k| !k.is_empty()).any(|key| {
+        let scope = std::str::from_utf8(key).ok()
+            .and_then(|k| k.strip_prefix("credential.")).and_then(|k| k.strip_suffix(".helper"));
+        let Some(scope) = scope else { return true };
+        scope.contains('*') || url::Url::parse(scope).map_or(true, |url| url.origin().ascii_serialization() == origin)
+    })
+}
+
 impl Jobs {
     // GitCraft keeps one repository tab per folder, including restored tabs.
     pub fn open_tab(&self, dir: &Path) {
@@ -82,9 +96,8 @@ impl Jobs {
             || cmd.get_envs().any(|(key, _)| key == "GIT_CONFIG_COUNT") { return; }
         let Some(tab) = self.tabs.lock().unwrap().get(dir).cloned() else { return };
         let Ok(config) = git::git_cmd(dir).args(["config", "--get-urlmatch", "credential.helper", origins]).output() else { return };
-        if config.status.code() == Some(1) || (config.status.success() && config.stdout.trim_ascii().is_empty()) {
-            tab.attach(cmd, origins);
-        }
+        let missing = config.status.code() == Some(1) || (config.status.success() && config.stdout.trim_ascii().is_empty());
+        if missing && !scoped_helper(dir, origins) { tab.attach(cmd, origins); }
     }
 }
 
@@ -92,6 +105,33 @@ impl Jobs {
 mod tests {
     use super::*;
     use std::io::Write;
+
+    // Exercise Git independently of the application startup path. Builds
+    // without Unix sockets and machines with long temp paths can lack a cache.
+    fn cache_available() -> bool {
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("probe/s");
+        let socket = socket.to_str().unwrap().replace('\\', "/");
+        if socket.len() >= 104 { return false; }
+        let mut child = git::git_cmd(dir.path()).args(["credential-cache", "--socket", &socket, "--timeout", "10", "store"])
+            .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+        let _ = writeln!(child.stdin.take().unwrap(), "protocol=https\nhost=fixture.invalid\nusername=test\npassword=fixture\n");
+        let available = child.wait().unwrap().success() && Path::new(&socket).exists();
+        let _ = git::git_cmd(dir.path()).args(["credential-cache", "--socket", &socket, "exit"]).output();
+        available
+    }
+
+    #[test]
+    fn tab_cache_defers_to_user_and_path_specific_helpers() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        assert!(git::git_cmd(dir).args(["init", "-q"]).status().unwrap().success());
+        for key in ["credential.https://fixture.invalid/team.helper", "credential.https://test@fixture.invalid.helper"] {
+            assert!(git::git_cmd(dir).args(["config", key, "fixture"]).status().unwrap().success());
+            assert!(scoped_helper(dir, "https://fixture.invalid"));
+            assert!(git::git_cmd(dir).args(["config", "--unset", key]).status().unwrap().success());
+        }
+    }
 
     #[test]
     fn tab_cache_respects_existing_helpers_and_account_config() {
@@ -109,7 +149,7 @@ mod tests {
         cmd.env("GIT_CONFIG_COUNT", "2");
         jobs.tab_credentials(&mut cmd, dir, origin);
         assert!(!cmd.get_envs().any(|(k, _)| k == "GITCRAFT_TAB_SOCKET"));
-        if std::env::var_os("GIT_CONFIG_COUNT").is_none() {
+        if std::env::var_os("GIT_CONFIG_COUNT").is_none() && cache_available() {
             let mut plain = git::git_cmd(dir);
             jobs.tab_credentials(&mut plain, dir, origin);
             assert!(plain.get_envs().any(|(k, _)| k == "GITCRAFT_TAB_SOCKET"));
@@ -118,6 +158,7 @@ mod tests {
 
     #[test]
     fn tab_cache_reuses_only_approved_answers_and_forgets_them() {
+        if !cache_available() { eprintln!("Git credential-cache unavailable"); return; }
         let jobs = Jobs::default();
         let a = tempfile::tempdir().unwrap();
         let b = tempfile::tempdir().unwrap();
