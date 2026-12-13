@@ -25,6 +25,7 @@ mod editor_view;
 mod find;
 mod folding;
 mod minimap;
+mod semantic;
 mod preview_selection;
 mod split_view;
 pub(super) mod unicode_highlight;
@@ -890,6 +891,27 @@ impl App {
                             let f = target.file.clone();
                             later.push(Box::new(move |app| app.act(tab, Action::LfsLock { path: f })));
                         }
+                    }
+                    if !r.diff_ui.editing && target.file.rsplit_once('.').is_some_and(|(_,ext)|ext.eq_ignore_ascii_case("json"))
+                        && let Some(versions)=v.filter(|v| !v.binary && !v.too_large)
+                        && let (Some(old),Some(new))=(&versions.old,&versions.new)
+                        && widgets::small(ui,Kind::Default,tr!("diff-json-compare")).clicked()
+                    {
+                        let (old,new,file)=(old.clone(),new.clone(),target.file.clone());
+                        later.push(Box::new(move |app| {
+                            let dialog=super::dialogs::Dialog::new(tr!("diff-json-title",file=&file),super::dialogs::Body::Text(tr!("diff-comparing").into()));
+                            let token=dialog.token;
+                            app.dialog=Some(dialog);
+                            app.spawn(move || {
+                                let result=semantic::compare(&old,&new);
+                                super::Msg::Apply(Box::new(move |app| {
+                                    if let Some(d)=app.dialog.as_mut().filter(|d|d.token==token) {
+                                        d.body=super::dialogs::Body::Mono(result);
+                                        d.width=720.0;
+                                    }
+                                }))
+                            });
+                        }));
                     }
                     if editable && !r.diff_ui.editing {
                         let label = if target.source == DiffSource::Staged { tr!("diff-edit-in-working-directory") } else { tr!("diff-edit-this-file") };
