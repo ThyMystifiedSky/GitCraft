@@ -20,10 +20,12 @@ use std::sync::{Arc, Mutex, mpsc};
 
 mod clipboard;
 mod cursor_history;
+mod display_aids;
 mod editing;
 mod editor_view;
 mod find;
 mod folding;
+mod links;
 mod hunk_context;
 mod go_to;
 mod minimap;
@@ -86,6 +88,8 @@ pub struct DiffUi {
     pub md_preview: bool,
     pub editing: bool,
     pub draft: Option<String>,
+    /// A web address Ctrl+clicked in the file editor, opened after the frame.
+    pub(super) follow_link: Option<String>,
     pub token: Option<String>,
     /// Picked lines: hunk, line indexes, the line a Shift+click range starts from.
     pub picked: Option<(usize, Vec<usize>, usize)>,
@@ -701,6 +705,9 @@ impl App {
             }
             let file_view = r.ui.commit_tree_preview.as_ref() == Some(target);
             r.diff_ui = DiffUi { key: key0, target: Some(target.clone()), file_view, editor: super::unique_id(), ..Default::default() };
+        }
+        if let Some(link) = r.diff_ui.follow_link.take() {
+            later.push(Box::new(move |app| app.open_url(&link)));
         }
         let key = diff_key(target, r.diff_ui.allow_large);
         let cache = self.diffs.get(&(tab, key.clone()));
@@ -2488,7 +2495,7 @@ fn headless_split_overview_paints_both_sides_and_navigates_at_high_dpi() {
     let id = egui::Id::unique("split_overview_test");
     let text: String = (0..900).map(|i| format!("Line {i} stays the same.\n")).collect();
     let cmp = textdiff::compare(&format!("Removed\n{text}"), &format!("{text}Added\n"), false);
-    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, minimap: false };
+    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, guides: false, whitespace: Default::default(), minimap: false };
     let run = |split, events| {
         let mut out = ctx.run_ui(
             RawInput {
@@ -2540,7 +2547,7 @@ fn headless_unicode_decorations_cover_original_and_modified_comparisons() {
     let new = "café 👩🏽‍💻\nmodified payp\u{430}l\n";
     let cmp = textdiff::compare(old, new, false);
     let data = [old, new].map(|text| Arc::new(unicode_highlight::Report::scan("fixture.txt", text)));
-    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, minimap: false };
+    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, guides: false, whitespace: Default::default(), minimap: false };
     let color = unicode_highlight::ink(p().dark);
     for split in [false, true] {
         let mut outcome = ctx.run_ui(
@@ -2574,7 +2581,7 @@ fn headless_read_only_split_selects_and_copies_each_source() {
     let old = "old first\r\ncafé 👩🏽‍💻\r\nold third\r\n";
     let new = "new first\ncafé 👩🏽‍💻\nnew third\n";
     let cmp = textdiff::compare(old, new, false);
-    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, minimap: false };
+    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, guides: false, whitespace: Default::default(), minimap: false };
     let run = |events| {
         let mut outcome = ctx.run_ui(
             RawInput {
@@ -2662,7 +2669,7 @@ fn headless_read_only_copy_uses_the_draft_after_a_disk_view() {
     let draft: String = (0..70).map(|_| "x\n").collect();
     let cmp_disk = textdiff::compare(old, &disk, false);
     let cmp_draft = textdiff::compare(old, &draft, false);
-    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, minimap: false };
+    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, guides: false, whitespace: Default::default(), minimap: false };
     for (n, split) in [false, true].into_iter().enumerate() {
         let id = egui::Id::unique(("draft_copy", n));
         let editor = 10 + n as u64;
@@ -2927,6 +2934,11 @@ fn file_lines(ui: &mut Ui, file: &str, text: &str, wrap: bool, dark: bool, prefs
             let painter = ui.painter().with_clip_rect(row_rect.intersect(ui.clip_rect()));
             selection.line(&painter, row_rect, &g, pos, line, line.as_ptr().addr() - text.as_ptr().addr(), 1, ACCENT);
             ui.painter().galley(pos, g.clone(), c.fg);
+            if prefs.guides || prefs.whitespace != display_aids::Whitespace::None {
+                display_aids::paint(&painter, &g, pos, 0..g.rows.len(), &display_aids::Aids {
+                    guides: prefs.guides, whitespace: prefs.whitespace, tab: prefs.tab, color: c.line,
+                });
+            }
             if let Some(report) = &unicode {
                 let painter = ui.painter().with_clip_rect(row_rect.intersect(ui.clip_rect()));
                 unicode_highlight::paint(ui, id.with(("unicode", i)), &painter, &g, pos,
