@@ -39,6 +39,17 @@ diff-line-endings = 換行字元
 diff-keep-normal-save-behavior = 保持一般儲存方式
 diff-convert-all-to-lf = 全部轉換為 LF
 diff-convert-all-to-crlf = 全部轉換為 CRLF
+# $old and $new are crlf, lf or mixed: the line breaks before and after.
+diff-only-the-line-endings-changed =
+    僅換行字元有所變更，從 { $old ->
+        [crlf] CRLF
+        [lf] LF
+       *[mixed] CRLF 與 LF 混合
+    } 變為 { $new ->
+        [crlf] CRLF
+        [lf] LF
+       *[mixed] CRLF 與 LF 混合
+    }。所有行皆顯示為未變更。
 diff-preview = 預覽
 diff-review-file-format = 審閱檔案格式
 diff-file-format-preview-unavailable = 檔案格式預覽不可用
@@ -123,6 +134,8 @@ diff-find-in-original = 在原始版本中查詢
 diff-comparing = 正在比較…
 diff-loading-diff = 正在載入差異…
 diff-no-text-changes-to-show = 沒有可顯示的文字更改。
+diff-show-unchanged-lines-above = 在上方多顯示 { $count } 行未變更的內容
+diff-show-unchanged-lines-below = 多顯示 { $count } 行未變更的內容
 diff-stage-hunk = 暫存程式碼區塊
 diff-stage-lines = 暫存 { $count } 行
 diff-discard-hunk = 丟棄程式碼區塊
@@ -164,6 +177,7 @@ diff-loading-image = 正在載入影像…
 diff-could-not-preview-this-image = 無法預覽此影像
 
 diff-json-syntax-error = JSON 語法錯誤。{ $error }
+diff-synchronize-scrolling = 同步捲動
 diff-resize-comparison-panes = 調整比較窗格大小
 diff-original = 原始
 diff-modified = 修改後
