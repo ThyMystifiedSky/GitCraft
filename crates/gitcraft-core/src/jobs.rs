@@ -65,7 +65,8 @@ impl ProgressOutput {
                     let mut text = String::from_utf8_lossy(&self.pending).trim().to_string();
                     if self.line_truncated { text.push_str(" [line truncated]"); self.truncated = true; self.line_truncated = false; }
                     self.pending.clear();
-                    updates.push(text.clone());
+                    // Empty progress is reserved for the completion event.
+                    if !text.is_empty() { updates.push(text.clone()); }
                     if b == b'\r' {
                         self.progress = Some(text);
                     } else {
@@ -257,6 +258,7 @@ mod tests {
     #[test]
     fn output_budgets_bound_lines_and_keep_final_errors() {
         let mut output = ProgressOutput::default();
+        assert!(output.push(b"   \n").is_empty());
         for _ in 0..16_384 { output.push(&[b'x'; 1024]); }
         assert!(output.pending.len() <= PROGRESS_LINE);
         output.push(b"\nfatal: final diagnostic\n");

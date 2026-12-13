@@ -29,6 +29,28 @@ fn parse(raw: &str, hint: Option<&str>) -> Option<Prompt> {
     {
         return None;
     }
+    if hint != Some("confirm") {
+        for (prefix, kind) in [
+            ("Username for '", Kind::Username),
+            ("Password for '", Kind::HttpsSecret),
+        ] {
+            if let Some(value) = text.strip_prefix(prefix) {
+                let endpoint = value.strip_suffix("':")?;
+                if endpoint.contains(['\n', '\r', '\t', '\\']) {
+                    return None;
+                }
+                let url = url::Url::parse(endpoint).ok()?;
+                if url.scheme() != "https" || url.password().is_some() || url.host().is_none() {
+                    return None;
+                }
+                // URL userinfo and query strings can themselves contain credentials.
+                return Some(Prompt {
+                    kind,
+                    detail: url.origin().ascii_serialization(),
+                });
+            }
+        }
+    }
     let lower = text.to_ascii_lowercase();
     if lower.contains("host identification has changed")
         || lower.contains("offending ")
@@ -49,29 +71,27 @@ fn parse(raw: &str, hint: Option<&str>) -> Option<Prompt> {
             detail: text.into(),
         });
     }
-    for (prefix, kind) in [
-        ("Username for '", Kind::Username),
-        ("Password for '", Kind::HttpsSecret),
-    ] {
-        if let Some(value) = text.strip_prefix(prefix) {
-            let endpoint = value.strip_suffix("':")?;
-            if endpoint.contains(['\n', '\r', '\t', '\\']) {
-                return None;
-            }
-            let url = url::Url::parse(endpoint).ok()?;
-            if url.scheme() != "https" || url.password().is_some() || url.host().is_none() {
-                return None;
-            }
-            // URL userinfo and query strings can themselves contain credentials.
-            return Some(Prompt {
-                kind,
-                detail: url.origin().ascii_serialization(),
-            });
-        }
+    // Accept only OpenSSH's user@host password prompt and its prefixed
+    // keyboard-interactive form. Treat all challenge text as untrusted.
+    // Never offer a local key-unlock prompt in this remote-answer dialog.
+    if text.contains("://") || text.contains(['\n', '\r', '\t']) || lower.contains("passphrase") {
+        return None;
     }
-    // OpenSSH supplies the password, passphrase or keyboard-interactive challenge.
-    // Do not accept unknown URL prompts as keyboard-interactive questions.
-    if text.contains("://") || !text.ends_with([':', '?']) || text.contains(['\n', '\r']) {
+    let destination = if let Some(s) = text.strip_prefix('(') {
+        let (host, challenge) = s.split_once(") ")?;
+        if challenge.trim().is_empty() {
+            return None;
+        }
+        host
+    } else {
+        text.strip_suffix("'s password:")?
+    };
+    let (user, host) = destination.rsplit_once('@')?;
+    if user.is_empty()
+        || host.is_empty()
+        || destination.chars().any(char::is_whitespace)
+        || destination.contains(['(', ')', '\'', '"'])
+    {
         return None;
     }
     Some(Prompt {
@@ -94,7 +114,7 @@ impl Window {
             Kind::NewHost => tr!("dialogs-ssh-verify-host"),
             Kind::Username => tr!("dialogs-git-username"),
             Kind::HttpsSecret => tr!("dialogs-git-password"),
-            Kind::SshSecret => tr!("dialogs-ssh-response"),
+            Kind::SshSecret => tr!("dialogs-ssh-server-response"),
         };
         ui.heading(label);
         ui.add_space(8.0);
@@ -108,6 +128,8 @@ impl Window {
         ui.add_space(8.0);
         ui.label(if trust {
             tr!("dialogs-ssh-check-fingerprint")
+        } else if self.prompt.kind == Kind::SshSecret {
+            tr!("dialogs-ssh-remote-answer")
         } else {
             tr!("dialogs-check-request")
         });
@@ -235,9 +257,27 @@ mod tests {
         for text in [
             "tester@example.invalid's password: ",
             "(tester@example.invalid) Verification code: ",
+            "(tester@example.invalid) Verification code",
         ] {
             assert_eq!(parse(text, None).unwrap().kind, Kind::SshSecret);
         }
+        for bad in [
+            "Enter passphrase for key 'sample':",
+            "(tester@example.invalid) Enter passphrase for key 'sample':",
+            "Password:",
+            "(tester@example.invalid) Continue (yes/no)?",
+        ] {
+            assert!(parse(bad, None).is_none());
+        }
+        assert_eq!(
+            parse(
+                "Username for 'https://fingerprint.example.invalid/yes/no':",
+                None
+            )
+            .unwrap()
+            .detail,
+            "https://fingerprint.example.invalid"
+        );
         assert!(parse("Password for 'http://example.invalid':", None).is_none());
         assert!(parse("password for 'http://example.invalid':", None).is_none());
         assert!(parse("Password for 'https://bad:example@example.invalid':", None).is_none());
