@@ -1193,7 +1193,7 @@ impl App {
                 let text = if original { v.old.as_deref().unwrap_or("") } else { shown };
                 let filter = r.diff_ui.search_changed.filter(|_|v.old.is_some() && v.new.is_some()).map(|wanted|
                     (comparison.split_index.changed[usize::from(!original)].as_slice(),wanted));
-                let reveal = r.diff_ui.find.filtered_bar(ui, text, (generation, draft_revision.map(|(_, edits)| edits)),filter);
+                let reveal = r.diff_ui.find.filtered_bar(ui, text, (generation, draft_revision.map(|(_, edits)| edits)), filter, matching);
                 let search = r.diff_ui.find.hit().map(|hit| ComparisonSearch { hit, original, reveal });
                 let input = ComparisonSource {
                     texts: [v.old.as_deref().unwrap_or(""), shown],

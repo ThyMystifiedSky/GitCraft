@@ -18,6 +18,7 @@ pub struct FileFind {
     replacement: String,
     resume: Option<usize>,
     revision: Option<(u64, Option<u64>)>,
+    classification: Option<(super::Matching, bool)>,
     hit: Option<Match>,
     /// The last replacement was refused for being too large; shown beside the replacement controls.
     too_large: bool,
@@ -214,10 +215,19 @@ impl FileFind {
     }
 
     pub fn bar(&mut self, ui: &mut Ui, text: &str, revision: (u64, Option<u64>)) -> bool {
-        self.filtered_bar(ui, text, revision, None)
+        self.filtered_bar(ui, text, revision, None, super::Matching::default())
     }
 
-    pub fn filtered_bar(&mut self, ui: &mut Ui, text: &str, revision: (u64, Option<u64>), filter: Option<(&[bool], bool)>) -> bool {
+    // Matching options affect the line flags even when both file revisions are unchanged.
+    fn set_classification(&mut self, classification: Option<(super::Matching, bool)>) {
+        if self.classification != classification {
+            self.classification = classification;
+            self.source_changed();
+        }
+    }
+
+    pub fn filtered_bar(&mut self, ui: &mut Ui, text: &str, revision: (u64, Option<u64>), filter: Option<(&[bool], bool)>, matching: super::Matching) -> bool {
+        self.set_classification(filter.map(|(_, changed)| (matching, changed)));
         if !self.open {
             return false;
         }
@@ -501,4 +511,20 @@ fn filtered_find_wraps_and_skips_mixed_matches() {
     find.update_query();
     find.select_filtered(text, 0, Some((&[false, true, false, true], false)));
     assert!(find.hit.is_none());
+}
+
+#[test]
+fn filtered_find_only_invalidates_when_classification_changes() {
+    let mut find = FileFind::default();
+    let exact = super::Matching::default();
+    let ignored = super::Matching { whitespace: gitcraft_core::git::Whitespace::All, ..exact };
+    find.set_classification(Some((exact, true)));
+    find.revision = Some((42, None));
+    find.set_classification(Some((exact, true)));
+    assert!(find.revision.is_some());
+    find.set_classification(Some((ignored, true)));
+    assert!(find.revision.is_none());
+    find.revision = Some((42, None));
+    find.set_classification(Some((exact, true)));
+    assert!(find.revision.is_none());
 }
