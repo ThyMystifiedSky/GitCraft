@@ -548,7 +548,17 @@ pub(super) fn expand_bytes(file: Option<&str>, text: &str, bytes: Range<usize>) 
     if text[start..end].chars().all(word) {
         candidates.push(word_start..word_end);
     }
-    for (open, close) in file.into_iter().flat_map(|file| highlight::brackets(file, text)) {
+    let pairs = file.map(|file| highlight::structure(file, text, |span| {
+        if span.start <= start && end <= span.end {
+            let raw = &text[span.clone()];
+            let trimmed = raw.trim();
+            if !trimmed.is_empty() {
+                let at = span.start + raw.len() - raw.trim_start().len();
+                candidates.push(at..at + trimmed.len());
+            }
+        }
+    }));
+    for (open, close) in pairs.into_iter().flatten() {
         if open < close && open < start && end <= close {
             candidates.push(open + 1..close);
         }
@@ -1577,4 +1587,19 @@ fn headless_expand_selection_grows_by_word_brackets_line_and_file() {
         Some(5..9),
         "character offsets around a multi-byte word"
     );
+}
+
+#[test]
+fn headless_expand_selection_takes_literals_and_complete_arguments() {
+    let text = r#"run(one, nested("a, b", two) + three, last); // context"#;
+    let next = |part: &str| {
+        let start = text.find(part).unwrap();
+        &text[expand_bytes(Some("example.rs"), text, start..start + part.len()).unwrap()]
+    };
+    assert_eq!(next("a, b"), "\"a, b\"");
+    assert_eq!(next("three"), "nested(\"a, b\", two) + three");
+    assert_eq!(next("context"), "// context");
+    let start = text.find("three").unwrap();
+    let virtual_step = expand_bytes(None, text, start..start+5).unwrap();
+    assert_eq!(&text[virtual_step], text);
 }
