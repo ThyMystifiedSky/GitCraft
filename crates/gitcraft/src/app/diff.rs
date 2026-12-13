@@ -1208,7 +1208,7 @@ impl App {
         // after the last hunk's. `hunks` stays as Git made it, for staging and line picking.
         let context = &mut r.diff_ui.hunk_context;
         // Option changes can replace the hunks without replacing the file versions.
-        let context_key = egui::Id::new((generation, options)).value();
+        let context_key = egui::Id::NULL.with((generation, options)).value();
         if context.generation() != Some(context_key) {
             context.sync(context_key, new_text.filter(|new| old_text.is_some_and(|old|
                 hunk_context::aligned(old, new, lines))));
