@@ -26,13 +26,16 @@ mod editing;
 mod editor_view;
 mod find;
 mod folding;
+mod disk_watch;
 mod links;
 mod git_gutter;
 mod hunk_context;
+mod formatter;
 mod go_to;
 mod minimap;
 mod outline;
 mod inline_blame;
+mod semantic;
 mod preview_selection;
 mod split_view;
 mod sticky;
@@ -86,6 +89,7 @@ impl DiffCache {
 pub struct DiffUi {
     pub(super) inline_blame: inline_blame::InlineBlame,
     pub(super) format_preview: Option<u64>,
+    pub(super) formatting_editor: Option<u64>,
     pub(super) git_gutter: git_gutter::GitGutter,
     pub key: String,
     /// The file this view is of, which a save writes to.
@@ -101,6 +105,7 @@ pub struct DiffUi {
     /// A web address Ctrl+clicked in the file editor, opened after the frame.
     pub(super) follow_link: Option<String>,
     pub token: Option<String>,
+    pub(super) disk_watch: disk_watch::Watch,
     /// Picked lines: hunk, line indexes, the line a Shift+click range starts from.
     pub picked: Option<(usize, Vec<usize>, usize)>,
     /// A line in the unchanged side of a patch, used after rebuilding the hunk list.
@@ -980,6 +985,27 @@ impl App {
                             later.push(Box::new(move |app| app.act(tab, Action::LfsLock { path: f })));
                         }
                     }
+                    if !r.diff_ui.editing && target.file.rsplit_once('.').is_some_and(|(_,ext)|ext.eq_ignore_ascii_case("json"))
+                        && let Some(versions) = v.filter(|v| !v.binary && !v.too_large && !v.decoding_loss)
+                        && let (Some(old),Some(new))=(&versions.old,&versions.new)
+                        && widgets::small(ui,Kind::Default,tr!("diff-json-compare")).clicked()
+                    {
+                        let (old,new,file)=(old.clone(),new.clone(),target.file.clone());
+                        later.push(Box::new(move |app| {
+                            let dialog=super::dialogs::Dialog::new(&tr!("diff-json-title",file=&file),super::dialogs::Body::Text(tr!("diff-comparing").into()));
+                            let token=dialog.token;
+                            app.dialog=Some(dialog);
+                            app.spawn(move || {
+                                let result=semantic::compare(&old,&new);
+                                super::Msg::Apply(Box::new(move |app| {
+                                    if let Some(d)=app.dialog.as_mut().filter(|d|d.token==token) {
+                                        d.body=super::dialogs::Body::Mono(result);
+                                        d.width=720.0;
+                                    }
+                                }))
+                            });
+                        }));
+                    }
                     if editable && !r.diff_ui.editing {
                         let label = if target.source == DiffSource::Staged { tr!("diff-edit-in-working-directory") } else { tr!("diff-edit-this-file") };
                         if widgets::button(ui, Kind::Primary, Some(Icon::Pencil), label, 22.0, true).tip(tr!("diff-edit-the-working-folder-copy-of")).clicked() {
@@ -1008,6 +1034,13 @@ impl App {
                                     app.ask_unsaved(vec![tab], true, Box::new(|_| {}));
                                 }));
                             }
+                        }
+                        if !self.settings.string("formatterPath", "").is_empty()
+                            && widgets::button(ui, Kind::Default, None, tr!("diff-format-buffer"), 22.0, !r.diff_ui.saving && r.diff_ui.formatting_editor != Some(r.diff_ui.editor)).clicked()
+                            && let Some(source) = r.diff_ui.draft.as_ref().or_else(|| v.and_then(|v| v.new.as_ref()))
+                        {
+                            let (source, editor, edits) = (source.clone(), r.diff_ui.editor, r.diff_ui.edits);
+                            later.push(Box::new(move |app| formatter::start(app, tab, editor, edits, source)));
                         }
                         if widgets::small(ui, Kind::Default, tr!("diff-review-format")).clicked()
                             && let Some(token) = r.diff_ui.token.clone()
@@ -1099,6 +1132,19 @@ impl App {
                     later.push(Box::new(move |app| app.act_quiet(tab, Action::Unstage { paths: vec![f] }, true)));
                 }
             }
+        }
+        if r.diff_ui.editing && !r.diff_ui.saving && let Some(token)=r.diff_ui.token.as_deref()
+            && r.diff_ui.disk_watch.changed(ui.ctx(), &r.path, &target.file,token) {
+            ui.horizontal_wrapped(|ui|{
+                ui.colored_label(REMOVED,tr!("diff-external-update"));
+                if let Some(draft)=&r.diff_ui.draft && ui.button(tr!("diff-copy-unsaved")).clicked() {
+                    ui.ctx().copy_text(draft.clone());
+                }
+                if r.diff_ui.draft.is_none() && ui.button(tr!("diff-reload-working")).clicked() {
+                    r.diff_ui.editing=false;
+                    later.push(Box::new(move|app|app.diff_changed(tab)));
+                }
+            });
         }
         // Body.
         let note = |ui: &mut Ui, text: &str, error: bool| {
