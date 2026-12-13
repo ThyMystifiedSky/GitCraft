@@ -69,14 +69,13 @@ async function waitForDiscovery(vs, git) {
     });
 }
 
-async function repository(vs, git, resource) {
+async function repository(vs, git, uri, explicit) {
     await waitForDiscovery(vs, git);
-    const uri = resource ?? vs.window.activeTextEditor?.document.uri;
     if (uri?.scheme === "file") {
         const found = git.getRepository(uri);
         if (found) return found;
     }
-    if (resource) throw new Error(vs.l10n.t("This item is outside the open Git repositories."));
+    if (explicit) throw new Error(vs.l10n.t("This item is outside the open Git repositories."));
     const repos = git.repositories.filter(repo => repo.rootUri.scheme === "file");
     if (!repos.length) throw new Error(vs.l10n.t("Open a local Git repository first."));
     if (repos.length === 1) return repos[0];
@@ -128,14 +127,16 @@ async function run(vs, id, resource, start, globalState) {
     if (!vs.workspace.isTrusted || vs.env.remoteName) {
         throw new Error(vs.l10n.t("GitCraft requires a trusted local workspace."));
     }
+    // Git activation and discovery may outlive the original editor focus.
+    const target = resource ?? vs.window.activeTextEditor?.document.uri;
     const extension = vs.extensions.getExtension("vscode.git");
     const git = (await extension?.activate())?.getAPI(1);
     if (!git) throw new Error(vs.l10n.t("Enable the built-in Git extension first."));
-    const file = id === "gitcraft.fileHistory" ? resource ?? vs.window.activeTextEditor?.document.uri : undefined;
+    const file = id === "gitcraft.fileHistory" ? target : undefined;
     if (id === "gitcraft.fileHistory" && file?.scheme !== "file") {
         throw new Error(vs.l10n.t("Open a local file to compare its history."));
     }
-    const repo = await repository(vs, git, file ?? resource);
+    const repo = await repository(vs, git, target, Boolean(file ?? resource));
     if (!repo || repo.rootUri.scheme !== "file") return;
     if (file) return history(vs, git, repo, file);
     if (id === "gitcraft.showChanges") return changes(vs, git, repo);
@@ -145,7 +146,7 @@ async function run(vs, id, resource, start, globalState) {
         const open = { title: vs.l10n.t("Open Repository") };
         const answer = await vs.window.showInformationMessage(
             vs.l10n.t("GitCraft can fetch from remotes automatically when a repository opens."),
-            { modal: true, detail: vs.l10n.t("Auto-fetch is on by default and can update remote-tracking branches. To turn it off first, set Preferences > General > Auto-Fetch Interval to 0 in GitCraft.") },
+            { modal: true, detail: vs.l10n.t("Repository: {0}\n\nAuto-fetch is on by default and can update remote-tracking branches. To prevent future automatic fetches, cancel, quit GitCraft, run gitcraft --new-window without a folder and set Preferences > General > Auto-Fetch Interval to 0. This cannot cancel a fetch already in progress.", repo.rootUri.fsPath) },
             open
         );
         if (answer !== open) return;

@@ -16,7 +16,7 @@ Reload VS Code. In **User Settings**, select **GitCraft › Executable Path** an
 
 ## Before opening a repository
 
-GitCraft desktop enables auto-fetch by default. Opening a repository may contact its remotes and update remote-tracking branches, even if another remote fails. To disable this before the first handoff, open GitCraft without a repository and set **Preferences > General > Auto-Fetch Interval** to **0**. The extension shows a notice before its first successful desktop launch.
+GitCraft desktop enables auto-fetch by default. Opening a repository may contact its remotes and update remote-tracking branches, even if another remote fails. The first desktop launch prompts you to confirm the selected folder. To disable automatic fetching before opening it, cancel the prompt, quit GitCraft and run `gitcraft --new-window` without a folder. Use the full executable path if necessary. This opens a blank window without restoring saved repositories. Set **Preferences > General > Auto-Fetch Interval** to **0**, close the window and run the command again. This stops future automatic fetches. It cannot cancel a fetch in progress or undo earlier ref updates.
 
 ## Commands
 

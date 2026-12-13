@@ -120,3 +120,31 @@ test("cancelling the auto-fetch notice prevents the handoff", async () => {
     await run(vs, ids[0], undefined, () => assert.fail("unexpected launch"));
     assert.ok(shown);
 });
+
+test("launch keeps the active file captured before Git activation and discovery", async () => {
+    const { vs, git, repo, file } = fixture();
+    const other = { rootUri: { scheme: "file", fsPath: path.resolve("other") } };
+    git.repositories.push(other);
+    git.getRepository = uri => uri === file ? repo : other;
+    git.state = "uninitialized";
+    const switchTo = uri => { vs.window.activeTextEditor = { document: { uri } }; };
+    vs.extensions.getExtension = () => ({ activate: async () => {
+        switchTo(other.rootUri);
+        return { getAPI: () => git };
+    } });
+    git.onDidChangeState = listener => {
+        process.nextTick(() => {
+            switchTo(other.rootUri);
+            git.state = "initialized";
+            listener(git.state);
+        });
+        return { dispose() {} };
+    };
+    let selected;
+    vs.window.showInformationMessage = async (_, options) => { selected = options.detail; };
+    vs.l10n.t = (text, folder) => text.replace("{0}", folder);
+    await run(vs, ids[0], undefined, () => assert.fail("notice was cancelled"));
+    assert.ok(selected.includes(repo.rootUri.fsPath));
+    assert.ok(!selected.includes(other.rootUri.fsPath));
+    assert.match(selected, /--new-window/);
+});
