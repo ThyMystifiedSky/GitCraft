@@ -187,6 +187,11 @@ pub(super) fn structure(path: &str, text: &str, mut span: impl FnMut(std::ops::R
     let mut scopes = ScopeStack::new();
     let mut stack = Vec::new();
     let mut pairs = BTreeMap::new();
+    // Only tokenized type parameters suppress separators. A comparison such as
+    // run(x < y, z) still separates arguments at the ordinary comma.
+    static GENERICS: LazyLock<ScopeSelectors> = LazyLock::new(|| {
+        "meta.generic, meta.type.parameters, meta.type.arguments, meta.template".parse().expect("valid scope selector")
+    });
     let mut literal = None;
     let mut offset = 0;
     for (row, line) in text.split_inclusive('\n').enumerate() {
@@ -206,7 +211,7 @@ pub(super) fn structure(path: &str, text: &str, mut span: impl FnMut(std::ops::R
                     let at = offset + from + i;
                     match byte {
                         b'(' | b'[' | b'{' => stack.push((byte, at, at + 1)),
-                        b',' => {
+                        b',' if GENERICS.does_match(scopes.as_slice()).is_none() => {
                             if let Some((b'(' | b'[', _, start)) = stack.last_mut() {
                                 span(*start..at);
                                 *start = at + 1;

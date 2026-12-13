@@ -1603,3 +1603,17 @@ fn headless_expand_selection_takes_literals_and_complete_arguments() {
     let virtual_step = expand_bytes(None, text, start..start+5).unwrap();
     assert_eq!(&text[virtual_step], text);
 }
+
+#[test]
+fn headless_expand_selection_keeps_generic_arguments_together() {
+    for (path, text, word, expected) in [
+        ("a.rs", "run(make::<A, B>(), last);", "make", "make::<A, B>()"),
+        ("a.rs", "run(make::<A, B>(), last);", "B", "make::<A, B>()"),
+        ("a.ts", "run(make<A, B>(), last);", "make", "make<A, B>()"),
+        ("a.rs", "run(x < y, z);", "x", "x < y"),
+    ] {
+        let start = text.find(word).unwrap();
+        let next = expand_bytes(Some(path), text, start..start + word.len()).unwrap();
+        assert_eq!(&text[next], expected);
+    }
+}
