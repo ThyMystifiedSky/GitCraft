@@ -215,6 +215,7 @@ mod tests {
                             &(true, Vec::new(), Vec::new()),
                             ComparisonSource {
                                 characters: false,
+                                blame: None,
                                 collapse: false,
                                 texts: [old, new],
                                 unicode: None,
