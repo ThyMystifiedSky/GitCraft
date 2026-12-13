@@ -1356,7 +1356,10 @@ impl App {
         if choose {
             text.push_str(tr!("repo-bring-changes-carry-compatible-edits-over"));
         }
-        text.push_str(tr!("repo-stash-save-staged-unstaged-and-untracked"));
+        text.push_str(tr!("repo-checkout-stash-and-commit"));
+        if snapshot.is_some() {
+            text.push_str(tr!("repo-checkout-discard-details"));
+        }
         let mut d = Dialog::new(if choose { tr!("repo-switch-with-uncommitted-changes") } else { tr!("repo-local-changes-block-checkout") }, Body::Text(text)).width(520.0);
         if choose {
             d = d.choice(tr!("repo-bring-changes"), Kind::Primary, move |app, _| app.act(tab, carry));
@@ -1454,10 +1457,10 @@ impl App {
         true
     }
 
-    pub(crate) fn acted(&mut self, tab: u64, action: Action, quiet: bool, dialog_token: Option<u64>, result: ActionResult, push_prompt: bool) {
+    pub(crate) fn acted(&mut self, tab: u64, action: Action, quiet: bool, dialog_token: Option<u64>, result: ActionResult, prompt_handled: bool) {
         let notify = self.settings.flag("notifySuccess", true);
         let dialog_handled = dialog_token.is_some_and(|token| self.finish_ref_dialog(token, &result));
-        let handled = push_prompt || self.after_action(tab, &action, &result, quiet) || dialog_handled;
+        let handled = prompt_handled || self.after_action(tab, &action, &result, quiet) || dialog_handled;
         // A checkout that stashed or discarded local changes always says so (and where they went).
         let stashed = matches!(action, Action::Checkout { .. } | Action::CheckoutRemote { .. } | Action::Merge { .. } | Action::MergeSquash { .. } | Action::Rebase { .. }) && (gitcraft_l10n::mentions!(&result.message, "core-git-your-local-changes-are-saved-in", name)
             || gitcraft_l10n::mentions!(&result.message, "core-git-discarded-changes-a-backup-is-available")
