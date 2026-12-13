@@ -3372,3 +3372,33 @@ fn reviewed_checkout_replay_checks_successful_hook_destination() {
     assert!(!out.ok);
     assert!(engine.undo_info(repo).redo.is_none());
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn discard_review_distinguishes_non_utf8_paths_with_identical_display_names() {
+    use std::os::unix::ffi::OsStrExt;
+    let folder = fixture("gitcraft-review-bytes-");
+    let dir = folder.path();
+    let a = dir.join(std::ffi::OsStr::from_bytes(b"file-\xfe"));
+    let b = dir.join(std::ffi::OsStr::from_bytes(b"file-\xff"));
+    assert_eq!(a.to_string_lossy(), b.to_string_lossy());
+    std::fs::write(&a, b"one").unwrap();
+    std::fs::write(&b, b"two").unwrap();
+    let snapshot = || crate::actions::discard_snapshot(dir, None).unwrap();
+    let initial = snapshot();
+    std::fs::write(&a, b"ONE").unwrap();
+    let changed = snapshot();
+    assert_ne!(initial, changed);
+    std::fs::write(&b, b"TWO").unwrap();
+    assert_ne!(changed, snapshot());
+    let engine = Engine::default();
+    let repo = dir.to_str().unwrap();
+    let action = Action::DiscardReviewed {
+        head: head(dir), branch: "refs/heads/main".into(), status: git::status(dir), snapshot: snapshot(),
+    };
+    assert!(engine.perform(repo, action).ok);
+    assert!(!a.exists() && !b.exists());
+    assert!(engine.perform(repo, Action::Undo).ok);
+    assert_eq!(std::fs::read(a).unwrap(), b"ONE");
+    assert_eq!(std::fs::read(b).unwrap(), b"TWO");
+}

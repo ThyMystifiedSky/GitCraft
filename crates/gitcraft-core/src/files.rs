@@ -1412,9 +1412,12 @@ world
 /// A file inside the repository's working folder. Refuses absolute paths and `..`, so the file actions below never
 /// reach outside the repository.
 pub fn repo_file(dir: &Path, file: &str) -> Result<std::path::PathBuf, String> {
-    let rel = Path::new(file);
-    if file.is_empty() || rel.is_absolute() || rel.components().any(|c| !matches!(c, std::path::Component::Normal(_))) {
-        return Err(tr!("core-system-is-not-a-file-in-this", file = file));
+    repo_path(dir, Path::new(file))
+}
+
+pub(crate) fn repo_path(dir: &Path, rel: &Path) -> Result<std::path::PathBuf, String> {
+    if rel.as_os_str().is_empty() || rel.is_absolute() || rel.components().any(|c| !matches!(c, std::path::Component::Normal(_))) {
+        return Err(tr!("core-system-is-not-a-file-in-this", file = rel.to_string_lossy()));
     }
     // Push component by component: `dir.join("src/main.rs")` keeps the forward slash, and the Windows shell
     // APIs behind "Open in File Manager" (SHParseDisplayName) reject mixed separators.

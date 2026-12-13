@@ -3377,22 +3377,31 @@ pub fn discard_snapshot(dir: &Path, paths: Option<&[String]>) -> Result<[u8; 32]
     if !out.ok { return Err(String::from_utf8_lossy(&out.stderr).into_owned()); }
     // Fetches can change branch.upstream and branch.ab without any local edit.
     let mut buf = [0; 32768];
-    let records = std::str::from_utf8(&out.stdout).map_err(|_| tr!("core-git-cannot-safely-verify-a-non-utf"))?;
-    for record in records.split_terminator('\0') {
-        if record.starts_with("# ") && !record.starts_with("# branch.head ") && !record.starts_with("# branch.oid ") {
+    // Git -z returns raw filenames. On Unix two distinct byte sequences
+    // can have the same lossy display string. Never use that string for I/O.
+    let records = out.stdout.strip_suffix(b"\0").ok_or_else(stale)?;
+    for record in records.split(|&byte| byte == 0) {
+        if record.starts_with(b"# ") && !record.starts_with(b"# branch.head ") && !record.starts_with(b"# branch.oid ") {
             continue;
         }
         digest.update((record.len() as u64).to_le_bytes());
-        digest.update(record.as_bytes());
-        if record.starts_with("# ") { continue; }
-        let name = if let Some(name) = record.strip_prefix("? ") {
+        digest.update(record);
+        if record.starts_with(b"# ") { continue; }
+        let name = if let Some(name) = record.strip_prefix(b"? ") {
             name
-        } else if record.starts_with("1 ") {
-            record.splitn(9, ' ').nth(8).ok_or_else(stale)?
+        } else if record.starts_with(b"1 ") {
+            record.splitn(9, |&byte| byte == b' ').nth(8).ok_or_else(stale)?
         } else {
             return Err(stale());
         };
-        let path = crate::files::repo_file(&root, name)?;
+        #[cfg(unix)]
+        let path = {
+            use std::os::unix::ffi::OsStrExt;
+            crate::files::repo_path(&root, Path::new(std::ffi::OsStr::from_bytes(name)))?
+        };
+        #[cfg(not(unix))]
+        let path = crate::files::repo_file(&root, std::str::from_utf8(name)
+            .map_err(|_| tr!("core-git-cannot-safely-verify-a-non-utf"))?)?;
         let meta = match path.symlink_metadata() {
             Ok(meta) => meta,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => { digest.update([0]); continue; }
