@@ -186,14 +186,52 @@ fn inside(root: &Path, path: &Path) -> Option<PathBuf> {
     (file.starts_with(root) && file.is_file()).then_some(file)
 }
 
+// Check the name of the open file before reading any data. A pathname
+// checked before open can have been replaced in the meantime.
+#[cfg(windows)]
+fn opened_path(file: &fs::File) -> Option<PathBuf> {
+    use std::os::windows::{ffi::OsStringExt, io::AsRawHandle};
+    use windows_sys::Win32::Storage::FileSystem::GetFinalPathNameByHandleW;
+    let mut name = vec![0u16; 32768];
+    // SAFETY: file remains open and the writable buffer holds len UTF-16 units.
+    let n = unsafe {
+        GetFinalPathNameByHandleW(
+            file.as_raw_handle(),
+            name.as_mut_ptr(),
+            name.len() as u32,
+            0,
+        )
+    } as usize;
+    (n != 0 && n < name.len()).then(|| std::ffi::OsString::from_wide(&name[..n]).into())
+}
+
+#[cfg(target_os = "macos")]
+fn opened_path(file: &fs::File) -> Option<PathBuf> {
+    use std::os::{fd::AsRawFd, unix::ffi::OsStrExt};
+    let mut name = [0u8; libc::PATH_MAX as usize];
+    // SAFETY: file stays open and F_GETPATH takes a PATH_MAX byte output buffer.
+    if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETPATH, name.as_mut_ptr()) } == -1 {
+        return None;
+    }
+    let len = name.iter().position(|&b| b == 0)?;
+    Some(std::ffi::OsStr::from_bytes(&name[..len]).into())
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn opened_path(file: &fs::File) -> Option<PathBuf> {
+    use std::os::fd::AsRawFd;
+    fs::read_link(Path::new("/proc/self/fd").join(file.as_raw_fd().to_string())).ok()
+}
+
 fn bytes(root: &Path, path: &Path) -> Option<Vec<u8>> {
     const LIMIT: u64 = 2 * 1024 * 1024;
     let mut data = Vec::new();
-    fs::File::open(inside(root, path)?)
-        .ok()?
-        .take(LIMIT + 1)
-        .read_to_end(&mut data)
-        .ok()?;
+    let expected = inside(root, path)?;
+    let file = fs::File::open(&expected).ok()?;
+    if !file.metadata().ok()?.is_file() || opened_path(&file)? != expected {
+        return None;
+    }
+    file.take(LIMIT + 1).read_to_end(&mut data).ok()?;
     (data.len() <= LIMIT as usize).then_some(data)
 }
 
@@ -292,6 +330,23 @@ impl Entry {
             next = parent;
         }
         for (path, data) in chain.into_iter().rev() {
+            // Apply explicit JSON colors and resets after plist defaults.
+            if let Some(file) = data["tokenColors"].as_str() {
+                let additional = plist(
+                    &self.root,
+                    &relative_file(&self.root, path.parent()?, file)?,
+                )?;
+                result.syntax.scopes.extend(additional.scopes);
+                if let Some(background) = additional.settings.background {
+                    result.syntax.settings.background = Some(background);
+                }
+                if let Some(selection) = additional.settings.selection {
+                    result.syntax.settings.selection = Some(selection);
+                }
+                if result.syntax.settings.foreground.is_none() {
+                    result.syntax.settings.foreground = additional.settings.foreground;
+                }
+            }
             if let Some(colors) = data["colors"].as_object() {
                 for (key, value) in colors {
                     if value.as_str() == Some("default") {
@@ -308,16 +363,6 @@ impl Entry {
                         }
                         result.colors.insert(key.clone(), c);
                     }
-                }
-            }
-            if let Some(file) = data["tokenColors"].as_str() {
-                let additional = plist(
-                    &self.root,
-                    &relative_file(&self.root, path.parent()?, file)?,
-                )?;
-                result.syntax.scopes.extend(additional.scopes);
-                if result.syntax.settings.foreground.is_none() {
-                    result.syntax.settings.foreground = additional.settings.foreground;
                 }
             }
             for rule in data["tokenColors"].as_array().into_iter().flatten() {
@@ -354,6 +399,10 @@ impl Entry {
         }
         // Syntect checks equally specific rules in source order, first match wins.
         result.syntax.scopes.reverse();
+        let settings = &result.syntax.settings;
+        let globals = settings.foreground.is_some()
+            || settings.background.is_some()
+            || settings.selection.is_some();
         if result.syntax.settings.foreground.is_none() {
             result.syntax.settings.foreground = Some(if self.dark {
                 Color::WHITE
@@ -361,7 +410,7 @@ impl Entry {
                 Color::BLACK
             });
         }
-        (!result.syntax.scopes.is_empty() || !result.colors.is_empty()).then_some(result)
+        (globals || !result.syntax.scopes.is_empty() || !result.colors.is_empty()).then_some(result)
     }
 }
 
@@ -427,6 +476,44 @@ mod tests {
         assert_eq!(active.selection.unwrap().a(), 128);
         let only_syntax = super::super::Active::new(found[0].load().unwrap(), true, false);
         assert!(only_syntax.palette.is_none() && only_syntax.selection.is_none());
+    }
+
+    #[test]
+    fn global_only_plist_and_referenced_window_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let path = root.join("global.tmTheme");
+        fs::write(
+            &path,
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+        <plist version="1.0"><dict><key>settings</key><array><dict><key>settings</key><dict>
+        <key>foreground</key><string>#EEEEEE</string>
+        <key>background</key><string>#123456</string>
+        <key>selection</key><string>#FF000080</string>
+        </dict></dict></array></dict></plist>"#,
+        )
+        .unwrap();
+        let mut entry = Entry {
+            root,
+            path,
+            id: "global".into(),
+            label: "global".into(),
+            dark: true,
+        };
+        let data = entry.load().unwrap();
+        assert!(data.syntax.scopes.is_empty());
+        assert_eq!(data.syntax.settings.background.unwrap().r, 0x12);
+        entry.path = entry.root.join("child.json");
+        fs::write(&entry.path, r#"{"tokenColors":"global.tmTheme"}"#).unwrap();
+        let active = super::super::Active::new(entry.load().unwrap(), true, true);
+        assert_eq!(active.palette.unwrap().app.r(), 0x12);
+        assert_eq!(active.selection.unwrap().a(), 128);
+        fs::write(&entry.path, r##"{"tokenColors":"global.tmTheme","colors":{"editor.background":"#ffeeaa","editor.selectionBackground":"default"}}"##).unwrap();
+        let active = super::super::Active::new(entry.load().unwrap(), true, true);
+        assert_eq!(active.palette.unwrap().app.r(), 0xff);
+        assert!(active.selection.is_none());
+        fs::write(&entry.path, "{}").unwrap();
+        assert!(entry.load().is_none());
     }
 
     #[test]

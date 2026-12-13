@@ -184,7 +184,6 @@ impl App {
             cache.hl = None;
             cache.hunk_hl = None;
             cache.highlighting = None;
-            cache.comparing = None;
         }
         theme::refresh(&self.ctx);
         self.ctx.request_repaint();

@@ -81,10 +81,29 @@ pub struct DiffCache {
 }
 
 impl DiffCache {
+    /// Colors can be stale independently of the comparison and Unicode reports.
+    pub(super) fn current_comparison(&self, matching: Matching, edits: Option<(u64, u64)>) -> Option<&Comparison> {
+        let (matched, cmp) = self.comparison.as_ref()?;
+        (*matched == matching && self.compared_edits == edits).then_some(cmp)
+    }
+
     fn limited_hunk(&self) -> bool {
         matches!(&self.lines, Some(Loaded::Ready(lines))
             if lines.first().is_some_and(|line| line.kind == DiffLineKind::Limit))
     }
+}
+
+#[test]
+fn theme_refresh_preserves_the_current_comparison() {
+    let matching = Matching::default();
+    let cache = DiffCache {
+        comparison: Some((matching, textdiff::compare("old", "new", false))),
+        comparing: Some((matching, None, true)),
+        ..Default::default()
+    };
+    assert!(cache.hl.is_none());
+    assert!(cache.current_comparison(matching, None).is_some());
+    assert!(cache.current_comparison(matching, Some((1, 2))).is_none());
 }
 
 /// What the open diff shows: the view, the edit in progress, picked lines.
@@ -516,23 +535,29 @@ impl App {
         e.comparing = Some(wanted);
         let colors = super::vs_themes::revision();
         let generation = e.generation;
+        let refresh_only = e.current_comparison(wanted.0, wanted.1).is_some() && e.unicode.is_some();
         let old_unicode = e.unicode.as_ref().map(|reports| reports[0].clone());
         let normalize_crlf = matches!(&e.versions, Some(Loaded::Ready(v)) if v.normalize_worktree_crlf);
         self.spawn(move || {
             let (matching, edits, dark) = wanted;
-            let cmp = textdiff::compare_worktree(&old, &new, matching, normalize_crlf);
+            let compared = (!refresh_only).then(|| {
+                let cmp = textdiff::compare_worktree(&old, &new, matching, normalize_crlf);
+                let unicode = [
+                    old_unicode.unwrap_or_else(|| Arc::new(unicode_highlight::Report::scan(&file, &old))),
+                    Arc::new(if edits.is_none() { unicode_highlight::Report::scan(&file, &new) } else { unicode_highlight::Report::default() }),
+                ];
+                (cmp, unicode)
+            });
             let hl_old = highlight::whole(&file, &old, dark);
             let hl_new = highlight::whole(&file, &new, dark);
-            let unicode = [
-                old_unicode.unwrap_or_else(|| Arc::new(unicode_highlight::Report::scan(&file, &old))),
-                Arc::new(if edits.is_none() { unicode_highlight::Report::scan(&file, &new) } else { unicode_highlight::Report::default() }),
-            ];
             super::Msg::Apply(Box::new(move |app: &mut App| {
-                if let Some(e) = app.diffs.get_mut(&(tab, key)).filter(|e| e.generation == generation && e.comparing == Some(wanted) && colors == super::vs_themes::revision()) {
-                    e.comparison = Some((matching, cmp));
-                    e.compared_edits = edits;
-                    e.hl = Some((dark, hl_old, hl_new));
-                    e.unicode = Some(unicode);
+                if let Some(e) = app.diffs.get_mut(&(tab, key)).filter(|e| e.generation == generation && e.comparing == Some(wanted)) {
+                    if let Some((cmp, unicode)) = compared {
+                        e.comparison = Some((matching, cmp));
+                        e.compared_edits = edits;
+                        e.unicode = Some(unicode);
+                    }
+                    e.hl = (colors == super::vs_themes::revision()).then_some((dark, hl_old, hl_new));
                     e.comparing = None;
                 }
             }))
@@ -1263,19 +1288,14 @@ impl App {
             // The comparison is of the text shown: the edit in progress (by its revision) or the
             // file as read, so an edit or Cancel compares again.
             let edits = r.diff_ui.draft.is_some().then_some((r.diff_ui.editor, r.diff_ui.edits));
-            let comparison = match &cache.comparison {
-                Some((matched, cmp)) if *matched == matching && cache.compared_edits == edits && cache.hl.as_ref().is_some_and(|h| h.0 == dark) => Some(cmp),
-                _ => {
-                    let wanted = (matching, edits, dark);
-                    if cache.comparing.is_none() {
-                        let old = v.old.clone().unwrap_or_default();
-                        let new = r.diff_ui.draft.clone().unwrap_or_else(|| v.new.clone().unwrap_or_default());
-                        let (t, f) = (key.clone(), target.file.clone());
-                        later.push(Box::new(move |app| app.compare_later(tab, t, f, old, new, wanted)));
-                    }
-                    None
-                }
-            };
+            let comparison = cache.current_comparison(matching, edits);
+            if cache.comparing.is_none() && (comparison.is_none() || cache.hl.as_ref().is_none_or(|h| h.0 != dark)) {
+                let wanted = (matching, edits, dark);
+                let old = v.old.clone().unwrap_or_default();
+                let new = r.diff_ui.draft.clone().unwrap_or_else(|| v.new.clone().unwrap_or_default());
+                let (t, f) = (key.clone(), target.file.clone());
+                later.push(Box::new(move |app| app.compare_later(tab, t, f, old, new, wanted)));
+            }
             let empty = (dark, Vec::new(), Vec::new());
             let hl = cache.hl.as_ref().filter(|h| h.0 == dark).unwrap_or(&empty);
             let comparison_id = ui.scope_id().with(("cmp", &key));
