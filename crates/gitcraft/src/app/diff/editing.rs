@@ -14,7 +14,7 @@ const MAX_CURSORS: usize = 1000;
 pub struct Cursors {
     others: Vec<CCursorRange>,
     /// The selections Expand Selection grew from, for Shrink Selection to go back through.
-    expansions: Vec<CCursorRange>,
+    expansions: Vec<(CCursorRange, CCursorRange)>,
     pointer_origin: Option<CCursorRange>,
     last_galley: Option<Arc<egui::Galley>>,
 }
@@ -34,6 +34,7 @@ impl Cursors {
     }
 
     pub fn clear(&mut self) {
+        self.expansions.clear();
         self.others.clear();
         self.pointer_origin = None;
     }
@@ -66,6 +67,7 @@ impl Cursors {
         if alt && !out.response.clicked() {
             return;
         }
+        self.expansions.clear();
         let click = out.response.interact_pointer_pos();
         if let (true, Some(primary), Some(pos)) =
             (alt, self.pointer_origin.take().or(before), click)
@@ -394,7 +396,7 @@ fn line_command(key: Key, mods: Modifiers) -> Option<LineCommand> {
 
 /// Commands from VS Code the editor follows, by their usual keys.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum EditCommand {
+pub(super) enum EditCommand {
     /// Ctrl+L: select the caret's line; again, the next line too.
     SelectLine,
     /// Ctrl+Enter (`false`) and Ctrl+Shift+Enter (`true`): a new line below or above.
@@ -412,7 +414,7 @@ impl EditCommand {
     }
 }
 
-fn edit_command(key: Key, mods: Modifiers) -> Option<EditCommand> {
+pub(super) fn edit_command(key: Key, mods: Modifiers) -> Option<EditCommand> {
     let expand = if cfg!(target_os = "macos") {
         Modifiers { alt: false, ctrl: true, shift: true, mac_cmd: true, command: true }
     } else {
@@ -435,6 +437,12 @@ fn select_line(text: &str, cursor: CCursorRange) -> CCursorRange {
     let index = Index::new(text);
     let chars = range(cursor);
     let (start, end) = (index.byte(chars.start), index.byte(chars.end));
+    let bytes = select_line_bytes(text, start..end);
+    selection(index.character(bytes.start)..index.character(bytes.end))
+}
+
+pub(super) fn select_line_bytes(text: &str, chars: Range<usize>) -> Range<usize> {
+    let (start, end) = (chars.start, chars.end);
     let line_start = |at: usize| text[..at].rfind('\n').map_or(0, |n| n + 1);
     let next_line = |at: usize| text[at..].find('\n').map_or(text.len(), |n| at + n + 1);
     let at_line_start = |at: usize| at == 0 || text.as_bytes()[at - 1] == b'\n';
@@ -447,7 +455,7 @@ fn select_line(text: &str, cursor: CCursorRange) -> CCursorRange {
         (line_start(start), next_line(end))
     };
     let to = if whole && end == text.len() { end } else { to };
-    selection(index.character(from)..index.character(to))
+    from..to
 }
 
 /// A new line below (or above) each caret's line, indented as that line, with the caret on it.
@@ -519,6 +527,11 @@ fn insert_lines(
 fn expand_selection(file: &str, text: &str, chars: Range<usize>) -> Option<Range<usize>> {
     let index = Index::new(text);
     let (start, end) = (index.byte(chars.start), index.byte(chars.end));
+    expand_bytes(Some(file), text, start..end).map(|c| index.character(c.start)..index.character(c.end))
+}
+
+pub(super) fn expand_bytes(file: Option<&str>, text: &str, bytes: Range<usize>) -> Option<Range<usize>> {
+    let (start, end) = (bytes.start, bytes.end);
     let word = |c: char| c.is_alphanumeric() || c == '_';
     let mut candidates = Vec::new();
     let word_start = text[..start]
@@ -535,7 +548,7 @@ fn expand_selection(file: &str, text: &str, chars: Range<usize>) -> Option<Range
     if text[start..end].chars().all(word) {
         candidates.push(word_start..word_end);
     }
-    for (&open, &close) in &highlight::brackets(file, text) {
+    for (open, close) in file.into_iter().flat_map(|file| highlight::brackets(file, text)) {
         if open < close && open < start && end <= close {
             candidates.push(open + 1..close);
         }
@@ -559,7 +572,6 @@ fn expand_selection(file: &str, text: &str, chars: Range<usize>) -> Option<Range
         .into_iter()
         .filter(|c| c.start <= start && end <= c.end && c.len() > end - start)
         .min_by_key(|c| c.len())
-        .map(|c| index.character(c.start)..index.character(c.end))
 }
 
 fn line_edit(
@@ -1097,7 +1109,7 @@ pub fn input(
         // they arrived instead of the key running ahead of the widget's text.
         let last_edit_key = input.events.iter().rposition(|event| {
             matches!(event, Event::Key { key, modifiers, pressed: true, .. }
-                if editable && (modifiers.is_none() && matches!(key, Key::Enter | Key::Tab)
+                if editable && (edit_command(*key, *modifiers).is_some() || modifiers.is_none() && matches!(key, Key::Enter | Key::Tab)
                     || modifiers.matches_exact(Modifiers::SHIFT) && *key == Key::Tab))
         });
         let mut position = 0;
@@ -1155,10 +1167,11 @@ pub fn input(
         if let Event::Key { key, modifiers, .. } = event
             && let Some(command) = edit_command(key, modifiers)
         {
-            let contains = |outer: CCursorRange, inner: CCursorRange| {
-                let (outer, inner) = (range(outer), range(inner));
-                outer.start <= inner.start && inner.end <= outer.end
-            };
+            if !matches!(command, EditCommand::Expand(_))
+                || cursors.expansions.last().is_some_and(|(_, selected)| range(primary) != range(*selected))
+            {
+                cursors.expansions.clear();
+            }
             match command {
                 EditCommand::SelectLine => {
                     primary = select_line(text, primary);
@@ -1187,23 +1200,21 @@ pub fn input(
                     cursors.others = others;
                 }
                 EditCommand::Expand(true) => {
-                    // A selection made some other way since starts a new series.
-                    if cursors.expansions.last().is_some_and(|last| !contains(primary, *last)) {
-                        cursors.expansions.clear();
-                    }
                     if let Some(next) = expand_selection(file, text, range(primary)) {
-                        cursors.expansions.push(primary);
+                        let previous = primary;
                         primary = selection(next);
+                        cursors.expansions.push((previous, primary));
                         cursors.others.clear();
                     }
                 }
                 EditCommand::Expand(false) => match cursors.expansions.pop() {
-                    Some(last) if contains(primary, last) => primary = last,
+                    Some((last, _)) => primary = last,
                     _ => cursors.expansions.clear(),
                 },
             }
             continue;
         }
+        cursors.expansions.clear();
         if let Event::Key { key, modifiers, .. } = event
             && let Some(command) = line_command(key, modifiers)
         {
