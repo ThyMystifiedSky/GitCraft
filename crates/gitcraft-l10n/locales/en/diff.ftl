@@ -266,3 +266,7 @@ diff-more-unicode-characters-in-this-file = More Unicode characters in this file
 diff-invisible-unicode-character-u = Invisible Unicode character U+{ $code }
 diff-unicode-character-u-resembles = Unicode character U+{ $code } resembles { $other }
 diff-unicode-character-u-resembles-u = Unicode character U+{ $code } resembles U+{ $other }
+
+diff-inline-blame = Inline Blame
+diff-inline-blame-paused = Inline blame is paused while this file has unsaved edits.
+diff-inline-blame-stale = Blame no longer matches this file. Refresh the diff to try again.

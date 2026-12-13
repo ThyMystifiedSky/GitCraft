@@ -172,6 +172,7 @@ fn show_file_editor(
             d.find.hit(),
             reveal,
             FileLines {
+                blame: d.inline_blame.lines(revision.0, d.draft.is_some()),
                 jump: file.jump,
                 jump_column: d.go_to.take_cursor().map(|(_, column)| column),
                 folds: Some(&mut d.folds),
@@ -368,6 +369,7 @@ pub(super) fn edit_comparison(
         false,
         FileLines {
             removed,
+            blame: None,
             aligned: aligned.then_some(rows.as_slice()),
             jump: old_jump,
             jump_column: None,
@@ -1237,6 +1239,13 @@ fn editor(
                     Rect::from_min_max(pos2(0.0, row.min_y()), pos2(0.0, row.max_y()))
                 }
                 .translate(out.galley_pos.to_vec2());
+                if line.removed.is_none() && !changed && mutations.get() == 0
+                    && let Some(label) = d.inline_blame.lines(revision.0, had_draft).and_then(|rows| rows.get(line.original))
+                {
+                    let row = out.galley.layout_from_cursor(egui::text::CCursor::new(line.start)).row;
+                    let right = out.galley_pos.x + out.galley.rows[row].rect().right();
+                    super::inline_blame::paint(ui, &painter, label, right, rect.center().y);
+                }
                 if prefs.numbers && (!spacers || line.removed.is_none()) {
                     let number = line.removed.unwrap_or(line.original) + 1;
                     let ink = if line.removed.is_some() {
