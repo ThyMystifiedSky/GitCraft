@@ -280,19 +280,14 @@ pub fn compare(old: &str, new: &str, ignore_ws: bool) -> Comparison {
 }
 
 pub fn compare_worktree(old: &str, new: &str, ignore_ws: bool, normalize_worktree_crlf: bool) -> Comparison {
-    let (old_lines, mut a) = keyed_lines(old, ignore_ws, false);
+    let (old_lines, a) = keyed_lines(old, ignore_ws, false);
     let (new_lines, mut b) = keyed_lines(new, ignore_ws, normalize_worktree_crlf);
     // Only CRLF and LF apart, every line would show as changed: compare without them and say so.
-    const CRLF: &str = "\0crlf";
-    let plain = |key: &str| key.strip_suffix(CRLF).unwrap_or(key).len();
-    let line_endings = (a.len() == b.len()
-        && a != b
-        && a.iter().zip(&b).all(|(x, y)| x[..plain(x)] == y[..plain(y)]))
-    .then(|| [LineBreaks::of(old), LineBreaks::of(new)]);
+    // Compare displayed lines so a NUL in the input cannot be mistaken for a marker.
+    let line_endings = (a != b && old_lines == new_lines && old.ends_with('\n') == new.ends_with('\n'))
+        .then(|| [LineBreaks::of(old), if normalize_worktree_crlf { LineBreaks::Lf } else { LineBreaks::of(new) }]);
     if line_endings.is_some() {
-        for key in a.iter_mut().chain(b.iter_mut()) {
-            key.truncate(plain(key));
-        }
+        b.clone_from(&a);
     }
     let ops = similar::capture_diff_slices_deadline(similar::Algorithm::Myers, &a, &b, Some(std::time::Instant::now() + std::time::Duration::from_secs(2)));
     let mut rows = Vec::new();
@@ -368,6 +363,8 @@ mod tests {
         let edited = compare(crlf, "one\ntwo!\nthree\n", false);
         assert_eq!(edited.line_endings, None, "with a real change, lines show as before");
         assert_eq!((edited.added, edited.removed), (3, 3));
+        assert_eq!(compare("a\0crlf\n", "a\n", false).line_endings, None);
+        assert_eq!(compare_worktree(crlf, crlf, false, true).line_endings, Some([LineBreaks::Crlf, LineBreaks::Lf]));
         assert_eq!(compare(crlf, crlf, false).line_endings, None, "nothing changed");
         assert_eq!(compare("a\r\nb", "a\nb\n", false).line_endings, None, "a final line break added is a change");
         assert_eq!(compare(crlf, lf, true).line_endings, None, "Ignore Whitespace already ignores them");
