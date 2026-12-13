@@ -222,29 +222,23 @@ impl Properties {
 /// its `.editorconfig`; one without matches a file's name in any folder below.
 struct Glob {
     regex: Regex,
-    /// The number range each capture group must fall in, in order.
-    ranges: Vec<(i64, i64)>,
 }
 
 impl Glob {
     fn new(pattern: &str) -> Option<Self> {
+        // Bound unsuccessful searches for delimiters and nested alternatives.
+        if pattern.len() > 1024 { return None; }
         let chars: Vec<char> = pattern.chars().collect();
         let anchored = slash_outside_brackets(&chars);
         let chars = if anchored && chars.first() == Some(&'/') { &chars[1..] } else { &chars[..] };
-        let mut ranges = Vec::new();
-        let body = translate(chars, &mut ranges);
+        let body = translate(chars, 0)?;
         let source = if anchored { format!("^{body}$") } else { format!("^(?:.*/)?{body}$") };
         let regex = regex::RegexBuilder::new(&source).size_limit(1 << 20).build().ok()?;
-        Some(Self { regex, ranges })
+        Some(Self { regex })
     }
 
     fn matches(&self, path: &str) -> bool {
-        let Some(captures) = self.regex.captures(path) else { return false };
-        self.ranges.iter().enumerate().all(|(index, &(low, high))| {
-            captures.get(index + 1).is_none_or(|number| {
-                number.as_str().parse::<i64>().is_ok_and(|number| (low..=high).contains(&number))
-            })
-        })
+        self.regex.is_match(path)
     }
 }
 
@@ -293,6 +287,9 @@ fn brace_end(chars: &[char], start: usize) -> Option<(usize, Vec<usize>)> {
     while index < chars.len() {
         match chars[index] {
             '\\' => index += 1,
+            '[' => {
+                if let Some(end) = bracket_end(chars, index) { index = end; }
+            }
             '{' => depth += 1,
             '}' if depth == 0 => return Some((index, commas)),
             '}' => depth -= 1,
@@ -310,7 +307,23 @@ fn number_range(text: &str) -> Option<(i64, i64)> {
     Some((low.min(high), low.max(high)))
 }
 
-fn translate(chars: &[char], ranges: &mut Vec<(i64, i64)>) -> String {
+// Encode a closed integer range as decimal prefixes plus unrestricted suffixes.
+// This allows the regex engine to match a shorter prefix or another brace choice.
+fn decimal_patterns(mut lo: u64, high: u64, sign: &str, parts: &mut Vec<String>) {
+    while lo <= high {
+        let mut scale = 1;
+        let mut digits = 0;
+        while lo > 0 && lo.is_multiple_of(scale * 10) && scale * 10 <= high - lo + 1 {
+            scale *= 10;
+            digits += 1;
+        }
+        parts.push(format!("{sign}0*{}[0-9]{{{digits}}}", lo / scale));
+        lo += scale;
+    }
+}
+
+fn translate(chars: &[char], depth: usize) -> Option<String> {
+    if depth > 16 { return None; }
     let mut out = String::new();
     let mut index = 0;
     let literal = |out: &mut String, c: char| out.push_str(&regex::escape(c.encode_utf8(&mut [0; 4])));
@@ -367,7 +380,8 @@ fn translate(chars: &[char], ranges: &mut Vec<(i64, i64)>) -> String {
                         if from > index + 1 {
                             out.push('|');
                         }
-                        out.push_str(&translate(&chars[from..comma], ranges));
+                        out.push_str(&translate(&chars[from..comma], depth + 1)?);
+                        if out.len() > 32768 { return None; }
                         from = comma + 1;
                     }
                     out.push(')');
@@ -375,9 +389,18 @@ fn translate(chars: &[char], ranges: &mut Vec<(i64, i64)>) -> String {
                 }
                 Some((end, _)) => {
                     let inner: String = chars[index + 1..end].iter().collect();
-                    if let Some(range) = number_range(&inner) {
-                        ranges.push(range);
-                        out.push_str("([+-]?[0-9]+)");
+                    if let Some((low, high)) = number_range(&inner) {
+                        let mut parts = Vec::new();
+                        if low <= 0 {
+                            decimal_patterns(high.min(0).unsigned_abs(), low.unsigned_abs(), "-", &mut parts);
+                        }
+                        if high >= 0 {
+                            decimal_patterns(low.max(0) as u64, high as u64, "[+]?", &mut parts);
+                        }
+                        out.push_str("(?:");
+                        out.push_str(&parts.join("|"));
+                        out.push(')');
+                        if out.len() > 32768 { return None; }
                     } else {
                         // `{word}` with no choice is the text itself, braces included.
                         out.push_str(&regex::escape(&format!("{{{inner}}}")));
@@ -390,7 +413,7 @@ fn translate(chars: &[char], ranges: &mut Vec<(i64, i64)>) -> String {
         }
         index += 1;
     }
-    out
+    Some(out)
 }
 
 #[cfg(test)]
@@ -416,6 +439,12 @@ mod tests {
         assert!(glob("*.{js,ts}", "a.ts") && glob("*.{js,ts}", "a.js") && !glob("*.{js,ts}", "a.rs"));
         assert!(glob("{Makefile,*.mk}", "sub/Makefile") && glob("{a,{b,c}}.x", "c.x"), "choices nest");
         assert!(glob("file{1..3}.txt", "file2.txt") && !glob("file{1..3}.txt", "file4.txt"));
+        assert!(glob("file{1..3}*.txt", "file12.txt"));
+        assert!(glob("{file{1..3},file*}.txt", "file4.txt"));
+        assert!(glob("{[a,b],c}.txt", "a.txt"));
+        assert!(glob("{-200..201}", "-123") && !glob("{-200..201}", "-201"));
+        assert!(Glob::new(&"[".repeat(1025)).is_none());
+        assert!(Glob::new(&format!("{}a{}", "{a,".repeat(20), "}".repeat(20))).is_none());
         assert!(glob("{single}.txt", "{single}.txt") && !glob("{single}.txt", "single.txt"));
         assert!(glob(r"\*.txt", "*.txt") && !glob(r"\*.txt", "a.txt"), "a backslash takes the next character as it is");
         assert!(glob("a[/]b", "a[/]b"), "a class with / is literal text");

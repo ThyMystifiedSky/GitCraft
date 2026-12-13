@@ -738,7 +738,13 @@ fn prepare_save<'a>(destination: &Path, content: &'a str, format: SaveFormat) ->
     let trim = config.trim_trailing_whitespace.unwrap_or(format.trim_whitespace);
     let final_newline = config.insert_final_newline == Some(true);
     let line_ending = format.line_ending.or(config.end_of_line);
-    (crate::editorconfig::tidy(content, trim, final_newline), SaveFormat { line_ending, ..format })
+    let text = if line_ending.is_some() && content.contains('\r') && (trim || final_newline) {
+        let normalized = content.replace("\r\n", "\n").replace('\r', "\n");
+        std::borrow::Cow::Owned(crate::editorconfig::tidy(&normalized, trim, final_newline).into_owned())
+    } else {
+        crate::editorconfig::tidy(content, trim, final_newline)
+    };
+    (text, SaveFormat { line_ending, ..format })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

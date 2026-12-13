@@ -44,7 +44,7 @@ impl EditorPrefs {
         }
         let width = if self.hard_tabs { config.tab_width.or(config.indent_size) } else { config.indent_size.or(config.tab_width) };
         if let Some(width) = width {
-            self.tab = width.clamp(1, 16);
+            self.tab = width.clamp(1, 64);
         }
         if let Some(ending) = config.end_of_line {
             self.crlf = ending == gitcraft_core::files::LineEnding::Crlf;

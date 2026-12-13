@@ -376,7 +376,9 @@ impl App {
             // The versions already found where a renamed file came from: the diff reuses that.
             let original = versions.original_path.as_deref().unwrap_or(&target.file);
             let lines = (!versions.too_large && !versions.binary).then(|| gitcraft_core::git::file_diff_from(dir, &target.source, &target.file, target.untracked, target.parent.as_deref(), false, original));
-            let editorconfig = Box::new(gitcraft_core::editorconfig::EditorConfig::for_path(&dir.join(&target.file)));
+            let displayed = dir.join(&target.file);
+            let destination = displayed.canonicalize().unwrap_or(displayed);
+            let editorconfig = Box::new(gitcraft_core::editorconfig::EditorConfig::for_path(&destination));
             super::Msg::Diff { tab, key, generation, versions: Box::new(versions), lines, editorconfig }
         });
     }
