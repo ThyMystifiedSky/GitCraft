@@ -322,4 +322,29 @@ diff-search-context = Unchanged Lines
 diff-inline-blame = Inline Blame
 diff-inline-blame-paused = Inline blame is paused while this file has unsaved edits.
 diff-inline-blame-stale = Blame no longer matches this file. Refresh the diff to try again.
+diff-json-compare = Compare JSON Values
+diff-json-title = JSON changes in { $file }
+diff-json-limit = Compare JSON values in files up to 1 MiB per version.
+diff-json-invalid = Both versions must contain valid JSON. Use the text diff to review these changes.
+diff-json-same = The parsed JSON values match. Check the text diff for duplicate keys and differences in number precision.
+diff-json-shortened = ... Open the text diff to review the remaining changes.
+diff-json-result =
+    Each path shows the previous value (-) and new value (+). Arrays use position. Duplicate keys use the last value.
+
+    { $changes }
+diff-external-update = The file changed outside GitCraft or could not be verified. Check the disk version before saving.
+diff-copy-unsaved = Copy Unsaved Text
+diff-reload-working = Reload from Disk
+diff-format-buffer = Format with External Tool
+diff-formatter-error = Formatting failed
+diff-formatter-unchanged = The formatter returned the same text.
+diff-formatter-title = Preview Formatted Text
+diff-formatter-review = Review the formatted text. Applying it changes the draft. Save separately to write the file.
+diff-formatter-apply = Apply to Draft
+diff-formatter-final-newline = final newline present
+diff-formatter-no-final-newline = no final newline
+diff-formatter-endings = LF × { $lf }, CRLF × { $crlf }, { $final_break }
+diff-formatter-endings-before = Current line endings: { $details }
+diff-formatter-endings-after = Formatted line endings: { $details }
+diff-ignore-blank-lines = Ignore Changes to Blank Lines
 diff-character-marks = Highlight Changed Characters Within Words
