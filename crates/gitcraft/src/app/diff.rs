@@ -27,9 +27,11 @@ mod editor_view;
 mod find;
 mod folding;
 mod links;
+mod git_gutter;
 mod hunk_context;
 mod go_to;
 mod minimap;
+mod outline;
 mod inline_blame;
 mod preview_selection;
 mod split_view;
@@ -84,10 +86,12 @@ impl DiffCache {
 pub struct DiffUi {
     pub(super) inline_blame: inline_blame::InlineBlame,
     pub(super) format_preview: Option<u64>,
+    pub(super) git_gutter: git_gutter::GitGutter,
     pub key: String,
     /// The file this view is of, which a save writes to.
     pub target: Option<DiffTarget>,
     pub file_view: bool,
+    pub(super) outline: outline::Outline,
     /// File View of a Markdown file shows it rendered (Preview) instead of its text (Code).
     pub md_preview: bool,
     pub editing: bool,
@@ -108,6 +112,7 @@ pub struct DiffUi {
     pub saving: bool,
     pub find: find::FileFind,
     pub(super) find_original: bool,
+    pub(super) search_changed: Option<bool>,
     pub(super) json_check: Option<(FileRevision, Option<String>)>,
     pub(super) cursors: editing::Cursors,
     pub(super) folds: folding::Folds,
@@ -955,6 +960,12 @@ impl App {
                     (next, prev)
                 }).inner;
                 ui.horizontal_wrapped(|ui| {
+                    if r.diff_ui.file_view && v.is_some_and(|v| !v.binary && !v.too_large)
+                        && ui.selectable_label(r.diff_ui.outline.open, tr!("diff-outline")).clicked()
+                    {
+                        r.diff_ui.outline.open = !r.diff_ui.outline.open;
+                        r.diff_ui.md_preview = false;
+                    }
                     if lockable {
                         let text = match (&lock, &r.side.locks) {
                             (Some(l), _) if l.ours => tr!("diff-lfs-locked-by-you").to_owned(),
@@ -1132,6 +1143,17 @@ impl App {
         let actions = (can_stage || can_unstage || matches!(target.source, DiffSource::Commit(_))) && options.exact() && cache.is_some_and(|c| c.lines_options == options);
         let editing = r.diff_ui.editing && can_edit_locked && !self.update.installing();
         let generation = cache.map_or(0, |entry| entry.generation);
+        // The gutter refers to Git's exact patch, never an unsaved draft or a filtered patch.
+        if (r.diff_ui.file_view || (editing && mode != "hunk") || (mode == "split" && r.diff_ui.split_unsynced)) && r.diff_ui.draft.is_none()
+            && (can_stage || can_unstage) && options.exact() && cache.is_some_and(|c| c.lines_options == options)
+            && let (Some(lines), Some(text)) = (lines, v.new.as_deref())
+            && !lines.first().is_some_and(|l| l.kind == DiffLineKind::Limit)
+        {
+            let mixed = can_stage && r.view.as_ref().is_some_and(|view| view.data.status.staged.iter().any(|entry| entry.path == target.file));
+            r.diff_ui.git_gutter.prepare(ui, generation, options, &r.path, target, mixed, lines, text);
+        } else {
+            r.diff_ui.git_gutter = Default::default();
+        }
         if r.diff_ui.file_view && r.diff_ui.md_preview && !editing && r.diff_ui.draft.is_none() && is_markdown(&target.file) {
             let text = v.new.as_deref().or(v.old.as_deref()).unwrap_or("");
             egui::ScrollArea::vertical().id_salt(("md_preview", &key)).auto_shrink([false, false]).show(ui, |ui| {
@@ -1152,9 +1174,19 @@ impl App {
         }
         if r.diff_ui.file_view {
             let prefs = self.file_editor_prefs(ui.ctx(), cache);
-            let file = FileEditor { file: &target.file, base: v.new.as_deref().or(v.old.as_deref()).unwrap_or(""),
-                generation, wrap, dark, prefs: &prefs, editable: editing, changed: &[], removed: &[], old_runs: &[], jump: None, scroll: None, spacers: false };
+            let base = v.new.as_deref().or(v.old.as_deref()).unwrap_or("");
+            let revision = (generation, r.diff_ui.draft.as_ref().map(|_| r.diff_ui.edits));
+            let jump = r.diff_ui.outline.show(ui, &target.file, r.diff_ui.draft.as_deref().unwrap_or(base), revision);
+            if let Some(line) = jump {
+                r.diff_ui.go_to.reveal(line);
+                r.diff_ui.folds.reveal(line);
+            }
+            let file = FileEditor { file: &target.file, base,
+                generation, wrap, dark, prefs: &prefs, editable: editing, changed: &[], removed: &[], old_runs: &[], jump, scroll: None, spacers: false };
             file_editor(ui, &mut r.diff_ui, file);
+            if let Some(lines) = lines && r.diff_ui.draft.is_none() {
+                r.diff_ui.git_gutter.dispatch(tab, target, lines, later);
+            }
             return;
         }
         if mode != "hunk" {
@@ -1194,17 +1226,26 @@ impl App {
                 let file = FileEditor { file: &target.file, base: v.new.as_deref().unwrap_or(""),
                     generation, wrap, dark, prefs: &prefs, editable: editing, changed: &[], removed: &[], old_runs: &[], jump: None, scroll: None, spacers: false };
                 let previous = cache.comparison.as_ref().map(|(_, cmp)| cmp);
-                return edit_comparison(ui, comparison_id, mode, v.old.as_deref().unwrap_or(""), comparison, previous, hl, cache.unicode.as_ref(), file, &mut r.diff_ui, (next, prev));
+                edit_comparison(ui, comparison_id, mode, v.old.as_deref().unwrap_or(""), comparison, previous, hl, cache.unicode.as_ref(), file, &mut r.diff_ui, (next, prev));
+                if let Some(lines) = lines && r.diff_ui.draft.is_none() {
+                    r.diff_ui.git_gutter.dispatch(tab, target, lines, later);
+                }
+                return;
             }
             if let Some(comparison) = comparison {
                 let prefs = self.file_editor_prefs(ui.ctx(), Some(cache));
                 if r.diff_ui.find.open && v.old.is_some() && v.new.is_some() {
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         ui.add_space(8.0);
-                        let previous = r.diff_ui.find_original;
+                        let previous = (r.diff_ui.find_original,r.diff_ui.search_changed);
                         ui.selectable_value(&mut r.diff_ui.find_original, false, tr!("diff-find-in-modified"));
                         ui.selectable_value(&mut r.diff_ui.find_original, true, tr!("diff-find-in-original"));
-                        if previous != r.diff_ui.find_original {
+                        ui.separator();
+                        ui.selectable_value(&mut r.diff_ui.search_changed,None,tr!("diff-search-every-line"));
+                        let changed = if r.diff_ui.find_original {tr!("diff-search-deletions")} else {tr!("diff-search-additions")};
+                        ui.selectable_value(&mut r.diff_ui.search_changed,Some(true),changed);
+                        ui.selectable_value(&mut r.diff_ui.search_changed,Some(false),tr!("diff-search-context"));
+                        if previous != (r.diff_ui.find_original,r.diff_ui.search_changed) {
                             r.diff_ui.find.source_changed();
                         }
                     });
@@ -1213,7 +1254,9 @@ impl App {
                 let original = v.new.is_none() || r.diff_ui.find_original && v.old.is_some();
                 let shown = r.diff_ui.draft.as_deref().or(v.new.as_deref()).unwrap_or("");
                 let text = if original { v.old.as_deref().unwrap_or("") } else { shown };
-                let reveal = r.diff_ui.find.bar(ui, text, (generation, draft_revision.map(|(_, edits)| edits)));
+                let filter = r.diff_ui.search_changed.filter(|_|v.old.is_some() && v.new.is_some()).map(|wanted|
+                    (comparison.split_index.changed[usize::from(!original)].as_slice(),wanted));
+                let reveal = r.diff_ui.find.filtered_bar(ui, text, (generation, draft_revision.map(|(_, edits)| edits)), filter, matching);
                 let search = r.diff_ui.find.hit().map(|hit| ComparisonSearch { hit, original, reveal });
                 let input = ComparisonSource {
                     texts: [v.old.as_deref().unwrap_or(""), shown],
@@ -2862,6 +2905,7 @@ struct FileLines<'a> {
     blame: Option<&'a [Arc<str>]>,
     added: &'a [bool],
     report: Option<&'a Arc<unicode_highlight::Report>>,
+    git: Option<&'a mut git_gutter::GitGutter>,
     removed: &'a [bool],
     aligned: Option<&'a [Option<usize>]>,
     jump: Option<usize>,
@@ -2918,12 +2962,13 @@ fn cached_file_lines(ui: &Ui, id: egui::Id, revision: FileRevision, text: &str) 
 }
 
 #[allow(clippy::too_many_arguments)]
-fn file_lines(ui: &mut Ui, file: &str, text: &str, wrap: bool, dark: bool, prefs: &EditorPrefs, editor: u64, revision: FileRevision, hit: Option<&find::Match>, reveal: bool, view: FileLines<'_>) -> split_view::Pane {
+fn file_lines(ui: &mut Ui, file: &str, text: &str, wrap: bool, dark: bool, prefs: &EditorPrefs, editor: u64, revision: FileRevision, hit: Option<&find::Match>, reveal: bool, mut view: FileLines<'_>) -> split_view::Pane {
     let c = p();
     let compose_emoji = super::fonts::use_emoji_font(ui.ctx());
     let font = &prefs.font;
     let height = view.row_height.unwrap_or_else(|| editor_line_height(font));
-    let gutter = if prefs.numbers { GUTTER } else if view.folds.as_deref().is_some_and(folding::Folds::any) { 18.0 } else { 0.0 };
+    let git_width = view.git.as_deref().map_or(0.0, git_gutter::GitGutter::width);
+    let gutter = git_width + if prefs.numbers { GUTTER } else if view.folds.as_deref().is_some_and(folding::Folds::any) { 18.0 } else { 0.0 };
     let id = ui.scope_id().with(("file_hl", file, editor));
     type CachedSyntax = Arc<Mutex<ParseCache<FileHighlightKey, Vec<Runs>>>>;
     let parsed = ui.data_mut(|data| {
@@ -3060,8 +3105,11 @@ fn file_lines(ui: &mut Ui, file: &str, text: &str, wrap: bool, dark: bool, prefs
             if prefs.numbers {
                 ui.painter().text(pos2(origin.x + gutter - 8.0, y + height / 2.0), Align2::RIGHT_CENTER, (i + 1).to_string(), font.clone(), c.white(0.33));
             }
+            if let Some(git) = view.git.as_deref_mut() {
+                git.paint(ui, id, i, pos2(origin.x, y), height);
+            }
             if let Some(folds) = view.folds.as_deref() && folds.foldable(i) {
-                let rect = Rect::from_min_size(pos2(origin.x, y), vec2(16.0, height));
+                let rect = Rect::from_min_size(pos2(origin.x + git_width, y), vec2(16.0, height));
                 let response = ui.interact(rect, id.with(("fold_line", i)), Sense::click());
                 let collapsed = folds.collapsed(i);
                 let action = if collapsed { "unfold" } else { "fold" };
