@@ -85,7 +85,7 @@ mod tests {
     }
     #[test]
     fn shortened_report_includes_the_notice_in_its_budget() {
-        let input = serde_json::to_string(&"?".repeat(40000)).unwrap();
+        let input = serde_json::to_string(&"\u{e9}".repeat(40000)).unwrap();
         let report = compare(&input, "null");
         assert!(report.len() <= MAX_OUTPUT);
         assert!(report.ends_with(tr!("diff-json-shortened")));
