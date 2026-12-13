@@ -1,0 +1,1 @@
+Turn on **Trim Trailing Whitespace on Save** in Preferences > Editor to remove spaces and tabs at the ends of lines when you save a file in the editor. Markdown files keep theirs, since two spaces there end a line.
