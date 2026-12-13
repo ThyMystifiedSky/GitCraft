@@ -53,6 +53,17 @@ diff-line-endings = Line endings
 diff-keep-normal-save-behavior = Keep normal save behavior
 diff-convert-all-to-lf = Convert all to LF
 diff-convert-all-to-crlf = Convert all to CRLF
+# $old and $new are crlf, lf or mixed: the line breaks before and after.
+diff-only-the-line-endings-changed =
+    Only the line endings changed, from { $old ->
+        [crlf] CRLF
+        [lf] LF
+       *[mixed] mixed CRLF and LF
+    } to { $new ->
+        [crlf] CRLF
+        [lf] LF
+       *[mixed] mixed CRLF and LF
+    }. Every line is shown as unchanged.
 diff-preview = Preview
 diff-review-file-format = Review file format
 diff-file-format-preview-unavailable = File format preview unavailable
@@ -153,6 +164,18 @@ diff-find-in-original = Find in Original
 diff-comparing = Comparing…
 diff-loading-diff = Loading diff…
 diff-no-text-changes-to-show = No text changes to show.
+# A button in a hunk's header of the Hunk view. $count is how many more lines it shows.
+diff-show-unchanged-lines-above =
+    { $count ->
+        [one] Show 1 more unchanged line above
+       *[other] Show { $count } more unchanged lines above
+    }
+# A button after the last hunk of the Hunk view. $count is how many more lines it shows.
+diff-show-unchanged-lines-below =
+    { $count ->
+        [one] Show 1 more unchanged line
+       *[other] Show { $count } more unchanged lines
+    }
 diff-stage-hunk = Stage Hunk
 diff-stage-lines =
     { $count ->
@@ -225,6 +248,8 @@ diff-could-not-preview-this-image = Could not preview this image
 ## editor_view.rs
 
 diff-json-syntax-error = JSON syntax error. { $error }
+# A switch in the Split view: both sides scroll together while it is on.
+diff-synchronize-scrolling = Synchronize Scrolling
 diff-resize-comparison-panes = Resize comparison panes
 diff-original = Original
 diff-modified = Modified
