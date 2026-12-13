@@ -865,6 +865,7 @@ impl App {
                 ui.set_min_width(ui.available_width());
                 ui.spacing_mut().item_spacing = vec2(5.0, 4.0);
                 let show_diff_controls = !r.diff_ui.file_view;
+                let show_collapse = show_diff_controls && !r.diff_ui.editing && mode != "hunk" && !(mode == "split" && r.diff_ui.split_unsynced);
                 let (next, prev) = ui.horizontal_wrapped(|ui| {
                     let tip = |id: &str, plain: &str, shortcut: fn(&str) -> String| match self.keys_of(id) {
                         Some(keys) => shortcut(&super::keys::label(&keys)),
@@ -888,7 +889,7 @@ impl App {
                                 later.push(Box::new(move |app| app.settings.set("wordWrap", !wrap)));
                                 ui.close();
                             }
-                            if show_diff_controls && requested_mode != "hunk" && ui.selectable_label(collapse, tr!("diff-collapse-unchanged-lines")).clicked() {
+                            if show_collapse && ui.selectable_label(collapse, tr!("diff-collapse-unchanged-lines")).clicked() {
                                 later.push(Box::new(move |app| app.settings.set("diffCollapseUnchanged", !collapse)));
                                 ui.close();
                             }
@@ -911,7 +912,7 @@ impl App {
                         if toggle(ui, Icon::WrapText, tr!("diff-word-wrap"), wrap) {
                             later.push(Box::new(move |app| app.settings.set("wordWrap", !wrap)));
                         }
-                        if show_diff_controls && requested_mode != "hunk" && toggle(ui, Icon::FoldVertical, tr!("diff-collapse-unchanged-lines"), collapse) {
+                        if show_collapse && toggle(ui, Icon::FoldVertical, tr!("diff-collapse-unchanged-lines"), collapse) {
                             later.push(Box::new(move |app| app.settings.set("diffCollapseUnchanged", !collapse)));
                         }
                         if show_diff_controls {
