@@ -285,15 +285,20 @@ pub fn moved_lines(old: &[impl AsRef<str>], removed: &[bool], new: &[impl AsRef<
             }
         }
     }
+    // A failed candidate can still have a suffix matching a different location. Bound
+    // comparisons per source so repeated punctuation cannot cause quadratic scans.
+    let mut budget = old.len().saturating_add(new.len()).saturating_mul(MOVED_CANDIDATES);
     let mut taken = vec![false; new.len()];
     let mut moves = Vec::new();
     let mut i = 0;
-    while i < old.len() {
+    while i < old.len() && budget > 0 {
         let Some(starts) = removed[i].then(|| places.get(old[i].as_ref())).flatten() else {
             i += 1;
             continue;
         };
-        let length = |j: usize| (0..).take_while(|&k| {
+        let mut length = |j: usize| (0..).take_while(|&k| {
+            if budget == 0 { return false; }
+            budget -= 1;
             i + k < old.len() && j + k < new.len() && removed[i + k] && added[j + k] && !taken[j + k] && old[i + k].as_ref() == new[j + k].as_ref()
         }).count();
         let best = starts.iter().map(|&j| (length(j), j)).max_by_key(|&(len, j)| (len, std::cmp::Reverse(j)));
@@ -302,11 +307,9 @@ pub fn moved_lines(old: &[impl AsRef<str>], removed: &[bool], new: &[impl AsRef<
             if alnum >= MOVED_MIN_ALNUM {
                 taken[j..j + len].iter_mut().for_each(|taken| *taken = true);
                 moves.push(Move { old: i, new: j, len });
+                i += len;
+                continue;
             }
-            // A run too short in text has shorter tails too: skip it whole, so a long run of
-            // `}` lines costs one pass rather than one for each line.
-            i += len;
-            continue;
         }
         i += 1;
     }
@@ -319,7 +322,7 @@ pub fn moved_diff_lines(lines: &[DiffLine]) -> Moves {
     // Each side's changed lines in order, with a gap marker wherever the numbers jump.
     let side = |kind: DiffLineKind, number: fn(&DiffLine) -> Option<usize>| {
         let (mut texts, mut changed, mut numbers) = (Vec::new(), Vec::new(), Vec::new());
-        for line in lines.iter().filter(|line| line.kind == kind) {
+        for (index, line) in lines.iter().enumerate().filter(|(_, line)| line.kind == kind) {
             let Some(n) = number(line) else { continue };
             if numbers.last().is_some_and(|last: &Option<usize>| *last != Some(n - 1)) {
                 texts.push("");
@@ -327,7 +330,8 @@ pub fn moved_diff_lines(lines: &[DiffLine]) -> Moves {
                 numbers.push(None);
             }
             texts.push(line.text.as_str());
-            changed.push(true);
+            // An unterminated last line cannot have moved to an interior line verbatim.
+            changed.push(!lines.get(index + 1).is_some_and(|next| next.kind == DiffLineKind::Meta && next.text.starts_with('\\')));
             numbers.push(Some(n));
         }
         (texts, changed, numbers)
@@ -492,7 +496,12 @@ mod tests {
         // One added copy goes to one removed copy.
         let moves = moved_lines(&[long, "x", long], &[true, true, true], &[long], &[true]);
         assert_eq!(moves.len(), 1);
-        // A long run of short lines is passed over once, not once for each line.
+        let old = ["x", "y", long];
+        let new = ["x", "y", "other", "y", long];
+        assert_eq!(moved_lines(&old, &[true; 3], &new, &[true; 5])[0], Move { old: 1, new: 3, len: 2 });
+        let patch = format!("@@ -1 +1 @@\n-{long}\n\\ No newline at end of file\n+{long}\n");
+        assert!(moved_diff_lines(&gitcraft_core::git::parse_diff(&patch)).of_old(0).is_none());
+        // Repeated punctuation has bounded work.
         let braces = vec!["}"; 50_000];
         let changed = vec![true; 50_000];
         let started = std::time::Instant::now();

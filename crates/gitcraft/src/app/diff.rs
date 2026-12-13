@@ -1191,6 +1191,7 @@ impl App {
                         let mut job = highlight::job(&l.text, hl.and_then(|h| h.get(&(hi, li))), base, font.clone(), &marks);
                         layout_hunk_line(&mut job, wrap_width, compose_emoji);
                         let g = ui.painter().layout_job(job);
+                        let text_right = row.left() + GUTTER * 2.0 + 24.0 + g.size().x;
                         let text_top = if wrap { row.top() } else { row.center().y - g.size().y / 2.0 };
                         painter.with_clip_rect(row.intersect(ui.clip_rect())).galley(
                             pos2(row.left() + GUTTER * 2.0 + 20.0, text_top), g, c.fg,
@@ -1208,6 +1209,15 @@ impl App {
                             let galley = painter.layout_no_wrap(label.to_string(), FontId::proportional(11.5), c.link);
                             let right = row.right().min(ui.clip_rect().right()) - 6.0;
                             let pill = Rect::from_min_size(pos2(right - galley.size().x - 10.0, row.top() + (LINE - galley.size().y - 4.0) / 2.0), galley.size() + vec2(10.0, 4.0));
+                            if pill.left() < text_right {
+                                let marker = Rect::from_min_size(row.min, vec2(GUTTER * 2.0, LINE));
+                                let marker = marker.translate(vec2(if old { GUTTER } else { 0.0 }, 0.0));
+                                let marker = Rect::from_min_size(marker.min, vec2(GUTTER, LINE));
+                                let response = ui.interact(marker, ui.scope_id().with(("moved", hi, li)), Sense::click()).on_hover_text(label);
+                                icons::paint(ui, Rect::from_center_size(marker.center(), Vec2::splat(14.0)), if line.1 < (if old { moved.old } else { moved.new }) + 1 { Icon::ArrowUp } else { Icon::ArrowDown }, 14.0, c.link);
+                                if response.clicked() { go_to = Some(line); }
+                                continue;
+                            }
                             let response = ui.interact(pill, ui.scope_id().with(("moved", hi, li)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
                             painter.rect_filled(pill, CornerRadius::same(4), if response.hovered() { c.panel2 } else { c.panel });
                             painter.galley(pill.min + vec2(5.0, 2.0), galley, c.link);
@@ -1701,6 +1711,14 @@ pub(super) fn compare_view(ui: &mut Ui, id: egui::Id, revision: (u64, bool), dra
                 let galley = painter.layout_no_wrap(label.to_string(), FontId::proportional(11.5), c.link);
                 let right = rect.right().min(ui.clip_rect().right()) - 6.0;
                 let pill = Rect::from_min_size(pos2(right - galley.size().x - 10.0, rect.top() + (height - galley.size().y - 4.0) / 2.0), galley.size() + vec2(10.0, 4.0));
+                if pill.left() < pos.x + g.size().x + 4.0 {
+                    // Use the gutter as a jump target when the label would hide text or a Unicode mark.
+                    let marker = Rect::from_min_size(rect.min, vec2(gutter.max(8.0), height));
+                    let response = ui.interact(marker, id.with(("moved", old, i)), Sense::click()).on_hover_text(label);
+                    if response.clicked() { go_to = Some((!old, line)); }
+                    ui.painter().vline(marker.left() + 2.0, marker.y_range(), Stroke::new(3.0, c.link));
+                    return;
+                }
                 let response = ui.interact(pill, id.with(("moved", old, i)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
                 painter.rect_filled(pill, CornerRadius::same(4), if response.hovered() { c.panel2 } else { c.panel });
                 painter.galley(pill.min + vec2(5.0, 2.0), galley, c.link);
@@ -1944,7 +1962,7 @@ fn headless_moved_blocks_are_labelled_and_jump_to_their_other_place() {
         let mut jump = None;
         let mut run = |events| {
             let mut out = ctx.run_ui(
-                RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(900.0, 460.0))), events, ..Default::default() },
+                RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1400.0, 460.0))), events, ..Default::default() },
                 |ui| compare_view(ui, id.with(split), (1, false), None, &cmp, &prefs, split, false, &(true, Vec::new(), Vec::new()), ComparisonSource { texts: [&old, &new], unicode: None }, false, false, &mut jump, None),
             );
             out.textures_delta.clear();
