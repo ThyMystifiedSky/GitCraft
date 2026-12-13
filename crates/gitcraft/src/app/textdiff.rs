@@ -254,7 +254,7 @@ impl Matching {
 fn whitespace_key(line: &str, whitespace: Whitespace) -> Cow<'_, str> {
     let space = |c: char| matches!(c, ' ' | '\t' | '\r' | '\n');
     match whitespace {
-        Whitespace::Exact => Cow::Borrowed(line),
+        Whitespace::Exact | Whitespace::BlankLines => Cow::Borrowed(line),
         Whitespace::LineEnd => Cow::Borrowed(line.trim_end_matches(space)),
         // A run of whitespace counts as one space, and whitespace at the end as none.
         Whitespace::Amount => {
@@ -288,7 +288,7 @@ fn keyed_lines(text: &str, whitespace: Whitespace, normalize_crlf: bool) -> (Vec
         let key = whitespace_key(line, whitespace);
         // Exact comparison also tells CRLF from LF line breaks (the shown text has neither); a
         // CR is whitespace at the end of the line to the other options, as it is to Git.
-        let crlf = ended && raw.ends_with("\r\n") && whitespace == Whitespace::Exact && !normalize_crlf;
+        let crlf = ended && raw.ends_with("\r\n") && matches!(whitespace, Whitespace::Exact | Whitespace::BlankLines) && !normalize_crlf;
         keys.push(if !ended { format!("{key}\0no newline") } else if crlf { format!("{key}\0crlf") } else { key.into_owned() });
         shown.push(line.to_owned());
     }
@@ -312,6 +312,21 @@ pub fn compare_worktree(old: &str, new: &str, matching: Matching, normalize_work
     let (mut added, mut removed) = (0, 0);
     for op in ops {
         use similar::DiffOp;
+        // Mirror Git's -I grouping. Keep source row numbers intact for selections, search
+        // and synchronized scrolling even when one side has extra blank lines.
+        if matching.whitespace == Whitespace::BlankLines && !matches!(op, DiffOp::Equal { .. }) {
+            let left = op.old_range();
+            let right = op.new_range();
+            if old_lines[left.clone()].iter().chain(&new_lines[right.clone()]).all(|line| line.bytes().all(|b| b.is_ascii_whitespace())) {
+                for i in 0..left.len().max(right.len()) {
+                    let old = (i < left.len()).then_some(left.start+i);
+                    let new = (i < right.len()).then_some(right.start+i);
+                    rows.push(Row { kind: RowKind::Same, old, new, pair: None });
+                    split.push(SplitRow { left: old, right: new, changed:false });
+                }
+                continue;
+            }
+        }
         match op {
             DiffOp::Equal { old_index, new_index, len } => {
                 for k in 0..len {
@@ -455,4 +470,17 @@ mod tests {
         assert_eq!(same.added + same.removed, 0);
         assert_eq!(same.old, ["a", "b"]);
     }
+}
+
+#[test]
+fn blank_only_edits_keep_source_numbers_and_do_not_hide_content() {
+    let options = DiffOptions { whitespace:Whitespace::BlankLines, ..Default::default() };
+    assert!(!options.exact());
+    let cmp = compare_worktree("a\nb\n  c\n", "a\n \t\nb\n c\n", Matching::of(&options), false);
+    assert_eq!((cmp.added,cmp.removed),(1,1));
+    assert_eq!(cmp.split_index.lines[1].row(2),Some(2));
+    assert!(!cmp.split[1].changed);
+    let reverse = compare_worktree("x\n \ny\n","x\ny\n",Matching::of(&options),false);
+    assert!(reverse.changes.is_empty() && reverse.split_changes.is_empty());
+    assert_eq!(reverse.split_index.lines[0].row(2),Some(2));
 }

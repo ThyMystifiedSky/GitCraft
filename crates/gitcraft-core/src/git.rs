@@ -1277,6 +1277,8 @@ pub enum Whitespace {
     LineEnd,
     /// Changes in the amount of whitespace, such as indentation (`--ignore-space-change`).
     Amount,
+    /// Ignore change groups made entirely of whitespace-only lines.
+    BlankLines,
     /// Every whitespace difference (`--ignore-all-space`).
     All,
 }
@@ -1334,6 +1336,7 @@ impl DiffOptions {
         let mut args = vec![format!("-U{context}"), format!("--inter-hunk-context={}", crate::metrics::DIFF_INTERHUNK_LINES)];
         match self.whitespace {
             Whitespace::Exact => {}
+            Whitespace::BlankLines => args.push("--ignore-matching-lines=^[[:space:]]*$".into()),
             Whitespace::LineEnd => args.push("--ignore-space-at-eol".into()),
             Whitespace::Amount => args.push("--ignore-space-change".into()),
             Whitespace::All => args.push("--ignore-all-space".into()),
