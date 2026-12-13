@@ -230,3 +230,8 @@ diff-more-unicode-characters-in-this-file = More Unicode characters in this file
 diff-invisible-unicode-character-u = Invisible Unicode character U+{ $code }
 diff-unicode-character-u-resembles = Unicode character U+{ $code } resembles { $other }
 diff-unicode-character-u-resembles-u = Unicode character U+{ $code } resembles U+{ $other }
+
+diff-search-every-line = All Lines
+diff-search-deletions = Removed Lines
+diff-search-additions = Added Lines
+diff-search-context = Unchanged Lines
