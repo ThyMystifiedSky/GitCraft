@@ -377,6 +377,8 @@ pub(super) fn edit_comparison(
             right.width().to_bits(),
             ui.pixels_per_point().to_bits(),
         ],
+        // Synchronizing again lines the follower up with the pane in front at once.
+        d.split_unsynced,
     ));
     let preferred = usize::from(old_jump.is_some() || !ui.rect_contains_pointer(left));
     let map = |from: usize, to: usize, y: f32| {
@@ -395,7 +397,11 @@ pub(super) fn edit_comparison(
             },
         )
     };
-    if sync.update(panes, layout, preferred, map) {
+    // Unsynchronized, each pane keeps its own place (the follower is mapped to where it is);
+    // jumps to a change and ruler clicks still move both.
+    let unsynced = d.split_unsynced;
+    let follow = |from: usize, to: usize, y: f32| if unsynced { panes[to].scroll.top } else { map(from, to, y) };
+    if sync.update(panes, layout, preferred, follow) {
         ui.ctx().request_repaint();
     }
     if let Some(cmp) = comparison {
@@ -1780,11 +1786,18 @@ mod editor_tests {
     #[test]
     fn headless_large_split_scrolls_both_ways_with_wrapping_and_ruler_navigation() {
         for wrap in [false, true] {
-            check_large_split_scroll(wrap);
+            check_large_split_scroll(wrap, false);
         }
     }
 
-    fn check_large_split_scroll(wrap: bool) {
+    #[test]
+    fn headless_unsynchronized_split_panes_scroll_on_their_own_until_synchronized_again() {
+        check_large_split_scroll(false, true);
+    }
+
+    /// With `unsynced_check`, the old pane scrolls alone while synchronized scrolling is off,
+    /// and the new pane catches up once it is on again.
+    fn check_large_split_scroll(wrap: bool, unsynced_check: bool) {
         use super::{Sync, edit_comparison, pos2, vec2};
         use egui::{Event, Key, Modifiers, PointerButton, RawInput};
         let ctx = egui::Context::default();
@@ -1796,10 +1809,11 @@ mod editor_tests {
         let base = format!("{heading}{}{common}", "// added line\n".repeat(5));
         assert!(base.len() > super::VIRTUAL_PREVIEW_THRESHOLD);
         let comparison = crate::app::textdiff::compare(&old, &base, false);
-        let mut draft = DiffUi {
+        let draft = std::cell::RefCell::new(DiffUi {
             editor: 82,
+            split_unsynced: unsynced_check,
             ..Default::default()
-        };
+        });
         let id = egui::Id::unique("large_split");
         let prefs = EditorPrefs {
             font: egui::FontId::monospace(12.0),
@@ -1846,7 +1860,7 @@ mod editor_tests {
                             scroll: None,
                             spacers: false,
                         },
-                        &mut draft,
+                        &mut draft.borrow_mut(),
                         (false, false),
                     );
                 },
@@ -1878,16 +1892,25 @@ mod editor_tests {
         };
         run(wheel(115.0, -2300.0));
         let after_old = settle(&mut run);
-        assert!(
+        if unsynced_check {
+            assert!(after_old[0] > 900.0 && after_old[1] == 0.0, "only the old pane scrolls: {after_old:?}");
+            draft.borrow_mut().split_unsynced = false;
+            let synchronized = settle(&mut run);
+            assert!(synchronized[0] == after_old[0] && synchronized[1] > 400.0, "the new pane catches up: {synchronized:?}");
+        }
+        assert!(unsynced_check ||
             after_old[0] > 900.0 && after_old[1] > 400.0,
             "old to new: {after_old:?}"
         );
-        if !wrap {
+        if !wrap && !unsynced_check {
             let expected = 43.0 * super::editor_line_height(&prefs.font);
             assert!(
                 (after_old[0] - after_old[1] - expected).abs() < 5.0,
                 "{after_old:?}"
             );
+        }
+        if unsynced_check {
+            return;
         }
         run(wheel(570.0, -1100.0));
         let after_new = settle(&mut run);
@@ -1937,7 +1960,7 @@ mod editor_tests {
         }]);
         assert_eq!(run(vec![]), [0.0; 2]);
         assert!(
-            draft.draft.is_none(),
+            draft.borrow().draft.is_none(),
             "navigation never edits the working text"
         );
     }

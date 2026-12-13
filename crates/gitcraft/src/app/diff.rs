@@ -93,6 +93,8 @@ pub struct DiffUi {
     pub(super) editor_positions: Option<Arc<folding::Positions>>,
     pub(super) editor_cache: editor_view::EditorCache,
     pub(super) comparison_change: Option<usize>,
+    /// The Split view's panes scroll on their own, while this file is open.
+    pub(super) split_unsynced: bool,
     /// Counts edits in the editor, so a save or a comparison knows which text it was of.
     pub edits: u64,
     /// This view of the file (a run-wide id): a save or comparison from a view closed since
@@ -761,6 +763,10 @@ impl App {
                                         ui.close();
                                     }
                                 }
+                                if mode == "split" && ui.selectable_label(!r.diff_ui.split_unsynced, tr!("diff-synchronize-scrolling")).clicked() {
+                                    r.diff_ui.split_unsynced = !r.diff_ui.split_unsynced;
+                                    ui.close();
+                                }
                             }
                         });
                     } else {
@@ -775,6 +781,9 @@ impl App {
                                 if toggle(ui, icon, label, requested_mode == mode) {
                                     later.push(Box::new(move |app| app.settings.set("diffMode", mode)));
                                 }
+                            }
+                            if mode == "split" && toggle(ui, Icon::Lock, tr!("diff-synchronize-scrolling"), !r.diff_ui.split_unsynced) {
+                                r.diff_ui.split_unsynced = !r.diff_ui.split_unsynced;
                             }
                         }
                     }
@@ -988,10 +997,11 @@ impl App {
             let empty = (dark, Vec::new(), Vec::new());
             let hl = cache.hl.as_ref().filter(|h| h.0 == dark).unwrap_or(&empty);
             let comparison_id = ui.scope_id().with(("cmp", &key));
-            if editing {
+            // Panes that scroll on their own are the editor's two panes, read-only unless editing.
+            if editing || mode == "split" && r.diff_ui.split_unsynced {
                 let prefs = self.editor_prefs(ui.ctx());
                 let file = FileEditor { file: &target.file, base: v.new.as_deref().unwrap_or(""),
-                    generation, wrap, dark, prefs: &prefs, editable: true, changed: &[], removed: &[], old_runs: &[], jump: None, scroll: None, spacers: false };
+                    generation, wrap, dark, prefs: &prefs, editable: editing, changed: &[], removed: &[], old_runs: &[], jump: None, scroll: None, spacers: false };
                 let previous = cache.comparison.as_ref().map(|(_, cmp)| cmp);
                 return edit_comparison(ui, comparison_id, mode, v.old.as_deref().unwrap_or(""), comparison, previous, hl, cache.unicode.as_ref().map(|reports| reports[0].as_ref()), file, &mut r.diff_ui, (next, prev));
             }
