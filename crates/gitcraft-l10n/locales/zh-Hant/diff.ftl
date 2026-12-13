@@ -39,6 +39,17 @@ diff-line-endings = 換行字元
 diff-keep-normal-save-behavior = 保持一般儲存方式
 diff-convert-all-to-lf = 全部轉換為 LF
 diff-convert-all-to-crlf = 全部轉換為 CRLF
+# $old and $new are crlf, lf or mixed: the line breaks before and after.
+diff-only-the-line-endings-changed =
+    僅換行字元有所變更，從 { $old ->
+        [crlf] CRLF
+        [lf] LF
+       *[mixed] CRLF 與 LF 混合
+    } 變為 { $new ->
+        [crlf] CRLF
+        [lf] LF
+       *[mixed] CRLF 與 LF 混合
+    }。所有行皆顯示為未變更。
 diff-preview = 預覽
 diff-review-file-format = 審閱檔案格式
 diff-file-format-preview-unavailable = 檔案格式預覽不可用
@@ -70,6 +81,8 @@ diff-stage-file = 暫存檔案
 diff-binary = 二進位
 diff-previous-change = 上一處更改
 diff-next-change = 下一處更改
+diff-previous-change-shortcut = 上一處更改（{ $shortcut }）
+diff-next-change-shortcut = 下一處更改（{ $shortcut }）
 diff-diff-view = 差異檢視
 diff-file-view = 檔案檢視
 diff-hunk-view = 程式碼區塊檢視
@@ -121,6 +134,8 @@ diff-find-in-original = 在原始版本中查詢
 diff-comparing = 正在比較…
 diff-loading-diff = 正在載入差異…
 diff-no-text-changes-to-show = 沒有可顯示的文字更改。
+diff-show-unchanged-lines-above = 在上方多顯示 { $count } 行未變更的內容
+diff-show-unchanged-lines-below = 多顯示 { $count } 行未變更的內容
 diff-stage-hunk = 暫存程式碼區塊
 diff-stage-lines = 暫存 { $count } 行
 diff-discard-hunk = 丟棄程式碼區塊
@@ -129,6 +144,11 @@ diff-stash-hunk = 貯藏程式碼區塊
 diff-stash-selected-lines = 貯藏所選行
 diff-unstage-hunk = 取消暫存程式碼區塊
 diff-unstage-lines = 取消暫存 { $count } 行
+diff-stash-lines = 貯藏 { $count } 行
+diff-select-all-changes-in-hunk = 選取此程式碼區塊中的所有變更
+diff-clear-line-selection = 清除行選取
+diff-copy-lines = 複製 { $count } 行
+diff-copy-hunk = 複製程式碼區塊
 diff-revert-hunk-in-working-tree = 在工作樹中還原始碼塊
 diff-revert-lines-in-working-tree = 在工作樹中還原 { $count } 行
 diff-apply-the-inverse-of-this-hunk = 將此程式碼區塊的反向更改套用到工作目錄
@@ -157,6 +177,7 @@ diff-loading-image = 正在載入影像…
 diff-could-not-preview-this-image = 無法預覽此影像
 
 diff-json-syntax-error = JSON 語法錯誤。{ $error }
+diff-synchronize-scrolling = 同步捲動
 diff-resize-comparison-panes = 調整比較窗格大小
 diff-original = 原始
 diff-modified = 修改後
@@ -175,6 +196,10 @@ diff-use-regular-expression = 使用正規表示式
 diff-invalid-regular-expression = 正規表示式無效
 diff-no-matches = 無符合項
 diff-close-find = 關閉查詢
+diff-go-to-line-hint = 行（1–{ $lines }）或 行:欄
+diff-enter-a-line-from-1-to = 請輸入 1 到 { $lines } 之間的行號
+diff-close-go-to-line = 關閉轉到行
+diff-open-a-text-file-to-go-to = 開啟文字檔後才能轉到行
 diff-replace = 替換
 diff-show-replacement-controls = 顯示替換選項
 diff-replace-with = 替換為

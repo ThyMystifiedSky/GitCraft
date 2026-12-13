@@ -20,19 +20,25 @@ use std::sync::{Arc, Mutex, mpsc};
 
 mod clipboard;
 mod cursor_history;
+mod display_aids;
 mod editing;
 mod editor_view;
 mod find;
 mod folding;
+mod links;
+mod hunk_context;
+mod go_to;
 mod minimap;
 mod semantic;
 mod preview_selection;
 mod split_view;
+mod stage_parts;
 pub(super) mod unicode_highlight;
 
 pub use editor_view::EditorPrefs;
 use editor_view::{FileEditor, edit_comparison, editor_line_height, file_editor, split_ratio};
 use preview_selection::PreviewSelection;
+use stage_parts::PartMenu;
 
 const LINE: f32 = 19.0;
 const HUNK_HEAD: f32 = 28.0;
@@ -83,11 +89,15 @@ pub struct DiffUi {
     pub md_preview: bool,
     pub editing: bool,
     pub draft: Option<String>,
+    /// A web address Ctrl+clicked in the file editor, opened after the frame.
+    pub(super) follow_link: Option<String>,
     pub token: Option<String>,
     /// Picked lines: hunk, line indexes, the line a Shift+click range starts from.
     pub picked: Option<(usize, Vec<usize>, usize)>,
     /// A line in the unchanged side of a patch, used after rebuilding the hunk list.
     pub(super) patch_position: Option<usize>,
+    /// Unchanged lines shown around the hunks of the Hunk view.
+    pub(super) hunk_context: hunk_context::HunkContext,
     pub jump: Option<f32>,
     pub allow_large: bool,
     pub saving: bool,
@@ -99,6 +109,11 @@ pub struct DiffUi {
     pub(super) editor_positions: Option<Arc<folding::Positions>>,
     pub(super) editor_cache: editor_view::EditorCache,
     pub(super) comparison_change: Option<usize>,
+    /// The Split view's panes scroll on their own, while this file is open.
+    pub(super) split_unsynced: bool,
+    pub(super) go_to: go_to::GoToLine,
+    /// Next (`true`) or Previous change, asked for from the keyboard for the next frame.
+    pub(super) change_request: Option<bool>,
     /// Counts edits in the editor, so a save or a comparison knows which text it was of.
     pub edits: u64,
     /// This view of the file (a run-wide id): a save or comparison from a view closed since
@@ -339,6 +354,38 @@ impl App {
             r.ui.diff.is_some() && (r.diff_ui.file_view || r.diff_ui.editing) && editing::shortcut(key, mods)
                 && ctx.memory(|memory| memory.has_focus(editor_id(r.diff_ui.editor)) || memory.has_focus(editor_id(r.diff_ui.editor).with("folded")))
         })
+    }
+
+    /// Show Go to Line for the open text file. A diff switches to the file view, where lines
+    /// are the file's own; the editor of an edit in progress stays.
+    pub(crate) fn open_go_to_line(&mut self, tab: u64) {
+        let Some(r) = self.repo(tab) else { return };
+        let text_file = r.ui.diff.as_ref().is_some_and(|target| {
+            r.diff_ui.key == diff_key(target, false)
+                && self.diffs.get(&(tab, diff_key(target, r.diff_ui.allow_large)))
+                    .and_then(|entry| entry.versions.as_ref())
+                    .is_some_and(|versions| matches!(versions, Loaded::Ready(v) if !v.binary && !v.too_large))
+        });
+        if !text_file {
+            return self.toast(false, tr!("diff-open-a-text-file-to-go-to"));
+        }
+        let Some(r) = self.repo_mut(tab) else { return };
+        if !r.diff_ui.file_view {
+            r.diff_ui.find.source_changed();
+            r.diff_ui.file_view = true;
+        }
+        r.diff_ui.md_preview = false;
+        r.diff_ui.go_to.show();
+    }
+
+    /// Move to the next or previous change in the open diff, as its buttons do.
+    pub(crate) fn request_change(&mut self, tab: u64, next: bool) {
+        if let Some(r) = self.repo_mut(tab)
+            && r.ui.diff.is_some()
+            && !r.diff_ui.file_view
+        {
+            r.diff_ui.change_request = Some(next);
+        }
     }
 
     pub(crate) fn open_file_find(&mut self, replace: bool) -> bool {
@@ -660,6 +707,9 @@ impl App {
             let file_view = r.ui.commit_tree_preview.as_ref() == Some(target);
             r.diff_ui = DiffUi { key: key0, target: Some(target.clone()), file_view, editor: super::unique_id(), ..Default::default() };
         }
+        if let Some(link) = r.diff_ui.follow_link.take() {
+            later.push(Box::new(move |app| app.open_url(&link)));
+        }
         let key = diff_key(target, r.diff_ui.allow_large);
         let cache = self.diffs.get(&(tab, key.clone()));
         let options = self.diff_options();
@@ -815,8 +865,14 @@ impl App {
                 ui.spacing_mut().item_spacing = vec2(5.0, 4.0);
                 let show_diff_controls = !r.diff_ui.file_view;
                 let (next, prev) = ui.horizontal_wrapped(|ui| {
-                    let prev = show_diff_controls && toggle(ui, Icon::ArrowUp, tr!("diff-previous-change"), false);
-                    let next = show_diff_controls && toggle(ui, Icon::ArrowDown, tr!("diff-next-change"), false);
+                    let tip = |id: &str, plain: &str, shortcut: fn(&str) -> String| match self.keys_of(id) {
+                        Some(keys) => shortcut(&super::keys::label(&keys)),
+                        None => plain.to_owned(),
+                    };
+                    let previous_tip = tip("repo:previousChange", tr!("diff-previous-change"), |keys| tr!("diff-previous-change-shortcut", shortcut = keys));
+                    let next_tip = tip("repo:nextChange", tr!("diff-next-change"), |keys| tr!("diff-next-change-shortcut", shortcut = keys));
+                    let prev = show_diff_controls && toggle(ui, Icon::ArrowUp, &previous_tip, false);
+                    let next = show_diff_controls && toggle(ui, Icon::ArrowDown, &next_tip, false);
                     for (label, file_view) in [(tr!("diff-file-view"), true), (tr!("diff-diff-view"), false)] {
                         if ui.selectable_label(r.diff_ui.file_view == file_view, label).clicked() && r.diff_ui.file_view != file_view {
                             r.diff_ui.find.source_changed();
@@ -839,6 +895,10 @@ impl App {
                                         later.push(Box::new(move |app| app.settings.set("diffMode", mode)));
                                         ui.close();
                                     }
+                                }
+                                if mode == "split" && ui.selectable_label(!r.diff_ui.split_unsynced, tr!("diff-synchronize-scrolling")).clicked() {
+                                    r.diff_ui.split_unsynced = !r.diff_ui.split_unsynced;
+                                    ui.close();
                                 }
                             }
                         });
@@ -863,6 +923,9 @@ impl App {
                                 if toggle(ui, icon, label, requested_mode == mode) {
                                     later.push(Box::new(move |app| app.settings.set("diffMode", mode)));
                                 }
+                            }
+                            if mode == "split" && toggle(ui, Icon::Lock, tr!("diff-synchronize-scrolling"), !r.diff_ui.split_unsynced) {
+                                r.diff_ui.split_unsynced = !r.diff_ui.split_unsynced;
                             }
                         }
                     }
@@ -980,10 +1043,24 @@ impl App {
                 });
                 (next, prev)
             }).inner;
+        // F7 and Shift+F7 (or their bindings) press the buttons.
+        let (next, prev) = match r.diff_ui.change_request.take().filter(|_| !r.diff_ui.file_view) {
+            Some(true) => (true, prev),
+            Some(false) => (next, true),
+            None => (next, prev),
+        };
         // Keys: Esc closes, S / U stage and unstage, Ctrl+S saves.
         let typing = ui.ctx().egui_wants_keyboard_input();
         if !super::dialog_open(ui.ctx()) && !popup_was_open && !egui::Popup::is_any_open(ui.ctx()) {
             let (mut esc, s_key, u_key, save) = ui.input(|i| (i.key_pressed(egui::Key::Escape), i.key_pressed(egui::Key::S) && i.modifiers.is_none(), i.key_pressed(egui::Key::U) && i.modifiers.is_none(), i.key_pressed(egui::Key::S) && i.modifiers.command));
+            if esc && r.diff_ui.go_to.is_open() {
+                ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+                r.diff_ui.go_to.close();
+                let id = editor_id(r.diff_ui.editor);
+                let id = if r.diff_ui.editor_positions.is_some() { id.with("folded") } else { id };
+                ui.memory_mut(|memory| memory.request_focus(id));
+                esc = false;
+            }
             if esc && r.diff_ui.find.open && (r.diff_ui.file_view || mode != "hunk") {
                 ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
                 r.diff_ui.find.open = false;
@@ -1053,6 +1130,7 @@ impl App {
             return;
         }
         let dark = c.dark;
+        let actions = (can_stage || can_unstage || matches!(target.source, DiffSource::Commit(_))) && options.exact() && cache.is_some_and(|c| c.lines_options == options);
         let editing = r.diff_ui.editing && can_edit_locked && !self.update.installing();
         let generation = cache.map_or(0, |entry| entry.generation);
         if r.diff_ui.file_view && r.diff_ui.md_preview && !editing && r.diff_ui.draft.is_none() && is_markdown(&target.file) {
@@ -1097,12 +1175,20 @@ impl App {
             let empty = (dark, Vec::new(), Vec::new());
             let hl = cache.hl.as_ref().filter(|h| h.0 == dark).unwrap_or(&empty);
             let comparison_id = ui.scope_id().with(("cmp", &key));
-            if editing {
+            // Lines that differ only by CRLF and LF compare as unchanged; this says what changed.
+            if let Some([old, new]) = comparison.and_then(|cmp| cmp.line_endings) {
+                ui.horizontal(|ui| {
+                    ui.add_space(8.0);
+                    ui.add(egui::Label::new(egui::RichText::new(tr!("diff-only-the-line-endings-changed", old = old.key(), new = new.key())).color(c.fg3)).wrap());
+                });
+            }
+            // Panes that scroll on their own are the editor's two panes, read-only unless editing.
+            if editing || mode == "split" && r.diff_ui.split_unsynced {
                 let prefs = self.file_editor_prefs(ui.ctx(), Some(cache));
                 let file = FileEditor { file: &target.file, base: v.new.as_deref().unwrap_or(""),
-                    generation, wrap, dark, prefs: &prefs, editable: true, changed: &[], removed: &[], old_runs: &[], jump: None, scroll: None, spacers: false };
+                    generation, wrap, dark, prefs: &prefs, editable: editing, changed: &[], removed: &[], old_runs: &[], jump: None, scroll: None, spacers: false };
                 let previous = cache.comparison.as_ref().map(|(_, cmp)| cmp);
-                return edit_comparison(ui, comparison_id, mode, v.old.as_deref().unwrap_or(""), comparison, previous, hl, cache.unicode.as_ref().map(|reports| reports[0].as_ref()), file, &mut r.diff_ui, (next, prev));
+                return edit_comparison(ui, comparison_id, mode, v.old.as_deref().unwrap_or(""), comparison, previous, hl, cache.unicode.as_ref(), file, &mut r.diff_ui, (next, prev));
             }
             if let Some(comparison) = comparison {
                 let prefs = self.file_editor_prefs(ui.ctx(), Some(cache));
@@ -1127,7 +1213,14 @@ impl App {
                     texts: [v.old.as_deref().unwrap_or(""), shown],
                     unicode: cache.unicode.as_ref(),
                 };
-                return compare_view(ui, comparison_id, (generation, matching), draft_revision, comparison, &prefs, mode == "split", wrap, hl, input, next, prev, &mut r.diff_ui.jump, search);
+                let mut menu = PartMenu { target, request: None };
+                let parts = lines.filter(|_| actions && draft_revision.is_none()).map(|l| (l.as_slice(), &mut menu));
+                compare_view(ui, comparison_id, (generation, matching), draft_revision, comparison, &prefs, mode == "split", wrap, hl, input, next, prev, &mut r.diff_ui.jump, search, parts);
+                if let (Some(request), Some(lines)) = (menu.request, lines) {
+                    later.push(Box::new(hunk_action(tab, target, options, request.op, request.hunk, request.lines, lines.to_vec())));
+                    r.diff_ui.picked = None;
+                }
+                return;
             }
             return note(ui, tr!("diff-comparing"), false);
         }
@@ -1160,30 +1253,88 @@ impl App {
                 });
             }));
         }
-        self.hunk_view(ui, tab, r, target, generation, lines, shown_options, hunk_hl, actions, wrap, next, prev, later);
+        self.hunk_view(ui, tab, r, target, generation, lines, shown_options, v.old.as_deref(), v.new.as_deref(), hunk_hl, actions, wrap, next, prev, later);
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn hunk_view(&self, ui: &mut Ui, tab: u64, r: &mut RepoTab, target: &DiffTarget, generation: u64, lines: &[DiffLine], options: DiffOptions, hl: Option<&HashMap<(usize, usize), Runs>>, actions: bool, wrap: bool, next: bool, prev: bool, later: &mut Vec<Later>) {
+    fn hunk_view(&self, ui: &mut Ui, tab: u64, r: &mut RepoTab, target: &DiffTarget, generation: u64, lines: &[DiffLine], options: DiffOptions, old_text: Option<&str>, new_text: Option<&str>, hl: Option<&HashMap<(usize, usize), Runs>>, actions: bool, wrap: bool, next: bool, prev: bool, later: &mut Vec<Later>) {
         let c = p();
         let (pre, hunks) = textdiff::split_hunks(lines);
-        let pairs: Vec<HashMap<usize, usize>> = hunks.iter().map(|h| textdiff::replacement_lines(&h.lines)).collect();
+        // Unchanged lines shown on request go into the hunks as shown, above a hunk's lines or
+        // after the last hunk's. `hunks` stays as Git made it, for staging and line picking.
+        let context = &mut r.diff_ui.hunk_context;
+        // Option changes can replace the hunks without replacing the file versions.
+        let context_key = egui::Id::NULL.with((generation, options)).value();
+        if context.generation() != Some(context_key) {
+            context.sync(context_key, new_text.filter(|new| old_text.is_some_and(|old|
+                hunk_context::aligned(old, new, lines))));
+        }
+        let gaps = context.text.as_ref().and_then(|text| hunk_context::gaps(hunks.iter().map(|hunk| hunk.header.as_str()), text.len()));
+        let mut offsets = vec![0; hunks.len()];
+        let mut shown: Vec<std::borrow::Cow<'_, Hunk>> = hunks.iter().map(std::borrow::Cow::Borrowed).collect();
+        let mut tail_hidden = 0;
+        if let (Some(text), Some(numbered), Some((above, tail))) = (new_text, context.text.clone(), gaps.as_ref()) {
+            for (hi, gap) in above.iter().enumerate() {
+                if let Some(&count) = context.above.get(&hi).filter(|&&count| count > 0 && gap.len > 0) {
+                    let mut lines = hunk_context::lines(text, &numbered, gap, gap.last(count));
+                    offsets[hi] = lines.len();
+                    lines.extend(hunks[hi].lines.iter().cloned());
+                    shown[hi] = std::borrow::Cow::Owned(Hunk { header: hunks[hi].header.clone(), lines });
+                }
+            }
+            let tail_shown = if context.tail > 0 && tail.len > 0 && let Some(last) = shown.last_mut() {
+                let lines = hunk_context::lines(text, &numbered, tail, tail.first(context.tail));
+                let count = lines.len();
+                last.to_mut().lines.extend(lines);
+                count
+            } else {
+                0
+            };
+            tail_hidden = tail.len - tail_shown;
+            // The shown lines are coloured away from the window when they change.
+            let wanted = (c.dark, context.ranges(above, tail));
+            if !wanted.1.is_empty()
+                && text.len() <= VIRTUAL_PREVIEW_THRESHOLD
+                && highlight::syntax_for(&target.file).is_some()
+                && context.coloured.as_ref() != Some(&wanted)
+                && context.colouring.as_ref() != Some(&wanted)
+            {
+                context.colouring = Some(wanted.clone());
+                let (file, text, ui_key) = (target.file.clone(), text.to_owned(), r.diff_ui.key.clone());
+                later.push(Box::new(move |app| app.spawn(move || {
+                    let runs = hunk_context::colours(&file, &text, &wanted.1, wanted.0);
+                    super::Msg::Apply(Box::new(move |app: &mut App| {
+                        let Some(repo) = app.repo_mut(tab) else { return };
+                        let context = &mut repo.diff_ui.hunk_context;
+                        if repo.diff_ui.key == ui_key && context.generation() == Some(context_key) {
+                            if context.colouring.as_ref() == Some(&wanted) {
+                                context.colouring = None;
+                            }
+                            context.runs = Arc::new(runs);
+                            context.coloured = Some(wanted);
+                        }
+                    }))
+                })));
+            }
+        }
+        let revealed_runs = r.diff_ui.hunk_context.runs.clone();
+        let pairs: Vec<HashMap<usize, usize>> = shown.iter().map(|h| textdiff::replacement_lines(&h.lines)).collect();
         let font = FontId::monospace(12.0);
         let compose_emoji = super::fonts::use_emoji_font(ui.ctx());
         let id = ui.scope_id().with(("hunks", &r.diff_ui.key));
         let wrap_width = wrap.then(|| (ui.available_width() - GUTTER * 2.0 - 30.0).max(1.0));
         let measurement = wrap_width.map(|width| {
             let key = id.with("wrapped_hunk_rows");
-            let revision = id.with((generation, options, width.to_bits(), ui.pixels_per_point().to_bits(), compose_emoji));
+            let revision = id.with((generation, options, width.to_bits(), ui.pixels_per_point().to_bits(), compose_emoji, &offsets, shown.last().map(|hunk| hunk.lines.len())));
             let cached = ui.data_mut(|data| data.get_temp::<(egui::Id, Arc<Vec<Vec<f32>>>)>(key));
             cached.filter(|(old, _)| *old == revision).map(|(_, tops)| tops).unwrap_or_else(|| {
-                let tops = Arc::new(hunks.iter().map(|hunk| hunk_row_tops(ui, &hunk.lines, &font, width, compose_emoji)).collect::<Vec<_>>());
+                let tops = Arc::new(shown.iter().map(|hunk| hunk_row_tops(ui, &hunk.lines, &font, width, compose_emoji)).collect::<Vec<_>>());
                 ui.data_mut(|data| data.insert_temp(key, (revision, tops.clone())));
                 tops
             })
         });
         // Header, measured logical rows, and the gap to the next hunk.
-        let row_bottom = |hi: usize| measurement.as_ref().map_or(hunks[hi].lines.len() as f32 * LINE, |tops| {
+        let row_bottom = |hi: usize| measurement.as_ref().map_or(shown[hi].lines.len() as f32 * LINE, |tops| {
             tops[hi].last().copied().unwrap_or(0.0)
         });
         let mut tops: Vec<f32> = Vec::with_capacity(hunks.len());
@@ -1192,7 +1343,9 @@ impl App {
             tops.push(y);
             y += HUNK_HEAD + row_bottom(hi) + 8.0;
         }
-        let total = y;
+        // A row after the last hunk shows more of the file below it.
+        let tail_top = y;
+        let total = y + if tail_hidden > 0 { HUNK_HEAD + 8.0 } else { 0.0 };
         let scroll_key = id.with("hunk_scroll_position");
         let cur = ui.data_mut(|data| data.get_temp::<f32>(scroll_key)).unwrap_or(0.0);
         let mut scroll = egui::ScrollArea::both().id_salt("hunk_scroll").auto_shrink([false, false]).content_margin(0);
@@ -1207,12 +1360,13 @@ impl App {
         {
             scroll = scroll.vertical_scroll_offset(tops[index]);
         }
-        let mut run: Option<(PatchOp, usize, Option<Vec<usize>>)> = None;
-        let mut stash: Option<(usize, Option<Vec<usize>>)> = None;
-        let mut revert: Option<(usize, Option<Vec<usize>>)> = None;
+        let mut chosen: Option<(HunkAction, usize, Option<Vec<usize>>)> = None;
         let mut pick: Option<(usize, usize, bool)> = None;
+        // More unchanged lines: above a hunk, or after the last (`None`).
+        let mut expand: Option<Option<usize>> = None;
         let picked = r.diff_ui.picked.clone();
-        let longest = lines.iter().map(|l| l.text.len()).max().unwrap_or(0) as f32 * 7.3 + 140.0;
+        let expected: Arc<[DiffLine]> = lines.into();
+        let longest = pre.iter().chain(shown.iter().flat_map(|h| &h.lines)).map(|l| l.text.len()).max().unwrap_or(0) as f32 * 7.3 + 140.0;
         let output = ui.push_id(id, |ui| {
             scroll.show_viewport(ui, |ui, viewport| {
                 let width = if wrap { ui.available_width() } else { longest.max(ui.available_width()) };
@@ -1222,7 +1376,7 @@ impl App {
                 for (i, l) in pre.iter().enumerate() {
                     painter.text(origin + vec2(12.0, i as f32 * 26.0 + 13.0), Align2::LEFT_CENTER, &l.text, FontId::proportional(12.5), c.fg3);
                 }
-                for (hi, h) in hunks.iter().enumerate() {
+                for (hi, h) in shown.iter().enumerate() {
                     let top = tops[hi];
                     let bottom = top + HUNK_HEAD + row_bottom(hi);
                     if bottom < viewport.top() || top > viewport.bottom() {
@@ -1247,26 +1401,30 @@ impl App {
                         start..end.max(start)
                     };
                     let row_top = |li: usize| measured.map_or(li as f32 * LINE, |tops| tops[li]);
+                    // The index in Git's hunk of a shown line, or `None` for an unchanged line shown on request.
+                    let original = |li: usize| li.checked_sub(offsets[hi]).filter(|&o| o < hunks[hi].lines.len());
                     for li in onscreen {
                         let l = &h.lines[li];
                         let y = row_top(li);
                         let row = Rect::from_min_size(origin + vec2(0.0, body_top + y), vec2(width, row_top(li + 1) - y));
                         let change = matches!(l.kind, DiffLineKind::Added | DiffLineKind::Removed);
-                        let on = mine.contains(&li);
+                        let on = original(li).is_some_and(|o| mine.contains(&o));
                         let bg = match l.kind {
                             DiffLineKind::Added => GOOD.gamma_multiply(0.2),
                             DiffLineKind::Removed => BAD.gamma_multiply(0.2),
                             _ => Color32::TRANSPARENT,
                         };
                         painter.rect_filled(row, CornerRadius::ZERO, bg);
-                        let resp = ui.interact(row, ui.scope_id().with(("hl", hi, li)), if change && actions { Sense::click() } else { Sense::hover() });
+                        // Every row opens the hunk's menu; only changed lines can be picked.
+                        let resp = ui.interact(row, ui.scope_id().with(("hl", hi, li)), Sense::click());
+                        super::ctxmenu::attach(&resp, later, || hunk_menu(tab, target, actions, options, &expected, hi, &hunks[hi], &mine, original(li)));
                         if on {
                             painter.rect(row, CornerRadius::ZERO, ACCENT.gamma_multiply(0.25), Stroke::new(1.0, ACCENT), StrokeKind::Inside);
                         } else if change && actions && resp.hovered() {
                             painter.rect_filled(row, CornerRadius::ZERO, c.white(0.06));
                         }
-                        if resp.clicked() {
-                            pick = Some((hi, li, ui.input(|i| i.modifiers.shift)));
+                        if resp.clicked() && change && actions && let Some(o) = original(li) {
+                            pick = Some((hi, o, ui.input(|i| i.modifiers.shift)));
                         }
                         let num = |n: Option<usize>| n.map(|n| n.to_string()).unwrap_or_default();
                         painter.text(pos2(row.left() + GUTTER - 8.0, row.top() + LINE / 2.0), Align2::RIGHT_CENTER, num(l.old_no), font.clone(), c.fg3);
@@ -1280,7 +1438,11 @@ impl App {
                         painter.text(pos2(row.left() + GUTTER * 2.0 + 8.0, row.top() + LINE / 2.0), Align2::LEFT_CENTER, sign, font.clone(), c.fg3);
                         let marks: Vec<(std::ops::Range<usize>, Color32)> = pairs[hi].get(&li).and_then(|o| textdiff::changed_words(&l.text, &h.lines[*o].text)).map(|m| m.into_iter().map(|r| (r, if l.kind == DiffLineKind::Added { GOOD.gamma_multiply(0.45) } else { BAD.gamma_multiply(0.45) })).collect()).unwrap_or_default();
                         let base = if l.kind == DiffLineKind::Meta { c.fg3 } else { c.white(0.85) };
-                        let mut job = highlight::job(&l.text, hl.and_then(|h| h.get(&(hi, li))), base, font.clone(), &marks);
+                        let runs = match original(li) {
+                            Some(o) => hl.and_then(|h| h.get(&(hi, o))),
+                            None => l.new_no.and_then(|n| revealed_runs.get(&n)),
+                        };
+                        let mut job = highlight::job(&l.text, runs, base, font.clone(), &marks);
                         layout_hunk_line(&mut job, wrap_width, compose_emoji);
                         let g = ui.painter().layout_job(job);
                         let text_top = if wrap { row.top() } else { row.center().y - g.size().y / 2.0 };
@@ -1288,7 +1450,10 @@ impl App {
                             pos2(row.left() + GUTTER * 2.0 + 20.0, text_top), g, c.fg,
                         );
                     }
-                    // Header (drawn after the lines so it covers them).
+                    // Header (drawn after the lines so it covers them). Its menu is the hunk's; the
+                    // buttons added after it take their own clicks.
+                    let head_response = ui.interact(head, ui.scope_id().with(("hunk_head", hi)), Sense::click());
+                    super::ctxmenu::attach(&head_response, later, || hunk_menu(tab, target, actions, options, &expected, hi, &hunks[hi], &mine, None));
                     painter.rect_filled(head, CornerRadius::ZERO, c.panel2);
                     painter.line_segment([head.left_top(), head.right_top()], Stroke::new(1.0, c.white(0.05)));
                     painter.line_segment([head.left_bottom(), head.right_bottom()], Stroke::new(1.0, c.white(0.05)));
@@ -1299,37 +1464,54 @@ impl App {
                             DiffSource::Unstaged => {
                                 let stage = if n > 0 { tr!("diff-stage-lines", count = n) } else { tr!("diff-stage-hunk").into() };
                                 if widgets::button(&mut bar, Kind::Success, None, &stage, 20.0, true).clicked() {
-                                    run = Some((PatchOp::Stage, hi, lines_arg.clone()));
+                                    chosen = Some((HunkAction::Patch(PatchOp::Stage), hi, lines_arg.clone()));
                                 }
                                 let discard = if n > 0 { tr!("diff-discard-lines", count = n) } else { tr!("diff-discard-hunk").into() };
                                 if widgets::button(&mut bar, Kind::Danger, None, &discard, 20.0, true).clicked() {
-                                    run = Some((PatchOp::Discard, hi, lines_arg.clone()));
+                                    chosen = Some((HunkAction::Patch(PatchOp::Discard), hi, lines_arg.clone()));
                                 }
                                 if !target.untracked && widgets::button(&mut bar, Kind::Default, None, if n > 0 { tr!("diff-stash-selected-lines") } else { tr!("diff-stash-hunk") }, 20.0, true).clicked() {
-                                    stash = Some((hi, lines_arg.clone()));
+                                    chosen = Some((HunkAction::Stash, hi, lines_arg.clone()));
                                 }
                             }
                             DiffSource::Staged => {
                                 let unstage = if n > 0 { tr!("diff-unstage-lines", count = n) } else { tr!("diff-unstage-hunk").into() };
                                 if widgets::button(&mut bar, Kind::Danger, None, &unstage, 20.0, true).clicked() {
-                                    run = Some((PatchOp::Unstage, hi, lines_arg.clone()));
+                                    chosen = Some((HunkAction::Patch(PatchOp::Unstage), hi, lines_arg.clone()));
                                 }
                             }
                             DiffSource::Commit(_) => {
                                 let label = if n > 0 { tr!("diff-revert-lines-in-working-tree", count = n) } else { tr!("diff-revert-hunk-in-working-tree").into() };
                                 if widgets::button(&mut bar, Kind::Default, None, &label, 20.0, true).tip(tr!("diff-apply-the-inverse-of-this-hunk")).clicked() {
-                                    revert = Some((hi, lines_arg.clone()));
+                                    chosen = Some((HunkAction::Revert, hi, lines_arg.clone()));
                                 }
                             }
                             _ => {}
                         }
                     }
+                    let hidden = gaps.as_ref().and_then(|(above, _)| above.get(hi)).map_or(0, |gap| gap.len - offsets[hi]);
+                    if hidden > 0 && widgets::icon_button(&mut bar, Icon::ArrowUpFromLine, 14.0, &tr!("diff-show-unchanged-lines-above", count = hidden.min(hunk_context::STEP))).clicked() {
+                        expand = Some(Some(hi));
+                    }
                     let room = bar.available_width();
                     let g = widgets::fit(ui, &h.header, FontId::monospace(11.5), c.fg2, room);
                     painter.galley(pos2(head.left() + 12.0, head.center().y - g.size().y / 2.0), g, c.fg2);
                 }
+                if tail_hidden > 0 {
+                    let row = Rect::from_min_size(origin + vec2(viewport.left() + 12.0, tail_top), vec2(viewport.width() - 24.0, HUNK_HEAD));
+                    let mut bar = ui.new_child(egui::UiBuilder::new().max_rect(row).layout(egui::Layout::left_to_right(egui::Align::Center)));
+                    let label = tr!("diff-show-unchanged-lines-below", count = tail_hidden.min(hunk_context::STEP));
+                    if widgets::button(&mut bar, Kind::Default, Some(Icon::ArrowDownToLine), &label, 20.0, true).clicked() {
+                        expand = Some(None);
+                    }
+                }
             })
         }).inner;
+        match expand {
+            Some(Some(hi)) => *r.diff_ui.hunk_context.above.entry(hi).or_default() += hunk_context::STEP,
+            Some(None) => r.diff_ui.hunk_context.tail += hunk_context::STEP,
+            None => {}
+        }
         ui.data_mut(|data| data.insert_temp(scroll_key, output.state.clamped_offset().y));
         // Line picking: a click picks or drops a line, Shift+click a range from the last one.
         if let Some((hi, li, shift)) = pick {
@@ -1351,31 +1533,151 @@ impl App {
                 _ => Some((hi, vec![li], li)),
             };
         }
-        let expected = lines.to_vec();
-        if let Some((op, hunk, picked_lines)) = run {
+        if let Some((action, hunk, picked_lines)) = chosen {
             r.diff_ui.picked = None;
-            let action = Action::Patch { options, file: target.file.clone(), untracked: target.untracked, op: op.clone(), hunk, lines: picked_lines.clone(), expected };
-            if op == PatchOp::Discard {
-                let title = match &picked_lines {
-                    Some(l) => tr!("diff-discard-lines-confirm", count = l.len()),
-                    None => tr!("diff-discard-this-hunk").into(),
-                };
-                later.push(Box::new(move |app| app.confirm_act(tab, &title, tr!("diff-these-changes-are-removed-from-the"), tr!("diff-discard"), action)));
-            } else {
-                later.push(Box::new(move |app| app.act_quiet(tab, action, true)));
-            }
-        } else if let Some((hunk, picked_lines)) = stash {
-            r.diff_ui.picked = None;
-            let action = Action::StashHunk { options, file: target.file.clone(), hunk, lines: picked_lines, expected };
-            later.push(Box::new(move |app| app.act(tab, action)));
-        } else if let Some((hunk, picked_lines)) = revert
-            && let DiffSource::Commit(sha) = &target.source
-        {
-            r.diff_ui.picked = None;
-            let action = Action::RevertHunk { options, sha: sha.clone(), parent: target.parent.clone(), file: target.file.clone(), hunk, lines: picked_lines };
-            later.push(Box::new(move |app| app.act(tab, action)));
+            later.push(Box::new(hunk_action(tab, target, options, action, hunk, picked_lines, expected.to_vec())));
         }
     }
+}
+
+/// What a hunk's buttons and menu do with its lines.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum HunkAction {
+    Patch(PatchOp),
+    Stash,
+    Revert,
+}
+
+/// Run `action` on hunk `hunk` of the diff `expected` (the picked `lines` of it, or the whole
+/// hunk). Discarding asks first. Each action checks that the diff is still `expected`.
+fn hunk_action(tab: u64, target: &DiffTarget, options: DiffOptions, action: HunkAction, hunk: usize, lines: Option<Vec<usize>>, expected: Vec<DiffLine>) -> impl FnOnce(&mut App) + 'static {
+    let target = target.clone();
+    move |app: &mut App| {
+        if let Some(r) = app.repo_mut(tab) {
+            r.diff_ui.picked = None;
+        }
+        match action {
+            HunkAction::Patch(op) => {
+                let discard = op == PatchOp::Discard;
+                let title = match &lines {
+                    Some(picked) if discard => tr!("diff-discard-lines-confirm", count = picked.len()),
+                    _ => tr!("diff-discard-this-hunk").into(),
+                };
+                let action = Action::Patch { options, file: target.file, untracked: target.untracked, op, hunk, lines, expected };
+                if discard {
+                    app.confirm_act(tab, &title, tr!("diff-these-changes-are-removed-from-the"), tr!("diff-discard"), action);
+                } else {
+                    app.act_quiet(tab, action, true);
+                }
+            }
+            HunkAction::Stash => app.act(tab, Action::StashHunk { options, file: target.file, hunk, lines, expected }),
+            HunkAction::Revert => {
+                if let DiffSource::Commit(sha) = target.source {
+                    app.act(tab, Action::RevertHunk { options, sha, parent: target.parent, file: target.file, hunk, lines });
+                }
+            }
+        }
+    }
+}
+
+fn changed(line: &DiffLine) -> bool {
+    matches!(line.kind, DiffLineKind::Added | DiffLineKind::Removed)
+}
+
+/// A hunk as unified diff text: its header and its lines with their `+`, `-` or space.
+fn hunk_text(hunk: &Hunk) -> String {
+    let mut text = String::with_capacity(hunk.header.len() + 1 + hunk.lines.iter().map(|line| line.text.len() + 2).sum::<usize>());
+    text.push_str(&hunk.header);
+    for line in &hunk.lines {
+        text.push('\n');
+        match line.kind {
+            DiffLineKind::Added => text.push('+'),
+            DiffLineKind::Removed => text.push('-'),
+            DiffLineKind::Context => text.push(' '),
+            _ => {}
+        }
+        text.push_str(&line.text);
+    }
+    text
+}
+
+/// The right-click menu of hunk `index` in the hunk view, opened on its line `clicked` or on its
+/// header. The line actions take the lines picked in this hunk, or else the clicked changed line;
+/// the hunk actions take the whole hunk. `actions` is false where the diff can't be changed.
+#[allow(clippy::too_many_arguments)]
+fn hunk_menu(tab: u64, target: &DiffTarget, actions: bool, options: DiffOptions, expected: &Arc<[DiffLine]>, index: usize, hunk: &Hunk, picked: &[usize], clicked: Option<usize>) -> Vec<super::ctxmenu::Entry> {
+    use super::ctxmenu::{Entry, danger, item};
+    let chosen: Option<Vec<usize>> = if picked.is_empty() {
+        clicked.filter(|&line| hunk.lines.get(line).is_some_and(changed)).map(|line| vec![line])
+    } else {
+        Some(picked.to_vec())
+    };
+    let count = chosen.as_ref().map_or(0, Vec::len);
+    let run = |action: HunkAction, lines: Option<Vec<usize>>| hunk_action(tab, target, options, action, index, lines, expected.to_vec());
+    let mut entries = Vec::new();
+    if actions {
+        match &target.source {
+            DiffSource::Unstaged => {
+                if let Some(lines) = &chosen {
+                    entries.push(item(tr!("diff-stage-lines", count = count), run(HunkAction::Patch(PatchOp::Stage), Some(lines.clone()))));
+                }
+                entries.push(item(tr!("diff-stage-hunk"), run(HunkAction::Patch(PatchOp::Stage), None)));
+                if !target.untracked {
+                    if let Some(lines) = &chosen {
+                        entries.push(item(tr!("diff-stash-lines", count = count), run(HunkAction::Stash, Some(lines.clone()))));
+                    }
+                    entries.push(item(tr!("diff-stash-hunk"), run(HunkAction::Stash, None)));
+                }
+                entries.push(Entry::Separator);
+                if let Some(lines) = &chosen {
+                    entries.push(danger(tr!("diff-discard-lines", count = count), run(HunkAction::Patch(PatchOp::Discard), Some(lines.clone()))));
+                }
+                entries.push(danger(tr!("diff-discard-hunk"), run(HunkAction::Patch(PatchOp::Discard), None)));
+            }
+            DiffSource::Staged => {
+                if let Some(lines) = &chosen {
+                    entries.push(item(tr!("diff-unstage-lines", count = count), run(HunkAction::Patch(PatchOp::Unstage), Some(lines.clone()))));
+                }
+                entries.push(item(tr!("diff-unstage-hunk"), run(HunkAction::Patch(PatchOp::Unstage), None)));
+            }
+            DiffSource::Commit(_) => {
+                if let Some(lines) = &chosen {
+                    entries.push(item(tr!("diff-revert-lines-in-working-tree", count = count), run(HunkAction::Revert, Some(lines.clone()))));
+                }
+                entries.push(item(tr!("diff-revert-hunk-in-working-tree"), run(HunkAction::Revert, None)));
+            }
+            DiffSource::Range(..) => {}
+        }
+        let changes: Vec<usize> = (0..hunk.lines.len()).filter(|&line| changed(&hunk.lines[line])).collect();
+        let pickable = !matches!(target.source, DiffSource::Range(..));
+        if pickable && !changes.is_empty() {
+            entries.push(Entry::Separator);
+            if changes.len() != picked.len() {
+                let first = changes[0];
+                entries.push(item(tr!("diff-select-all-changes-in-hunk"), move |app: &mut App| {
+                    if let Some(r) = app.repo_mut(tab) {
+                        r.diff_ui.picked = Some((index, changes, first));
+                    }
+                }));
+            }
+            if !picked.is_empty() {
+                entries.push(item(tr!("diff-clear-line-selection"), move |app: &mut App| {
+                    if let Some(r) = app.repo_mut(tab) {
+                        r.diff_ui.picked = None;
+                    }
+                }));
+            }
+        }
+    }
+    entries.push(Entry::Separator);
+    if let Some(mut lines) = chosen {
+        lines.sort_unstable();
+        let text = lines.iter().filter_map(|&line| hunk.lines.get(line)).map(|line| line.text.as_str()).collect::<Vec<_>>().join("\n");
+        entries.push(item(tr!("diff-copy-lines", count = count), move |app: &mut App| app.ctx.copy_text(text)));
+    }
+    let text = hunk_text(hunk);
+    entries.push(item(tr!("diff-copy-hunk"), move |app: &mut App| app.ctx.copy_text(text)));
+    entries
 }
 
 /// The diff options: which whitespace changes show, how lines are matched and how many
@@ -1458,6 +1760,72 @@ fn nearest_patch_hunk(hunks: &[Hunk], source: &DiffSource, position: usize) -> O
 }
 
 #[cfg(test)]
+mod hunk_menu_tests {
+    use super::*;
+    use super::super::ctxmenu::Entry;
+
+    fn line(kind: DiffLineKind, text: &str) -> DiffLine {
+        DiffLine { kind, old_no: Some(1), new_no: Some(1), text: text.into() }
+    }
+
+    fn hunk() -> Hunk {
+        Hunk { header: "@@ -1,3 +1,3 @@ fn main".into(), lines: vec![
+            line(DiffLineKind::Context, "a"),
+            line(DiffLineKind::Removed, "b"),
+            line(DiffLineKind::Added, "B"),
+            line(DiffLineKind::Meta, "\\ No newline at end of file"),
+        ] }
+    }
+
+    fn labels(source: DiffSource, untracked: bool, picked: &[usize], clicked: Option<usize>) -> Vec<String> {
+        let target = DiffTarget { source, file: "f.txt".into(), untracked, parent: None };
+        let expected: Arc<[DiffLine]> = Vec::new().into();
+        hunk_menu(1, &target, true, Default::default(), &expected, 0, &hunk(), picked, clicked).into_iter().filter_map(|entry| match entry {
+            Entry::Item { label, .. } => Some(label),
+            _ => None,
+        }).collect()
+    }
+
+    #[test]
+    fn the_hunk_menu_offers_the_actions_of_each_diff_source() {
+        assert_eq!(labels(DiffSource::Unstaged, false, &[], Some(1)), [
+            tr!("diff-stage-lines", count = 1), tr!("diff-stage-hunk").into(),
+            tr!("diff-stash-lines", count = 1), tr!("diff-stash-hunk").into(),
+            tr!("diff-discard-lines", count = 1), tr!("diff-discard-hunk").into(),
+            tr!("diff-select-all-changes-in-hunk").into(),
+            tr!("diff-copy-lines", count = 1), tr!("diff-copy-hunk").into(),
+        ]);
+        // An untracked file can't be stashed line by line.
+        assert!(!labels(DiffSource::Unstaged, true, &[], Some(1)).iter().any(|label| label == tr!("diff-stash-hunk")));
+        assert_eq!(labels(DiffSource::Staged, false, &[], None), [
+            tr!("diff-unstage-hunk").into(), tr!("diff-select-all-changes-in-hunk").into(), tr!("diff-copy-hunk").into(),
+        ] as [String; 3]);
+        assert_eq!(labels(DiffSource::Commit("abc".into()), false, &[], Some(2))[..2], [
+            tr!("diff-revert-lines-in-working-tree", count = 1), tr!("diff-revert-hunk-in-working-tree").into(),
+        ]);
+        // A comparison of two points can only be copied.
+        assert_eq!(labels(DiffSource::Range("a".into(), "b".into()), false, &[], None), [String::from(tr!("diff-copy-hunk"))]);
+    }
+
+    #[test]
+    fn the_hunk_menu_acts_on_picked_lines_before_the_clicked_one() {
+        // A context line offers only the hunk; picked lines win over the clicked line.
+        let on_context = labels(DiffSource::Unstaged, false, &[], Some(0));
+        assert_eq!(on_context[0], tr!("diff-stage-hunk"));
+        let picked = labels(DiffSource::Unstaged, false, &[1, 2], Some(0));
+        assert_eq!(picked[0], tr!("diff-stage-lines", count = 2));
+        // Everything is picked already: no Select All, but Clear.
+        assert!(!picked.iter().any(|label| label == tr!("diff-select-all-changes-in-hunk")));
+        assert!(picked.iter().any(|label| label == tr!("diff-clear-line-selection")));
+    }
+
+    #[test]
+    fn a_copied_hunk_is_unified_diff_text() {
+        assert_eq!(hunk_text(&hunk()), "@@ -1,3 +1,3 @@ fn main\n a\n-b\n+B\n\\ No newline at end of file");
+    }
+}
+
+#[cfg(test)]
 #[test]
 fn diff_options_read_the_toolbar_choices_and_the_former_switch() {
     let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
@@ -1496,6 +1864,71 @@ fn partial_patch_uses_the_side_whose_lines_did_not_move() {
     assert_eq!((staged, unstaged), (201, 101));
     assert_eq!(nearest_patch_hunk(&remaining, &DiffSource::Staged, staged), Some(0));
     assert_eq!(nearest_patch_hunk(&remaining, &DiffSource::Unstaged, unstaged), Some(1));
+}
+
+#[cfg(test)]
+#[test]
+fn headless_hunk_view_shows_unchanged_lines_on_request_and_still_picks_git_lines() {
+    use egui::{Event, Modifiers, PointerButton, RawInput};
+    let ctx = egui::Context::default();
+    let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+    let app = App::new(&cc, super::StartOptions::default(), crate::settings::Store::in_memory());
+    let new_text: String = (1..=60).map(|n| if n == 30 { "line thirty\n".to_owned() } else { format!("line {n}\n") }).collect();
+    let line = |kind, old_no: Option<usize>, new_no: Option<usize>, text: &str| DiffLine { kind, old_no, new_no, text: text.into() };
+    let mut lines = vec![line(DiffLineKind::Hunk, None, None, "@@ -27,7 +27,7 @@")];
+    for n in 27..30 {
+        lines.push(line(DiffLineKind::Context, Some(n), Some(n), &format!("line {n}")));
+    }
+    lines.push(line(DiffLineKind::Removed, Some(30), None, "line 30"));
+    lines.push(line(DiffLineKind::Added, None, Some(30), "line thirty"));
+    for n in 31..34 {
+        lines.push(line(DiffLineKind::Context, Some(n), Some(n), &format!("line {n}")));
+    }
+    let target = DiffTarget { source: DiffSource::Unstaged, file: "notes.txt".into(), untracked: false, parent: None };
+    let old_text = new_text.replace("line thirty", "line 30");
+    let mut repo = RepoTab::new("/fixture");
+    repo.diff_ui.key = diff_key(&target, false);
+    let render = |repo: &mut RepoTab, events: Vec<Event>| {
+        let mut later = Vec::new();
+        let mut output = ctx.run_ui(RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(900.0, 1400.0))), events, ..Default::default() }, |ui| {
+            app.hunk_view(ui, 1, repo, &target, 7, &lines, DiffOptions::default(), Some(&old_text), Some(&new_text), None, true, false, false, false, &mut later);
+        });
+        output.textures_delta.clear();
+        assert!(later.is_empty(), "plain text needs no colouring");
+        output.shapes.into_iter().filter_map(|shape| match shape.shape {
+            egui::Shape::Text(text) => Some((text.galley.text().to_owned(), text.visual_bounding_rect().center())),
+            _ => None,
+        }).collect::<Vec<_>>()
+    };
+    let find = |texts: &[(String, egui::Pos2)], wanted: &str| texts.iter().find(|(text, _)| text == wanted).map(|(_, at)| *at);
+    let click = |at| vec![Event::PointerMoved(at), Event::PointerButton { pos: at, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE }, Event::PointerButton { pos: at, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE }];
+
+    let texts = render(&mut repo, vec![]);
+    assert!(find(&texts, "line 26").is_none() && find(&texts, "line 34").is_none(), "only Git's lines at first");
+    assert!(hunk_context::aligned(&old_text, &new_text, &lines));
+    assert_eq!(repo.diff_ui.hunk_context.text.as_ref().map(|t|t.len()), Some(60));
+    let more = find(&texts, &tr!("diff-show-unchanged-lines-below", count = 20)).unwrap_or_else(||panic!("more after the last hunk: {texts:?}"));
+    // After the last hunk, then above the hunk: the text comes from the new version.
+    render(&mut repo, click(more));
+    repo.diff_ui.hunk_context.above.insert(0, 20);
+    let texts = render(&mut repo, vec![]);
+    for shown in ["line 7", "line 26", "line 34", "line 53"] {
+        assert!(find(&texts, shown).is_some(), "{shown} is shown");
+    }
+    assert!(find(&texts, "line 6").is_none() && find(&texts, "line 54").is_none());
+    assert!(find(&texts, &tr!("diff-show-unchanged-lines-below", count = 7)).is_some(), "seven lines remain after line 53");
+    assert!(find(&texts, "line 7").unwrap().y < find(&texts, "line 27").unwrap().y);
+    // Old and new numbers of a shown line: the change kept the count, so they're the same.
+    assert!(find(&texts, "53").is_some());
+    // Picking a changed line still names its place in Git's hunk.
+    render(&mut repo, click(find(&texts, "line thirty").unwrap()));
+    assert_eq!(repo.diff_ui.picked.as_ref().map(|(hunk, lines, _)| (*hunk, lines.clone())), Some((0, vec![4])));
+    // A shown unchanged line can't be picked.
+    render(&mut repo, click(find(&texts, "line 20").unwrap()));
+    assert_eq!(repo.diff_ui.picked.as_ref().map(|(_, lines, _)| lines.clone()), Some(vec![4]));
+    // A new diff shows only Git's lines again.
+    repo.diff_ui.hunk_context.sync(8, Some(&new_text));
+    assert!(repo.diff_ui.hunk_context.above.is_empty() && repo.diff_ui.hunk_context.tail == 0);
 }
 
 #[cfg(test)]
@@ -1643,7 +2076,7 @@ fn comparison_cache_id(id: egui::Id, draft_revision: Option<(u64, u64)>) -> egui
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn compare_view(ui: &mut Ui, id: egui::Id, revision: (u64, Matching), draft_revision: Option<(u64, u64)>, cmp: &Comparison, prefs: &EditorPrefs, split: bool, wrap: bool, hl: &(bool, Vec<Runs>, Vec<Runs>), source: ComparisonSource<'_>, next: bool, prev: bool, jump: &mut Option<f32>, search: Option<ComparisonSearch<'_>>) {
+pub(super) fn compare_view(ui: &mut Ui, id: egui::Id, revision: (u64, Matching), draft_revision: Option<(u64, u64)>, cmp: &Comparison, prefs: &EditorPrefs, split: bool, wrap: bool, hl: &(bool, Vec<Runs>, Vec<Runs>), source: ComparisonSource<'_>, next: bool, prev: bool, jump: &mut Option<f32>, search: Option<ComparisonSearch<'_>>, mut parts: Option<(&[DiffLine], &mut PartMenu<'_>)>) {
     let c = p();
     let compose_emoji = super::fonts::use_emoji_font(ui.ctx());
     let font = &prefs.font;
@@ -1839,7 +2272,30 @@ pub(super) fn compare_view(ui: &mut Ui, id: egui::Id, revision: (u64, Matching),
         }
         for select in [original, modified].into_iter().flatten() {
             let runs = if prefs.syntax { [old_hl.as_slice(), new_hl.as_slice()] } else { [&[][..]; 2] };
-            select.finish(ui, runs, c.fg, |_| {});
+            let response = select.response();
+            let key = response.id.with(("parts", revision, split));
+            // Pin the target on right-click. Moving over menu items must never retarget a patch.
+            if let Some((lines, _)) = &parts && response.secondary_clicked() {
+                let (side, range) = select.selected();
+                let picked = response.interact_pointer_pos().and_then(|pos| {
+                    let y = pos.y - origin.y;
+                    let row = tops.partition_point(|top| *top <= y).checked_sub(1)?;
+                    if row >= rows { return None; }
+                    let selected = (!range.is_empty()).then(|| {
+                        let line = |at| indices[side].line_of(source.texts[side], at);
+                        line(range.start)..=line(range.end - 1)
+                    });
+                    stage_parts::pick(lines, cmp, split, row, side, selected)
+                });
+                ui.data_mut(|data| data.insert_temp(key, picked));
+            }
+            select.finish(ui, runs, c.fg, |ui| {
+                if let Some((_, menu)) = &mut parts
+                    && let Some(Some(pick)) = ui.data_mut(|data| data.get_temp::<Option<Arc<stage_parts::Pick>>>(key))
+                {
+                    menu.show(ui, &pick);
+                }
+            });
         }
     });
     let current = split_view::Scroll::from_output(&output);
@@ -1905,7 +2361,7 @@ fn headless_split_overview_paints_both_sides_and_navigates_at_high_dpi() {
     let id = egui::Id::unique("split_overview_test");
     let text: String = (0..900).map(|i| format!("Line {i} stays the same.\n")).collect();
     let cmp = textdiff::compare(&format!("Removed\n{text}"), &format!("{text}Added\n"), false);
-    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, minimap: false };
+    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, guides: false, whitespace: Default::default(), minimap: false };
     let run = |split, events| {
         let mut out = ctx.run_ui(
             RawInput {
@@ -1913,7 +2369,7 @@ fn headless_split_overview_paints_both_sides_and_navigates_at_high_dpi() {
                 events,
                 ..Default::default()
             },
-            |ui| compare_view(ui, id, (1, Matching::default()), None, &cmp, &prefs, split, true, &(true, Vec::new(), Vec::new()), ComparisonSource { texts: ["", ""], unicode: None }, false, false, &mut None, None),
+            |ui| compare_view(ui, id, (1, Matching::default()), None, &cmp, &prefs, split, true, &(true, Vec::new(), Vec::new()), ComparisonSource { texts: ["", ""], unicode: None }, false, false, &mut None, None, None),
         );
         out.textures_delta.clear();
         out.shapes
@@ -1957,7 +2413,7 @@ fn headless_unicode_decorations_cover_original_and_modified_comparisons() {
     let new = "café 👩🏽‍💻\nmodified payp\u{430}l\n";
     let cmp = textdiff::compare(old, new, false);
     let data = [old, new].map(|text| Arc::new(unicode_highlight::Report::scan("fixture.txt", text)));
-    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, minimap: false };
+    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, guides: false, whitespace: Default::default(), minimap: false };
     let color = unicode_highlight::ink(p().dark);
     for split in [false, true] {
         let mut outcome = ctx.run_ui(
@@ -1965,7 +2421,7 @@ fn headless_unicode_decorations_cover_original_and_modified_comparisons() {
                 screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(900.0, 500.0))),
                 ..Default::default()
             },
-            |ui| compare_view(ui, id, (1, Matching::default()), None, &cmp, &prefs, split, true, &(true, Vec::new(), Vec::new()), ComparisonSource { texts: [old, new], unicode: Some(&data) }, false, false, &mut None, None),
+            |ui| compare_view(ui, id, (1, Matching::default()), None, &cmp, &prefs, split, true, &(true, Vec::new(), Vec::new()), ComparisonSource { texts: [old, new], unicode: Some(&data) }, false, false, &mut None, None, None),
         );
         outcome.textures_delta.clear();
         let markers: Vec<_> = outcome.shapes.iter().filter_map(|shape| {
@@ -1991,7 +2447,7 @@ fn headless_read_only_split_selects_and_copies_each_source() {
     let old = "old first\r\ncafé 👩🏽‍💻\r\nold third\r\n";
     let new = "new first\ncafé 👩🏽‍💻\nnew third\n";
     let cmp = textdiff::compare(old, new, false);
-    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, minimap: false };
+    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, guides: false, whitespace: Default::default(), minimap: false };
     let run = |events| {
         let mut outcome = ctx.run_ui(
             RawInput {
@@ -1999,7 +2455,7 @@ fn headless_read_only_split_selects_and_copies_each_source() {
                 events,
                 ..Default::default()
             },
-            |ui| compare_view(ui, id, (1, Matching::default()), None, &cmp, &prefs, true, false, &(true, Vec::new(), Vec::new()), ComparisonSource { texts: [old, new], unicode: None }, false, false, &mut None, None),
+            |ui| compare_view(ui, id, (1, Matching::default()), None, &cmp, &prefs, true, false, &(true, Vec::new(), Vec::new()), ComparisonSource { texts: [old, new], unicode: None }, false, false, &mut None, None, None),
         );
         outcome.textures_delta.clear();
         outcome.platform_output.commands.into_iter().filter_map(|command| {
@@ -2037,7 +2493,7 @@ fn headless_read_only_copy_uses_the_draft_after_a_disk_view() {
     let draft: String = (0..70).map(|_| "x\n").collect();
     let cmp_disk = textdiff::compare(old, &disk, false);
     let cmp_draft = textdiff::compare(old, &draft, false);
-    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, minimap: false };
+    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, guides: false, whitespace: Default::default(), minimap: false };
     for (n, split) in [false, true].into_iter().enumerate() {
         let id = egui::Id::unique(("draft_copy", n));
         let editor = 10 + n as u64;
@@ -2050,7 +2506,7 @@ fn headless_read_only_copy_uses_the_draft_after_a_disk_view() {
                     events,
                     ..Default::default()
                 },
-                |ui| compare_view(ui, id, (1, Matching::default()), draft_revision, cmp, &prefs, split, false, &(true, Vec::new(), Vec::new()), ComparisonSource { texts, unicode: None }, false, false, &mut None, None),
+                |ui| compare_view(ui, id, (1, Matching::default()), draft_revision, cmp, &prefs, split, false, &(true, Vec::new(), Vec::new()), ComparisonSource { texts, unicode: None }, false, false, &mut None, None, None),
             );
             outcome.textures_delta.clear();
             outcome.platform_output.commands.into_iter().filter_map(|command| {
@@ -2073,9 +2529,12 @@ fn headless_read_only_copy_uses_the_draft_after_a_disk_view() {
 /// The file, read-only, with line numbers and colours.
 #[derive(Default)]
 struct FileLines<'a> {
+    added: &'a [bool],
+    report: Option<&'a Arc<unicode_highlight::Report>>,
     removed: &'a [bool],
     aligned: Option<&'a [Option<usize>]>,
     jump: Option<usize>,
+    jump_column: Option<usize>,
     scroll: Option<f32>,
     row_height: Option<f32>,
     folds: Option<&'a mut folding::Folds>,
@@ -2107,6 +2566,14 @@ impl FileLineIndex {
     fn line<'a>(&self, text: &'a str, row: usize) -> Option<&'a str> {
         let start = *self.anchors.get(row / Self::STRIDE)?;
         text[start..].lines().nth(row % Self::STRIDE)
+    }
+
+    /// The line (from 0) that holds byte `at`, counting at most one stride of lines.
+    fn line_of(&self, text: &str, at: usize) -> usize {
+        let anchor = self.anchors.partition_point(|start| *start <= at).saturating_sub(1);
+        let start = self.anchors.get(anchor).copied().unwrap_or(0).min(text.len());
+        let end = at.min(text.len()).max(start);
+        anchor * Self::STRIDE + text.as_bytes()[start..end].iter().filter(|byte| **byte == b'\n').count()
     }
 }
 
@@ -2147,8 +2614,8 @@ fn file_lines(ui: &mut Ui, file: &str, text: &str, wrap: bool, dark: bool, prefs
             cache
         })
     });
-    let unicode = parsed_unicode.lock().expect("Unicode cache lock")
-        .get(ui.ctx(), revision, file, text, unicode_highlight::Report::scan);
+    let unicode = view.report.cloned().or_else(|| parsed_unicode.lock().expect("Unicode cache lock")
+        .get(ui.ctx(), revision, file, text, unicode_highlight::Report::scan));
     if unicode.as_ref().is_some_and(|report| report.more) {
         unicode_highlight::caption(ui);
     }
@@ -2156,13 +2623,14 @@ fn file_lines(ui: &mut Ui, file: &str, text: &str, wrap: bool, dark: bool, prefs
     let cw = char_width(ui, font);
     let longest = index.longest as f32 * cw + gutter + 20.0;
     let columns = ((ui.available_width() - gutter - 8.0 - 6.0).max(cw * 10.0) / cw).floor() as usize;
+    let count = index.count + usize::from(view.folds.is_some() && text.ends_with('\n'));
     let fold_generation = view.folds.as_deref().map_or(0, folding::Folds::generation);
     let visible = view.folds.as_deref().filter(|folds| folds.has_collapsed()).map(|folds| {
         let key = (revision, fold_generation);
         let id = id.with("visible_lines");
         let cached = ui.data_mut(|data| data.get_temp::<((FileRevision, u64), Arc<folding::VisibleLines>)>(id));
         cached.filter(|(cached, _)| *cached == key).map(|(_, rows)| rows).unwrap_or_else(|| {
-            let rows = Arc::new(folds.visible_lines(index.count));
+            let rows = Arc::new(folds.visible_lines(count));
             ui.data_mut(|data| data.insert_temp(id, (key, rows.clone())));
             rows
         })
@@ -2174,7 +2642,7 @@ fn file_lines(ui: &mut Ui, file: &str, text: &str, wrap: bool, dark: bool, prefs
             view.aligned.map_or(Some(row), |alignment| alignment.get(row).copied().flatten())
         }
     };
-    let rows = visible.as_ref().map_or_else(|| view.aligned.map_or(index.count, <[_]>::len), |rows| rows.len());
+    let rows = visible.as_ref().map_or_else(|| view.aligned.map_or(count, <[_]>::len), |rows| rows.len());
     let tops = wrap.then(|| {
         let tops_id = id.with("file_tops");
         let tops_key = (revision, columns, height.to_bits(), fold_generation);
@@ -2210,7 +2678,14 @@ fn file_lines(ui: &mut Ui, file: &str, text: &str, wrap: bool, dark: bool, prefs
     };
     let jump = view.jump.and_then(visual_row);
     if let Some(line) = jump.filter(|&line| line < rows) {
-        scroll = scroll.vertical_scroll_offset((row_top(line) - ui.available_height() / 3.0).max(0.0));
+        let column = view.jump_column.map_or(0, |column| {
+            view.jump.and_then(|i| index.line(text, i)).map_or(0, |text| column.min(text.chars().count()))
+        });
+        let offset = if wrap { column.saturating_sub(1) / columns } else { 0 };
+        scroll = scroll.vertical_scroll_offset((row_top(line) + offset as f32 * height - ui.available_height() / 3.0).max(0.0));
+        if !wrap && view.jump_column.is_some() {
+            scroll = scroll.horizontal_scroll_offset((column as f32 * cw + gutter - ui.available_width() / 2.0).max(0.0));
+        }
     }
     if reveal && let Some(hit) = hit
         && let Some(row) = visual_row(hit.line).filter(|&row| row < rows)
@@ -2245,10 +2720,11 @@ fn file_lines(ui: &mut Ui, file: &str, text: &str, wrap: bool, dark: bool, prefs
             let top = row_top(row);
             let y = origin.y + top;
             let Some(i) = line_at(row) else { continue };
-            let Some(line) = index.line(text, i) else { continue };
-            if view.removed.get(i) == Some(&true) {
+            let Some(line) = index.line(text, i).or_else(|| (i == index.count && i < count).then(|| &text[text.len()..])) else { continue };
+            if view.removed.get(i) == Some(&true) || view.added.get(i) == Some(&true) {
                 let rect = Rect::from_min_size(pos2(origin.x, y), vec2(width, row_top(row + 1) - top));
-                ui.painter().rect_filled(rect, 0, BAD.gamma_multiply(0.2));
+                let color = if view.removed.get(i) == Some(&true) { BAD } else { GOOD };
+                ui.painter().rect_filled(rect, 0, color.gamma_multiply(0.2));
             }
             if prefs.numbers {
                 ui.painter().text(pos2(origin.x + gutter - 8.0, y + height / 2.0), Align2::RIGHT_CENTER, (i + 1).to_string(), font.clone(), c.white(0.33));
@@ -2282,6 +2758,11 @@ fn file_lines(ui: &mut Ui, file: &str, text: &str, wrap: bool, dark: bool, prefs
             let painter = ui.painter().with_clip_rect(row_rect.intersect(ui.clip_rect()));
             selection.line(&painter, row_rect, &g, pos, line, line.as_ptr().addr() - text.as_ptr().addr(), 1, ACCENT);
             ui.painter().galley(pos, g.clone(), c.fg);
+            if prefs.guides || prefs.whitespace != display_aids::Whitespace::None {
+                display_aids::paint(&painter, &g, pos, 0..g.rows.len(), &display_aids::Aids {
+                    guides: prefs.guides, whitespace: prefs.whitespace, tab: prefs.tab, color: c.line,
+                });
+            }
             if let Some(report) = &unicode {
                 let painter = ui.painter().with_clip_rect(row_rect.intersect(ui.clip_rect()));
                 unicode_highlight::paint(ui, id.with(("unicode", i)), &painter, &g, pos,
@@ -2496,6 +2977,34 @@ mod tests {
         assert_eq!(visible_rows(&tops, LINE * 2.0, LINE * 3.0), 1..2);
         assert_eq!(visible_rows(&tops, 0.0, LINE * 10.0), 0..3);
         assert_eq!(visible_rows(&tops, LINE * 4.5, LINE * 10.0), 2..3);
+    }
+
+    #[test]
+    fn f7_and_shift_f7_ask_for_the_next_and_previous_change_in_a_diff() {
+        use super::App;
+        use crate::app::repo::DiffTarget;
+        use gitcraft_core::git::DiffSource;
+        let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut app = App::new(&cc, crate::app::StartOptions::default(), crate::settings::Store::in_memory());
+        assert_eq!(app.keys_of("repo:nextChange").as_deref(), Some("F7"));
+        assert_eq!(app.keys_of("repo:previousChange").as_deref(), Some("Shift+F7"));
+        let tab = 9;
+        app.ensure_repo(tab, "change-navigation-fixture");
+        let request = |app: &App| app.repos[&tab].diff_ui.change_request;
+
+        app.request_change(tab, true);
+        assert_eq!(request(&app), None, "nothing to move through without a diff");
+        app.repos.get_mut(&tab).unwrap().ui.diff =
+            Some(DiffTarget { source: DiffSource::Unstaged, file: "a.txt".into(), untracked: false, parent: None });
+        app.request_change(tab, true);
+        assert_eq!(request(&app), Some(true));
+        app.request_change(tab, false);
+        assert_eq!(request(&app), Some(false));
+        let r = app.repos.get_mut(&tab).unwrap();
+        r.diff_ui.change_request = None;
+        r.diff_ui.file_view = true;
+        app.request_change(tab, true);
+        assert_eq!(request(&app), None, "the file view has no changes to step through");
     }
 
     #[test]
