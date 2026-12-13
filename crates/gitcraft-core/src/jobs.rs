@@ -16,6 +16,7 @@ pub type Listener = Arc<dyn Fn(&str, &str, Option<u32>) + Send + Sync>;
 pub struct Jobs {
     running: Mutex<HashMap<String, Arc<Running>>>,
     listener: Mutex<Option<Listener>>,
+    desktop_askpass: std::sync::OnceLock<std::path::PathBuf>,
 }
 
 struct Running {
@@ -95,7 +96,31 @@ impl ProgressOutput {
 
 }
 
+/// Only the interactive desktop explicitly opts into client dialogs. Auto-fetch,
+/// status, background reads and the other core users do not install an askpass.
+pub const ASKPASS_LANGUAGE: &str = "GITCRAFT_ASKPASS_LANGUAGE";
+
+fn client_prompt(cmd: &mut std::process::Command, args: &[&str], program: &Path) {
+    if !matches!(git::command_args(args), ["fetch" | "pull" | "push" | "clone" | "ls-remote", ..]) {
+        return;
+    }
+    // Git tries SSH_ASKPASS after credential helpers, GIT_ASKPASS and core.askPass.
+    // OpenSSH handles host verification and updates known_hosts itself.
+    cmd.env("SSH_ASKPASS", program)
+        .env(ASKPASS_LANGUAGE, gitcraft_l10n::language().code());
+    if std::env::var_os("SSH_ASKPASS_REQUIRE").is_none() {
+        cmd.env("SSH_ASKPASS_REQUIRE", "force");
+    }
+}
+
 impl Jobs {
+    pub fn enable_desktop_prompts(&self) {
+        if std::env::var_os("SSH_ASKPASS").is_some() { return; }
+        if let Ok(program) = std::env::current_exe() {
+            let _ = self.desktop_askpass.set(program);
+        }
+    }
+
     pub fn set_listener(&self, l: Listener) {
         *self.listener.lock().unwrap() = Some(l);
     }
@@ -103,6 +128,9 @@ impl Jobs {
     /// Runs git, reporting each progress line as (job id, text, percent). Can be cancelled by id.
     pub fn run(&self, id: &str, dir: &Path, args: &[&str]) -> GitOut {
         let mut cmd = git::git_command(dir, args);
+        if let Some(program) = self.desktop_askpass.get() {
+            client_prompt(&mut cmd, args, program);
+        }
         cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         let started = Instant::now();
         let (mut child, tree) = match crate::process_tree::ProcessTree::spawn(&mut cmd) {
@@ -240,6 +268,19 @@ mod tests {
         let mut output = ProgressOutput::default();
         output.push(b"Resolving: 100%\r");
         assert_eq!(output.finish(), "Resolving: 100%\n");
+    }
+
+    #[test]
+    fn askpass_applies_only_to_explicit_network_jobs() {
+        for (verb, expected) in [("push", true), ("fetch", true), ("pull", true), ("clone", true), ("status", false), ("maintenance", false)] {
+            let mut cmd = std::process::Command::new("git");
+            let path = Path::new("sample path/gitcraft");
+            client_prompt(&mut cmd, &[verb], path);
+            let env: HashMap<_,_> = cmd.get_envs().collect();
+            assert_eq!(env.get(std::ffi::OsStr::new("SSH_ASKPASS")).copied().flatten(), expected.then_some(path.as_os_str()));
+            assert!(!env.contains_key(std::ffi::OsStr::new("GIT_ASKPASS")));
+            assert!(!env.contains_key(std::ffi::OsStr::new("GIT_SSH_COMMAND")));
+        }
     }
 
     #[test]

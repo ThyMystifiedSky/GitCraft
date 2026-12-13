@@ -207,6 +207,12 @@ Recorded results:
 2. Make that remote's `HEAD` point at a second pushed branch (`git --git-dir <remote> symbolic-ref HEAD refs/heads/<branch>`) while the clone's `refs/remotes/<remote>/HEAD` still names another branch. Choosing the combined deletion for the second branch must refuse and leave both branches.
 3. Open the menu, change the branch's upstream from a terminal, then confirm. Nothing must be deleted. Repeat with the remote unreachable: nothing must be deleted either.
 
+### Git and SSH authentication dialogs
+
+- Run `cargo test --locked -p gitcraft --bin gitcraft askpass` and `cargo test --locked -p gitcraft-core askpass`. These use synthetic prompts and dummy data. No server or credentials are needed.
+- In a disposable environment with test accounts, check that prompting is limited to foreground network jobs. Cancel an HTTPS prompt and verify the operation stops without replay. With a credential helper configured, confirm Git can use the helper as usual. Without one, check the password field is masked and expect to be asked again on another operation.
+- In an isolated SSH fixture, compare the new host fingerprint with an independent trusted source before accepting it. Verify Cancel leaves the host untrusted, and a changed key is refused under OpenSSH's normal host checking. Do not modify production known hosts or use live credentials for testing.
+
 ### Repository, history, and diff workflows
 
 - In Launchpad, verify the signed-out state. Load results from two test providers and make one return a permission error. Confirm the successful rows remain visible, the error names the affected provider, and **Retry** reloads that provider. Apply a search for an absent title to verify the filtered empty state.

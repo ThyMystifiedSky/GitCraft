@@ -13,6 +13,7 @@ mod ctxmenu;
 mod dialogs;
 mod diff;
 mod external_tools;
+pub(crate) mod askpass;
 mod fonts;
 mod graph;
 mod guard;

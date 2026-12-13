@@ -1,0 +1,1 @@
+Interactive clones, fetches, pulls and pushes can ask for HTTPS credentials and SSH authentication in a dialog. For a new SSH host, compare the fingerprint before choosing **Trust Host**. OpenSSH still checks host keys, and Git continues to use configured credential helpers.
