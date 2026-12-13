@@ -50,6 +50,12 @@ impl Cursors {
             .any(|old| overlaps(&range(old), &range(next)))
     }
 
+    pub fn dragging_rectangle(&self, ui: &Ui) -> bool {
+        self.rectangle.is_some() && ui.input(|input| {
+            !input.pointer.primary_pressed() && (input.pointer.primary_down() || input.pointer.primary_released())
+        })
+    }
+
     pub fn pointer(
         &mut self,
         ui: &Ui,
@@ -102,6 +108,7 @@ impl Cursors {
             } else if self.others.len() + 1 < MAX_CURSORS && !self.overlaps(primary, cursor) {
                 self.others.push(cursor);
             }
+            out.cursor_range = Some(primary);
             out.state.cursor.set_char_range(Some(primary));
             out.state.clone().store(ui.ctx(), out.response.id);
         } else {
@@ -113,7 +120,7 @@ impl Cursors {
         &mut self,
         ui: &Ui,
         out: &egui::text_edit::TextEditOutput,
-        color: Color32,
+        paint_primary: bool,
         positions: Option<&super::folding::Positions>,
         visible_rows: Range<usize>,
         visible_chars: Range<usize>,
@@ -128,7 +135,9 @@ impl Cursors {
             return;
         }
         let painter = ui.painter().with_clip_rect(out.text_clip_rect);
-        for selection in &self.others {
+        let color = super::ACCENT;
+        let primary = out.cursor_range.as_ref().filter(|_| paint_primary);
+        for selection in self.others.iter().chain(primary) {
             let selection = positions.map_or(*selection, |positions| positions.in_view(*selection));
             let [from, to] = selection.sorted_cursors();
             if to.index.0 < visible_chars.start || from.index.0 >= visible_chars.end {
