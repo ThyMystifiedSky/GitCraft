@@ -1184,7 +1184,7 @@ impl App {
                         self.settings.set("columns", super::graph::Columns { description: false, ..Default::default() });
                     }
                 });
-                row(ui, tr!("prefs-display-author-initials-and-generic-remote"), "", None, None, false, |ui| self.toggle(ui, s("authorInitials"), true));
+                row(ui, tr!("prefs-display-author-initials-and-generic-remote"), tr!("prefs-avatar-lookup-help"), None, None, false, |ui| self.toggle(ui, s("authorInitials"), true));
                 row(ui, tr!("prefs-show-ghost-branch-tag-when-hovering"), "", None, None, false, |ui| self.toggle(ui, s("ghostRefs"), true));
                 row(ui, tr!("prefs-highlight-associated-rows-when-hovering-over"), "", None, None, false, |ui| self.toggle(ui, s("highlightRowsOnHover"), true));
                 row(ui, tr!("prefs-show-markers-beside-the-graph-scrollbar"), tr!("prefs-coloured-ticks-for-branches-tags-the"), None, None, false, |ui| self.toggle(ui, s("scrollMarkers"), true));

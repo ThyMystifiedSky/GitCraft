@@ -208,6 +208,7 @@ Recorded results:
 3. Open the menu, change the branch's upstream from a terminal, then confirm. Nothing must be deleted. Repeat with the remote unreachable: nothing must be deleted either.
 
 ### Repository, history, and diff workflows
+- In a public GitHub repository with a commit attributed to a work email, check the graph shows the matching author picture. For GitLab check an uploaded user picture and a user without an upload. The latter should show initials if Gravatar has no real picture. Restart offline to check cached pictures. Enable **Display author initials and generic remote icons instead of avatars** and verify initials replace all pictures.
 
 - In Launchpad, verify the signed-out state. Load results from two test providers and make one return a permission error. Confirm the successful rows remain visible, the error names the affected provider, and **Retry** reloads that provider. Apply a search for an absent title to verify the filtered empty state.
 - Load pull requests with passing, pending, failing, and unavailable checks. Confirm the check labels remain visible in a narrow window. Click a label with a check details URL and verify it opens the check. Click the title and verify it opens the pull request.
