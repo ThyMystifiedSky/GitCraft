@@ -2775,7 +2775,7 @@ fn headless_moved_blocks_are_labelled_and_jump_to_their_other_place() {
         let mut run = |events| {
             let mut out = ctx.run_ui(
                 RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1400.0, 460.0))), events, ..Default::default() },
-                |ui| compare_view(ui, id.with(split), (1, Matching::default()), None, &cmp, &prefs, split, false, &(true, Vec::new(), Vec::new()), ComparisonSource { texts: [&old, &new], unicode: None, collapse: false }, false, false, &mut jump, None, None),
+                |ui| compare_view(ui, id.with(split), (1, Matching::default()), None, &cmp, &prefs, split, false, &(true, Vec::new(), Vec::new()), ComparisonSource { characters: false, texts: [&old, &new], unicode: None, collapse: false }, false, false, &mut jump, None, None),
             );
             out.textures_delta.clear();
             out.shapes.into_iter().filter_map(|shape| match shape.shape {
