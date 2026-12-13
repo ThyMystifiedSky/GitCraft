@@ -279,6 +279,7 @@ impl App {
         if cu.saving {
             return false;
         }
+        let editor = cu.editor;
         if info.decoding_loss && !utf8 {
             let held = self.hold_for_conversion(tab, super::guard::Editor::Conflict);
             self.dialog = Some(super::dialogs::Dialog::confirm_with(
@@ -287,8 +288,10 @@ impl App {
                 tr!("repo-convert-output-to-utf-8"),
                 false,
                 move |app, _| {
-                    app.resume_after_conversion(&held);
-                    app.save_conflict(tab, true);
+                    if app.repo(tab).is_some_and(|r| r.conflict_ui.editor == editor) {
+                        app.resume_after_conversion(&held);
+                        app.save_conflict(tab, true);
+                    }
                 },
             ));
             return false;
@@ -311,8 +314,8 @@ impl App {
             let path = r.path.clone();
             let token = info.working_token.clone();
             self.spawn(move || match gitcraft_core::files::save_checked_mode(std::path::Path::new(&path), &file, &text, Some(&token), utf8) {
-                Ok(()) => Msg::ConflictSaved { tab, result: Ok(tr!("repo-saved-conflict-markers-remain-to-resolve", file = file)) },
-                Err(e) => Msg::ConflictSaved { tab, result: Err(e) },
+                Ok(()) => Msg::ConflictSaved { tab, editor, result: Ok(tr!("repo-saved-conflict-markers-remain-to-resolve", file = file)) },
+                Err(e) => Msg::ConflictSaved { tab, editor, result: Err(e) },
             });
         }
         true
@@ -335,10 +338,18 @@ impl App {
         self.left_saved(tab, super::guard::Editor::Conflict, true);
     }
 
-    pub(crate) fn conflict_saved(&mut self, tab: u64, result: Result<String, String>) {
-        if let Some(r) = self.repo_mut(tab) {
-            r.conflict_ui.saving = false;
+    pub(crate) fn conflict_saved(&mut self, tab: u64, editor: u64, result: Result<String, String>) {
+        let Some(r) = self.repo_mut(tab) else { return };
+        // A marker-only save can outlive a clean editor. Its result cannot unlock
+        // a successor, release its close guard or offer to convert a different file.
+        if r.conflict_ui.editor != editor || !r.conflict_ui.saving {
+            match result {
+                Ok(text) => self.toast(true, text),
+                Err(error) => self.toast(false, error),
+            }
+            return;
         }
+        r.conflict_ui.saving = false;
         match result {
             Ok(text) => {
                 if let Some(r) = self.repo_mut(tab) {
@@ -360,8 +371,10 @@ impl App {
                     tr!("repo-save-as-utf-8"),
                     false,
                     move |app, _| {
-                        app.resume_after_conversion(&held);
-                        app.save_conflict(tab, true);
+                        if app.repo(tab).is_some_and(|r| r.conflict_ui.editor == editor) {
+                            app.resume_after_conversion(&held);
+                            app.save_conflict(tab, true);
+                        }
                     },
                 ));
             }
@@ -376,6 +389,11 @@ impl App {
         let c = p();
         let installing = self.update.installing();
         if r.conflict_ui.file != file {
+            // Keep the resolved-file action attached until its repository callback.
+            if r.conflict_ui.saving {
+                ui.label(tr!("app-wait-for-the-file-to-finish"));
+                return;
+            }
             // Picks for another file wait for the unsaved-changes prompt (`guard`).
             if super::guard::conflict_dirty(&r.conflict_ui) {
                 return;

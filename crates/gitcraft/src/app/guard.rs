@@ -308,6 +308,32 @@ mod tests {
     }
 
     #[test]
+    fn a_previous_conflict_save_cannot_release_the_successor_or_its_close_guard() {
+        let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut app = App::new(&cc, Default::default(), crate::settings::Store::in_memory());
+        let tab = app.repo_tab_id("conflict-save-fixture");
+        let c = &mut app.repo_mut(tab).unwrap().conflict_ui;
+        c.editor = 2;
+        c.saving = true;
+        c.file = "b.txt".into();
+        c.picks.insert(1, Default::default());
+        app.leaving = Some(Leaving {
+            waiting: vec![(tab, Editor::Conflict)],
+            then: Box::new(|_| panic!("the previous save cannot authorize closing")),
+        });
+        for result in [Ok("saved a".into()), Err("failed a".into()), Err("ENCODING_DECODE_LOSS".into())] {
+            app.conflict_saved(tab, 1, result);
+            let c = &app.repo(tab).unwrap().conflict_ui;
+            assert!(c.saving && c.picks.contains_key(&1));
+            assert!(app.leaving.is_some());
+            assert!(app.dialog.is_none());
+        }
+        app.conflict_saved(tab, 2, Err("failed b".into()));
+        assert!(!app.repo(tab).unwrap().conflict_ui.saving);
+        assert!(app.leaving.is_none());
+    }
+
+    #[test]
     fn only_a_draft_being_edited_is_unsaved() {
         let mut d = editing("a.txt");
         assert!(file_dirty(&d));
