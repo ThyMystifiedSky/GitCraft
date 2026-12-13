@@ -214,7 +214,7 @@ pub fn token_url(id: &str, i: &Value) -> String {
 fn default_of(key: &str) -> Value {
     match key {
         "autoFetchMin" => json!(super::DEFAULT_AUTO_FETCH_MINUTES),
-        "autoPrune" | "autoUpdateSubmodules" | "rememberTabs" | "lazyLoad" | "conflictDetection" | "autoUpdate" | "ghostRefs" | "highlightRowsOnHover" | "toolbarLabels" | "menusInTitleBar" | "showAgentsView" | "autogroupWorktreeTabs" | "spellcheck" | "notifySuccess" | "monospaceOnly" | "editorLineNumbers" | "editorMinimap" | "editorStickyScroll" | "editorSyntax" | "editorConfig" | "termDim" | "useCommitTemplate" | "sshUseAgent" | "keepGitconfigUpdated" | "worktreeWipInGraph" => json!(true),
+        "autoPrune" | "autoUpdateSubmodules" | "rememberTabs" | "lazyLoad" | "conflictDetection" | "autoUpdate" | "ghostRefs" | "highlightRowsOnHover" | "toolbarLabels" | "menusInTitleBar" | "showAgentsView" | "autogroupWorktreeTabs" | "spellcheck" | "notifySuccess" | "monospaceOnly" | "editorLineNumbers" | "editorMinimap" | "editorStickyScroll" | "editorIndentGuides" | "editorSyntax" | "editorConfig" | "termDim" | "useCommitTemplate" | "sshUseAgent" | "keepGitconfigUpdated" | "worktreeWipInGraph" => json!(true),
         "defaultBranch" => json!("main"),
         "initialCommits" => json!(2000),
         "pullMode" => json!("ff"),
@@ -227,6 +227,7 @@ fn default_of(key: &str) -> Value {
         "editorFontSize" | "termFontSize" => json!(12),
         "editorTabSize" => json!(4),
         "editorEol" => json!(if cfg!(windows) { "crlf" } else { "lf" }),
+        "editorWhitespace" => json!("none"),
         "termLineHeight" => json!(1.2),
         "termCursor" => json!("bar"),
         "externalEditor" => json!("vscode"),
@@ -1245,6 +1246,9 @@ impl App {
                 row(ui, tr!("prefs-show-line-numbers"), "", None, None, false, |ui| self.toggle(ui, s("editorLineNumbers"), true));
                 row(ui, tr!("prefs-show-minimap"), "", None, None, false, |ui| self.toggle(ui, s("editorMinimap"), true));
                 row(ui, tr!("prefs-sticky-scroll"), tr!("prefs-keeps-the-first-line-of-each-block"), None, None, false, |ui| self.toggle(ui, s("editorStickyScroll"), true));
+                row(ui, tr!("prefs-show-indent-guides"), "", None, None, false, |ui| self.toggle(ui, s("editorIndentGuides"), true));
+                let whitespace = [("none", tr!("prefs-whitespace-none")), ("boundary", tr!("prefs-whitespace-at-line-starts-and-ends")), ("all", tr!("prefs-whitespace-all"))];
+                row(ui, tr!("prefs-show-whitespace"), tr!("prefs-marks-spaces-with-dots-and-tabs"), None, None, false, |ui| self.select(ui, s("editorWhitespace"), &whitespace));
                 row(ui, tr!("prefs-syntax-highlighting"), "", None, None, false, |ui| self.toggle(ui, s("editorSyntax"), true));
                 row(ui, tr!("prefs-word-wrap"), "", None, None, false, |ui| self.toggle(ui, s("wordWrap"), true));
             }

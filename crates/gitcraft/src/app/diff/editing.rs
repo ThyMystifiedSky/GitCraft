@@ -1387,8 +1387,9 @@ fn headless_multiple_cursors_edit_unicode_and_crlf_in_document_order() {
         hard_tabs: false,
         syntax: true,
         numbers: true,
-        minimap: false,
-        sticky: false,
+        sticky: false, minimap: false,
+        guides: false,
+        whitespace: Default::default(),
     };
     let (edited, primary, others) = apply(text, primary, &cursors, Change::Insert("é\n字"), &prefs);
     assert_eq!(edited, "π é\r\n字\r\né\r\n字\r\né\r\n字");
@@ -1428,7 +1429,7 @@ fn headless_editorconfig_sets_the_indentation_and_new_line_endings() {
         hard_tabs: false,
         syntax: true,
         numbers: true,
-        sticky: false, minimap: false,
+        guides: false, whitespace: Default::default(), sticky: false, minimap: false,
     };
     let tabs = user.clone().follow(&EditorConfig {
         indent_style: Some(IndentStyle::Tab),
