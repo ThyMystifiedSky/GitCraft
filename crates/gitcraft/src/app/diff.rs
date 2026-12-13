@@ -8,13 +8,13 @@ use super::ctxmenu::Later;
 use super::highlight::{self, Runs};
 use super::icons::{self, Icon};
 use super::repo::{DiffTarget, Loaded, RepoTab};
-use super::textdiff::{self, Comparison, Hunk, RowKind};
+use super::textdiff::{self, Comparison, Hunk, Matching, RowKind};
 use super::theme::{ACCENT, BAD, GOOD, p};
 use super::widgets::{self, Kind, REMOVED};
 use egui::{Align2, Color32, CornerRadius, FontId, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use gitcraft_core::actions::Action;
 use gitcraft_core::files::{FileVersions, PatchOp};
-use gitcraft_core::git::{DiffLine, DiffLineKind, DiffSource, WORKDIR};
+use gitcraft_core::git::{DiffAlgorithm, DiffLine, DiffLineKind, DiffOptions, DiffSource, WORKDIR, Whitespace};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, mpsc};
 
@@ -47,16 +47,21 @@ pub struct DiffCache {
     pub compared_edits: Option<(u64, u64)>,
     pub versions: Option<Loaded<FileVersions>>,
     pub lines: Option<Loaded<Vec<DiffLine>>>,
-    pub comparison: Option<(bool, Comparison)>,
+    /// The options `lines` were made with, and those of a read of them in flight.
+    pub lines_options: DiffOptions,
+    pub lines_reading: Option<DiffOptions>,
+    pub comparison: Option<(Matching, Comparison)>,
     pub hl: Option<(bool, Vec<Runs>, Vec<Runs>)>,
     pub(super) unicode: Option<ComparisonUnicode>,
     pub hunk_hl: Option<(bool, HashMap<(usize, usize), Runs>)>,
-    /// The single comparison in flight for this entry (whitespace, editor revision, dark).
+    /// The single comparison in flight for this entry (line matching, editor revision, dark).
     /// If typing makes it stale, the next request uses the latest text.
-    pub comparing: Option<(bool, Option<(u64, u64)>, bool)>,
+    pub comparing: Option<(Matching, Option<(u64, u64)>, bool)>,
     /// The hunk highlighting being worked out (dark).
     pub highlighting: Option<bool>,
     images: Option<[Option<ImageSide>; 2]>,
+    /// The file's EditorConfig, read with its versions.
+    pub editorconfig: gitcraft_core::editorconfig::EditorConfig,
 }
 
 impl DiffCache {
@@ -368,6 +373,7 @@ impl App {
             return;
         }
         let Some(path) = self.repo(tab).map(|r| r.path.clone()) else { return };
+        let options = self.diff_options();
         self.diff_reads += 1;
         let generation = self.diff_reads;
         self.diffs.insert((tab, key.clone()), DiffCache { generation, versions: Some(Loaded::Loading), ..Default::default() });
@@ -376,15 +382,59 @@ impl App {
             let versions = gitcraft_core::files::versions_with_limit(dir, &target.source, &target.file, target.parent.as_deref(), target.untracked, allow_large);
             // The versions already found where a renamed file came from: the diff reuses that.
             let original = versions.original_path.as_deref().unwrap_or(&target.file);
-            let lines = (!versions.too_large && !versions.binary).then(|| gitcraft_core::git::file_diff_from(dir, &target.source, &target.file, target.untracked, target.parent.as_deref(), false, original));
-            super::Msg::Diff { tab, key, generation, versions: Box::new(versions), lines }
+            let lines = (!versions.too_large && !versions.binary).then(|| gitcraft_core::git::file_diff_from(dir, &target.source, &target.file, target.untracked, target.parent.as_deref(), &options, original));
+            let displayed = dir.join(&target.file);
+            let destination = displayed.canonicalize().unwrap_or(displayed);
+            let editorconfig = Box::new(gitcraft_core::editorconfig::EditorConfig::for_path(&destination));
+            super::Msg::Diff { tab, key, generation, versions: Box::new(versions), lines, options, editorconfig }
         });
+    }
+
+    /// Read a diff's lines again with other options; the file's versions read before stay.
+    pub(crate) fn want_diff_lines(&mut self, tab: u64, key: String, target: DiffTarget, options: DiffOptions) {
+        let Some(path) = self.repo(tab).map(|r| r.path.clone()) else { return };
+        let Some(entry) = self.diffs.get_mut(&(tab, key.clone())).filter(|entry| entry.lines_reading.is_none()) else { return };
+        let Some(Loaded::Ready(versions)) = &entry.versions else { return };
+        if versions.too_large || versions.binary {
+            return;
+        }
+        let original = versions.original_path.clone().unwrap_or_else(|| target.file.clone());
+        entry.lines_reading = Some(options);
+        let generation = entry.generation;
+        self.spawn(move || {
+            let dir = std::path::Path::new(&path);
+            let lines = gitcraft_core::git::file_diff_from(dir, &target.source, &target.file, target.untracked, target.parent.as_deref(), &options, &original);
+            super::Msg::Apply(Box::new(move |app: &mut App| {
+                let Some(entry) = app.diffs.get_mut(&(tab, key)).filter(|entry| entry.generation == generation && entry.lines_reading == Some(options)) else { return };
+                entry.lines = Some(Loaded::Ready(lines));
+                entry.lines_options = options;
+                entry.lines_reading = None;
+                // Highlighting is by hunk and line: work it out again for the new hunks.
+                entry.hunk_hl = None;
+                entry.highlighting = None;
+                if let Some(repo) = app.repo_mut(tab).filter(|repo| repo.diff_ui.key == diff_key(&target, false)) {
+                    repo.diff_ui.picked = None;
+                }
+            }))
+        });
+    }
+
+    /// The diff options chosen in the diff toolbar. Before there were several, Ignore
+    /// Whitespace was a switch (`ignoreWhitespace`), which still chooses until another is picked.
+    pub(crate) fn diff_options(&self) -> DiffOptions {
+        let whitespace = self.settings.get::<Whitespace>("diffWhitespace")
+            .unwrap_or(if self.settings.flag("ignoreWhitespace", false) { Whitespace::All } else { Whitespace::Exact });
+        let context = self.settings.num("diffContext", f64::from(gitcraft_core::metrics::DIFF_CONTEXT_LINES)).round()
+            .clamp(f64::from(DiffOptions::MIN_CONTEXT), f64::from(DiffOptions::MAX_CONTEXT)) as u32;
+        DiffOptions { whitespace, algorithm: self.settings.get("diffAlgorithm").unwrap_or_default(), context }
     }
 
     /// A finished read: it fills the cache entry it was started for, and nothing once that entry
     /// was dropped (the file changed) or replaced by a newer read.
-    pub(crate) fn diff_loaded(&mut self, tab: u64, key: String, generation: u64, versions: FileVersions, lines: Option<Vec<DiffLine>>) {
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn diff_loaded(&mut self, tab: u64, key: String, generation: u64, versions: FileVersions, lines: Option<Vec<DiffLine>>, options: DiffOptions, editorconfig: gitcraft_core::editorconfig::EditorConfig) {
         let Some(entry) = self.diffs.get_mut(&(tab, key.clone())).filter(|e| e.generation == generation) else { return };
+        entry.editorconfig = editorconfig;
         let images = (versions.old_image.is_some() || versions.new_image.is_some()).then(|| [
             versions.old_image.as_deref().and_then(|url| ImageSide::read(&key, "old", url)),
             versions.new_image.as_deref().and_then(|url| ImageSide::read(&key, "new", url)),
@@ -392,19 +442,20 @@ impl App {
         entry.images = images;
         entry.versions = Some(Loaded::Ready(versions));
         entry.lines = lines.map(Loaded::Ready);
+        entry.lines_options = options;
     }
 
     /// Compare and highlight the two texts off the UI thread. Only the active cache entry
     /// accepts the result, and callers check the completed revision before showing it.
-    pub(super) fn compare_later(&mut self, tab: u64, key: String, file: String, old: String, new: String, wanted: (bool, Option<(u64, u64)>, bool)) {
+    pub(super) fn compare_later(&mut self, tab: u64, key: String, file: String, old: String, new: String, wanted: (Matching, Option<(u64, u64)>, bool)) {
         let Some(e) = self.diffs.get_mut(&(tab, key.clone())).filter(|entry| entry.comparing.is_none()) else { return };
         e.comparing = Some(wanted);
         let generation = e.generation;
         let old_unicode = e.unicode.as_ref().map(|reports| reports[0].clone());
         let normalize_crlf = matches!(&e.versions, Some(Loaded::Ready(v)) if v.normalize_worktree_crlf);
         self.spawn(move || {
-            let (ignore_ws, edits, dark) = wanted;
-            let cmp = textdiff::compare_worktree(&old, &new, ignore_ws, normalize_crlf);
+            let (matching, edits, dark) = wanted;
+            let cmp = textdiff::compare_worktree(&old, &new, matching, normalize_crlf);
             let hl_old = highlight::whole(&file, &old, dark);
             let hl_new = highlight::whole(&file, &new, dark);
             let unicode = [
@@ -413,7 +464,7 @@ impl App {
             ];
             super::Msg::Apply(Box::new(move |app: &mut App| {
                 if let Some(e) = app.diffs.get_mut(&(tab, key)).filter(|e| e.generation == generation && e.comparing == Some(wanted)) {
-                    e.comparison = Some((ignore_ws, cmp));
+                    e.comparison = Some((matching, cmp));
                     e.compared_edits = edits;
                     e.hl = Some((dark, hl_old, hl_new));
                     e.unicode = Some(unicode);
@@ -425,7 +476,28 @@ impl App {
 
     /// Save the editor's text to the working-folder copy. Returns whether a save was started.
     pub(crate) fn save_draft(&mut self, tab: u64, utf8: bool) -> bool {
-        self.save_draft_format(tab, gitcraft_core::files::SaveFormat { utf8_bom: utf8, line_ending: None }, None)
+        let format = self.save_format(tab, gitcraft_core::files::SaveFormat { utf8_bom: utf8, ..Default::default() });
+        self.save_draft_format(tab, format, None)
+    }
+
+    /// `format` with the whitespace and EditorConfig preferences for the open file.
+    fn save_format(&self, tab: u64, format: gitcraft_core::files::SaveFormat) -> gitcraft_core::files::SaveFormat {
+        let markdown = self.repo(tab).and_then(|r| r.diff_ui.target.as_ref()).is_some_and(|target| is_markdown(&target.file));
+        gitcraft_core::files::SaveFormat {
+            editorconfig: self.settings.flag("editorConfig", true),
+            // A Markdown line break is two spaces at the end of a line.
+            trim_whitespace: self.settings.flag("editorTrimWhitespace", false) && !markdown,
+            ..format
+        }
+    }
+
+    /// The editor preferences for a file: the user's, as its EditorConfig changes them.
+    fn file_editor_prefs(&self, ctx: &egui::Context, cache: Option<&DiffCache>) -> EditorPrefs {
+        let prefs = self.editor_prefs(ctx);
+        match cache {
+            Some(cache) if self.settings.flag("editorConfig", true) => prefs.follow(&cache.editorconfig),
+            _ => prefs,
+        }
     }
 
     fn save_draft_format(&mut self, tab: u64, format: gitcraft_core::files::SaveFormat, reviewed: Option<String>) -> bool {
@@ -479,14 +551,15 @@ impl App {
             ])),
         ];
         self.dialog = Some(Dialog::form(tr!("diff-review-file-format"), fields, tr!("diff-preview"), move |app, values| {
-            let format = SaveFormat {
+            let format = app.save_format(tab, SaveFormat {
                 utf8_bom: values.text("encoding") == "utf8",
                 line_ending: match values.text("endings").as_str() {
                     "lf" => Some(LineEnding::Lf),
                     "crlf" => Some(LineEnding::Crlf),
                     _ => None,
                 },
-            };
+                ..Default::default()
+            });
             app.spawn(move || {
                 let preview = gitcraft_core::files::preview_save_format(std::path::Path::new(&path), &file, &text, Some(&token), format);
                 super::Msg::Apply(Box::new(move |app| {
@@ -591,9 +664,17 @@ impl App {
         }
         let key = diff_key(target, r.diff_ui.allow_large);
         let cache = self.diffs.get(&(tab, key.clone()));
+        let options = self.diff_options();
         if cache.is_none() {
             let (t, large) = (target.clone(), r.diff_ui.allow_large);
             later.push(Box::new(move |app| app.want_diff(tab, t, large)));
+        } else if let Some(cache) = cache
+            && matches!(cache.lines, Some(Loaded::Ready(_)))
+            && cache.lines_options != options
+            && cache.lines_reading.is_none()
+        {
+            let (t, k) = (target.clone(), key.clone());
+            later.push(Box::new(move |app| app.want_diff_lines(tab, k, t, options)));
         }
         let v = match cache.and_then(|c| c.versions.as_ref()) {
             Some(Loaded::Ready(v)) => Some(v),
@@ -602,7 +683,7 @@ impl App {
         let requested_mode = self.settings.string("diffMode", "hunk");
         let limited_hunk = requested_mode == "hunk" && cache.is_some_and(DiffCache::limited_hunk);
         let mode = if limited_hunk { "inline" } else { requested_mode.as_str() };
-        let ignore_ws = self.settings.flag("ignoreWhitespace", false);
+        let matching = Matching::of(&options);
         let wrap = self.settings.flag("wordWrap", false);
         let status_list = match target.source {
             DiffSource::Unstaged => Some(&r.view.as_ref().expect("view").data.status.unstaged),
@@ -699,7 +780,7 @@ impl App {
         let counts = if mode == "hunk" {
             lines.map(|_| (removed, added))
         } else {
-            cache.and_then(|c| c.comparison.as_ref()).filter(|(ws, _)| *ws == ignore_ws).map(|(_, cmp)| (cmp.removed, cmp.added))
+            cache.and_then(|c| c.comparison.as_ref()).filter(|(matched, _)| *matched == matching).map(|(_, cmp)| (cmp.removed, cmp.added))
         };
         if let Some((removed, added)) = counts.filter(|_| !r.diff_ui.file_view && spare_metadata) {
             bar_ui.label(egui::RichText::new(format!("−{removed}")).size(11.5).color(REMOVED));
@@ -753,10 +834,7 @@ impl App {
                                 ui.close();
                             }
                             if show_diff_controls {
-                                if ui.selectable_label(ignore_ws, tr!("diff-ignore-leading-trailing-whitespace")).clicked() {
-                                    later.push(Box::new(move |app| app.settings.set("ignoreWhitespace", !ignore_ws)));
-                                    ui.close();
-                                }
+                                ui.menu_button(tr!("diff-diff-options"), |ui| diff_options_menu(ui, options, later));
                                 ui.separator();
                                 for (mode, _, label) in modes {
                                     if ui.selectable_label(requested_mode == mode, label).clicked() {
@@ -771,9 +849,18 @@ impl App {
                             later.push(Box::new(move |app| app.settings.set("wordWrap", !wrap)));
                         }
                         if show_diff_controls {
-                            if toggle(ui, Icon::Pilcrow, tr!("diff-ignore-leading-trailing-whitespace"), ignore_ws) {
-                                later.push(Box::new(move |app| app.settings.set("ignoreWhitespace", !ignore_ws)));
+                            let (rect, button) = ui.allocate_exact_size(vec2(24.0, 22.0), Sense::click());
+                            let changed = options != DiffOptions::default();
+                            button.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), changed, tr!("diff-diff-options")));
+                            if changed {
+                                ui.painter().rect_filled(rect, CornerRadius::same(3), ACCENT.gamma_multiply(0.3));
+                            } else if button.hovered() {
+                                ui.painter().rect_filled(rect, CornerRadius::same(3), c.white(0.1));
                             }
+                            icons::paint(ui, rect, Icon::Pilcrow, 14.0, if changed || button.hovered() { c.white(1.0) } else { c.fg2 });
+                            let button = button.tip(tr!("diff-diff-options"));
+                            egui::Popup::menu(&button).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                                .show(|ui| diff_options_menu(ui, options, later));
                             for (mode, icon, label) in modes {
                                 if toggle(ui, icon, label, requested_mode == mode) {
                                     later.push(Box::new(move |app| app.settings.set("diffMode", mode)));
@@ -961,7 +1048,7 @@ impl App {
             return;
         }
         if r.diff_ui.file_view {
-            let prefs = self.editor_prefs(ui.ctx());
+            let prefs = self.file_editor_prefs(ui.ctx(), cache);
             let file = FileEditor { file: &target.file, base: v.new.as_deref().or(v.old.as_deref()).unwrap_or(""),
                 generation, wrap, dark, prefs: &prefs, editable: editing, changed: &[], removed: &[], old_runs: &[], jump: None, scroll: None, spacers: false };
             file_editor(ui, &mut r.diff_ui, file);
@@ -976,9 +1063,9 @@ impl App {
             // file as read, so an edit or Cancel compares again.
             let edits = r.diff_ui.draft.is_some().then_some((r.diff_ui.editor, r.diff_ui.edits));
             let comparison = match &cache.comparison {
-                Some((ws, cmp)) if *ws == ignore_ws && cache.compared_edits == edits && cache.hl.as_ref().is_some_and(|h| h.0 == dark) => Some(cmp),
+                Some((matched, cmp)) if *matched == matching && cache.compared_edits == edits && cache.hl.as_ref().is_some_and(|h| h.0 == dark) => Some(cmp),
                 _ => {
-                    let wanted = (ignore_ws, edits, dark);
+                    let wanted = (matching, edits, dark);
                     if cache.comparing.is_none() {
                         let old = v.old.clone().unwrap_or_default();
                         let new = r.diff_ui.draft.clone().unwrap_or_else(|| v.new.clone().unwrap_or_default());
@@ -992,14 +1079,14 @@ impl App {
             let hl = cache.hl.as_ref().filter(|h| h.0 == dark).unwrap_or(&empty);
             let comparison_id = ui.scope_id().with(("cmp", &key));
             if editing {
-                let prefs = self.editor_prefs(ui.ctx());
+                let prefs = self.file_editor_prefs(ui.ctx(), Some(cache));
                 let file = FileEditor { file: &target.file, base: v.new.as_deref().unwrap_or(""),
                     generation, wrap, dark, prefs: &prefs, editable: true, changed: &[], removed: &[], old_runs: &[], jump: None, scroll: None, spacers: false };
                 let previous = cache.comparison.as_ref().map(|(_, cmp)| cmp);
                 return edit_comparison(ui, comparison_id, mode, v.old.as_deref().unwrap_or(""), comparison, previous, hl, cache.unicode.as_ref().map(|reports| reports[0].as_ref()), file, &mut r.diff_ui, (next, prev));
             }
             if let Some(comparison) = comparison {
-                let prefs = self.editor_prefs(ui.ctx());
+                let prefs = self.file_editor_prefs(ui.ctx(), Some(cache));
                 if r.diff_ui.find.open && v.old.is_some() && v.new.is_some() {
                     ui.horizontal(|ui| {
                         ui.add_space(8.0);
@@ -1021,7 +1108,7 @@ impl App {
                     texts: [v.old.as_deref().unwrap_or(""), shown],
                     unicode: cache.unicode.as_ref(),
                 };
-                return compare_view(ui, comparison_id, (generation, ignore_ws), draft_revision, comparison, &prefs, mode == "split", wrap, hl, input, next, prev, &mut r.diff_ui.jump, search);
+                return compare_view(ui, comparison_id, (generation, matching), draft_revision, comparison, &prefs, mode == "split", wrap, hl, input, next, prev, &mut r.diff_ui.jump, search);
             }
             return note(ui, tr!("diff-comparing"), false);
         }
@@ -1030,7 +1117,9 @@ impl App {
             r.diff_ui.patch_position = None;
             return note(ui, tr!("diff-no-text-changes-to-show"), false);
         }
-        let actions = (can_stage || can_unstage || matches!(target.source, DiffSource::Commit(_))) && !ignore_ws;
+        // Parts of a diff apply only when it shows every change, and they are of the lines shown.
+        let shown_options = cache.map_or(options, |cache| cache.lines_options);
+        let actions = (can_stage || can_unstage || matches!(target.source, DiffSource::Commit(_))) && shown_options.exact();
         let hunk_hl = cache.and_then(|c| c.hunk_hl.as_ref()).filter(|h| h.0 == dark).map(|h| &h.1);
         if hunk_hl.is_none() && cache.is_some_and(|c| c.highlighting != Some(dark)) && highlight::syntax_for(&target.file).is_some() {
             // Seed multiline state from the text before each hunk, within the preview limit.
@@ -1044,7 +1133,7 @@ impl App {
                 app.spawn(move || {
                     let hl = hunk_highlights(&f, &l, &old_seed, &new_seed, dark);
                     super::Msg::Apply(Box::new(move |app: &mut App| {
-                        if let Some(e) = app.diffs.get_mut(&(tab, k)).filter(|e| e.generation == generation && e.highlighting == Some(dark)) {
+                        if let Some(e) = app.diffs.get_mut(&(tab, k)).filter(|e| e.generation == generation && e.lines_options == shown_options && e.highlighting == Some(dark)) {
                             e.hunk_hl = Some((dark, hl));
                             e.highlighting = None;
                         }
@@ -1052,17 +1141,22 @@ impl App {
                 });
             }));
         }
-        self.hunk_view(ui, tab, r, target, generation, lines, v.new.as_deref(), hunk_hl, actions, wrap, next, prev, later);
+        self.hunk_view(ui, tab, r, target, generation, lines, shown_options, v.old.as_deref(), v.new.as_deref(), hunk_hl, actions, wrap, next, prev, later);
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn hunk_view(&self, ui: &mut Ui, tab: u64, r: &mut RepoTab, target: &DiffTarget, generation: u64, lines: &[DiffLine], new_text: Option<&str>, hl: Option<&HashMap<(usize, usize), Runs>>, actions: bool, wrap: bool, next: bool, prev: bool, later: &mut Vec<Later>) {
+    fn hunk_view(&self, ui: &mut Ui, tab: u64, r: &mut RepoTab, target: &DiffTarget, generation: u64, lines: &[DiffLine], options: DiffOptions, old_text: Option<&str>, new_text: Option<&str>, hl: Option<&HashMap<(usize, usize), Runs>>, actions: bool, wrap: bool, next: bool, prev: bool, later: &mut Vec<Later>) {
         let c = p();
         let (pre, hunks) = textdiff::split_hunks(lines);
         // Unchanged lines shown on request go into the hunks as shown, above a hunk's lines or
         // after the last hunk's. `hunks` stays as Git made it, for staging and line picking.
         let context = &mut r.diff_ui.hunk_context;
-        context.sync(generation, new_text);
+        // Option changes can replace the hunks without replacing the file versions.
+        let context_key = egui::Id::new((generation, options)).value();
+        if context.generation() != Some(context_key) {
+            context.sync(context_key, new_text.filter(|new| old_text.is_some_and(|old|
+                hunk_context::aligned(old, new, lines))));
+        }
         let gaps = context.text.as_ref().and_then(|text| hunk_context::gaps(hunks.iter().map(|hunk| hunk.header.as_str()), text.len()));
         let mut offsets = vec![0; hunks.len()];
         let mut shown: Vec<std::borrow::Cow<'_, Hunk>> = hunks.iter().map(std::borrow::Cow::Borrowed).collect();
@@ -1100,7 +1194,7 @@ impl App {
                     super::Msg::Apply(Box::new(move |app: &mut App| {
                         let Some(repo) = app.repo_mut(tab) else { return };
                         let context = &mut repo.diff_ui.hunk_context;
-                        if repo.diff_ui.key == ui_key && context.generation() == Some(generation) {
+                        if repo.diff_ui.key == ui_key && context.generation() == Some(context_key) {
                             if context.colouring.as_ref() == Some(&wanted) {
                                 context.colouring = None;
                             }
@@ -1119,7 +1213,7 @@ impl App {
         let wrap_width = wrap.then(|| (ui.available_width() - GUTTER * 2.0 - 30.0).max(1.0));
         let measurement = wrap_width.map(|width| {
             let key = id.with("wrapped_hunk_rows");
-            let revision = id.with((generation, width.to_bits(), ui.pixels_per_point().to_bits(), compose_emoji, &offsets, shown.last().map(|hunk| hunk.lines.len())));
+            let revision = id.with((generation, options, width.to_bits(), ui.pixels_per_point().to_bits(), compose_emoji, &offsets, shown.last().map(|hunk| hunk.lines.len())));
             let cached = ui.data_mut(|data| data.get_temp::<(egui::Id, Arc<Vec<Vec<f32>>>)>(key));
             cached.filter(|(old, _)| *old == revision).map(|(_, tops)| tops).unwrap_or_else(|| {
                 let tops = Arc::new(shown.iter().map(|hunk| hunk_row_tops(ui, &hunk.lines, &font, width, compose_emoji)).collect::<Vec<_>>());
@@ -1161,7 +1255,7 @@ impl App {
         // More unchanged lines: above a hunk, or after the last (`None`).
         let mut expand: Option<Option<usize>> = None;
         let picked = r.diff_ui.picked.clone();
-        let longest = lines.iter().map(|l| l.text.len()).max().unwrap_or(0) as f32 * 7.3 + 140.0;
+        let longest = pre.iter().chain(shown.iter().flat_map(|h| &h.lines)).map(|l| l.text.len()).max().unwrap_or(0) as f32 * 7.3 + 140.0;
         let output = ui.push_id(id, |ui| {
             scroll.show_viewport(ui, |ui, viewport| {
                 let width = if wrap { ui.available_width() } else { longest.max(ui.available_width()) };
@@ -1326,7 +1420,7 @@ impl App {
         let expected = lines.to_vec();
         if let Some((op, hunk, picked_lines)) = run {
             r.diff_ui.picked = None;
-            let action = Action::Patch { file: target.file.clone(), untracked: target.untracked, op: op.clone(), hunk, lines: picked_lines.clone(), expected };
+            let action = Action::Patch { options, file: target.file.clone(), untracked: target.untracked, op: op.clone(), hunk, lines: picked_lines.clone(), expected };
             if op == PatchOp::Discard {
                 let title = match &picked_lines {
                     Some(l) => tr!("diff-discard-lines-confirm", count = l.len()),
@@ -1338,15 +1432,68 @@ impl App {
             }
         } else if let Some((hunk, picked_lines)) = stash {
             r.diff_ui.picked = None;
-            let action = Action::StashHunk { file: target.file.clone(), hunk, lines: picked_lines, expected };
+            let action = Action::StashHunk { options, file: target.file.clone(), hunk, lines: picked_lines, expected };
             later.push(Box::new(move |app| app.act(tab, action)));
         } else if let Some((hunk, picked_lines)) = revert
             && let DiffSource::Commit(sha) = &target.source
         {
             r.diff_ui.picked = None;
-            let action = Action::RevertHunk { sha: sha.clone(), parent: target.parent.clone(), file: target.file.clone(), hunk, lines: picked_lines };
+            let action = Action::RevertHunk { options, sha: sha.clone(), parent: target.parent.clone(), file: target.file.clone(), hunk, lines: picked_lines };
             later.push(Box::new(move |app| app.act(tab, action)));
         }
+    }
+}
+
+/// The diff options: which whitespace changes show, how lines are matched and how many
+/// unchanged lines surround each change. They apply to every diff view.
+fn diff_options_menu(ui: &mut Ui, options: DiffOptions, later: &mut Vec<Later>) {
+    let heading = |ui: &mut Ui, text: &str| ui.label(egui::RichText::new(text).size(11.0).color(p().fg3));
+    heading(ui, tr!("diff-whitespace"));
+    for (whitespace, label) in [
+        (Whitespace::Exact, tr!("diff-show-all-whitespace-changes")),
+        (Whitespace::LineEnd, tr!("diff-ignore-whitespace-at-line-ends")),
+        (Whitespace::Amount, tr!("diff-ignore-changes-in-indentation-and-spacing")),
+        (Whitespace::All, tr!("diff-ignore-all-whitespace")),
+    ] {
+        if ui.selectable_label(options.whitespace == whitespace, label).clicked() {
+            later.push(Box::new(move |app| app.settings.set("diffWhitespace", whitespace)));
+        }
+    }
+    ui.separator();
+    heading(ui, tr!("diff-line-matching"));
+    for (algorithm, label) in [
+        (DiffAlgorithm::Configured, tr!("diff-algorithm-git-default")),
+        (DiffAlgorithm::Myers, tr!("diff-algorithm-myers")),
+        (DiffAlgorithm::Minimal, tr!("diff-algorithm-minimal")),
+        (DiffAlgorithm::Patience, tr!("diff-algorithm-patience")),
+        (DiffAlgorithm::Histogram, tr!("diff-algorithm-histogram")),
+    ] {
+        if ui.selectable_label(options.algorithm == algorithm, label).clicked() {
+            later.push(Box::new(move |app| app.settings.set("diffAlgorithm", algorithm)));
+        }
+    }
+    ui.separator();
+    ui.horizontal(|ui| {
+        ui.label(tr!("diff-context-lines"));
+        // A drag keeps its number here and reads the diff again once, when it ends.
+        let dragging = ui.scope_id().with("diff_context_drag");
+        let mut context = ui.data(|data| data.get_temp::<u32>(dragging)).unwrap_or(options.context);
+        let field = ui.add(egui::DragValue::new(&mut context).range(DiffOptions::MIN_CONTEXT..=DiffOptions::MAX_CONTEXT));
+        if field.dragged() {
+            ui.data_mut(|data| data.insert_temp(dragging, context));
+        } else if field.changed() || field.drag_stopped() {
+            ui.data_mut(|data| data.remove::<u32>(dragging));
+            if context != options.context {
+                later.push(Box::new(move |app| app.settings.set("diffContext", context)));
+            }
+        }
+    });
+    if options != DiffOptions::default() && ui.button(tr!("diff-reset-diff-options")).clicked() {
+        later.push(Box::new(|app| {
+            for key in ["diffWhitespace", "diffAlgorithm", "diffContext", "ignoreWhitespace"] {
+                app.settings.clear(key);
+            }
+        }));
     }
 }
 
@@ -1374,6 +1521,26 @@ fn nearest_patch_hunk(hunks: &[Hunk], source: &DiffSource, position: usize) -> O
             .min()?;
         Some((distance, index))
     }).min().map(|(_, index)| index)
+}
+
+#[cfg(test)]
+#[test]
+fn diff_options_read_the_toolbar_choices_and_the_former_switch() {
+    let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+    let mut app = App::new(&cc, super::StartOptions::default(), crate::settings::Store::in_memory());
+    assert_eq!(app.diff_options(), DiffOptions::default());
+    // Ignore Whitespace, switched on before the options existed, still applies.
+    app.settings.set("ignoreWhitespace", true);
+    assert_eq!(app.diff_options().whitespace, Whitespace::All);
+    app.settings.set("diffWhitespace", Whitespace::LineEnd);
+    app.settings.set("diffAlgorithm", DiffAlgorithm::Histogram);
+    app.settings.set("diffContext", 7);
+    assert_eq!(app.diff_options(), DiffOptions { whitespace: Whitespace::LineEnd, algorithm: DiffAlgorithm::Histogram, context: 7 });
+    // A number out of range, saved by hand, is brought within it.
+    app.settings.set("diffContext", 0);
+    assert_eq!(app.diff_options().context, DiffOptions::MIN_CONTEXT);
+    app.settings.set("diffContext", 100_000);
+    assert_eq!(app.diff_options().context, DiffOptions::MAX_CONTEXT);
 }
 
 #[cfg(test)]
@@ -1416,12 +1583,13 @@ fn headless_hunk_view_shows_unchanged_lines_on_request_and_still_picks_git_lines
         lines.push(line(DiffLineKind::Context, Some(n), Some(n), &format!("line {n}")));
     }
     let target = DiffTarget { source: DiffSource::Unstaged, file: "notes.txt".into(), untracked: false, parent: None };
+    let old_text = new_text.replace("line thirty", "line 30");
     let mut repo = RepoTab::new("/fixture");
     repo.diff_ui.key = diff_key(&target, false);
     let render = |repo: &mut RepoTab, events: Vec<Event>| {
         let mut later = Vec::new();
         let mut output = ctx.run_ui(RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(900.0, 1400.0))), events, ..Default::default() }, |ui| {
-            app.hunk_view(ui, 1, repo, &target, 7, &lines, Some(&new_text), None, true, false, false, false, &mut later);
+            app.hunk_view(ui, 1, repo, &target, 7, &lines, DiffOptions::default(), Some(&old_text), Some(&new_text), None, true, false, false, false, &mut later);
         });
         output.textures_delta.clear();
         assert!(later.is_empty(), "plain text needs no colouring");
@@ -1604,7 +1772,7 @@ fn comparison_cache_id(id: egui::Id, draft_revision: Option<(u64, u64)>) -> egui
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn compare_view(ui: &mut Ui, id: egui::Id, revision: (u64, bool), draft_revision: Option<(u64, u64)>, cmp: &Comparison, prefs: &EditorPrefs, split: bool, wrap: bool, hl: &(bool, Vec<Runs>, Vec<Runs>), source: ComparisonSource<'_>, next: bool, prev: bool, jump: &mut Option<f32>, search: Option<ComparisonSearch<'_>>) {
+pub(super) fn compare_view(ui: &mut Ui, id: egui::Id, revision: (u64, Matching), draft_revision: Option<(u64, u64)>, cmp: &Comparison, prefs: &EditorPrefs, split: bool, wrap: bool, hl: &(bool, Vec<Runs>, Vec<Runs>), source: ComparisonSource<'_>, next: bool, prev: bool, jump: &mut Option<f32>, search: Option<ComparisonSearch<'_>>) {
     let c = p();
     let compose_emoji = super::fonts::use_emoji_font(ui.ctx());
     let font = &prefs.font;
@@ -1866,7 +2034,7 @@ fn headless_split_overview_paints_both_sides_and_navigates_at_high_dpi() {
     let id = egui::Id::unique("split_overview_test");
     let text: String = (0..900).map(|i| format!("Line {i} stays the same.\n")).collect();
     let cmp = textdiff::compare(&format!("Removed\n{text}"), &format!("{text}Added\n"), false);
-    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, syntax: false, numbers: true, minimap: false };
+    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, minimap: false };
     let run = |split, events| {
         let mut out = ctx.run_ui(
             RawInput {
@@ -1874,7 +2042,7 @@ fn headless_split_overview_paints_both_sides_and_navigates_at_high_dpi() {
                 events,
                 ..Default::default()
             },
-            |ui| compare_view(ui, id, (1, false), None, &cmp, &prefs, split, true, &(true, Vec::new(), Vec::new()), ComparisonSource { texts: ["", ""], unicode: None }, false, false, &mut None, None),
+            |ui| compare_view(ui, id, (1, Matching::default()), None, &cmp, &prefs, split, true, &(true, Vec::new(), Vec::new()), ComparisonSource { texts: ["", ""], unicode: None }, false, false, &mut None, None),
         );
         out.textures_delta.clear();
         out.shapes
@@ -1918,7 +2086,7 @@ fn headless_unicode_decorations_cover_original_and_modified_comparisons() {
     let new = "café 👩🏽‍💻\nmodified payp\u{430}l\n";
     let cmp = textdiff::compare(old, new, false);
     let data = [old, new].map(|text| Arc::new(unicode_highlight::Report::scan("fixture.txt", text)));
-    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, syntax: false, numbers: true, minimap: false };
+    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, minimap: false };
     let color = unicode_highlight::ink(p().dark);
     for split in [false, true] {
         let mut outcome = ctx.run_ui(
@@ -1926,7 +2094,7 @@ fn headless_unicode_decorations_cover_original_and_modified_comparisons() {
                 screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(900.0, 500.0))),
                 ..Default::default()
             },
-            |ui| compare_view(ui, id, (1, false), None, &cmp, &prefs, split, true, &(true, Vec::new(), Vec::new()), ComparisonSource { texts: [old, new], unicode: Some(&data) }, false, false, &mut None, None),
+            |ui| compare_view(ui, id, (1, Matching::default()), None, &cmp, &prefs, split, true, &(true, Vec::new(), Vec::new()), ComparisonSource { texts: [old, new], unicode: Some(&data) }, false, false, &mut None, None),
         );
         outcome.textures_delta.clear();
         let markers: Vec<_> = outcome.shapes.iter().filter_map(|shape| {
@@ -1952,7 +2120,7 @@ fn headless_read_only_split_selects_and_copies_each_source() {
     let old = "old first\r\ncafé 👩🏽‍💻\r\nold third\r\n";
     let new = "new first\ncafé 👩🏽‍💻\nnew third\n";
     let cmp = textdiff::compare(old, new, false);
-    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, syntax: false, numbers: true, minimap: false };
+    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, minimap: false };
     let run = |events| {
         let mut outcome = ctx.run_ui(
             RawInput {
@@ -1960,7 +2128,7 @@ fn headless_read_only_split_selects_and_copies_each_source() {
                 events,
                 ..Default::default()
             },
-            |ui| compare_view(ui, id, (1, false), None, &cmp, &prefs, true, false, &(true, Vec::new(), Vec::new()), ComparisonSource { texts: [old, new], unicode: None }, false, false, &mut None, None),
+            |ui| compare_view(ui, id, (1, Matching::default()), None, &cmp, &prefs, true, false, &(true, Vec::new(), Vec::new()), ComparisonSource { texts: [old, new], unicode: None }, false, false, &mut None, None),
         );
         outcome.textures_delta.clear();
         outcome.platform_output.commands.into_iter().filter_map(|command| {
@@ -1998,7 +2166,7 @@ fn headless_read_only_copy_uses_the_draft_after_a_disk_view() {
     let draft: String = (0..70).map(|_| "x\n").collect();
     let cmp_disk = textdiff::compare(old, &disk, false);
     let cmp_draft = textdiff::compare(old, &draft, false);
-    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, syntax: false, numbers: true, minimap: false };
+    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, minimap: false };
     for (n, split) in [false, true].into_iter().enumerate() {
         let id = egui::Id::unique(("draft_copy", n));
         let editor = 10 + n as u64;
@@ -2011,7 +2179,7 @@ fn headless_read_only_copy_uses_the_draft_after_a_disk_view() {
                     events,
                     ..Default::default()
                 },
-                |ui| compare_view(ui, id, (1, false), draft_revision, cmp, &prefs, split, false, &(true, Vec::new(), Vec::new()), ComparisonSource { texts, unicode: None }, false, false, &mut None, None),
+                |ui| compare_view(ui, id, (1, Matching::default()), draft_revision, cmp, &prefs, split, false, &(true, Vec::new(), Vec::new()), ComparisonSource { texts, unicode: None }, false, false, &mut None, None),
             );
             outcome.textures_delta.clear();
             outcome.platform_output.commands.into_iter().filter_map(|command| {
@@ -2457,6 +2625,44 @@ mod tests {
         assert_eq!(visible_rows(&tops, LINE * 2.0, LINE * 3.0), 1..2);
         assert_eq!(visible_rows(&tops, 0.0, LINE * 10.0), 0..3);
         assert_eq!(visible_rows(&tops, LINE * 4.5, LINE * 10.0), 2..3);
+    }
+
+    #[test]
+    fn editor_preferences_and_saves_follow_editorconfig_unless_turned_off() {
+        use super::{App, DiffCache};
+        use crate::app::repo::DiffTarget;
+        use gitcraft_core::editorconfig::{EditorConfig, IndentStyle};
+        use gitcraft_core::files::SaveFormat;
+        use gitcraft_core::git::DiffSource;
+        let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut app = App::new(&cc, crate::app::StartOptions::default(), crate::settings::Store::in_memory());
+        let tab = 7;
+        app.ensure_repo(tab, "editorconfig-fixture");
+        let open = |app: &mut App, file: &str| {
+            app.repos.get_mut(&tab).unwrap().diff_ui.target =
+                Some(DiffTarget { source: DiffSource::Unstaged, file: file.into(), untracked: false, parent: None });
+        };
+        let cache = DiffCache {
+            editorconfig: EditorConfig { indent_style: Some(IndentStyle::Tab), tab_width: Some(8), ..Default::default() },
+            ..Default::default()
+        };
+
+        open(&mut app, "src/main.rs");
+        let format = app.save_format(tab, SaveFormat { utf8_bom: true, ..Default::default() });
+        assert!(format.utf8_bom && format.editorconfig && !format.trim_whitespace, "EditorConfig on, trimming off by default");
+        let prefs = app.file_editor_prefs(&app.ctx, Some(&cache));
+        assert!(prefs.hard_tabs);
+        assert_eq!(prefs.tab, 8);
+
+        app.settings.set("editorTrimWhitespace", true);
+        assert!(app.save_format(tab, SaveFormat::default()).trim_whitespace);
+        open(&mut app, "docs/README.md");
+        assert!(!app.save_format(tab, SaveFormat::default()).trim_whitespace, "Markdown keeps its line-break spaces");
+
+        app.settings.set("editorConfig", false);
+        assert!(!app.save_format(tab, SaveFormat::default()).editorconfig);
+        let prefs = app.file_editor_prefs(&app.ctx, Some(&cache));
+        assert!(!prefs.hard_tabs, "turned off, the file's EditorConfig is ignored");
     }
 }
 

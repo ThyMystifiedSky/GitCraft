@@ -71,6 +71,34 @@ pub fn gaps<'a>(headers: impl Iterator<Item = &'a str>, new_lines: usize) -> Opt
     Some((above, tail))
 }
 
+/// A clean filter can insert or remove lines. Expand raw context only if both
+/// the total line delta and Git's new-side anchors agree with the displayed text.
+pub fn aligned(old: &str, new: &str, lines: &[DiffLine]) -> bool {
+    let mut expected = old.lines().count() as isize;
+    let mut source = new.lines().enumerate();
+    for line in lines {
+        match line.kind {
+            DiffLineKind::Added => expected += 1,
+            DiffLineKind::Removed => expected -= 1,
+            DiffLineKind::Limit => return false,
+            _ => {}
+        }
+        if let Some(number) = line.new_no {
+            let Some((index, text)) = source.find(|(i, _)| i + 1 >= number) else {return false};
+            if index + 1 != number || text != line.text {return false;}
+        }
+    }
+    expected == new.lines().count() as isize
+}
+
+#[test]
+fn raw_context_with_shifted_git_coordinates_is_not_expanded() {
+    let diff = gitcraft_core::git::parse_diff("@@ -2 +2 @@\n-before\n+after\n");
+    assert!(aligned("same\nbefore\n", "same\nafter\n", &diff));
+    assert!(!aligned("same\nbefore\n", "generated\nsame\nafter\n", &diff));
+    assert!(!aligned("same\nbefore\n", "after\nsame\n", &diff));
+}
+
 /// The new version's lines, found once for each diff.
 pub struct Text {
     starts: Vec<usize>,
