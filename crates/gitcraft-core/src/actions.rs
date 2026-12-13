@@ -3390,6 +3390,13 @@ pub fn discard_snapshot(dir: &Path, paths: Option<&[String]>) -> Result<[u8; 32]
         let name = if let Some(name) = record.strip_prefix(b"? ") {
             name
         } else if record.starts_with(b"1 ") {
+            // Porcelain v2's Y column describes the working tree. A tracked
+            // child hidden by a replacement symlink is a deletion, even if
+            // the link target happens to contain a file with the same name.
+            if record.get(3) == Some(&b'D') {
+                digest.update([0]);
+                continue;
+            }
             record.splitn(9, |&byte| byte == b' ').nth(8).ok_or_else(stale)?
         } else {
             return Err(stale());
@@ -3402,6 +3409,19 @@ pub fn discard_snapshot(dir: &Path, paths: Option<&[String]>) -> Result<[u8; 32]
         #[cfg(not(unix))]
         let path = crate::files::repo_file(&root, std::str::from_utf8(name)
             .map_err(|_| tr!("core-git-cannot-safely-verify-a-non-utf"))?)?;
+        // Check ancestors from the root outward in case a directory changed
+        // after status ran. Never descend into a replacement link.
+        let parent = path.parent().ok_or_else(stale)?;
+        let mut current = root.clone();
+        for part in parent.strip_prefix(&root).map_err(|_| stale())?.components() {
+            current.push(part);
+            let meta = current.symlink_metadata().map_err(|_| stale())?;
+            if !meta.is_dir() { return Err(stale()); }
+            #[cfg(windows)] {
+                use std::os::windows::fs::MetadataExt;
+                if meta.file_attributes() & 0x400 != 0 { return Err(stale()); }
+            }
+        }
         let meta = match path.symlink_metadata() {
             Ok(meta) => meta,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => { digest.update([0]); continue; }

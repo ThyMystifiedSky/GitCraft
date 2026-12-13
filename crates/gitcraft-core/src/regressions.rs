@@ -3402,3 +3402,25 @@ fn discard_review_distinguishes_non_utf8_paths_with_identical_display_names() {
     assert_eq!(std::fs::read(a).unwrap(), b"ONE");
     assert_eq!(std::fs::read(b).unwrap(), b"TWO");
 }
+
+#[cfg(unix)]
+#[test]
+fn discard_review_ignores_files_beneath_a_replaced_directory() {
+    let folder = fixture("gitcraft-deleted-child-");
+    let dir = folder.path();
+    let sub = dir.join("sub");
+    std::fs::create_dir(&sub).unwrap();
+    std::fs::write(sub.join("file"), "tracked").unwrap();
+    assert!(git::run(dir, &["add", "sub/file"]).ok);
+    assert!(git::run(dir, &["commit", "-qm", "subdirectory"]).ok);
+    std::fs::remove_file(sub.join("file")).unwrap();
+    std::fs::remove_dir(&sub).unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let file = outside.path().join("file");
+    std::fs::write(&file, "one").unwrap();
+    std::os::unix::fs::symlink(outside.path(), &sub).unwrap();
+    let snapshot = || crate::actions::discard_snapshot(dir, None).unwrap();
+    let before = snapshot();
+    std::fs::write(file, "two").unwrap();
+    assert_eq!(before, snapshot());
+}
