@@ -32,6 +32,7 @@ impl DiffUi {
     /// Replacing manual output with a suggestion must be a single undoable edit.
     pub(in crate::app) fn replace_output(&mut self, ctx: &egui::Context, text: String) {
         let id = editor_id(self.editor);
+        let folded_focus = ctx.memory(|m| m.has_focus(id.with("folded")));
         let mut state = egui::TextEdit::load_state(ctx, id).unwrap_or_default();
         let mut undo = state.undoer();
         if let Some(before) = self.draft.take() {
@@ -48,6 +49,9 @@ impl DiffUi {
         self.folds.unfold_all();
         self.editor_positions = None;
         self.find.source_changed();
+        if folded_focus {
+            ctx.memory_mut(|m| m.request_focus(id));
+        }
     }
 }
 
@@ -223,12 +227,13 @@ mod tests {
             c.manual.as_ref().unwrap().draft.as_deref(),
             Some("first\n\u{3b1}Xbeta\n")
         );
+        ctx.memory_mut(|m| m.request_focus(id.with("folded")));
         c.manual
             .as_mut()
             .unwrap()
             .replace_output(&ctx, "suggestion".into());
+        assert!(ctx.memory(|m| m.has_focus(id)));
         render(&mut app, vec![]);
-        ctx.memory_mut(|m| m.request_focus(id));
         render(&mut app, vec![key(Key::Z, command)]);
         let c = &mut app.repo_mut(tab).unwrap().conflict_ui;
         assert_eq!(

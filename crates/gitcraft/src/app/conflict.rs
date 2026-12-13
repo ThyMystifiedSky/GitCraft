@@ -410,6 +410,17 @@ impl App {
         }
     }
 
+    fn confirm_output_link(&mut self, link: String) {
+        if self.dialog.is_some() {
+            return;
+        }
+        let Some(url) = super::markdown::web_url(&link, "") else { return };
+        self.dialog = Some(super::dialogs::Dialog::confirm_with(
+            tr!("repo-confirm-output-link"), &url, tr!("hosting-open-in-browser-2"), false,
+            move |app, _| app.open_url(&link),
+        ).width(580.0));
+    }
+
     pub(crate) fn conflict_view(&self, ui: &mut Ui, tab: u64, r: &mut RepoTab, file: &str, later: &mut Vec<Later>) {
         let c = p();
         let installing = self.update.installing();
@@ -802,7 +813,7 @@ impl App {
                     cu.revision += 1;
                 }
                 if let Some(link) = manual.follow_link.take() {
-                    later.push(Box::new(move |app| app.open_url(&link)));
+                    later.push(Box::new(move |app| app.confirm_output_link(link)));
                 }
             }
             None => {
@@ -885,6 +896,19 @@ use super::Msg;
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn conflict_links_show_the_destination_and_allow_cancel() {
+        let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut app = App::new(&cc, Default::default(), crate::settings::Store::in_memory());
+        app.confirm_output_link("file:///test".into());
+        assert!(app.dialog.is_none());
+        let link = "https://example.org/path?item=42";
+        app.confirm_output_link(link.into());
+        let prompt = app.dialog.unwrap();
+        assert!(matches!(prompt.body, crate::app::dialogs::Body::Text(text) if text == link));
+        assert!(prompt.cancel.is_some());
+    }
+
     #[test]
     fn resolution_history_groups_picks_and_skips_resolved_chunks() {
         let mut c=super::ConflictUi::default();
