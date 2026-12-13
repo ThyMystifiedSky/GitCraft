@@ -270,4 +270,8 @@ hosting-is-in-draft = { $repository }#{ $number } is in draft
 hosting-no-pull-requests = No Pull Requests
 
 hosting-reviewed-file = Mark as reviewed
-hosting-reviewed-count = Reviewed { $reviewed } of { $total } loaded files in this tab
+hosting-reviewed-count =
+    { $total ->
+        [one] Reviewed { $reviewed } of { $total } loaded file in this tab
+       *[other] Reviewed { $reviewed } of { $total } loaded files in this tab
+    }
