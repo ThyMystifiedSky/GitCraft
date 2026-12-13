@@ -111,6 +111,16 @@ diff-split-view = Split View
 diff-diff-display-settings = Diff display settings
 diff-display = Display
 diff-word-wrap = Word Wrap
+# Beside the first line of a block of lines that moved. $line is its line number at the other place; clicking goes there.
+diff-moved-to-line = Moved to line { $line }
+diff-moved-from-line = Moved from line { $line }
+diff-collapse-unchanged-lines = Collapse Unchanged Lines
+# A row standing for unchanged lines folded away in the Inline and Split views; clicking it shows them.
+diff-show-hidden-unchanged-lines =
+    { $count ->
+        [one] Show 1 unchanged line
+       *[other] Show { $count } unchanged lines
+    }
 diff-diff-options = Diff Options
 diff-whitespace = Whitespace
 diff-show-all-whitespace-changes = Show All Whitespace Changes
@@ -299,3 +309,13 @@ diff-more-unicode-characters-in-this-file = More Unicode characters in this file
 diff-invisible-unicode-character-u = Invisible Unicode character U+{ $code }
 diff-unicode-character-u-resembles = Unicode character U+{ $code } resembles { $other }
 diff-unicode-character-u-resembles-u = Unicode character U+{ $code } resembles U+{ $other }
+
+diff-outline = Outline
+diff-filter-symbols = Filter declarations and headings
+diff-outline-empty = No matching declarations or headings.
+diff-outline-limit = Showing results from the first { $count } entries.
+diff-outline-entry = { $line }  { $label }
+diff-search-every-line = All Lines
+diff-search-deletions = Removed Lines
+diff-search-additions = Added Lines
+diff-search-context = Unchanged Lines
