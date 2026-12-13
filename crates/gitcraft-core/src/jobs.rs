@@ -177,7 +177,9 @@ fn client_prompt(cmd: &mut std::process::Command, args: &[&str], program: &Path)
     if std::env::var_os("SSH_ASKPASS_REQUIRE").is_none() {
         cmd.env("SSH_ASKPASS_REQUIRE", "force");
     }
-    origins
+    // Clone runs in its destination's parent. Never borrow a tab that happens
+    // to be open there, even if it uses the same hosting service.
+    if git::command_args(args).first() == Some(&"clone") { String::new() } else { origins }
 }
 
 impl Jobs {
@@ -367,6 +369,14 @@ mod tests {
         let (_reader, writer) = std::io::pipe().unwrap();
         assert!(is_pipe(&writer));
         assert!(!is_pipe(&tempfile::tempfile().unwrap()));
+    }
+
+    #[test]
+    fn clone_prompts_without_borrowing_the_parent_tab_cache() {
+        let mut cmd = std::process::Command::new("git");
+        let args = ["clone", "--", "https://fixture.invalid/example", "example"];
+        assert!(client_prompt(&mut cmd, &args, Path::new("gitcraft")).is_empty());
+        assert!(cmd.get_envs().any(|(key, value)| key == ASKPASS_ORIGINS && value == Some("https://fixture.invalid".as_ref())));
     }
 
     #[test]
