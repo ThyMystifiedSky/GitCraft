@@ -91,7 +91,7 @@ const GENERAL_SECTIONS: [PrefSection; 14] = [
     PrefSection { id: "notifications", label: msg!("prefs-notifications"), icon: Icon::Bell, tasks: msg!("prefs-desktop-notifications-success-toasts-notificatio") },
     PrefSection { id: "editor", label: msg!("prefs-editor"), icon: Icon::Code, tasks: msg!("prefs-fonts-line-numbers-syntax-highlighting-editorconfig") },
     PrefSection { id: "cli", label: msg!("prefs-in-app-terminal"), icon: Icon::SquareTerminal, tasks: msg!("prefs-shell-terminal-font-line-height-cursor") },
-    PrefSection { id: "tools", label: msg!("prefs-external-tools"), icon: Icon::Wrench, tasks: msg!("prefs-open-in-editor-test-external-editor") },
+    PrefSection { id: "tools", label: msg!("prefs-external-tools"), icon: Icon::Wrench, tasks: msg!("prefs-tools-editor-formatter-and-terminal") },
     PrefSection { id: "ai", label: msg!("prefs-ai"), icon: Icon::Sparkles, tasks: msg!("prefs-commit-message-generation-model-provider-github") },
     PrefSection { id: "agents", label: msg!("prefs-agents"), icon: Icon::Bot, tasks: msg!("prefs-agent-sidebar-worktree-activity-background-sessi") },
     PrefSection { id: "commit", label: msg!("prefs-commit"), icon: Icon::GitCommitHorizontal, tasks: msg!("prefs-commit-template-summary-description-hooks-signin") },
@@ -214,7 +214,7 @@ pub fn token_url(id: &str, i: &Value) -> String {
 fn default_of(key: &str) -> Value {
     match key {
         "autoFetchMin" => json!(super::DEFAULT_AUTO_FETCH_MINUTES),
-        "autoPrune" | "autoUpdateSubmodules" | "rememberTabs" | "lazyLoad" | "conflictDetection" | "autoUpdate" | "ghostRefs" | "highlightRowsOnHover" | "toolbarLabels" | "menusInTitleBar" | "showAgentsView" | "autogroupWorktreeTabs" | "spellcheck" | "notifySuccess" | "monospaceOnly" | "editorLineNumbers" | "editorMinimap" | "editorIndentGuides" | "editorSyntax" | "editorConfig" | "termDim" | "useCommitTemplate" | "sshUseAgent" | "keepGitconfigUpdated" | "worktreeWipInGraph" => json!(true),
+        "autoPrune" | "autoUpdateSubmodules" | "rememberTabs" | "lazyLoad" | "conflictDetection" | "autoUpdate" | "ghostRefs" | "highlightRowsOnHover" | "toolbarLabels" | "menusInTitleBar" | "showAgentsView" | "autogroupWorktreeTabs" | "spellcheck" | "notifySuccess" | "monospaceOnly" | "editorLineNumbers" | "editorMinimap" | "editorStickyScroll" | "editorIndentGuides" | "editorSyntax" | "editorConfig" | "termDim" | "useCommitTemplate" | "sshUseAgent" | "keepGitconfigUpdated" | "worktreeWipInGraph" => json!(true),
         "defaultBranch" => json!("main"),
         "initialCommits" => json!(2000),
         "pullMode" => json!("ff"),
@@ -1245,6 +1245,7 @@ impl App {
                 row(ui, tr!("prefs-follow-editorconfig-files"), tr!("prefs-use-the-indentation-line-endings-and"), None, None, false, |ui| self.toggle(ui, s("editorConfig"), true));
                 row(ui, tr!("prefs-show-line-numbers"), "", None, None, false, |ui| self.toggle(ui, s("editorLineNumbers"), true));
                 row(ui, tr!("prefs-show-minimap"), "", None, None, false, |ui| self.toggle(ui, s("editorMinimap"), true));
+                row(ui, tr!("prefs-sticky-scroll"), tr!("prefs-keeps-the-first-line-of-each-block"), None, None, false, |ui| self.toggle(ui, s("editorStickyScroll"), true));
                 row(ui, tr!("prefs-show-indent-guides"), "", None, None, false, |ui| self.toggle(ui, s("editorIndentGuides"), true));
                 let whitespace = [("none", tr!("prefs-whitespace-none")), ("boundary", tr!("prefs-whitespace-at-line-starts-and-ends")), ("all", tr!("prefs-whitespace-all"))];
                 row(ui, tr!("prefs-show-whitespace"), tr!("prefs-marks-spaces-with-dots-and-tabs"), None, None, false, |ui| self.select(ui, s("editorWhitespace"), &whitespace));
@@ -1279,6 +1280,8 @@ impl App {
                 sub(ui, tr!("prefs-diff-tool"));
                 row(ui, tr!("prefs-external-diff-tool"), tr!("prefs-opened-with-ctrl-d-on-a-2"), None, None, false, |ui| self.select(ui, s("diffTool"), &tools));
                 sub(ui, tr!("prefs-editor"));
+                row(ui, tr!("prefs-formatter"), tr!("prefs-formatter-help"), None, None, false, |ui| self.path(ui, pui, s("formatterPath"), "", false, tr!("prefs-formatter")));
+                row(ui, tr!("prefs-formatter-args"), tr!("prefs-formatter-args-help"), None, None, false, |ui| self.text(ui, pui, s("formatterArgs"), "", true));
                 row(ui, tr!("prefs-external-editor"), tr!("prefs-file-open-repo-in-and-open"), None, None, false, |ui| self.select(ui, s("externalEditor"), &texts(&EDITORS)));
                 if self.settings.string("externalEditor", "vscode") == "custom" {
                     row(ui, tr!("prefs-editor-executable"), "", None, None, false, |ui| self.path(ui, pui, s("editorPath"), "", false, tr!("prefs-select-an-editor-executable-to-use")));
