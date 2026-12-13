@@ -113,6 +113,12 @@ diff-display = Affichage
 diff-word-wrap = Retour à la ligne
 diff-moved-to-line = Déplacé à la ligne { $line }
 diff-moved-from-line = Déplacé depuis la ligne { $line }
+diff-collapse-unchanged-lines = Réduire les lignes inchangées
+diff-show-hidden-unchanged-lines =
+    { $count ->
+        [one] Afficher 1 ligne inchangée
+       *[other] Afficher { $count } lignes inchangées
+    }
 diff-diff-options = Options du diff
 diff-whitespace = Espaces
 diff-show-all-whitespace-changes = Afficher toutes les modifications d’espaces
@@ -220,6 +226,8 @@ diff-fold-line =
         [unfold] Déplier la ligne { $line }
        *[fold] Replier la ligne { $line }
     }
+# What a screen reader says for a sticky line at the top of the file editor. $line is its line number.
+diff-go-to-sticky-line = Aller à la ligne { $line }
 diff-fold-all = Tout replier
 diff-unfold-all = Tout déplier
 diff-overlay = Superposition
