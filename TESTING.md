@@ -285,6 +285,7 @@ Recorded results:
 - In a disposable repo with a conflicting stash, use **Create branch from stash**. Confirm that it starts from the stash’s base and the restored changes appear on the new branch. For a modify/delete conflict, verify both **Keep deletion** and **Keep modified file** on separate fixtures.
 - Abort a conflicting merge after GitCraft prefills the commit message. Check that the generated message clears when the repository refreshes. Repeat after typing a custom message and check that it remains.
 - Try an existing name in **Create Branch** and **Create Tag**. Check that the dialog flags the name inline. Create a ref outside GitCraft after opening the dialog and verify that a rejected submission preserves the form and its annotation.
+- Open a file with nested indentation and blank lines inside blocks in File View. Check that a faint guide marks each indentation level and runs through the blank lines, and that **Preferences > Editor > Show Indent Guides** turns them off. Set **Show Whitespace** to **At line starts and ends**, then **All**, and check that spaces show as dots and tabs as arrows: only at the start and end of lines for the first, and everywhere for All, including in wrapped lines. Run `cargo test -p gitcraft display_aids` for the painting regressions, and take a picture with `--screenshot shot.png --shot-view file`.
 
 ### General checks
 
