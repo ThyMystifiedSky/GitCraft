@@ -193,9 +193,9 @@ See [storage and migration](docs/STORAGE.md) for the expected layout and rollbac
 
 ### Mixed-DPI commit graph
 
-1. Open a repository with enough commits to scroll. Note a commit subject and short ID. Record the GitCraft build, operating system and both display scales. Leave app zoom unchanged throughout.
-2. Keep the graph open. Move the window fully from display A to B, then back to A. At each stop let the window settle. Inspect text, commit markers and graph lines at native resolution for blur.
-3. After scrolling, hover the middle of a known row. Compare the highlighted subject with the one under the pointer. Repeat near the top and bottom. Click a row and compare its ID and subject with Commit Details.
+1. Use two displays with different scaling values. Open a repository with enough commits to scroll. Note a commit subject and short ID. Record the GitCraft build, operating system and both display scales. Leave app zoom unchanged throughout.
+2. Keep the graph open. Perform **all** the checks in step 3 on display A, then move the window fully onto display B and repeat step 3 there. Move it back to A and repeat step 3 once more.
+3. Let the window settle. Inspect text, commit markers and graph lines at native resolution for blur. After scrolling, hover the middle of a known row. Compare the highlighted subject with the one under the pointer. Repeat near the top and bottom. Click a row and compare its ID and subject with Commit Details.
 4. Report sharpness and hover alignment separately for each direction. A simulated resize alone cannot verify a physical display change.
 
 On Windows 11 Pro, GitCraft `8c2f5a46` ran on two physical displays at 100% and 150% with a 48-commit fixture. The check used native window moves and synthetic Windows pointer messages. The following results cover middle rows in repeated runs.
