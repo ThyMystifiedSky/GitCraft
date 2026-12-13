@@ -155,7 +155,7 @@ pub enum Msg {
     Mono { title: String, result: Result<String, String> },
     Job(Job),
     Tracked { request: u64, result: Result<Vec<String>, String> },
-    Diff { tab: u64, key: String, generation: u64, versions: Box<gitcraft_core::files::FileVersions>, lines: Option<Vec<gitcraft_core::git::DiffLine>> },
+    Diff { tab: u64, key: String, generation: u64, versions: Box<gitcraft_core::files::FileVersions>, lines: Option<Vec<gitcraft_core::git::DiffLine>>, options: gitcraft_core::git::DiffOptions, editorconfig: Box<gitcraft_core::editorconfig::EditorConfig> },
     Saved { tab: u64, file: String, editor: u64, edits: u64, token: Option<String>, result: Result<(), String> },
     FileHistory { tab: u64, file: String, request: u64, result: Result<gitcraft_core::files::FileHistoryPage, String> },
     ConflictInfo { tab: u64, file: String, request: u64, info: Box<gitcraft_core::rewrite::ConflictInfo> },
@@ -1177,11 +1177,15 @@ impl App {
                 self.open_launchpad();
                 self.shot_wait = 60;
             }
-            "diff" | "inline" | "split" => {
+            "diff" | "file" | "inline" | "split" => {
                 if let Some((path, untracked, source)) = file {
-                    r.ui.diff = Some(repo::DiffTarget { source, file: path, untracked, parent: None });
+                    let target = repo::DiffTarget { source, file: path, untracked, parent: None };
+                    if view == "file" {
+                        r.diff_ui = diff::DiffUi { key: diff::diff_key(&target, false), target: Some(target.clone()), file_view: true, editor: unique_id(), ..Default::default() };
+                    }
+                    r.ui.diff = Some(target);
                 }
-                let mode = if view == "diff" { "hunk" } else { view };
+                let mode = if matches!(view, "diff" | "file") { "hunk" } else { view };
                 self.settings.set("diffMode", mode);
             }
             "history" | "blame" => {
@@ -1380,7 +1384,7 @@ impl App {
                 self.job = Some(job);
             }
             Msg::Tracked { request, result } => self.tracked_loaded(request, result),
-            Msg::Diff { tab, key, generation, versions, lines } => self.diff_loaded(tab, key, generation, *versions, lines),
+            Msg::Diff { tab, key, generation, versions, lines, options, editorconfig } => self.diff_loaded(tab, key, generation, *versions, lines, options, *editorconfig),
             Msg::Saved { tab, file, editor, edits, token, result } => self.saved(tab, file, editor, edits, token, result),
             Msg::FileHistory { tab, file, request, result } => self.history_loaded(tab, file, request, result),
             Msg::ConflictInfo { tab, file, request, info } => self.conflict_loaded(tab, file, request, *info),
