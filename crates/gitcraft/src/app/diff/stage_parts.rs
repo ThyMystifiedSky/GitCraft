@@ -7,13 +7,7 @@ use gitcraft_core::git::DiffLineKind;
 use std::ops::RangeInclusive;
 use std::sync::Arc;
 
-/// What a part action does to a hunk or its lines.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum PartOp {
-    Patch(PatchOp),
-    Stash,
-    Revert,
-}
+use super::HunkAction as PartOp;
 
 /// A part action picked in a view: Git's hunk index and, for some lines, their indexes in it.
 #[derive(Clone, PartialEq, Debug)]
@@ -188,6 +182,7 @@ mod tests {
         let prefs = EditorPrefs {
             font: FontId::monospace(12.0),
             tab: 4,
+            hard_tabs: false,
             crlf: false,
             syntax: false,
             numbers: true,
@@ -211,7 +206,7 @@ mod tests {
                         compare_view(
                             ui,
                             id,
-                            (1, false),
+                            (1, textdiff::Matching::default()),
                             None,
                             &cmp,
                             &prefs,

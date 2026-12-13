@@ -87,7 +87,20 @@ diff-split-view = Vista dividida
 diff-diff-display-settings = Opciones de visualización del diff
 diff-display = Visualización
 diff-word-wrap = Ajuste de línea
-diff-ignore-leading-trailing-whitespace = Ignorar espacios al principio y al final
+diff-diff-options = Opciones del diff
+diff-whitespace = Espacios en blanco
+diff-show-all-whitespace-changes = Mostrar todos los cambios de espacios
+diff-ignore-whitespace-at-line-ends = Ignorar espacios al final de las líneas
+diff-ignore-changes-in-indentation-and-spacing = Ignorar cambios de sangría y espaciado
+diff-ignore-all-whitespace = Ignorar todos los espacios
+diff-line-matching = Correspondencia de líneas
+diff-algorithm-git-default = Predeterminado de Git
+diff-algorithm-myers = Myers
+diff-algorithm-minimal = Mínimo
+diff-algorithm-patience = Patience
+diff-algorithm-histogram = Histogram
+diff-context-lines = Líneas de contexto
+diff-reset-diff-options = Restablecer opciones del diff
 diff-preview-the-markdown = Previsualizar el Markdown
 diff-show-the-markdown-code = Mostrar el código Markdown
 diff-find-in-file = Buscar en el archivo
@@ -137,6 +150,19 @@ diff-unstage-lines =
         [one] Retirar { $count } línea
        *[other] Retirar { $count } líneas
     }
+diff-stash-lines =
+    { $count ->
+        [one] Guardar { $count } línea en un stash
+       *[other] Guardar { $count } líneas en un stash
+    }
+diff-select-all-changes-in-hunk = Seleccionar todos los cambios del fragmento
+diff-clear-line-selection = Borrar la selección de líneas
+diff-copy-lines =
+    { $count ->
+        [one] Copiar { $count } línea
+       *[other] Copiar { $count } líneas
+    }
+diff-copy-hunk = Copiar fragmento
 diff-revert-hunk-in-working-tree = Revertir fragmento en el árbol de trabajo
 diff-revert-lines-in-working-tree =
     { $count ->
