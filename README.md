@@ -10,12 +10,18 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ThyMystifiedSky/GitCraft/releases/latest"><img alt="Download the latest stable release" src="https://img.shields.io/github/v/release/ThyMystifiedSky/GitCraft?style=for-the-badge&amp;label=Download&amp;color=087f8c"></a>
-  <a href="LICENSE"><img alt="License GPL-3.0-only" src="https://img.shields.io/badge/license-GPL--3.0--only-384459?style=for-the-badge"></a>
+  <a href="https://github.com/ThyMystifiedSky/GitCraft/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ThyMystifiedSky/GitCraft?style=flat-square&amp;color=20a5b5"></a>
+  <a href="https://github.com/ThyMystifiedSky/GitCraft/actions/workflows/release.yml"><img alt="Build and release workflow" src="https://github.com/ThyMystifiedSky/GitCraft/actions/workflows/release.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License: GPL-3.0-only" src="https://img.shields.io/badge/license-GPL--3.0--only-555?style=flat-square"></a>
+  <a href="#download"><img alt="Windows · Linux · macOS" src="https://img.shields.io/badge/Windows%20%C2%B7%20Linux%20%C2%B7%20macOS-desktop-357ec7?style=flat-square"></a>
+  <br>
+  <a href="https://sonarcloud.io/project/overview?id=MystifiedSky_GitCraft"><img alt="Scanned by SonarCloud" src="https://img.shields.io/badge/Scanned_by-SonarCloud-4b9fd5?style=flat-square&amp;logo=sonarqubecloud&amp;logoColor=white"></a>
+  <a href="https://sonarcloud.io/project/overview?id=MystifiedSky_GitCraft"><img alt="SonarCloud quality gate" src="https://sonarcloud.io/api/project_badges/measure?project=MystifiedSky_GitCraft&amp;metric=alert_status"></a>
+  <a href="https://coderabbit.ai"><img alt="Reviewed by CodeRabbit" src="https://img.shields.io/coderabbit/prs/github/ThyMystifiedSky/GitCraft?style=flat-square&amp;label=Reviewed%20by%20CodeRabbit&amp;logo=coderabbit"></a>
 </p>
 
 <p align="center">
-  <a href="#download">Install</a> ·
+  <a href="https://github.com/ThyMystifiedSky/GitCraft/releases/latest"><strong>Download GitCraft</strong></a> ·
   <a href="#try-the-sample-project">Try the sample</a> ·
   <a href="#features">Features</a> ·
   <a href="#contributing">Contribute</a> ·
