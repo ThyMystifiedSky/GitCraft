@@ -3159,11 +3159,22 @@ impl Engine {
             }
             (UndoRec::CreateTag { name, sha }, false) | (UndoRec::DeleteTag { name, sha }, true) => self.git(dir, &["tag", name, sha]),
             (UndoRec::Discard { stash, source, .. }, true) => {
-                // Legacy entries still identify the base through the stash's first parent.
                 let current = self.checkout_start(dir);
-                if !valid_undo_oid(stash) || !valid_undo_oid(&current.1)
-                    || source.as_ref().is_some_and(|saved| saved != &current)
-                    || self.rev(dir, &format!("{stash}^1")) != current.1 {
+                if !valid_undo_oid(stash) || !valid_undo_oid(&current.1) {
+                    return git::GitOut::failed(tr!("core-git-return-to-the-original-branch-and"));
+                }
+                let matches = if let Some(saved) = source {
+                    saved == &current
+                } else {
+                    // Legacy entries lack a checkout ID. A selected rename
+                    // inserts a synthetic staged tree between the stash and HEAD.
+                    let base = self.rev(dir, &format!("{stash}^1"));
+                    base == current.1 || (valid_undo_oid(&base) && {
+                        let info = git::run(dir, &["show", "-s", "--format=%P%n%s", &base]);
+                        info.ok && info.stdout.trim_end() == format!("{}\n{}", current.1, crate::files::RENAME_BASE_SUBJECT)
+                    })
+                };
+                if !matches {
                     return git::GitOut::failed(tr!("core-git-return-to-the-original-branch-and"));
                 }
                 self.git(dir, &["stash", "apply", "--index", "-q", stash])
@@ -4451,6 +4462,17 @@ mod tests {
         assert!(run(&["status", "--short"]).contains("R  old.txt -> new.txt"));
         assert_eq!(run(&["show", ":other.txt"]), "staged unrelated\n");
         assert_eq!(fs::read_to_string(dir.join("new.txt")).unwrap().trim_end(), "original");
+        perform(Action::Undo);
+        assert_eq!(run(&["status", "--short"]), before);
+        perform(Action::Redo);
+        // Legacy histories predate the source checkout field. Their stash
+        // has an extra first parent holding the staged rename.
+        {
+            let mut stacks = engine.stacks.lock().unwrap();
+            let rec = stacks.get_mut(undo_key(repo).as_ref()).unwrap().undo.last_mut().unwrap();
+            let UndoRec::Discard { source, .. } = rec else { panic!("expected discard") };
+            *source = None;
+        }
         perform(Action::Undo);
         assert_eq!(run(&["status", "--short"]), before);
         perform(Action::Redo);

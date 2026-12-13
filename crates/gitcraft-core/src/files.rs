@@ -572,6 +572,8 @@ fn with_head_index(dir: &Path, action: impl FnOnce(&Path, &str) -> git::GitOut) 
 
 pub(crate) const RENAME_STASH_SUBJECT: &str = "GitCraft snapshot of selected rename";
 
+pub(crate) const RENAME_BASE_SUBJECT: &str = "Staged rename before discard";
+
 /// Capture a staged rename without asking Git to stash a deletion by path.
 /// For discard, the staged rename is the base and only its working edit is saved.
 pub(crate) fn stash_renamed_file(dir: &Path, original: &str, file: &str, keep_index: bool, message: &str) -> git::GitOut {
@@ -607,7 +609,7 @@ pub(crate) fn stash_renamed_file(dir: &Path, original: &str, file: &str, keep_in
             if work.stdout.trim() == stage {
                 return git::GitOut::failed(tr!("core-system-there-are-no-unstaged-changes-to"));
             }
-            staged_base = git::run(dir, &["commit-tree", "--no-gpg-sign", stage, "-p", head, "-m", "Staged rename before discard"]);
+            staged_base = git::run(dir, &["commit-tree", "--no-gpg-sign", stage, "-p", head, "-m", RENAME_BASE_SUBJECT]);
             if !staged_base.ok { return staged_base; }
             base = staged_base.stdout.trim();
         }
