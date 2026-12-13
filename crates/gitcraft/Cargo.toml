@@ -76,6 +76,13 @@ git = "*"
 [package.metadata.packager.deb]
 depends = ["git (>= 1:2.38)"]
 
+# winit dlopens the xkbcommon X11 library when it opens an X11 window, so it is
+# not a DT_NEEDED entry linuxdeploy can discover. Bundle it with the matching
+# xkbcommon core and XCB keyboard libraries; the release workflow verifies all
+# three are present in the finished AppImage.
+[package.metadata.packager.appimage]
+libs = ["libxkbcommon-x11.so.0", "libxkbcommon.so.0", "libxcb-xkb.so.1"]
+
 [package.metadata.packager.macos]
 minimum-system-version = "10.15"
 # The Finder's "Open in GitCraft" service (src/macos.rs).
