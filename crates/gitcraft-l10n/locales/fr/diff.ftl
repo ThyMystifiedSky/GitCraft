@@ -53,6 +53,17 @@ diff-line-endings = Fins de ligne
 diff-keep-normal-save-behavior = Conserver le comportement d’enregistrement normal
 diff-convert-all-to-lf = Tout convertir en LF
 diff-convert-all-to-crlf = Tout convertir en CRLF
+# $old and $new are crlf, lf or mixed: the line breaks before and after.
+diff-only-the-line-endings-changed =
+    Seules les fins de ligne ont changé, de { $old ->
+        [crlf] CRLF
+        [lf] LF
+       *[mixed] CRLF et LF mélangés
+    } à { $new ->
+        [crlf] CRLF
+        [lf] LF
+       *[mixed] CRLF et LF mélangés
+    }. Toutes les lignes sont affichées sans modification.
 diff-preview = Aperçu
 diff-review-file-format = Vérifier le format du fichier
 diff-file-format-preview-unavailable = Aperçu du format de fichier indisponible
@@ -90,6 +101,8 @@ diff-stage-file = Indexer le fichier
 diff-binary = Binaire
 diff-previous-change = Modification précédente
 diff-next-change = Modification suivante
+diff-previous-change-shortcut = Modification précédente ({ $shortcut })
+diff-next-change-shortcut = Modification suivante ({ $shortcut })
 diff-diff-view = Vue diff
 diff-file-view = Vue fichier
 diff-hunk-view = Vue par blocs
@@ -98,6 +111,14 @@ diff-split-view = Vue côte à côte
 diff-diff-display-settings = Réglages d’affichage du diff
 diff-display = Affichage
 diff-word-wrap = Retour à la ligne
+diff-moved-to-line = Déplacé à la ligne { $line }
+diff-moved-from-line = Déplacé depuis la ligne { $line }
+diff-collapse-unchanged-lines = Réduire les lignes inchangées
+diff-show-hidden-unchanged-lines =
+    { $count ->
+        [one] Afficher 1 ligne inchangée
+       *[other] Afficher { $count } lignes inchangées
+    }
 diff-diff-options = Options du diff
 diff-whitespace = Espaces
 diff-show-all-whitespace-changes = Afficher toutes les modifications d’espaces
@@ -141,6 +162,16 @@ diff-find-in-original = Rechercher dans l’original
 diff-comparing = Comparaison…
 diff-loading-diff = Chargement du diff…
 diff-no-text-changes-to-show = Aucune modification de texte à afficher.
+diff-show-unchanged-lines-above =
+    { $count ->
+        [one] Afficher 1 ligne inchangée de plus au-dessus
+       *[other] Afficher { $count } lignes inchangées de plus au-dessus
+    }
+diff-show-unchanged-lines-below =
+    { $count ->
+        [one] Afficher 1 ligne inchangée de plus
+       *[other] Afficher { $count } lignes inchangées de plus
+    }
 diff-stage-hunk = Indexer le bloc
 diff-stage-lines =
     { $count ->
@@ -161,6 +192,19 @@ diff-unstage-lines =
         [one] Désindexer { $count } ligne
        *[other] Désindexer { $count } lignes
     }
+diff-stash-lines =
+    { $count ->
+        [one] Remiser { $count } ligne
+       *[other] Remiser { $count } lignes
+    }
+diff-select-all-changes-in-hunk = Sélectionner toutes les modifications du bloc
+diff-clear-line-selection = Effacer la sélection de lignes
+diff-copy-lines =
+    { $count ->
+        [one] Copier { $count } ligne
+       *[other] Copier { $count } lignes
+    }
+diff-copy-hunk = Copier le bloc
 diff-revert-hunk-in-working-tree = Inverser le bloc dans l’arbre de travail
 diff-revert-lines-in-working-tree =
     { $count ->
@@ -182,6 +226,8 @@ diff-fold-line =
         [unfold] Déplier la ligne { $line }
        *[fold] Replier la ligne { $line }
     }
+# What a screen reader says for a sticky line at the top of the file editor. $line is its line number.
+diff-go-to-sticky-line = Aller à la ligne { $line }
 diff-fold-all = Tout replier
 diff-unfold-all = Tout déplier
 diff-overlay = Superposition
@@ -199,6 +245,7 @@ diff-could-not-preview-this-image = Impossible de prévisualiser cette image
 ## editor_view.rs
 
 diff-json-syntax-error = Erreur de syntaxe JSON. { $error }
+diff-synchronize-scrolling = Synchroniser le défilement
 diff-resize-comparison-panes = Redimensionner les volets de comparaison
 diff-original = Original
 diff-modified = Modifié
@@ -219,6 +266,10 @@ diff-use-regular-expression = Utiliser une expression régulière
 diff-invalid-regular-expression = Expression régulière non valide
 diff-no-matches = Aucun résultat
 diff-close-find = Fermer la recherche
+diff-go-to-line-hint = Ligne (1–{ $lines }) ou ligne:colonne
+diff-enter-a-line-from-1-to = Saisissez une ligne de 1 à { $lines }
+diff-close-go-to-line = Fermer Aller à la ligne
+diff-open-a-text-file-to-go-to = Ouvrez un fichier texte pour aller à une ligne
 diff-replace = Remplacer
 diff-show-replacement-controls = Afficher les options de remplacement
 diff-replace-with = Remplacer par

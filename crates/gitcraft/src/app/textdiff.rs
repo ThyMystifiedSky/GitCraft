@@ -6,6 +6,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ops::Range;
 
+#[derive(Clone)]
 pub struct Hunk {
     pub header: String,
     /// Body lines; their positions match the patch builder in gitcraft-core's files.rs.
@@ -226,6 +227,155 @@ pub struct Comparison {
     pub split_changes: Vec<usize>,
     pub added: usize,
     pub removed: usize,
+    /// Removed lines that come back unchanged elsewhere.
+    pub moved: Moves,
+    pub line_endings: Option<[LineBreaks; 2]>,
+}
+
+/// Lines that moved: removed in one place and added unchanged in another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Move {
+    /// The first old and new line (from 0) and how many lines.
+    pub old: usize,
+    pub new: usize,
+    pub len: usize,
+}
+
+/// The moves of a comparison, found by either side's line.
+#[derive(Default, Debug)]
+pub struct Moves {
+    by_old: Vec<Move>,
+    by_new: Vec<Move>,
+}
+
+impl Moves {
+    fn new(mut moves: Vec<Move>) -> Self {
+        moves.sort_by_key(|moved| moved.old);
+        let mut by_new = moves.clone();
+        by_new.sort_by_key(|moved| moved.new);
+        Self { by_old: moves, by_new }
+    }
+
+    /// The move old line `line` is part of.
+    pub fn of_old(&self, line: usize) -> Option<&Move> {
+        let at = self.by_old.partition_point(|moved| moved.old + moved.len <= line);
+        self.by_old.get(at).filter(|moved| moved.old <= line)
+    }
+
+    /// The move new line `line` is part of.
+    pub fn of_new(&self, line: usize) -> Option<&Move> {
+        let at = self.by_new.partition_point(|moved| moved.new + moved.len <= line);
+        self.by_new.get(at).filter(|moved| moved.new <= line)
+    }
+}
+
+/// Letters and digits a block needs to count as moved, as for Git's `--color-moved`: fewer, and
+/// lines such as `}` or `end` would match all over.
+const MOVED_MIN_ALNUM: usize = 20;
+/// Places an added line is looked for, so a line repeated many times costs little.
+const MOVED_CANDIDATES: usize = 16;
+
+/// Runs of removed lines that appear, line for line, among the added lines. `removed[i]` and
+/// `added[j]` say which lines of `old` and `new` changed.
+pub fn moved_lines(old: &[impl AsRef<str>], removed: &[bool], new: &[impl AsRef<str>], added: &[bool]) -> Vec<Move> {
+    let mut places: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (j, line) in new.iter().enumerate() {
+        let line = line.as_ref();
+        if added[j] && !line.trim().is_empty() {
+            let list = places.entry(line).or_default();
+            if list.len() < MOVED_CANDIDATES {
+                list.push(j);
+            }
+        }
+    }
+    // A failed candidate can still have a suffix matching a different location. Bound
+    // comparisons per source so repeated punctuation cannot cause quadratic scans.
+    let mut budget = old.len().saturating_add(new.len()).saturating_mul(MOVED_CANDIDATES);
+    let mut taken = vec![false; new.len()];
+    let mut moves = Vec::new();
+    let mut i = 0;
+    while i < old.len() && budget > 0 {
+        let Some(starts) = removed[i].then(|| places.get(old[i].as_ref())).flatten() else {
+            i += 1;
+            continue;
+        };
+        let mut length = |j: usize| (0..).take_while(|&k| {
+            if budget == 0 { return false; }
+            budget -= 1;
+            i + k < old.len() && j + k < new.len() && removed[i + k] && added[j + k] && !taken[j + k] && old[i + k].as_ref() == new[j + k].as_ref()
+        }).count();
+        let best = starts.iter().map(|&j| (length(j), j)).max_by_key(|&(len, j)| (len, std::cmp::Reverse(j)));
+        if let Some((len, j)) = best.filter(|&(len, _)| len > 0) {
+            let alnum: usize = old[i..i + len].iter().map(|line| line.as_ref().chars().filter(|c| c.is_alphanumeric()).count()).sum();
+            if alnum >= MOVED_MIN_ALNUM {
+                taken[j..j + len].iter_mut().for_each(|taken| *taken = true);
+                moves.push(Move { old: i, new: j, len });
+                i += len;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    moves
+}
+
+/// Moves among the removed and added lines of a Git diff, by line number (from 0). Lines with
+/// numbers apart don't join one block.
+pub fn moved_diff_lines(lines: &[DiffLine]) -> Moves {
+    // Each side's changed lines in order, with a gap marker wherever the numbers jump.
+    let side = |kind: DiffLineKind, number: fn(&DiffLine) -> Option<usize>| {
+        let (mut texts, mut changed, mut numbers) = (Vec::new(), Vec::new(), Vec::new());
+        for (index, line) in lines.iter().enumerate().filter(|(_, line)| line.kind == kind) {
+            let Some(n) = number(line) else { continue };
+            if numbers.last().is_some_and(|last: &Option<usize>| *last != Some(n - 1)) {
+                texts.push("");
+                changed.push(false);
+                numbers.push(None);
+            }
+            texts.push(line.text.as_str());
+            // An unterminated last line cannot have moved to an interior line verbatim.
+            changed.push(!lines.get(index + 1).is_some_and(|next| next.kind == DiffLineKind::Meta && next.text.starts_with('\\')));
+            numbers.push(Some(n));
+        }
+        (texts, changed, numbers)
+    };
+    let (old, removed, old_numbers) = side(DiffLineKind::Removed, |line| line.old_no);
+    let (new, added, new_numbers) = side(DiffLineKind::Added, |line| line.new_no);
+    if old.is_empty() || new.is_empty() {
+        return Moves::default();
+    }
+    let moves = moved_lines(&old, &removed, &new, &added)
+        .into_iter()
+        .filter_map(|moved| Some(Move { old: old_numbers[moved.old]? - 1, new: new_numbers[moved.new]? - 1, len: moved.len }))
+        .collect();
+    Moves::new(moves)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LineBreaks {
+    Lf,
+    Crlf,
+    Mixed,
+}
+
+impl LineBreaks {
+    fn of(text: &str) -> Self {
+        let breaks = text.bytes().filter(|&byte| byte == b'\n').count();
+        match text.matches("\r\n").count() {
+            0 => Self::Lf,
+            crlf if crlf == breaks => Self::Crlf,
+            _ => Self::Mixed,
+        }
+    }
+
+    /// The key a message selects its wording by.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Lf => "lf",
+            Self::Crlf => "crlf",
+            Self::Mixed => "mixed",
+        }
+    }
 }
 
 /// The diff options the Inline and Split views match lines by, the same as Git's hunks.
@@ -303,7 +453,14 @@ pub fn compare(old: &str, new: &str, ignore_ws: bool) -> Comparison {
 
 pub fn compare_worktree(old: &str, new: &str, matching: Matching, normalize_worktree_crlf: bool) -> Comparison {
     let (old_lines, a) = keyed_lines(old, matching.whitespace, false);
-    let (new_lines, b) = keyed_lines(new, matching.whitespace, normalize_worktree_crlf);
+    let (new_lines, mut b) = keyed_lines(new, matching.whitespace, normalize_worktree_crlf);
+    // Only CRLF and LF apart, every line would show as changed: compare without them and say so.
+    // Compare displayed lines so a NUL in the input cannot be mistaken for a marker.
+    let line_endings = (a != b && old_lines == new_lines && old.ends_with('\n') == new.ends_with('\n'))
+        .then(|| [LineBreaks::of(old), if normalize_worktree_crlf { LineBreaks::Lf } else { LineBreaks::of(new) }]);
+    if line_endings.is_some() {
+        b.clone_from(&a);
+    }
     let ops = similar::capture_diff_slices_deadline(matching.algorithm(), &a, &b, Some(std::time::Instant::now() + std::time::Duration::from_secs(2)));
     let mut rows = Vec::new();
     let mut split = Vec::new();
@@ -372,12 +529,111 @@ pub fn compare_worktree(old: &str, new: &str, matching: Matching, normalize_work
     }
     let split_index = SplitIndex::new(&split);
     let longest = [&old_lines, &new_lines].map(|lines| lines.iter().map(String::len).max().unwrap_or(0));
-    Comparison { old: old_lines, new: new_lines, rows, split, split_index, longest, changes, split_changes, added, removed }
+    // Moves are found by the lines' keys, so Ignore Whitespace finds reindented ones too.
+    let moved = if added > 0 && removed > 0 {
+        let (mut gone, mut came) = (vec![false; a.len()], vec![false; b.len()]);
+        for row in &rows {
+            match row.kind {
+                RowKind::Removed => row.old.into_iter().for_each(|i| gone[i] = true),
+                RowKind::Added => row.new.into_iter().for_each(|j| came[j] = true),
+                RowKind::Same => {}
+            }
+        }
+        Moves::new(moved_lines(&a, &gone, &b, &came))
+    } else {
+        Moves::default()
+    };
+    Comparison { old: old_lines, new: new_lines, rows, split, split_index, longest, changes, split_changes, added, removed, moved, line_endings }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_block_cut_and_pasted_elsewhere_is_a_move() {
+        let block = "fn helper(value: usize) -> usize {\n    value * 2 + 1\n}\n";
+        // Four lines stay between, so the diff takes the block as the change.
+        let others = "fn one() {}\nfn two() {}\nfn three() {}\nfn four() {}\n";
+        let old = format!("fn main() {{}}\n{block}{others}");
+        let new = format!("fn main() {{}}\n{others}{block}");
+        let cmp = compare(&old, &new, false);
+        assert_eq!(cmp.moved.of_old(1), Some(&Move { old: 1, new: 5, len: 3 }));
+        assert_eq!(cmp.moved.of_new(7).map(|moved| moved.old), Some(1));
+        assert_eq!((cmp.moved.of_old(0), cmp.moved.of_new(2)), (None, None), "unchanged lines");
+        // Moved and edited: only the lines that came back unchanged count.
+        let edited = new.replace("value * 2 + 1", "value * 3");
+        let cmp = compare(&old, &edited, false);
+        assert_eq!(cmp.moved.of_old(2), None);
+        // Reindented: a move only when whitespace is ignored.
+        let indented = new.replace("    value", "        value");
+        assert!(compare(&old, &indented, false).moved.of_old(2).is_none());
+        assert_eq!(compare(&old, &indented, true).moved.of_old(1).map(|moved| moved.len), Some(3));
+    }
+
+    #[test]
+    fn moves_in_a_git_diff_stay_within_runs_of_line_numbers() {
+        let long = |n: usize| format!("let value_{n} = compute_something_long({n});");
+        let numbered = |kind, old_no, new_no, text: String| DiffLine { kind, old_no, new_no, text };
+        let mut lines = vec![numbered(DiffLineKind::Hunk, None, None, "@@ -10,2 +10,0 @@".into())];
+        lines.extend((10..12).map(|n| numbered(DiffLineKind::Removed, Some(n), None, long(n))));
+        lines.push(numbered(DiffLineKind::Hunk, None, None, "@@ -40,0 +38,2 @@".into()));
+        lines.extend((38..40).map(|n| numbered(DiffLineKind::Added, None, Some(n), long(n - 28))));
+        let moves = moved_diff_lines(&lines);
+        assert_eq!(moves.of_old(9), Some(&Move { old: 9, new: 37, len: 2 }));
+        assert_eq!(moves.of_new(38).map(|moved| moved.old), Some(9));
+        // The same two lines added in two places apart: two moves, not one.
+        lines[5].new_no = Some(50);
+        let moves = moved_diff_lines(&lines);
+        assert_eq!((moves.of_old(9).map(|moved| moved.len), moves.of_old(10).map(|moved| moved.new)), (Some(1), Some(49)));
+    }
+
+    #[test]
+    fn short_or_repeated_lines_are_not_moves() {
+        let added = [true; 4];
+        assert!(moved_lines(&["}", "}"], &[true, true], &["x", "}", "}", "y"], &added).is_empty(), "too little text");
+        let long = "let total = items.iter().sum::<usize>();";
+        let moves = moved_lines(&[long], &[true], &["a", long, long], &[true, true, false]);
+        assert_eq!(moves, [Move { old: 0, new: 1, len: 1 }], "only added lines, the first match");
+        assert!(moved_lines(&[long], &[false], &[long], &[true]).is_empty(), "the old line wasn't removed");
+        // One added copy goes to one removed copy.
+        let moves = moved_lines(&[long, "x", long], &[true, true, true], &[long], &[true]);
+        assert_eq!(moves.len(), 1);
+        let old = ["x", "y", long];
+        let new = ["x", "y", "other", "y", long];
+        assert_eq!(moved_lines(&old, &[true; 3], &new, &[true; 5])[0], Move { old: 1, new: 3, len: 2 });
+        let patch = format!("@@ -1 +1 @@\n-{long}\n\\ No newline at end of file\n+{long}\n");
+        assert!(moved_diff_lines(&gitcraft_core::git::parse_diff(&patch)).of_old(0).is_none());
+        // Repeated punctuation has bounded work.
+        let braces = vec!["}"; 50_000];
+        let changed = vec![true; 50_000];
+        let started = std::time::Instant::now();
+        assert!(moved_lines(&braces, &changed, &braces, &changed).is_empty());
+        assert!(started.elapsed() < std::time::Duration::from_secs(5), "took {:?}", started.elapsed());
+    }
+
+    #[test]
+    fn a_change_of_line_endings_alone_shows_every_line_unchanged() {
+        let crlf = "one\r\ntwo\r\nthree\r\n";
+        let lf = "one\ntwo\nthree\n";
+        let only = compare(crlf, lf, false);
+        assert_eq!(only.line_endings, Some([LineBreaks::Crlf, LineBreaks::Lf]));
+        assert_eq!((only.added, only.removed), (0, 0));
+        assert!(only.changes.is_empty() && only.split.iter().all(|row| !row.changed));
+        let mixed = compare("one\r\ntwo\nthree\r\n", crlf, false);
+        assert_eq!(mixed.line_endings, Some([LineBreaks::Mixed, LineBreaks::Crlf]));
+
+        let edited = compare(crlf, "one\ntwo!\nthree\n", false);
+        assert_eq!(edited.line_endings, None, "with a real change, lines show as before");
+        assert_eq!((edited.added, edited.removed), (3, 3));
+        assert_eq!(compare("a\0crlf\n", "a\n", false).line_endings, None);
+        assert_eq!(compare_worktree(crlf, crlf, Matching::default(), true).line_endings, Some([LineBreaks::Crlf, LineBreaks::Lf]));
+        assert_eq!(compare(crlf, crlf, false).line_endings, None, "nothing changed");
+        assert_eq!(compare("a\r\nb", "a\nb\n", false).line_endings, None, "a final line break added is a change");
+        assert_eq!(compare(lf, crlf, false).line_endings, Some([LineBreaks::Lf, LineBreaks::Crlf]));
+        assert_eq!(compare(crlf, lf, true).line_endings, None, "Ignore Whitespace already ignores them");
+        assert_eq!(compare_worktree(lf, crlf, Matching::default(), true).line_endings, None, "nor when Git normalizes the working copy");
+    }
 
     #[test]
     fn normalized_worktree_breaks_keep_unchanged_context() {
@@ -430,7 +686,8 @@ mod tests {
         // a space inside a word.
         let cases = [("a\n", "a  \n"), ("a\n", "a\r\n"), ("  a b\n", "\ta  b\n"), ("a\n", "  a\n"), ("ab\n", "a b\n")];
         let expect = [
-            (Whitespace::Exact, [2, 2, 2, 2, 2]),
+            // Exact detects a pure LF/CRLF conversion via the file-level notice instead.
+            (Whitespace::Exact, [2, 0, 2, 2, 2]),
             (Whitespace::LineEnd, [0, 0, 2, 2, 2]),
             (Whitespace::Amount, [0, 0, 0, 2, 2]),
             (Whitespace::All, [0, 0, 0, 0, 0]),
