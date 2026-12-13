@@ -1859,7 +1859,9 @@ fn headless_hunk_view_shows_unchanged_lines_on_request_and_still_picks_git_lines
 
     let texts = render(&mut repo, vec![]);
     assert!(find(&texts, "line 26").is_none() && find(&texts, "line 34").is_none(), "only Git's lines at first");
-    let more = find(&texts, "Show 20 more unchanged lines").expect("more after the last hunk");
+    assert!(hunk_context::aligned(&old_text, &new_text, &lines));
+    assert_eq!(repo.diff_ui.hunk_context.text.as_ref().map(|t|t.len()), Some(60));
+    let more = find(&texts, &tr!("diff-show-unchanged-lines-below", count = 20)).unwrap_or_else(||panic!("more after the last hunk: {texts:?}"));
     // After the last hunk, then above the hunk: the text comes from the new version.
     render(&mut repo, click(more));
     repo.diff_ui.hunk_context.above.insert(0, 20);
@@ -1868,7 +1870,7 @@ fn headless_hunk_view_shows_unchanged_lines_on_request_and_still_picks_git_lines
         assert!(find(&texts, shown).is_some(), "{shown} is shown");
     }
     assert!(find(&texts, "line 6").is_none() && find(&texts, "line 54").is_none());
-    assert!(find(&texts, "Show 7 more unchanged lines").is_some(), "seven lines remain after line 53");
+    assert!(find(&texts, &tr!("diff-show-unchanged-lines-below", count = 7)).is_some(), "seven lines remain after line 53");
     assert!(find(&texts, "line 7").unwrap().y < find(&texts, "line 27").unwrap().y);
     // Old and new numbers of a shown line: the change kept the count, so they're the same.
     assert!(find(&texts, "53").is_some());
