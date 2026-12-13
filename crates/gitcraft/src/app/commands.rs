@@ -29,7 +29,12 @@ fn discard_preview(action: &Action) -> Option<String> {
     }
     match action {
         Action::Discard {paths} => Some(list(paths.iter().map(|path|format!("{path:?}")))),
-        Action::DiscardReviewed {status,..} => Some(list(status.staged.iter().chain(&status.unstaged).map(|entry|format!("{} {:?}",entry.status,entry.path)))),
+        Action::DiscardReviewed { status, .. } => Some(list(status.staged.iter().chain(&status.unstaged).map(|entry| {
+            match &entry.original_path {
+                Some(old) => format!("{} {old:?} \u{2192} {:?}", entry.status, entry.path),
+                None => format!("{} {:?}", entry.status, entry.path),
+            }
+        }))),
         Action::Patch {op:PatchOp::Discard,hunk,lines,expected,file,..}=>{
             let body=expected.split(|l| l.kind==DiffLineKind::Hunk).nth(*hunk+1)?;
             let selection=lines.as_ref().map(|lines|lines.iter().copied().collect::<std::collections::HashSet<_>>());
@@ -46,6 +51,18 @@ fn discard_preview(action: &Action) -> Option<String> {
         }
         _=>None,
     }
+}
+
+#[test]
+fn discard_preview_lists_both_quoted_rename_paths() {
+    use gitcraft_core::git::{FileChange, WorkStatus};
+    let status = WorkStatus {
+        staged: vec![FileChange { status: 'R', original_path: Some("old\n.txt".into()), path: "new.txt".into() }],
+        unstaged: vec![FileChange { status: 'M', original_path: None, path: "plain.txt".into() }],
+        ..Default::default()
+    };
+    let preview = discard_preview(&Action::DiscardReviewed { head: String::new(), branch: String::new(), status }).unwrap();
+    assert_eq!(preview, "R \"old\\n.txt\" \u{2192} \"new.txt\"\nM \"plain.txt\"\n");
 }
 
 #[test]
