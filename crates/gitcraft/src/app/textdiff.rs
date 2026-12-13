@@ -419,6 +419,7 @@ mod tests {
         assert_eq!(compare_worktree(crlf, crlf, Matching::default(), true).line_endings, Some([LineBreaks::Crlf, LineBreaks::Lf]));
         assert_eq!(compare(crlf, crlf, false).line_endings, None, "nothing changed");
         assert_eq!(compare("a\r\nb", "a\nb\n", false).line_endings, None, "a final line break added is a change");
+        assert_eq!(compare(lf, crlf, false).line_endings, Some([LineBreaks::Lf, LineBreaks::Crlf]));
         assert_eq!(compare(crlf, lf, true).line_endings, None, "Ignore Whitespace already ignores them");
         assert_eq!(compare_worktree(lf, crlf, Matching::default(), true).line_endings, None, "nor when Git normalizes the working copy");
     }
@@ -474,7 +475,8 @@ mod tests {
         // a space inside a word.
         let cases = [("a\n", "a  \n"), ("a\n", "a\r\n"), ("  a b\n", "\ta  b\n"), ("a\n", "  a\n"), ("ab\n", "a b\n")];
         let expect = [
-            (Whitespace::Exact, [2, 2, 2, 2, 2]),
+            // Exact detects a pure LF/CRLF conversion via the file-level notice instead.
+            (Whitespace::Exact, [2, 0, 2, 2, 2]),
             (Whitespace::LineEnd, [0, 0, 2, 2, 2]),
             (Whitespace::Amount, [0, 0, 0, 2, 2]),
             (Whitespace::All, [0, 0, 0, 0, 0]),
