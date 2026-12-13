@@ -17,7 +17,49 @@ struct Prompt {
     detail: String,
 }
 
-fn parse(raw: &str, hint: Option<&str>) -> Option<Prompt> {
+// Git 2.38 can interpolate a decoded username without URL escaping. Require
+// unambiguous field boundaries and use only an independently supplied origin.
+fn checked_origin<'a>(endpoint: &str, origins: &'a str) -> Option<&'a str> {
+    let rest = endpoint.strip_prefix("https://")?;
+    if rest.contains(['\n', '\r', '\t', '\\', '?', '#', '\'']) {
+        return None;
+    }
+    let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
+    if path.contains('@') {
+        return None;
+    }
+    let host = if let Some((user, host)) = authority.split_once('@') {
+        if user.is_empty()
+            || !user
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._+-".contains(&b))
+        {
+            return None;
+        }
+        host
+    } else {
+        authority
+    };
+    if host.is_empty()
+        || !host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b".-:[]".contains(&b))
+    {
+        return None;
+    }
+    origins.split_ascii_whitespace().find(|origin| {
+        let Some(expected) = origin.strip_prefix("https://") else {
+            return false;
+        };
+        expected.eq_ignore_ascii_case(host)
+            || (host
+                .strip_suffix(":443")
+                .is_some_and(|h| h.eq_ignore_ascii_case(expected))
+                && url::Url::parse(origin).is_ok_and(|url| url.port().is_none()))
+    })
+}
+
+fn parse_for(raw: &str, hint: Option<&str>, origins: &str) -> Option<Prompt> {
     let text = raw.trim();
     if text.is_empty()
         || raw.len() > 4096
@@ -36,50 +78,48 @@ fn parse(raw: &str, hint: Option<&str>) -> Option<Prompt> {
         ] {
             if let Some(value) = text.strip_prefix(prefix) {
                 let endpoint = value.strip_suffix("':")?;
-                if endpoint.contains(['\n', '\r', '\t', '\\']) {
-                    return None;
-                }
-                let url = url::Url::parse(endpoint).ok()?;
-                if url.scheme() != "https" || url.password().is_some() || url.host().is_none() {
-                    return None;
-                }
-                // URL userinfo and query strings can themselves contain credentials.
                 return Some(Prompt {
                     kind,
-                    detail: url.origin().ascii_serialization(),
+                    detail: checked_origin(endpoint, origins)?.into(),
                 });
             }
         }
     }
-    let lower = text.to_ascii_lowercase();
-    if lower.contains("host identification has changed")
-        || lower.contains("offending ")
-        || lower.contains("host key verification failed")
-        || lower.contains("possible dns spoofing")
-    {
-        return None;
-    }
-    // A generic confirmation, changed-key warning or key-update request is never
-    // a first connection. Only the client can decide whether an unknown key is allowed.
-    if hint == Some("confirm") || lower.contains("yes/no") || lower.contains("fingerprint") {
+    if hint == Some("confirm") || text.starts_with("The authenticity of host '") {
+        let lower = text.to_ascii_lowercase();
         return (text.starts_with("The authenticity of host '")
             && text.contains("key fingerprint is ")
             && text.contains("Are you sure you want to continue connecting (yes/no")
-            && text.ends_with(")?"))
+            && text.ends_with(")?")
+            && !lower.contains("host identification has changed")
+            && !lower.contains("offending ")
+            && !lower.contains("host key verification failed")
+            && !lower.contains("possible dns spoofing"))
         .then(|| Prompt {
             kind: Kind::NewHost,
             detail: text.into(),
         });
     }
-    // Accept only OpenSSH's user@host password prompt and its prefixed
-    // keyboard-interactive form. Treat all challenge text as untrusted.
-    // Never offer a local key-unlock prompt in this remote-answer dialog.
-    if text.contains("://") || text.contains(['\n', '\r', '\t']) || lower.contains("passphrase") {
+    // Isolate the destination before checking the untrusted challenge.
+    if text.contains("://") || text.contains(['\n', '\r', '\t']) {
         return None;
     }
     let destination = if let Some(s) = text.strip_prefix('(') {
         let (host, challenge) = s.split_once(") ")?;
-        if challenge.trim().is_empty() {
+        let lower = challenge.trim().to_ascii_lowercase();
+        if lower.is_empty()
+            || [
+                "passphrase",
+                "yes/no",
+                "fingerprint",
+                "host identification has changed",
+                "offending ",
+                "host key verification failed",
+                "possible dns spoofing",
+            ]
+            .iter()
+            .any(|word| lower.contains(word))
+        {
             return None;
         }
         host
@@ -147,7 +187,9 @@ impl Window {
             submit = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         }
         ui.add_space(10.0);
-        let valid = trust || (!self.value.is_empty() && !self.value.contains(['\r', '\n', '\0']));
+        let valid = trust
+            || ((self.prompt.kind == Kind::SshSecret || !self.value.is_empty())
+                && !self.value.contains(['\r', '\n', '\0']));
         let mut cancel =
             ui.input(|i| i.key_pressed(egui::Key::Escape) || i.viewport().close_requested());
         ui.horizontal(|ui| {
@@ -184,9 +226,10 @@ pub(crate) fn run() -> Option<i32> {
     let language = std::env::var_os(gitcraft_core::jobs::ASKPASS_LANGUAGE)?;
     let mut args = std::env::args_os().skip(1);
     let prompt = args.next().and_then(|v| {
-        parse(
+        parse_for(
             v.to_str()?,
             std::env::var("SSH_ASKPASS_PROMPT").ok().as_deref(),
+            &std::env::var(gitcraft_core::jobs::ASKPASS_ORIGINS).unwrap_or_default(),
         )
     });
     let Some(prompt) = prompt else { return Some(1) };
@@ -232,6 +275,36 @@ pub(crate) fn run() -> Option<i32> {
 mod tests {
     use super::*;
 
+    fn parse(raw: &str, hint: Option<&str>) -> Option<Prompt> {
+        parse_for(
+            raw,
+            hint,
+            "https://example.invalid https://fingerprint.example.invalid",
+        )
+    }
+
+    #[test]
+    fn askpass_requires_a_matching_unambiguous_destination() {
+        for endpoint in [
+            "https://example.invalid/team@other.invalid",
+            "https://example.invalid?name@other.invalid",
+            "https://example.invalid#name@other.invalid",
+            "https://first@second@example.invalid",
+            "https://example.invalid:8443",
+            "https://other.invalid",
+        ] {
+            assert!(checked_origin(endpoint, "https://example.invalid").is_none());
+        }
+        assert!(parse_for("Username for 'https://example.invalid':", None, "").is_none());
+        assert_eq!(
+            checked_origin(
+                "https://test@example.invalid:8443/repo",
+                "https://example.invalid:8443"
+            ),
+            Some("https://example.invalid:8443")
+        );
+    }
+
     const HOST: &str = "The authenticity of host 'test.invalid' can't be established.\nED25519 key fingerprint is SHA256:dummy.\nAre you sure you want to continue connecting (yes/no/[fingerprint])? ";
 
     #[test]
@@ -256,6 +329,8 @@ mod tests {
         assert_eq!(password.kind, Kind::HttpsSecret);
         for text in [
             "tester@example.invalid's password: ",
+            "tester@fingerprint.example.invalid's password: ",
+            "(tester@fingerprint.example.invalid) Verification code",
             "(tester@example.invalid) Verification code: ",
             "(tester@example.invalid) Verification code",
         ] {
@@ -331,6 +406,47 @@ mod tests {
             }],
         );
         assert_eq!(window.response.take().as_deref(), Some("dummy-sample"));
+    }
+
+    #[test]
+    fn headless_askpass_blank_answer_is_distinct_from_cancel() {
+        for (kind, key, expected) in [
+            (Kind::SshSecret, egui::Key::Enter, Some("")),
+            (Kind::SshSecret, egui::Key::Escape, None),
+            (Kind::HttpsSecret, egui::Key::Enter, None),
+        ] {
+            let ctx = egui::Context::default();
+            let mut window = Window {
+                prompt: Prompt {
+                    kind,
+                    detail: "(tester@example.invalid) Press Enter to continue".into(),
+                },
+                response: Default::default(),
+                value: String::new(),
+                focus: true,
+            };
+            for events in [
+                vec![],
+                vec![egui::Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+            ] {
+                assert!(window.response.borrow().is_none());
+                let mut frame = ctx.run_ui(
+                    egui::RawInput {
+                        events,
+                        ..Default::default()
+                    },
+                    |ui| window.draw(ui),
+                );
+                frame.textures_delta.clear();
+            }
+            assert_eq!(window.response.take().as_deref(), expected);
+        }
     }
 
     #[test]

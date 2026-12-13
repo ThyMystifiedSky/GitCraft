@@ -124,13 +124,52 @@ fn is_pipe(output: &impl std::os::fd::AsFd) -> bool {
         .is_ok_and(|info| info.file_type().is_fifo())
 }
 
+/// Only normalized HTTPS origins, never remote userinfo, paths or query strings.
+pub const ASKPASS_ORIGINS: &str = "GITCRAFT_ASKPASS_ORIGINS";
+
+fn https_origin(endpoint: &str) -> Option<String> {
+    if endpoint.contains(['\n', '\r', '\t', '\\']) { return None; }
+    let url = url::Url::parse(endpoint).ok()?;
+    if url.scheme() != "https" || url.host().is_none() { return None; }
+    Some(url.origin().ascii_serialization())
+}
+
+fn remote_origins(remotes: &str, push: bool, selected: Option<&str>) -> String {
+    let suffix = if push { " (push)" } else { " (fetch)" };
+    let mut origins = std::collections::BTreeSet::new();
+    for line in remotes.lines() {
+        let Some((name, url)) = line.split_once('\t') else { continue; };
+        if selected.is_some_and(|target| target != name) { continue; }
+        if let Some(origin) = url.strip_suffix(suffix).and_then(https_origin) {
+            origins.insert(origin);
+        }
+    }
+    let list = origins.into_iter().collect::<Vec<_>>().join(" ");
+    if list.len() > 8192 { String::new() } else { list }
+}
+
+// Git's human-facing prompt may combine *decoded* user and host fields. Supply
+// independent destinations from the client arguments or effective Git remotes.
+fn client_origins(dir: Option<&Path>, args: &[&str]) -> String {
+    let command = git::command_args(args);
+    let target = command.windows(2).find(|pair| pair[0] == "--").map(|pair| pair[1]);
+    if command.first() == Some(&"clone") || target.is_some_and(|value| value.contains("://")) {
+        return target.and_then(https_origin).unwrap_or_default();
+    }
+    let Some(dir) = dir else { return String::new(); };
+    let remotes = git::run_limited(dir, &["remote", "-v"], 256 * 1024);
+    if !remotes.ok { return String::new(); }
+    remote_origins(&remotes.stdout, command.first() == Some(&"push"), target)
+}
+
 fn client_prompt(cmd: &mut std::process::Command, args: &[&str], program: &Path) {
     if !matches!(git::command_args(args), ["fetch" | "pull" | "push" | "clone" | "ls-remote", ..]) {
         return;
     }
     // Git tries SSH_ASKPASS after credential helpers, GIT_ASKPASS and core.askPass.
     // OpenSSH handles host verification and updates known_hosts itself.
-    cmd.env("SSH_ASKPASS", program)
+    let origins = client_origins(cmd.get_current_dir(), args);
+    cmd.env(ASKPASS_ORIGINS, origins).env("SSH_ASKPASS", program)
         .env(ASKPASS_LANGUAGE, gitcraft_l10n::language().code());
     if std::env::var_os("SSH_ASKPASS_REQUIRE").is_none() {
         cmd.env("SSH_ASKPASS_REQUIRE", "force");
@@ -293,6 +332,29 @@ mod tests {
         let mut output = ProgressOutput::default();
         output.push(b"Resolving: 100%\r");
         assert_eq!(output.finish(), "Resolving: 100%\n");
+    }
+
+    #[test]
+    fn askpass_origins_come_from_the_client_destination() {
+        let args = ["clone", "--progress", "--", "https://tester@sample.invalid:8443/team?dummy", "folder"];
+        assert_eq!(client_origins(None, &args), "https://sample.invalid:8443");
+        assert_eq!(client_origins(None, &["clone", "--", "git@sample.invalid:repo", "folder"]), "");
+        let remotes = "a\thttps://tester@sample.invalid/repo (fetch)\na\thttps://write.invalid/repo (push)\nb\thttps://other.invalid/repo (fetch)\n";
+        assert_eq!(remote_origins(remotes, false, Some("a")), "https://sample.invalid");
+        assert_eq!(remote_origins(remotes, true, None), "https://write.invalid");
+        assert_eq!(remote_origins(remotes, false, None), "https://other.invalid https://sample.invalid");
+    }
+
+    #[test]
+    fn askpass_matches_the_effective_fetch_and_push_urls_offline() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        assert!(git::run(dir, &["init", "-q"]).ok);
+        assert!(git::run(dir, &["remote", "add", "fixture", "https://tester@read.invalid/team"]).ok);
+        assert!(git::run(dir, &["remote", "set-url", "--push", "fixture", "https://write.invalid/team"]).ok);
+        assert_eq!(client_origins(Some(dir), &["fetch", "--all"]), "https://read.invalid");
+        assert_eq!(client_origins(Some(dir), &["push", "--", "fixture", "branch"]), "https://write.invalid");
+        assert_eq!(client_origins(Some(dir), &["pull", "--", "missing"]), "");
     }
 
     #[test]
