@@ -209,7 +209,7 @@ Recorded results:
 
 ### Repository, history, and diff workflows
 
-- In a disposable repository, replace a line, stage the file, then edit that line again and insert another line above it. Open File view with the minimap enabled. Check the replacement has a blue left marker and both right lanes. The insertion should have a green left marker and only the outer right lane. Start a draft and confirm the Git lanes disappear. Scroll a long file and verify the markers follow the text.
+- In a disposable repository, start with two committed lines, `unchanged` and `old`. Replace `old` with `staged` and stage the file. Replace `staged` with `changed` and insert `inserted` at the top. Keep the original `unchanged` line between the insertion and the replacement so Git reports two edit blocks. Open File view with the minimap enabled. Check the replacement has a blue left marker and both right lanes. The insertion should have a green left marker and only the outer right lane. Start a draft and confirm the Git lanes disappear. Scroll a long file and verify the markers follow the text.
 
 - In Launchpad, verify the signed-out state. Load results from two test providers and make one return a permission error. Confirm the successful rows remain visible, the error names the affected provider, and **Retry** reloads that provider. Apply a search for an absent title to verify the filtered empty state.
 - Load pull requests with passing, pending, failing, and unavailable checks. Confirm the check labels remain visible in a narrow window. Click a label with a check details URL and verify it opens the check. Click the title and verify it opens the pull request.
