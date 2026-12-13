@@ -474,7 +474,7 @@ pub fn compare_worktree(old: &str, new: &str, matching: Matching, normalize_work
         if matching.whitespace == Whitespace::BlankLines && !matches!(op, DiffOp::Equal { .. }) {
             let left = op.old_range();
             let right = op.new_range();
-            if old_lines[left.clone()].iter().chain(&new_lines[right.clone()]).all(|line| line.bytes().all(|b| b.is_ascii_whitespace())) {
+            if old_lines[left.clone()].iter().chain(&new_lines[right.clone()]).all(|line| gitcraft_core::git::is_blank_line(line)) {
                 for i in 0..left.len().max(right.len()) {
                     let old = (i < left.len()).then_some(left.start+i);
                     let new = (i < right.len()).then_some(right.start+i);
@@ -740,4 +740,16 @@ fn blank_only_edits_keep_source_numbers_and_do_not_hide_content() {
     let reverse = compare_worktree("x\n \ny\n","x\ny\n",Matching::of(&options),false);
     assert!(reverse.changes.is_empty() && reverse.split_changes.is_empty());
     assert_eq!(reverse.split_index.lines[0].row(2),Some(2));
+}
+
+#[test]
+fn blank_line_filter_matches_git_control_whitespace() {
+    let options = DiffOptions { whitespace: Whitespace::BlankLines, ..Default::default() };
+    for text in ["base\n\x0b\n", "base\n\x0c\n"] {
+        let cmp = compare_worktree("base\n", text, Matching::of(&options), false);
+        assert_eq!((cmp.added, cmp.removed), (0, 0));
+        assert!(cmp.changes.is_empty() && cmp.split_changes.is_empty());
+    }
+    let mixed = compare_worktree("base\n", "base\n\x0bx\x0c\n", Matching::of(&options), false);
+    assert_eq!((mixed.added, mixed.removed), (1, 0));
 }

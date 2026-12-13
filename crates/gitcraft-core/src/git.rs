@@ -1283,6 +1283,11 @@ pub enum Whitespace {
     All,
 }
 
+/// Git's POSIX space class includes the vertical tab, unlike Rust's ASCII predicate.
+pub fn is_blank_line(line: &str) -> bool {
+    line.bytes().all(|b| b.is_ascii_whitespace() || b == b'\x0b')
+}
+
 /// How Git matches the two versions' lines.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1487,6 +1492,11 @@ fn file_diff_impl(dir: &Path, src: &DiffSource, path: &str, untracked: bool, par
                 return vec![DiffLine { kind: DiffLineKind::Meta, old_no: None, new_no: None, text: tr!("core-system-binary-file").into() }];
             }
             let s = String::from_utf8_lossy(&content);
+            // This synthetic patch is a single insertion group. Preserve every row
+            // of a mixed group so its line numbers still match the working file.
+            if options.whitespace == Whitespace::BlankLines && s.lines().all(is_blank_line) {
+                return Vec::new();
+            }
             let n = s.lines().count();
             let mut t = format!("@@ -0,0 +1,{n} @@\n");
             for l in s.lines() {
@@ -2711,11 +2721,29 @@ fn blank_line_filter_keeps_newline_terminated_content_changes() {
     let dir = temp.path();
     std::fs::write(dir.join("before"), "base\n").unwrap();
     let options = DiffOptions { whitespace: Whitespace::BlankLines, ..Default::default() };
-    for (text, changed) in [("base\n\n", false), ("base\n \t\n", false), (" base\n", true), ("other\n", true)] {
+    for (text, changed) in [("base\n\n", false), ("base\n \t\n", false), ("base\n\x0b\n", false), ("base\n\x0c\n", false), ("base\n\x0bx\x0c\n", true), (" base\n", true), ("other\n", true)] {
         std::fs::write(dir.join("after"), text).unwrap();
         let output = git_cmd(dir).args(["diff", "--no-index"]).args(options.args())
             .args(["--", "before", "after"]).output().unwrap();
         assert_eq!(output.status.code(), Some(i32::from(changed)), "{text:?}");
         assert_eq!(!output.stdout.is_empty(), changed, "{text:?}");
     }
+}
+
+#[test]
+fn blank_line_filter_checks_the_entire_untracked_insertion() {
+    let temp = tempfile::tempdir().unwrap();
+    let read = |whitespace| file_diff_with(
+        temp.path(), &DiffSource::Unstaged, "new.txt", true, None,
+        &DiffOptions { whitespace, ..Default::default() },
+    );
+    for text in ["\n\n", "\n \t\n", "\x0b\n\x0c\n"] {
+        std::fs::write(temp.path().join("new.txt"), text).unwrap();
+        assert!(read(Whitespace::BlankLines).is_empty(), "{text:?}");
+        assert_eq!(read(Whitespace::Exact).iter().filter(|line| line.kind == DiffLineKind::Added).count(), 2);
+    }
+    std::fs::write(temp.path().join("new.txt"), "\ntext\n\x0b\n").unwrap();
+    let mixed = read(Whitespace::BlankLines);
+    assert_eq!(mixed, read(Whitespace::Exact));
+    assert_eq!(mixed.iter().filter(|line| line.kind == DiffLineKind::Added).count(), 3);
 }
