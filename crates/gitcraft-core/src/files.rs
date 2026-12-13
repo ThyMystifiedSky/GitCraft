@@ -433,15 +433,26 @@ pub enum PatchOp {
 
 /// Stage, unstage or discard one hunk (or chosen lines of it). Returns the patch that was
 /// applied and how, so it can be undone.
-pub fn apply_part_checked(dir: &Path, file: &str, untracked: bool, op: PatchOp, hunk: usize, lines: Option<&[usize]>, expected: &[git::DiffLine]) -> Result<(String, bool, bool), String> {
+/// Apply part of the diff `expected`, which was made with `options`, once it is checked to be
+/// the file's diff still.
+#[allow(clippy::too_many_arguments)]
+pub fn apply_part_checked(dir: &Path, file: &str, untracked: bool, op: PatchOp, hunk: usize, lines: Option<&[usize]>, expected: &[git::DiffLine], options: &git::DiffOptions) -> Result<(String, bool, bool), String> {
+    if !options.exact() {
+        return Err(tr!("core-git-show-whitespace-changes-to-change-parts").into());
+    }
     let src = if op == PatchOp::Unstage { DiffSource::Staged } else { DiffSource::Unstaged };
-    if git::file_diff_opts(dir, &src, file, untracked, None, false) != expected {
+    if git::file_diff_with(dir, &src, file, untracked, None, options) != expected {
         return Err(tr!("core-system-the-displayed-diff-has-changed-refresh").into());
     }
-    apply_part(dir, file, untracked, op, hunk, lines)
+    apply_part_with(dir, file, untracked, op, hunk, lines, options)
 }
 
 pub fn apply_part(dir: &Path, file: &str, untracked: bool, op: PatchOp, hunk: usize, lines: Option<&[usize]>) -> Result<(String, bool, bool), String> {
+    apply_part_with(dir, file, untracked, op, hunk, lines, &git::DiffOptions::default())
+}
+
+/// [`apply_part`] of the diff made with `options`, whose hunks `hunk` counts.
+fn apply_part_with(dir: &Path, file: &str, untracked: bool, op: PatchOp, hunk: usize, lines: Option<&[usize]>, options: &git::DiffOptions) -> Result<(String, bool, bool), String> {
     if untracked && std::fs::read(dir.join(file)).is_ok_and(|bytes| std::str::from_utf8(&bytes).is_err()) {
         return Err(tr!("core-system-partial-staging-requires-utf-8-text").into());
     }
@@ -453,7 +464,7 @@ pub fn apply_part(dir: &Path, file: &str, untracked: bool, op: PatchOp, hunk: us
         }
     }
     let src = if op == PatchOp::Unstage { DiffSource::Staged } else { DiffSource::Unstaged };
-    let diff = git::diff_text_checked(dir, &src, file, None, false)?;
+    let diff = git::diff_text_checked_with(dir, &src, file, None, options)?;
     let reverse = op != PatchOp::Stage;
     let patch = partial_patch(&diff, hunk, lines, reverse).ok_or(tr!("core-system-that-change-is-no-longer-there"))?;
     let cached = op != PatchOp::Discard;
@@ -652,11 +663,14 @@ pub fn stash_untracked(dir: &Path, message: &str) -> git::GitOut {
     })
 }
 
-pub fn stash_hunk(dir: &Path, file: &str, hunk: usize, lines: Option<&[usize]>, expected: &[git::DiffLine]) -> git::GitOut {
-    if git::file_diff_opts(dir, &DiffSource::Unstaged, file, false, None, false) != expected {
+pub fn stash_hunk(dir: &Path, file: &str, hunk: usize, lines: Option<&[usize]>, expected: &[git::DiffLine], options: &git::DiffOptions) -> git::GitOut {
+    if !options.exact() {
+        return git::GitOut::failed(tr!("core-git-show-whitespace-changes-to-change-parts"));
+    }
+    if git::file_diff_with(dir, &DiffSource::Unstaged, file, false, None, options) != expected {
         return git::GitOut::failed(tr!("core-system-the-displayed-diff-changed-refresh-it"));
     }
-    let diff = match git::diff_text_checked(dir, &DiffSource::Unstaged, file, None, false) {
+    let diff = match git::diff_text_checked_with(dir, &DiffSource::Unstaged, file, None, options) {
         Ok(diff) => diff,
         Err(error) => return git::GitOut::failed(&error),
     };
@@ -688,7 +702,7 @@ pub fn stash_hunk(dir: &Path, file: &str, hunk: usize, lines: Option<&[usize]>, 
         git::run(dir, &["commit-tree", tree.stdout.trim(), "-p", head, "-p", index_commit.stdout.trim(), "-m", "Selected changes"])
     });
     if !snapshot.ok { return snapshot; }
-    if git::file_diff_opts(dir, &DiffSource::Unstaged, file, false, None, false) != expected {
+    if git::file_diff_with(dir, &DiffSource::Unstaged, file, false, None, options) != expected {
         return git::GitOut::failed(tr!("core-system-the-displayed-diff-changed-refresh-it"));
     }
     let message = format!("Selected changes in {file}");
@@ -715,16 +729,39 @@ pub fn save_checked_mode(dir: &Path, file: &str, content: &str, expected: Option
 /// [`save_checked_mode`], returning the content token of the exact bytes it wrote, so a later save can expect them
 /// without reading the file again (which could pick up an edit made meanwhile by another program).
 pub fn save_checked_token(dir: &Path, file: &str, content: &str, expected: Option<&str>, utf8: bool) -> Result<String, String> {
-    save_formatted_token(dir, file, content, expected, SaveFormat { utf8_bom: utf8, line_ending: None }, None)
+    save_formatted_token(dir, file, content, expected, SaveFormat { utf8_bom: utf8, ..Default::default() }, None)
 }
 
 #[derive(Clone, Copy, Default)]
 pub struct SaveFormat {
     pub utf8_bom: bool,
     pub line_ending: Option<LineEnding>,
+    /// Follow the file's EditorConfig: its line endings when `line_ending` is `None`, and its
+    /// trailing whitespace and final line break.
+    pub editorconfig: bool,
+    /// Trim trailing whitespace where EditorConfig doesn't say.
+    pub trim_whitespace: bool,
 }
 
-#[derive(Clone, Copy)]
+/// The text and format a save of `content` to `destination` writes, as `format` asks.
+fn prepare_save<'a>(destination: &Path, content: &'a str, format: SaveFormat) -> (std::borrow::Cow<'a, str>, SaveFormat) {
+    if !format.editorconfig && !format.trim_whitespace {
+        return (std::borrow::Cow::Borrowed(content), format);
+    }
+    let config = if format.editorconfig { crate::editorconfig::EditorConfig::for_path(destination) } else { Default::default() };
+    let trim = config.trim_trailing_whitespace.unwrap_or(format.trim_whitespace);
+    let final_newline = config.insert_final_newline == Some(true);
+    let line_ending = format.line_ending.or(config.end_of_line);
+    let text = if line_ending.is_some() && content.contains('\r') && (trim || final_newline) {
+        let normalized = content.replace("\r\n", "\n").replace('\r', "\n");
+        std::borrow::Cow::Owned(crate::editorconfig::tidy(&normalized, trim, final_newline).into_owned())
+    } else {
+        crate::editorconfig::tidy(content, trim, final_newline)
+    };
+    (text, SaveFormat { line_ending, ..format })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LineEnding {
     Lf,
     Crlf,
@@ -755,7 +792,8 @@ pub fn preview_save_format(dir: &Path, file: &str, content: &str, expected: Opti
     let configured = crate::prefs::encoding_for(dir).unwrap_or(encoding_rs::UTF_8);
     let prior = encoding_rs::Encoding::for_bom(&before).map_or(configured, |(enc, _)| enc);
     let (original, _) = crate::prefs::decode_preview(&before, Some(prior));
-    let (text, bytes) = save_bytes(content, &before, configured, format)?;
+    let (content, format) = prepare_save(&destination, content, format);
+    let (text, bytes) = save_bytes(&content, &before, configured, format)?;
     let describe_encoding = |bytes: &[u8], encoding: &'static encoding_rs::Encoding| {
         if let Some((encoding, _)) = encoding_rs::Encoding::for_bom(bytes) {
             if encoding == encoding_rs::UTF_8 { tr!("core-system-utf-8-with-bom") } else { encoding.name() }
@@ -880,7 +918,8 @@ pub fn save_formatted_token(dir: &Path, file: &str, content: &str, expected: Opt
     };
     check_content_token(before.as_deref(), expected)?;
     let configured = crate::prefs::encoding_for(dir).unwrap_or(encoding_rs::UTF_8);
-    let (_, bytes) = save_bytes(content, &before.unwrap_or_default(), configured, format)?;
+    let (content, format) = prepare_save(&destination, content, format);
+    let (_, bytes) = save_bytes(&content, &before.unwrap_or_default(), configured, format)?;
     let output = content_token(Some(&bytes));
     if reviewed.is_some_and(|reviewed| reviewed != format_review_token(&destination, &bytes)) {
         return Err(tr!("core-system-the-output-format-or-destination-changed").into());
