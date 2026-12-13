@@ -283,16 +283,15 @@ pub fn compare_worktree(old: &str, new: &str, ignore_ws: bool, normalize_worktre
     let (old_lines, mut a) = keyed_lines(old, ignore_ws, false);
     let (new_lines, mut b) = keyed_lines(new, ignore_ws, normalize_worktree_crlf);
     // Only CRLF and LF apart, every line would show as changed: compare without them and say so.
-    let plain = |key: &String| key.strip_suffix("\0crlf").map(str::to_owned);
-    let line_endings = (a != b
-        && a.len() == b.len()
-        && a.iter().zip(&b).all(|(x, y)| plain(x).as_ref().unwrap_or(x) == plain(y).as_ref().unwrap_or(y)))
+    const CRLF: &str = "\0crlf";
+    let plain = |key: &str| key.strip_suffix(CRLF).unwrap_or(key).len();
+    let line_endings = (a.len() == b.len()
+        && a != b
+        && a.iter().zip(&b).all(|(x, y)| x[..plain(x)] == y[..plain(y)]))
     .then(|| [LineBreaks::of(old), LineBreaks::of(new)]);
     if line_endings.is_some() {
         for key in a.iter_mut().chain(b.iter_mut()) {
-            if let Some(stripped) = plain(key) {
-                *key = stripped;
-            }
+            key.truncate(plain(key));
         }
     }
     let ops = similar::capture_diff_slices_deadline(similar::Algorithm::Myers, &a, &b, Some(std::time::Instant::now() + std::time::Duration::from_secs(2)));
