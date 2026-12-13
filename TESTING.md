@@ -209,6 +209,8 @@ Recorded results:
 
 ### Repository, history, and diff workflows
 
+- In a disposable repository, replace a line, stage the file, then edit that line again and insert another line above it. Open File view with the minimap enabled. Check the replacement has a blue left marker and both right lanes. The insertion should have a green left marker and only the outer right lane. Start a draft and confirm the Git lanes disappear. Scroll a long file and verify the markers follow the text.
+
 - In Launchpad, verify the signed-out state. Load results from two test providers and make one return a permission error. Confirm the successful rows remain visible, the error names the affected provider, and **Retry** reloads that provider. Apply a search for an absent title to verify the filtered empty state.
 - Load pull requests with passing, pending, failing, and unavailable checks. Confirm the check labels remain visible in a narrow window. Click a label with a check details URL and verify it opens the check. Click the title and verify it opens the pull request.
 - Open a review with a replacement and comments on both sides. Check each comment appears once beside its line, while older or unavailable lines remain below the patch. Type a draft without posting and switch between lines and files. Check the draft follows its line. Mark two files as reviewed, unmark one and verify the local counter. Refresh after the PR source changes and verify the counter resets. Repeat after retargeting to a different base at the same source SHA. Confirm the old inline draft is no longer attached. Check a GitLab note with missing or older diff references appears below the patch.
