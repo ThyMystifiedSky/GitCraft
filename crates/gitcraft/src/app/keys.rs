@@ -1217,7 +1217,7 @@ mod tests {
         // isolation. Never change the runner's environment while other tests run.
         const CHILD: &str = "GITCRAFT_SHORTCUT_FIXTURE";
         let Some(root) = std::env::var_os(CHILD) else {
-            let scratch = tempfile::tempdir().unwrap();
+            let scratch = tempfile::Builder::new().prefix("gitcraft-shortcuts-").tempdir().unwrap();
             let mut child = std::process::Command::new(std::env::current_exe().unwrap());
             for (name, _) in std::env::vars_os() {
                 if name.to_string_lossy().to_ascii_uppercase().starts_with("GIT_") {
@@ -1240,10 +1240,21 @@ mod tests {
             return;
         };
         let root = std::path::PathBuf::from(root);
-        for dir in [gitcraft_core::paths::state_dir(), gitcraft_core::paths::data_dir(), gitcraft_core::paths::config_dir()] {
-            assert!(dir.starts_with(&root));
+        // An inherited child marker alone must never select a real app profile.
+        assert!(root.is_absolute());
+        assert!(root.file_name().unwrap().to_string_lossy().starts_with("gitcraft-shortcuts-"));
+        assert_eq!(root.canonicalize().unwrap(), std::env::current_dir().unwrap().canonicalize().unwrap());
+        let config = root.join("empty.gitconfig");
+        assert_eq!(std::env::var_os("GIT_CONFIG_GLOBAL").as_deref(), Some(config.as_os_str()));
+        assert_eq!(std::env::var("GIT_CONFIG_NOSYSTEM").unwrap(), "1");
+        assert!(std::fs::read(config).unwrap().is_empty());
+        for (name, _) in std::env::vars_os() {
+            let key = name.to_string_lossy().to_ascii_uppercase();
+            assert!(!key.starts_with("GIT_") || matches!(key.as_str(), "GIT_CONFIG_GLOBAL" | "GIT_CONFIG_NOSYSTEM"));
         }
-        assert!(std::env::var_os("GIT_DIR").is_none());
+        for dir in [gitcraft_core::paths::state_dir(), gitcraft_core::paths::data_dir(), gitcraft_core::paths::config_dir()] {
+            assert!(dir.starts_with(&root) && !dir.try_exists().unwrap());
+        }
         let sample = gitcraft_core::sample::ensure_sample().unwrap();
         assert!(sample.join(".git").is_dir());
         let ctx = egui::Context::default();
