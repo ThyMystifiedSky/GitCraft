@@ -956,7 +956,7 @@ impl App {
                         }
                     }
                     if !r.diff_ui.editing && target.file.rsplit_once('.').is_some_and(|(_,ext)|ext.eq_ignore_ascii_case("json"))
-                        && let Some(versions)=v.filter(|v| !v.binary && !v.too_large)
+                        && let Some(versions) = v.filter(|v| !v.binary && !v.too_large && !v.decoding_loss)
                         && let (Some(old),Some(new))=(&versions.old,&versions.new)
                         && widgets::small(ui,Kind::Default,tr!("diff-json-compare")).clicked()
                     {

@@ -56,15 +56,17 @@ pub(super) fn compare(old: &str, new: &str) -> String {
     };
     let mut output = String::new();
     visit(Some(&a), Some(&b), &mut String::new(), &mut output);
-    if output.len() >= MAX_OUTPUT {
-        output.truncate(output.floor_char_boundary(MAX_OUTPUT));
-        output.push_str(tr!("diff-json-shortened"));
-    }
     if output.is_empty() {
-        tr!("diff-json-same").into()
-    } else {
-        tr!("diff-json-result", changes = output)
+        return tr!("diff-json-same").into();
     }
+    let mut report = tr!("diff-json-result", changes = output);
+    if report.len() > MAX_OUTPUT {
+        let notice = tr!("diff-json-shortened");
+        let budget = MAX_OUTPUT.saturating_sub(notice.len());
+        report.truncate(report.floor_char_boundary(budget));
+        report.push_str(notice);
+    }
+    report
 }
 
 #[cfg(test)]
@@ -80,6 +82,13 @@ mod tests {
         assert!(out.contains("+ \"/a~1b~0/1\"  3"));
         assert!(out.contains("- \"/x\"  null"));
         assert_eq!(out.lines().count(), 3);
+    }
+    #[test]
+    fn shortened_report_includes_the_notice_in_its_budget() {
+        let input = serde_json::to_string(&"?".repeat(40000)).unwrap();
+        let report = compare(&input, "null");
+        assert!(report.len() <= MAX_OUTPUT);
+        assert!(report.ends_with(tr!("diff-json-shortened")));
     }
     #[test]
     fn key_order_is_not_a_change() {
