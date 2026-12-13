@@ -436,7 +436,7 @@ enum UndoRec {
     Reset { before: String, after: String, mode: String, branch: String },
     CreateTag { name: String, sha: String },
     DeleteTag { name: String, sha: String },
-    Discard { stash: String, paths: Option<Vec<String>>, redo_state: Option<String> },
+    Discard { stash: String, paths: Option<Vec<String>>, redo_state: Option<String>, #[serde(default)] source: Option<(String, String)> },
     Patch { patch: String, cached: bool, reverse: bool, label: String },
     /// History rewritten (rebase, cherry pick, fast-forward): move the branch back with reset --keep.
     Rewrite { before: String, after: String, label: String, branch: String, #[serde(default)] protect_index: bool },
@@ -711,11 +711,11 @@ fn activity_operation(args: &[&str]) -> &'static str {
 
 impl Engine {
     pub fn log_entries(&self) -> Vec<LogEntry> {
-        self.log.lock().unwrap().clone()
+        self.log.lock().unwrap_or_else(|error| error.into_inner()).clone()
     }
 
     pub fn log_snapshot(&self, version: Option<u64>) -> Option<(u64, Vec<LogEntry>)> {
-        let log = self.log.lock().unwrap();
+        let log = self.log.lock().unwrap_or_else(|error| error.into_inner());
         let current = self.log_version.load(std::sync::atomic::Ordering::Relaxed);
         if version == Some(current) { None } else { Some((current, log.clone())) }
     }
@@ -838,7 +838,7 @@ impl Engine {
                 text.truncate(end);text.push_str("\n[truncated]");
             }
         }
-        let mut log=self.log.lock().unwrap();log.push(entry);
+        let mut log=self.log.lock().unwrap_or_else(|error| error.into_inner());log.push(entry);
         let excess=log.len().saturating_sub(500);if excess>0 {log.drain(..excess);}
         self.log_version.fetch_add(1,std::sync::atomic::Ordering::Relaxed);
     }
@@ -989,10 +989,11 @@ impl Engine {
             && self.check_stash_allowed(dir).is_ok()
             && self.git(dir, &["stash", "apply", "--index", "-q", &oid]).ok
         {
-            self.drop_current_backup(dir, &oid);
-            return Some(tr!("core-git-restored-discarded-changes").into());
+            // There is no atomic drop-by-object in Git. After rollback,
+            // keep the saved copy rather than deleting a newer user stash.
+            return Some(tr!("core-git-restored-the-stashed-changes-review-stashes").into());
         }
-        Some(self.keep_discard(repo, dir, oid, None).message)
+        Some(self.keep_discard(repo, dir, oid, None, source).message)
     }
 
     fn checkout_result(result: Result<String, String>, notice: Option<String>) -> Result<String, String> {
@@ -3022,21 +3023,22 @@ impl Engine {
             }
         }
         let pathspec = paths.as_ref().map(|paths| paths.iter().map(String::as_str).collect::<Vec<_>>());
+        let source = self.checkout_start(dir);
         let sha = match self.stash_for_discard(dir, pathspec.as_deref(), "Auto stash before discard") {
             Ok(sha) => sha,
             Err(error) => return ActionResult { ok: false, message: error.message() },
         };
-        self.keep_discard(repo, dir, sha, paths)
+        self.keep_discard(repo, dir, sha, paths, source)
     }
 
     fn drop_current_backup(&self, dir: &Path, sha: &str) {
         if self.rev(dir, "stash@{0}") == sha { let _ = self.git(dir, &["stash", "drop", "-q"]); }
     }
 
-    fn keep_discard(&self, repo: &str, dir: &Path, sha: String, paths: Option<Vec<String>>) -> ActionResult {
+    fn keep_discard(&self, repo: &str, dir: &Path, sha: String, paths: Option<Vec<String>>, source: (String, String)) -> ActionResult {
         let backup = crate::discard_backups::save(dir, &sha);
         if backup.ok { self.drop_current_backup(dir, &sha); }
-        self.push_undo(repo, UndoRec::Discard { stash: sha, paths, redo_state: None });
+        self.push_undo(repo, UndoRec::Discard { stash: sha, paths, redo_state: None, source: Some(source) });
         let message = if backup.ok { tr!("core-git-discarded-changes-a-backup-is-available") } else { tr!("core-git-discarded-changes-the-backup-was-kept") };
         ActionResult { ok: true, message: message.into() }
     }
@@ -3156,7 +3158,16 @@ impl Engine {
                 self.git(dir, &["update-ref", "--no-deref", "-d", &format!("refs/tags/{name}"), sha])
             }
             (UndoRec::CreateTag { name, sha }, false) | (UndoRec::DeleteTag { name, sha }, true) => self.git(dir, &["tag", name, sha]),
-            (UndoRec::Discard { stash, .. }, true) => self.git(dir, &["stash", "apply", "--index", "-q", stash]),
+            (UndoRec::Discard { stash, source, .. }, true) => {
+                // Legacy entries still identify the base through the stash's first parent.
+                let current = self.checkout_start(dir);
+                if !valid_undo_oid(stash) || !valid_undo_oid(&current.1)
+                    || source.as_ref().is_some_and(|saved| saved != &current)
+                    || self.rev(dir, &format!("{stash}^1")) != current.1 {
+                    return git::GitOut::failed(tr!("core-git-return-to-the-original-branch-and"));
+                }
+                self.git(dir, &["stash", "apply", "--index", "-q", stash])
+            },
             (UndoRec::Discard { paths, redo_state, .. }, false) => {
                 if !matches!((redo_state.as_deref(), discard_state(dir)), (Some(expected), Ok(current)) if expected == current) {
                     return git::GitOut::failed(tr!("core-git-the-working-tree-changed-after-undo"));
@@ -3227,7 +3238,7 @@ impl Engine {
     fn undo(&self, repo: &str, dir: &Path) -> ActionResult {
         self.load_undo(repo);
         let rec = {
-            let mut s = self.stacks.lock().unwrap();
+            let mut s = self.stacks.lock().unwrap_or_else(|error| error.into_inner());
             s.get_mut(undo_key(repo).as_ref()).and_then(|st| st.undo.pop())
         };
         let Some(mut rec) = rec else {
@@ -3254,7 +3265,7 @@ impl Engine {
             if let Some(warning) = warning { message.push_str(&format!("\n{warning}")); }
             ActionResult { ok: true, message }
         } else {
-            self.stacks.lock().unwrap().entry(undo_key(repo).into_owned()).or_default().undo.push(rec);
+            self.stacks.lock().unwrap_or_else(|error| error.into_inner()).entry(undo_key(repo).into_owned()).or_default().undo.push(rec);
             ActionResult { ok: false, message: tr!("core-git-undo-failed", message = o.message()) }
         }
     }
@@ -3262,7 +3273,7 @@ impl Engine {
     fn redo(&self, repo: &str, dir: &Path) -> ActionResult {
         self.load_undo(repo);
         let rec = {
-            let mut s = self.stacks.lock().unwrap();
+            let mut s = self.stacks.lock().unwrap_or_else(|error| error.into_inner());
             s.get_mut(undo_key(repo).as_ref()).and_then(|st| st.redo.pop())
         };
         let Some(rec) = rec else {
@@ -3283,7 +3294,7 @@ impl Engine {
             if let Some(warning) = warning { message.push_str(&format!("\n{warning}")); }
             ActionResult { ok: true, message }
         } else {
-            self.stacks.lock().unwrap().entry(undo_key(repo).into_owned()).or_default().redo.push(rec);
+            self.stacks.lock().unwrap_or_else(|error| error.into_inner()).entry(undo_key(repo).into_owned()).or_default().redo.push(rec);
             ActionResult { ok: false, message: tr!("core-git-redo-failed", message = o.message()) }
         }
     }

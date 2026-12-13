@@ -3119,7 +3119,7 @@ fn audit_failed_switch_restores_the_index_worktree_and_untracked_files() {
     assert_eq!(std::fs::read(dir.join("file.txt")).unwrap(), b"working\n");
     assert_eq!(std::fs::read(dir.join("untracked")).unwrap(), b"other\n");
     assert!(engine.undo_info(repo).undo.is_none());
-    assert!(git::run(dir, &["stash", "list"]).stdout.is_empty());
+    assert_eq!(git::run(dir, &["show", "stash@{0}:file.txt"]).stdout, "working\n");
 }
 
 #[test]
@@ -3240,4 +3240,43 @@ fn audit_checkout_undo_tracks_completed_switch_after_hook_error() {
     assert_eq!(current_branch(dir), "topic");
     assert!(redo.message.contains("hook-failed"));
     assert!(engine.undo_info(repo).undo.is_some());
+}
+
+#[test]
+fn audit_discard_undo_checks_the_original_checkout_after_restart() {
+    let folder = fixture("gitcraft-discard-source-");
+    let d = folder.path();
+    let repo = d.to_str().unwrap();
+    let file = d.join("file.txt");
+    std::fs::write(&file, "saved work\n").unwrap();
+    assert!(Engine::default().perform(repo, Action::DiscardAll).ok);
+    assert!(git::run(d, &["switch", "-qc", "elsewhere"]).ok);
+    let restarted = Engine::default();
+    assert!(!restarted.perform(repo, Action::Undo).ok);
+    assert_eq!(std::fs::read(&file).unwrap(), b"base\n");
+    assert!(git::run(d, &["switch", "-q", "main"]).ok);
+    assert!(git::run(d, &["commit", "-qm", "external", "--allow-empty"]).ok);
+    assert!(!restarted.perform(repo, Action::Undo).ok);
+    assert!(git::run(d, &["reset", "--keep", "HEAD^"]).ok);
+    assert!(restarted.perform(repo, Action::Undo).ok);
+    assert_eq!(std::fs::read(&file).unwrap(), b"saved work\n");
+}
+
+#[test]
+fn audit_tag_checkout_uses_peeled_commit_despite_same_named_branch() {
+    let folder = fixture("gitcraft-tag-identity-");
+    let d = folder.path();
+    let expected = head(d);
+    assert!(git::run(d, &["tag", "-a", "release", "-m", "tag"]).ok);
+    assert!(git::run(d, &["commit", "-qm", "new tip", "--allow-empty"]).ok);
+    assert!(git::run(d, &["branch", "release"]).ok);
+    let tag = git::load(d, 10).refs.into_iter().find(|r| r.full == "refs/tags/release").unwrap();
+    assert_eq!(tag.sha, expected);
+    let engine = Engine::default();
+    let repo = d.to_str().unwrap();
+    assert!(engine.perform(repo, Action::Checkout { target: tag.sha, changes: Default::default(), branch: false }).ok);
+    assert_eq!(head(d), expected);
+    assert!(!git::run(d, &["symbolic-ref", "-q", "HEAD"]).ok);
+    assert!(engine.perform(repo, Action::Undo).ok);
+    assert_eq!(current_branch(d), "main");
 }
