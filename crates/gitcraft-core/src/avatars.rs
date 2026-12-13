@@ -56,33 +56,67 @@ pub(crate) fn remote_hint(list: &str) -> (Vec<String>, Option<Source>) {
     (names, selected.and_then(Source::from_remote))
 }
 
+fn configured_gitlab(value: &str) -> Option<url::Url> {
+    let value = value.trim().trim_end_matches('/');
+    if value.is_empty() || value.starts_with("http://") { return None; }
+    let base = url::Url::parse(&format!("https://{}/", value.trim_start_matches("https://"))).ok()?;
+    (base.username().is_empty() && base.password().is_none() && base.path() == "/"
+        && base.query().is_none() && base.fragment().is_none()).then_some(base)
+}
+
 impl Source {
     fn from_remote(address: &str) -> Option<Self> {
-        if !["git@", "https://", "ssh://", "git://"].iter().any(|prefix| address.starts_with(prefix)) { return None; }
-        let remote = crate::hosting::parse_remote(address, "")?;
-        match remote.service.as_str() {
-            "github" => {
-                let (owner, repo) = remote.path.split_once('/')?;
+        Self::parse(address, &crate::hosting::config().gitlab_host)
+    }
+
+    fn parse(address: &str, configured: &str) -> Option<Self> {
+        // Split SCP syntax before parsing. For URLs, an '@' in the *path*
+        // must never be interpreted as a separator in the authority.
+        let parsed = if let Some(rest) = address.strip_prefix("git@") {
+            let (host, path) = rest.split_once(':')?;
+            if host.contains(['/', '@', '?', '#', '\\']) { return None; }
+            url::Url::parse(&format!("ssh://{host}/{path}")).ok()?
+        } else {
+            url::Url::parse(address).ok()?
+        };
+        if !matches!(parsed.scheme(), "https" | "ssh" | "git") { return None; }
+        let host = parsed.host_str()?.to_ascii_lowercase();
+        let path = parsed.path().trim_matches('/').trim_end_matches(".git");
+        let (owner, repo) = path.split_once('/')?;
+        if owner.is_empty() || repo.is_empty() { return None; }
+        let port = parsed.port().filter(|_| parsed.scheme() == "https");
+        match (host.as_str(), port) {
+            ("github.com", None) => {
                 if ![owner, repo].iter().all(|s| !matches!(*s, "" | "." | "..")
                     && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))) {
                     return None;
                 }
-                Some(Self(Provider::Github(remote.path)))
+                Some(Self(Provider::Github(path.to_owned())))
             }
-            "gitlab" | "gitlab-self" => {
-                // parse_remote only recognizes gitlab.com and the configured GitLab host.
-                let base = url::Url::parse(&format!("https://{}/", remote.host)).ok()?;
-                if !base.username().is_empty() || base.password().is_some() || base.path() != "/"
-                    || base.fragment().is_some() || base.query().is_some() { return None; }
-                Some(Self(Provider::Gitlab(base.origin().ascii_serialization())))
+            ("gitlab.com", None) => Some(Self(Provider::Gitlab("https://gitlab.com".into()))),
+            _ => {
+                let trusted = configured_gitlab(configured)?;
+                if trusted.host_str() != Some(host.as_str())
+                    || (parsed.scheme() == "https" && port != trusted.port()) {
+                    return None;
+                }
+                Some(Self(Provider::Gitlab(trusted.origin().ascii_serialization())))
             }
-            _ => None,
         }
     }
 
-    pub fn key(&self, email: &str) -> String {
+    fn authorized(&self, configured: &str) -> bool {
         match &self.0 {
-            Provider::Github(repo) => format!("github:{repo}\0{email}"),
+            Provider::Github(_) => true,
+            Provider::Gitlab(host) => host == "https://gitlab.com"
+                || configured_gitlab(configured).is_some_and(|url| url.origin().ascii_serialization() == *host),
+        }
+    }
+
+    pub fn key(&self, email: &str, sha: &str) -> String {
+        if email.ends_with("@users.noreply.github.com") { return email.to_owned(); }
+        match &self.0 {
+            Provider::Github(repo) => format!("github:{repo}\0{email}\0{sha}"),
             Provider::Gitlab(host) => format!("gitlab:{host}\0{email}"),
         }
     }
@@ -185,48 +219,100 @@ async fn download(client: &reqwest::Client, address: &str) -> Result<Option<Vec<
     Ok(Some(bytes))
 }
 
-pub fn fetch(email: &str, px: u32) -> Result<Option<Vec<u8>>, String> {
-    fetch_author(email, px, None, "")
+fn redirect_allowed(from: &url::Url, to: &url::Url) -> bool {
+    if to.scheme() != "https" || !to.username().is_empty() || to.password().is_some()
+        || to.port().is_some() { return false; }
+    match from.host_str() {
+        Some("github.com") => to.host_str() == Some("avatars.githubusercontent.com"),
+        Some("gravatar.com" | "www.gravatar.com" | "secure.gravatar.com") =>
+            matches!(to.host_str(), Some("gravatar.com" | "www.gravatar.com" | "secure.gravatar.com")),
+        _ => false,
+    }
 }
 
-/// Public, unauthenticated requests only. The GitHub lookup uses the existing
-/// commit ID, so it does not send an author's email as a search query.
-pub fn fetch_author(email: &str, px: u32, source: Option<&Source>, sha: &str) -> Result<Option<Vec<u8>>, String> {
+fn client(redirects: bool) -> Result<reqwest::Client, String> {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let policy = reqwest::redirect::Policy::custom(move |a| {
+        if redirects && a.previous().len() <= 3 && a.previous().last().is_some_and(|from| redirect_allowed(from, a.url())) {
+            a.follow()
+        } else { a.stop() }
+    });
+    reqwest::Client::builder().redirect(policy).referer(false).timeout(TIMEOUT)
+        .user_agent(concat!("GitCraft/", env!("CARGO_PKG_VERSION"))).build().map_err(|e| e.to_string())
+}
+
+/// The original raw-byte lookup. Only the decoder-aware path writes cache entries.
+pub fn fetch(email: &str, px: u32) -> Result<Option<Vec<u8>>, String> {
+    let Some(address) = github_url(email, px).or_else(|| url(email, px)) else { return Ok(None) };
+    crate::runtime().block_on(async { download(&client(true)?, &address).await })
+}
+
+/// Do not redirect GitLab metadata or pictures, even to an otherwise trusted image host.
+async fn provider_picture(host: &Source, client: &reqwest::Client, email: &str, sha: &str, px: u32) -> Option<Vec<u8>> {
+    let request = host.lookup(email, sha, px)?;
+    // A graph can outlive the preference that authorized its GitLab host.
+    if !host.authorized(&crate::hosting::config().gitlab_host) { return None; }
+    let bytes = download(client, request.as_str()).await.ok()??;
+    let data = serde_json::from_slice(&bytes).ok()?;
+    let address = host.picture(&data, email, px)?;
+    if !host.authorized(&crate::hosting::config().gitlab_host) { return None; }
+    download(client, &address).await.ok()?
+}
+
+fn accepted<T>(bytes: Vec<u8>, decode: &impl Fn(&[u8]) -> Option<T>) -> Option<(Vec<u8>, T)> {
+    let picture = decode(&bytes)?;
+    Some((bytes, picture))
+}
+
+/// A bad response must not suppress a later retry via the negative cache.
+async fn first_picture<T>(
+    candidate: Option<Vec<u8>>,
+    decode: &impl Fn(&[u8]) -> Option<T>,
+    fallback: impl std::future::Future<Output = Result<Option<Vec<u8>>, String>>,
+) -> Result<(Option<(Vec<u8>, T)>, bool), String> {
+    if let Some(bytes) = candidate {
+        if let Some(image) = accepted(bytes, decode) {
+            return Ok((Some(image), false));
+        }
+        return Ok((fallback.await?.and_then(|body| accepted(body, decode)), true));
+    }
+    let second = fallback.await?;
+    let present = second.is_some();
+    let image = second.and_then(|bytes| accepted(bytes, decode));
+    Ok((image, present))
+}
+
+/// Decoding uses the app's bounded image reader on its existing avatar worker.
+/// Cached bytes must also pass the decoder before they can end a lookup.
+pub fn fetch_author<T>(email: &str, px: u32, source: Option<&Source>, sha: &str, decode: impl Fn(&[u8]) -> Option<T>) -> Result<Option<T>, String> {
     let email = email.trim().to_lowercase();
     if !email.contains('@') || email.len() > 320 || email.chars().any(char::is_control) { return Ok(None); }
-    let key = source.map_or_else(|| email.clone(), |host| host.key(&email));
+    let key = source.map_or_else(|| email.clone(), |host| host.key(&email, sha));
     let slot = crate::paths::prepare_data_dir().ok().map(|dir| Slot::new(&dir.join("avatars"), &key, px));
-    if let Some(hit) = slot.as_ref().and_then(Slot::read) { return Ok(hit); }
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    let picture = crate::runtime().block_on(async {
-        let policy = reqwest::redirect::Policy::custom(|a| {
-            if a.previous().len() > 3 || a.url().scheme() != "https" || !a.url().username().is_empty()
-                || a.url().password().is_some() || a.url().port().is_some()
-                || !matches!(a.url().host_str(), Some("avatars.githubusercontent.com" | "gravatar.com" | "www.gravatar.com" | "secure.gravatar.com")) {
-                a.stop()
-            } else {
-                a.follow()
-            }
-        });
-        let client = reqwest::Client::builder().redirect(policy).referer(false).timeout(TIMEOUT)
-            .user_agent(concat!("GitCraft/", env!("CARGO_PKG_VERSION"))).build().map_err(|e| e.to_string())?;
-        if let Some(address) = github_url(&email, px) { return download(&client, &address).await; }
-        if let Some(host) = source {
-            if let Some(request) = host.lookup(&email, sha, px) {
-                if let Ok(Some(bytes)) = download(&client, request.as_str()).await {
-                    if let Ok(data) = serde_json::from_slice(&bytes) {
-                        if let Some(address) = host.picture(&data, &email, px) {
-                            if let Ok(Some(image)) = download(&client, &address).await { return Ok(Some(image)); }
-                        }
-                    }
-                }
+    if let Some(hit) = slot.as_ref().and_then(Slot::read) {
+        let Some(bytes) = hit else { return Ok(None) };
+        if let Some(image) = decode(&bytes) { return Ok(Some(image)); }
+    }
+    crate::runtime().block_on(async {
+        let images = client(true)?;
+        let candidate = if let Some(address) = github_url(&email, px) {
+            download(&images, &address).await.ok().flatten()
+        } else if let Some(host) = source {
+            provider_picture(host, &client(false)?, &email, sha, px).await
+        } else { None };
+        let (result, rejected) = first_picture(candidate, &decode, async {
+            let Some(address) = url(&email, px) else { return Ok(None) };
+            download(&images, &address).await
+        }).await?;
+        if let Some(slot) = slot {
+            if let Some((bytes, _)) = &result {
+                let _ = slot.store(Some(bytes));
+            } else if !rejected {
+                let _ = slot.store(None);
             }
         }
-        let Some(address) = url(&email, px) else { return Ok(None) };
-        download(&client, &address).await
-    })?;
-    if let Some(slot) = slot { let _ = slot.store(picture.as_deref()); }
-    Ok(picture)
+        Ok(result.map(|(_, image)| image))
+    })
 }
 
 #[cfg(test)]
@@ -316,5 +402,49 @@ mod tests {
         assert_eq!(slot.read(), Some(None));
         slot.store(Some(&vec![0; MAX_BYTES+1])).unwrap();
         assert_eq!(slot.read(), None);
+    }
+
+    #[test]
+    fn authority_and_current_gitlab_setting_control_provider_access() {
+        for remote in [
+            "https://example.com/path/@gitlab.com/group/name",
+            "ssh://git@example.com/@github.com/owner/repo",
+            "git@example.com:team/@gitlab.com/group/name.git",
+        ] {
+            assert!(Source::parse(remote, "").is_none());
+        }
+        let host = "https://git.example.com:8443";
+        let source = Source::parse("git@git.example.com:group/name.git", host).unwrap();
+        assert!(source.authorized(host));
+        assert!(!source.authorized(""));
+        assert!(!source.authorized("git.example.com"));
+        assert!(!source.authorized("git.elsewhere.com:8443"));
+        assert!(Source::parse("https://git.example.com/group/name", host).is_none());
+        let image = url::Url::parse("https://gitlab.com/uploads/-/system/user/avatar/42/face.png").unwrap();
+        for target in ["https://avatars.githubusercontent.com/u/42", "https://gravatar.com/avatar/x"] {
+            assert!(!redirect_allowed(&image, &url::Url::parse(target).unwrap()));
+        }
+    }
+
+    #[test]
+    fn commit_bound_pictures_never_share_a_cache_key_across_commits() {
+        let gh = Source::parse("git@github.com:owner/repo", "").unwrap();
+        let gl = Source::parse("git@gitlab.com:owner/repo", "").unwrap();
+        let email = "author@example.com";
+        assert_ne!(gh.key(email, "a"), gh.key(email, "b"));
+        assert_eq!(gl.key(email, "a"), gl.key(email, "b"));
+    }
+
+    #[test]
+    fn invalid_provider_body_uses_decodable_fallback_or_retries() {
+        let decode = |bytes: &[u8]| (bytes == b"valid").then_some(42);
+        crate::runtime().block_on(async {
+            let bad = Some(b"not an image".to_vec());
+            let good = b"valid".to_vec();
+            let (picked, _) = first_picture(bad.clone(), &decode, async { Ok(Some(good.clone())) }).await.unwrap();
+            assert_eq!(picked, Some((good, 42)));
+            let (picked, rejected) = first_picture(bad, &decode, async { Ok(None) }).await.unwrap();
+            assert!(picked.is_none() && rejected);
+        });
     }
 }

@@ -1,5 +1,6 @@
 //! Author pictures for the graph, commit details and hosted content: fetched by the public avatar service
-//! once per address, at most a few at a time, and kept as textures. An address without a
+//! once per lookup key (including the commit for GitHub), with at most four concurrent requests.
+//! Successful lookups are kept as textures. An address without a
 //! picture is asked again after a minute (the network may have been away); until then, and
 //! when *Display author initials* is on, callers draw the initials.
 
@@ -46,7 +47,7 @@ pub fn author_texture(ctx: &egui::Context, email: &str, source: Option<&gitcraft
     }
     let email = email.trim().to_lowercase();
     if !email.contains('@') || email.len() > 320 || email.chars().any(char::is_control) { return None; }
-    let key = source.map_or_else(|| email.clone(), |source| source.key(&email));
+    let key = source.map_or_else(|| email.clone(), |source| source.key(&email, sha));
     let mut map = cache().lock().unwrap_or_else(|e| e.into_inner());
     match map.get_mut(&key) {
         Some(State::Ready(t, used)) => {
@@ -75,7 +76,7 @@ pub fn author_texture(ctx: &egui::Context, email: &str, source: Option<&gitcraft
     let source = source.cloned();
     let sha = sha.to_owned();
     std::thread::spawn(move || {
-        let picture = gitcraft_core::avatars::fetch_author(&email, PX, source.as_ref(), &sha).ok().flatten().and_then(|bytes| decode(&bytes));
+        let picture = gitcraft_core::avatars::fetch_author(&email, PX, source.as_ref(), &sha, decode).ok().flatten();
         let state = match picture {
             Some(image) => State::Ready(ctx.load_texture("avatar", image, TextureOptions::LINEAR), Instant::now()),
             None => State::Missing(Instant::now()),
