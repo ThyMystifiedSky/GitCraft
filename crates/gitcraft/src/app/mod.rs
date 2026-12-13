@@ -828,6 +828,7 @@ impl App {
         recents.truncate(20);
         self.settings.set("recents", recents);
         let existing = self.tabs.iter().find(|t| t.id != tab && t.path().is_some_and(|p| same_folder(p, &path))).map(|t| t.id);
+        if let Some(path) = self.tabs[at].path() { self.engine.jobs.close_tab(std::path::Path::new(path)); }
         let replacement = existing.is_none().then(|| self.repo_tab(path.clone()));
         let old = match replacement {
             Some(new) => {
@@ -844,7 +845,6 @@ impl App {
                 old
             }
         };
-        if let Some(path) = old.path() { self.engine.jobs.close_tab(std::path::Path::new(path)); }
         if let Some(mut r) = self.repos.remove(&old.id) {
             r.cancel_reads();
         }

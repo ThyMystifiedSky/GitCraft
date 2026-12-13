@@ -2,10 +2,28 @@
 //! closing a network job kills that job's descendants, even on success.
 use super::Jobs;
 use crate::{git, process_tree::ProcessTree};
-use std::{io::Read, path::Path, process::{Child, Command, Stdio}, sync::{Arc, Mutex, mpsc}, time::Duration};
+use std::{io::{Read, Write}, path::Path, process::{Child, Command, Stdio}, sync::{Arc, Mutex, Weak, mpsc}, time::Duration};
 
 #[derive(Default)]
 pub(super) struct TabCache(Mutex<Option<Daemon>>);
+
+// Capture the registration at UI dispatch. Queued work cannot acquire the
+// authority of a replacement tab or retain a cache after Forget all.
+pub struct TabJob(Weak<TabCache>);
+thread_local! {
+    static ACTIVE: std::cell::RefCell<Weak<TabCache>> = const { std::cell::RefCell::new(Weak::new()) };
+}
+
+impl TabJob {
+    pub fn run<T>(self, job: impl FnOnce() -> T) -> T {
+        struct Restore(Weak<TabCache>);
+        impl Drop for Restore {
+            fn drop(&mut self) { ACTIVE.set(std::mem::take(&mut self.0)); }
+        }
+        let _restore = Restore(ACTIVE.replace(self.0));
+        job()
+    }
+}
 
 struct Daemon {
     child: Child,
@@ -30,9 +48,22 @@ impl Daemon {
         #[cfg(windows)]
         let socket = socket.replace('\\', "/");
         if !path.is_absolute() || socket.len() >= 104 { return None; }
+        #[cfg(not(unix))]
         let mut cmd = git::git_cmd(private.path());
+        // A pipe owned by the desktop closes even on a crash. The Unix
+        // supervisor then terminates its child. Windows uses kill-on-close.
+        #[cfg(unix)]
+        let mut cmd = {
+            let mut sh = Command::new("/bin/sh");
+            sh.current_dir(private.path()).args(["-c", r#""$@" </dev/null &
+pid=$!
+read -r unused
+kill "$pid" 2>/dev/null
+wait "$pid""#, "gitcraft-cache", &crate::prefs::git_program()]);
+            sh
+        };
         cmd.args(["credential-cache--daemon", &socket])
-            .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
         let (child, tree) = ProcessTree::spawn(&mut cmd).ok()?;
         let mut daemon = Self { child, tree, socket, _private: private };
         let mut output = daemon.child.stdout.take()?;
@@ -41,7 +72,15 @@ impl Daemon {
             let mut ready = [0; 3];
             let _ = send.send(output.read_exact(&mut ready).is_ok() && ready == *b"ok\n");
         });
-        recv.recv_timeout(Duration::from_secs(2)).ok()?.then_some(daemon)
+        if !recv.recv_timeout(Duration::from_secs(2)).ok()? { return None; }
+        // Empty daemons exit after 30 seconds, potentially during the first
+        // prompt. A non-HTTPS marker keeps this socket alive independently of
+        // the one-hour expiry of real answers. It never matches an HTTPS job.
+        let mut marker = git::git_cmd(daemon._private.path())
+            .args(["credential-cache", "--socket", &daemon.socket, "--timeout", "86400", "store"])
+            .stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()?;
+        let written = writeln!(marker.stdin.take()?, "protocol=gitcraft-tab\nhost=keepalive.invalid\nusername=marker\npassword=marker\n");
+        (marker.wait().ok()?.success() && written.is_ok()).then_some(daemon)
     }
 }
 
@@ -75,6 +114,16 @@ fn scoped_helper(dir: &Path, origin: &str) -> bool {
 }
 
 impl Jobs {
+    pub fn tab_job(&self, dir: &Path) -> TabJob {
+        TabJob(self.tabs.lock().unwrap().get(dir).map(Arc::downgrade).unwrap_or_default())
+    }
+
+    fn active_tab(&self, dir: &Path) -> Option<Weak<TabCache>> {
+        let tabs = self.tabs.lock().unwrap();
+        let current = Arc::downgrade(tabs.get(dir)?);
+        ACTIVE.with_borrow(|active| active.ptr_eq(&current).then_some(current))
+    }
+
     // GitCraft keeps one repository tab per folder, including restored tabs.
     pub fn open_tab(&self, dir: &Path) {
         self.tabs.lock().unwrap().insert(dir.to_owned(), Arc::default());
@@ -94,17 +143,17 @@ impl Jobs {
         // Leave configured accounts, inherited Git config and ambiguous destinations alone.
         if !origins.starts_with("https://") || origins.contains(' ') || std::env::var_os("GIT_CONFIG_COUNT").is_some()
             || cmd.get_envs().any(|(key, _)| key == "GIT_CONFIG_COUNT") { return; }
-        let Some(tab) = self.tabs.lock().unwrap().get(dir).cloned() else { return };
+        let Some(tab) = self.active_tab(dir) else { return };
         let Ok(config) = git::git_cmd(dir).args(["config", "--get-urlmatch", "credential.helper", origins]).output() else { return };
-        let missing = config.status.code() == Some(1) || (config.status.success() && config.stdout.trim_ascii().is_empty());
-        if missing && !scoped_helper(dir, origins) { tab.attach(cmd, origins); }
+        // An explicit empty helper resets Git's list and is also a user choice.
+        if config.status.code() != Some(1) || scoped_helper(dir, origins) { return; }
+        if let Some(tab) = tab.upgrade() { tab.attach(cmd, origins); }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write;
 
     // Exercise Git independently of the application startup path. Builds
     // without Unix sockets and machines with long temp paths can lack a cache.
@@ -143,21 +192,57 @@ mod tests {
         assert!(git::git_cmd(dir).args(["init", "-q"]).status().unwrap().success());
         assert!(git::git_cmd(dir).args(["config", "credential.helper", "fixture"]).status().unwrap().success());
         let mut cmd = git::git_cmd(dir);
-        jobs.tab_credentials(&mut cmd, dir, origin);
+        jobs.tab_job(dir).run(|| jobs.tab_credentials(&mut cmd, dir, origin));
         assert!(!cmd.get_envs().any(|(k, _)| k == "GITCRAFT_TAB_SOCKET"));
         assert!(git::git_cmd(dir).args(["config", "credential.helper", ""]).status().unwrap().success());
         cmd.env("GIT_CONFIG_COUNT", "2");
-        jobs.tab_credentials(&mut cmd, dir, origin);
+        jobs.tab_job(dir).run(|| jobs.tab_credentials(&mut cmd, dir, origin));
         assert!(!cmd.get_envs().any(|(k, _)| k == "GITCRAFT_TAB_SOCKET"));
-        if std::env::var_os("GIT_CONFIG_COUNT").is_none() && cache_available() {
-            let mut plain = git::git_cmd(dir);
-            jobs.tab_credentials(&mut plain, dir, origin);
-            assert!(plain.get_envs().any(|(k, _)| k == "GITCRAFT_TAB_SOCKET"));
+        let mut plain = git::git_cmd(dir);
+        jobs.tab_job(dir).run(|| jobs.tab_credentials(&mut plain, dir, origin));
+        assert!(!plain.get_envs().any(|(k, _)| k == "GITCRAFT_TAB_SOCKET"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn desktop_pipe_eof_stops_the_cache() {
+        if !cache_available() { return; }
+        let mut daemon = Daemon::start().unwrap();
+        drop(daemon.child.stdin.take());
+        for _ in 0..100 {
+            if daemon.child.try_wait().unwrap().is_some() {
+                assert!(std::os::unix::net::UnixStream::connect(&daemon.socket).is_err());
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
         }
+        panic!("cache survived desktop pipe closure");
     }
 
     #[test]
-    fn tab_cache_reuses_only_approved_answers_and_forgets_them() {
+    fn queued_jobs_cannot_use_a_replacement_cache() {
+        let jobs = Jobs::default();
+        let dir = Path::new("fixture");
+        jobs.open_tab(dir);
+        let queued = jobs.tab_job(dir);
+        jobs.close_tab(dir);
+        jobs.open_tab(dir);
+        queued.run(|| assert!(jobs.active_tab(dir).is_none()));
+        jobs.tab_job(dir).run(|| {
+            assert!(jobs.active_tab(dir).is_some());
+            jobs.forget_tab_credentials();
+            assert!(jobs.active_tab(dir).is_none());
+        });
+    }
+
+    #[test]
+    fn tab_cache_reuses_only_approved_answers_and_forgets_them() { reuse(Duration::ZERO); }
+
+    #[test]
+    #[ignore = "waits beyond Git's idle cache deadline"]
+    fn delayed_first_sign_in() { reuse(Duration::from_secs(32)); }
+
+    fn reuse(delay: Duration) {
         if !cache_available() { eprintln!("Git credential-cache unavailable"); return; }
         let jobs = Jobs::default();
         let a = tempfile::tempdir().unwrap();
@@ -181,6 +266,8 @@ mod tests {
         jobs.open_tab(a);
         jobs.open_tab(b);
         assert!(!run(a, "fill"));
+        std::thread::sleep(delay);
+        assert!(jobs.tabs.lock().unwrap()[a].0.lock().unwrap().as_mut().unwrap().child.try_wait().unwrap().is_none());
         run(a, "approve");
         assert!(run(a, "fill"));
         assert!(!run(b, "fill"));

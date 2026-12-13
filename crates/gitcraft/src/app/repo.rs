@@ -1409,8 +1409,9 @@ impl App {
         self.busy_repos.push(path.clone());
         self.update_busy();
         let sent = action.clone();
+        let credentials = engine.jobs.tab_job(std::path::Path::new(&path));
         self.spawn(move || {
-            let result = engine.perform_for_desktop(&path, sent);
+            let result = credentials.run(|| engine.perform_for_desktop(&path, sent));
             Msg::Acted { tab, path, action: Box::new(action), quiet, dialog_token, result }
         });
     }

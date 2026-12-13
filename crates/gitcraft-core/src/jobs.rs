@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}, mpsc};
 use std::time::{Duration, Instant};
 
 mod tab_cache;
+pub use tab_cache::TabJob;
 
 pub type Listener = Arc<dyn Fn(&str, &str, Option<u32>) + Send + Sync>;
 
