@@ -246,3 +246,10 @@ diff-more-unicode-characters-in-this-file = More Unicode characters in this file
 diff-invisible-unicode-character-u = Invisible Unicode character U+{ $code }
 diff-unicode-character-u-resembles = Unicode character U+{ $code } resembles { $other }
 diff-unicode-character-u-resembles-u = Unicode character U+{ $code } resembles U+{ $other }
+
+diff-format-buffer = Format with External Tool
+diff-formatter-error = Formatting failed
+diff-formatter-unchanged = The formatter returned the same text.
+diff-formatter-title = Preview Formatted Text
+diff-formatter-review = Review the formatted text. Applying it changes the draft. Save separately to write the file.
+diff-formatter-apply = Apply to Draft
