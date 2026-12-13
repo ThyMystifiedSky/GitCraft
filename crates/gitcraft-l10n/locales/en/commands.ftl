@@ -743,3 +743,9 @@ commands-select-the-line-in-the-file-editor = Select the line in the file editor
 commands-insert-a-line-below-or-above-in-the = Insert a line below or above in the file editor
 commands-indent-or-outdent-lines-in-the-file = Indent or outdent lines in the file editor
 commands-expand-or-shrink-the-selection-in-the = Expand or shrink the selection in the file editor
+commands-discard-inverse-with-mode =
+    Discarding these lines in { $file } also reverses the following file mode change.
+    { $mode }
+
+    Lines to restore (+) or remove (-)
+    { $changes }

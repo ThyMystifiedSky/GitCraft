@@ -47,7 +47,15 @@ fn discard_preview(action: &Action) -> Option<String> {
                 };
                 Some(format!("{sign} {}",line.text))
             }));
-            Some(tr!("commands-discard-inverse-preview",file=format!("{file:?}"),changes=changes))
+            // Reverse application includes the Git header, even for a partial hunk.
+            let file = format!("{file:?}");
+            let metadata = expected.iter().take_while(|l| l.kind != DiffLineKind::Hunk)
+                .find(|l| l.kind == DiffLineKind::Meta);
+            Some(if let Some(mode) = metadata {
+                tr!("commands-discard-inverse-with-mode", file = file, mode = &mode.text, changes = changes)
+            } else {
+                tr!("commands-discard-inverse-preview", file = file, changes = changes)
+            })
         }
         _=>None,
     }
@@ -63,6 +71,16 @@ fn discard_preview_lists_both_quoted_rename_paths() {
     };
     let preview = discard_preview(&Action::DiscardReviewed { head: String::new(), branch: String::new(), status }).unwrap();
     assert_eq!(preview, "R \"old\\n.txt\" \u{2192} \"new.txt\"\nM \"plain.txt\"\n");
+}
+
+#[test]
+fn discard_preview_includes_the_mode_reversed_with_the_patch() {
+    let expected = gitcraft_core::git::parse_diff("old mode 100644\nnew mode 100755\n@@ -1 +1 @@\n-old\n+new\n");
+    let action = Action::Patch { file: "script".into(), untracked: false, op: gitcraft_core::files::PatchOp::Discard,
+        hunk: 0, lines: Some(vec![0]), expected, options: Default::default() };
+    let preview = discard_preview(&action).unwrap();
+    assert!(preview.contains("100644") && preview.contains("100755") && preview.contains("+ old"));
+    assert!(!preview.contains("- new"));
 }
 
 #[test]
