@@ -322,6 +322,76 @@ pub struct PrUi {
     pub review_file: String,
     pub review_line: Option<ReviewLine>,
     pub inline_text: String,
+    /// Local progress belongs to one pull request and one source revision.
+    pub progress: ReviewProgress,
+    pub inline_drafts: HashMap<(String, &'static str, u64), String>,
+}
+
+impl PrUi {
+    fn pick_review_line(&mut self, line: Option<ReviewLine>) {
+        if let Some(prev) = self.review_line.take() && !self.inline_text.is_empty() {
+            self.inline_drafts.insert((self.review_file.clone(), prev.side, prev.number), std::mem::take(&mut self.inline_text));
+        }
+        self.inline_text = line.as_ref().and_then(|new| self.inline_drafts.remove(&(self.review_file.clone(), new.side, new.number))).unwrap_or_default();
+        self.review_line = line;
+    }
+}
+
+#[derive(Default)]
+pub struct ReviewProgress {
+    sha: String,
+    reviewed: std::collections::HashSet<String>,
+}
+
+impl ReviewProgress {
+    fn update(&mut self, sha: &str, files: &[Value]) -> bool {
+        let changed = self.sha != sha;
+        if changed {
+            self.sha = sha.to_owned();
+            self.reviewed.clear();
+        } else if !self.reviewed.is_empty() {
+            let available: std::collections::HashSet<_> = files.iter().filter_map(|f| f["path"].as_str()).collect();
+            self.reviewed.retain(|path| available.contains(path.as_str()));
+        }
+        changed
+    }
+}
+
+/// Match both side and number. A removed line can share its number with the replacement.
+/// Context rows have two coordinates, and older or truncated comments stay below the patch.
+fn inline_comments<'a>(lines: &[ReviewLine], comments: &'a [Value], file: &str) -> (HashMap<usize, Vec<&'a Value>>, Vec<&'a Value>) {
+    if comments.is_empty() { return (HashMap::new(), Vec::new()); }
+    let mut positions = HashMap::new();
+    for (i, line) in lines.iter().enumerate() {
+        positions.insert((line.side, line.number), i);
+        if let Some(old) = line.previous {
+            positions.insert(("LEFT", old), i);
+        }
+    }
+    let mut inline = HashMap::<usize, Vec<_>>::new();
+    let mut other = Vec::new();
+    for comment in comments {
+        if !file.is_empty() && comment["path"].as_str() != Some(file) {
+            continue;
+        }
+        let at = comment["side"].as_str().zip(comment["line"].as_u64());
+        if !file.is_empty() && comment["outdated"] != true && let Some(i) = at.and_then(|key| positions.get(&key)) {
+            inline.entry(*i).or_default().push(comment);
+        } else {
+            other.push(comment);
+        }
+    }
+    (inline, other)
+}
+
+fn review_comment(ui: &mut Ui, cm: &Value, url: &str, later: &mut Vec<Later>) {
+    let path = cm["path"].as_str().unwrap_or("");
+    let at = cm["line"].as_u64().map(|l| format!(" {}", tr!("hosting-comment-line-number", line = l))).unwrap_or_default();
+    ui.add_space(4.0);
+    ui.label(egui::RichText::new(format!("{} · {path}{at}", cm["author"].as_str().unwrap_or(""))).size(12.5).color(p().fg2));
+    if let Some(link) = super::markdown::show(ui, cm["body"].as_str().unwrap_or(""), url) {
+        later.push(Box::new(move |app| app.open_url(&link)));
+    }
 }
 
 /// A line of a changed file's patch, as a review comment addresses it.
@@ -367,7 +437,7 @@ pub enum Sent {
     Message(String),
     Reviewers(String),
     /// An inline comment: its text, and the line it was on.
-    Inline(String, ReviewLine),
+    Inline(String, String, ReviewLine),
 }
 
 #[derive(Default)]
@@ -1860,32 +1930,51 @@ impl App {
     #[allow(clippy::too_many_arguments)]
     fn file_review(&self, ui: &mut Ui, tab: u64, number: u64, sha: &str, url: &str, open: bool, d: &Value, pu: &mut PrUi, later: &mut Vec<Later>) {
         let c = p();
-        let files = d["files"].as_array().cloned().unwrap_or_default();
+        let files = d["files"].as_array().map_or(&[][..], Vec::as_slice);
+        if pu.progress.update(sha, files) {
+            pu.review_line = None;
+            pu.inline_text.clear();
+            pu.inline_drafts.clear();
+        }
         if !files.is_empty() {
             ui.add_space(6.0);
             let shown = if pu.review_file.is_empty() { tr!("hosting-choose-a-file").to_owned() } else { pu.review_file.clone() };
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new(tr!("hosting-changed-file")).size(12.5).color(c.fg2));
                 egui::ComboBox::from_id_salt(("review_file", tab, number)).selected_text(shown).width(ui.available_width().min(420.0)).show_ui(ui, |ui| {
-                    for f in &files {
-                        let path = f["path"].as_str().unwrap_or("").to_owned();
-                        if ui.selectable_label(pu.review_file == path, &path).clicked() && pu.review_file != path {
-                            pu.review_file = path;
-                            pu.review_line = None;
-                            pu.inline_text.clear();
+                    for f in files {
+                        let path = f["path"].as_str().unwrap_or("");
+                        let label = if pu.progress.reviewed.contains(path) { format!("✓ {path}") } else { path.to_owned() };
+                        if ui.selectable_label(pu.review_file == path, label).clicked() && pu.review_file != path {
+                            pu.pick_review_line(None);
+                            pu.review_file = path.to_owned();
                         }
                     }
                 });
             });
         }
         let patch = files.iter().find(|f| f["path"].as_str() == Some(pu.review_file.as_str())).and_then(|f| f["patch"].as_str());
-        if let Some(patch) = patch {
-            let lines = review_lines(patch);
-            const MAX: usize = 1500;
+        let reviewed = &mut pu.progress.reviewed;
+        const MAX: usize = 1500;
+        let lines = patch.map(review_lines).unwrap_or_default();
+        let comments = d["comments"].as_array().map_or(&[][..], Vec::as_slice);
+        let (inline, other) = inline_comments(&lines[..lines.len().min(MAX)], comments, &pu.review_file);
+        if !files.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                if patch.is_some() {
+                    let mut checked = reviewed.contains(&pu.review_file);
+                    if widgets::checkbox(ui, &mut checked, tr!("hosting-reviewed-file"), 12.5).changed() {
+                        if checked { reviewed.insert(pu.review_file.clone()); } else { reviewed.remove(&pu.review_file); }
+                    }
+                }
+                ui.label(tr!("hosting-reviewed-count", reviewed = reviewed.len(), total = files.len()));
+            });
+        }
+        if patch.is_some() {
             egui::Frame::new().stroke(Stroke::new(1.0, c.line)).show(ui, |ui| {
                 egui::ScrollArea::both().id_salt(("review_lines", tab, number, &pu.review_file)).max_height(210.0).auto_shrink([false, true]).show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
-                    for line in lines.iter().take(MAX) {
+                    for (i, line) in lines.iter().take(MAX).enumerate() {
                         let picked = pu.review_line.as_ref() == Some(line);
                         let color = match line.text.chars().next() {
                             Some('+') => GOOD,
@@ -1896,7 +1985,14 @@ impl App {
                         let resp = ui.add_enabled(open, egui::Button::selectable(picked, text).frame_when_inactive(false));
                         let resp = if open { resp.on_hover_text(tr!("hosting-select-this-line-for-an-inline")) } else { resp };
                         if resp.clicked() {
-                            pu.review_line = Some(line.clone());
+                            pu.pick_review_line(Some(line.clone()));
+                        }
+                        if let Some(thread) = inline.get(&i) {
+                            ui.push_id(("inline", i), |ui| {
+                                ui.set_max_width(ui.clip_rect().width().max(80.0));
+                                for cm in thread { review_comment(ui, cm, url, later); }
+                                ui.add_space(5.0);
+                            });
                         }
                     }
                     if lines.len() > MAX {
@@ -1914,21 +2010,12 @@ impl App {
             if widgets::button(ui, Kind::Default, None, tr!("hosting-post-inline-comment"), 24.0, !pu.busy && !pu.inline_text.trim().is_empty()).clicked() {
                 let body = pu.inline_text.clone();
                 let action = serde_json::json!({"kind": "inline", "path": pu.review_file, "side": line.side, "line": line.number, "body": body, "old_line": line.previous});
-                let (sha2, sent) = (sha.to_owned(), Sent::Inline(body, line));
+                let (sha2, sent) = (sha.to_owned(), Sent::Inline(body, pu.review_file.clone(), line));
                 later.push(Box::new(move |app| app.submit_review(tab, number, sha2, action, sent)));
             }
         }
-        for cm in d["comments"].as_array().cloned().unwrap_or_default() {
-            let path = cm["path"].as_str().unwrap_or("");
-            if !pu.review_file.is_empty() && path != pu.review_file {
-                continue;
-            }
-            let at = cm["line"].as_u64().map(|l| format!(" {}", tr!("hosting-comment-line-number", line = l))).unwrap_or_default();
-            ui.add_space(4.0);
-            ui.label(egui::RichText::new(format!("{} · {path}{at}", cm["author"].as_str().unwrap_or(""))).size(12.5).color(c.fg2));
-            if let Some(link) = super::markdown::show(ui, cm["body"].as_str().unwrap_or(""), url) {
-                later.push(Box::new(move |app| app.open_url(&link)));
-            }
+        for cm in other {
+            review_comment(ui, cm, url, later);
         }
     }
 
@@ -1945,6 +2032,7 @@ impl App {
             // A line picked in the old patch means nothing in the new one.
             r.pr_ui.review_line = None;
             r.pr_ui.inline_text.clear();
+            r.pr_ui.inline_drafts.clear();
         }
         let read_for = sha.clone();
         self.spawn(move || {
@@ -1980,9 +2068,13 @@ impl App {
                         match &sent {
                             Sent::Message(text) if t.pr_ui.review_text == *text => t.pr_ui.review_text.clear(),
                             Sent::Reviewers(text) if t.pr_ui.reviewers == *text => t.pr_ui.reviewers.clear(),
-                            Sent::Inline(text, line) if t.pr_ui.inline_text == *text && t.pr_ui.review_line.as_ref() == Some(line) => {
+                            Sent::Inline(text, file, line) if t.pr_ui.progress.sha == sha && t.pr_ui.review_file == *file && t.pr_ui.inline_text == *text && t.pr_ui.review_line.as_ref() == Some(line) => {
                                 t.pr_ui.inline_text.clear();
                                 t.pr_ui.review_line = None;
+                            }
+                            Sent::Inline(text, file, line) if t.pr_ui.progress.sha == sha => {
+                                let key = (file.clone(), line.side, line.number);
+                                if t.pr_ui.inline_drafts.get(&key) == Some(text) { t.pr_ui.inline_drafts.remove(&key); }
                             }
                             _ => {}
                         }
@@ -3644,6 +3736,55 @@ mod review_tests {
         queries.invalidate(Some("github\0github.com\0owner/repo"));
         assert!(read().items.is_some());
         assert_eq!(calls.load(Ordering::Relaxed), 2);
+    }
+
+    #[test]
+    fn inline_drafts_follow_their_file_and_patch_side() {
+        let mut ui = PrUi { review_file: "a".into(), ..PrUi::default() };
+        let lines = review_lines("@@ -1 +1 @@\n-old\n+new");
+        ui.pick_review_line(Some(lines[0].clone()));
+        ui.inline_text = "first".into();
+        ui.pick_review_line(Some(lines[1].clone()));
+        assert!(ui.inline_text.is_empty());
+        ui.pick_review_line(None);
+        ui.review_file = "b".into();
+        ui.pick_review_line(Some(lines[0].clone()));
+        assert!(ui.inline_text.is_empty());
+        ui.pick_review_line(None);
+        ui.review_file = "a".into();
+        ui.pick_review_line(Some(lines[0].clone()));
+        assert_eq!(ui.inline_text, "first");
+    }
+
+    #[test]
+    fn review_progress_is_local_to_the_patch_revision() {
+        let files = [serde_json::json!({"path":"a"}), serde_json::json!({"path":"b"})];
+        let mut progress = ReviewProgress::default();
+        assert!(progress.update("first", &files));
+        progress.reviewed.extend(["a".to_owned(), "b".to_owned()]);
+        assert!(!progress.update("first", &files[..1]));
+        assert_eq!(progress.reviewed.len(), 1);
+        assert!(progress.reviewed.contains("a"));
+        assert!(progress.update("second", &files));
+        assert!(progress.reviewed.is_empty());
+    }
+
+    #[test]
+    fn inline_comments_disambiguate_replacements_and_keep_unmatched_notes() {
+        let lines = review_lines("@@ -1,2 +1,3 @@\n-old\n+new\n+extra\n context");
+        let comments = [
+            serde_json::json!({"path":"a", "side":"LEFT", "line":1}),
+            serde_json::json!({"path":"a", "side":"RIGHT", "line":1}),
+            serde_json::json!({"path":"a", "side":"LEFT", "line":2}),
+            serde_json::json!({"path":"a", "side":"RIGHT", "line":10}),
+            serde_json::json!({"path":"a", "side":"RIGHT", "line":1, "outdated":true}),
+            serde_json::json!({"path":"b", "side":"RIGHT", "line":1}),
+        ];
+        let (inline, other) = inline_comments(&lines,&comments,"a");
+        assert_eq!(inline[&0], [&comments[0]]);
+        assert_eq!(inline[&1], [&comments[1]]);
+        assert_eq!(inline[&3], [&comments[2]]);
+        assert_eq!(other,[&comments[3], &comments[4]]);
     }
 
     #[test]

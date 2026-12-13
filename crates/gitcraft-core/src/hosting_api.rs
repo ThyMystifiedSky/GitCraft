@@ -1164,6 +1164,7 @@ struct ReviewDiff {
 
 #[derive(Serialize)]
 struct ReviewComment {
+    outdated: bool,
     id: String,
     path: String,
     line: Option<u64>,
@@ -1205,7 +1206,7 @@ pub fn review_data(r: &RemoteRepo, number: u64, expected: &str) -> Result<Review
         .filter(|row| row.patch.len() <= 256 * 1024)
         .collect();
     let comments = list(&rget(r, &format!("{url}/comments?per_page=100"))?).into_iter()
-        .map(|row| ReviewComment { id: s(&row["id"]), path: s(&row["path"]), line: row["line"].as_u64(),
+        .map(|row| ReviewComment { outdated: row["line"].is_null(), id: s(&row["id"]), path: s(&row["path"]), line: row["line"].as_u64(),
             side: s(&row["side"]), author: s(&row["user"]["login"]), body: s(&row["body"]) }).collect();
     ensure_merge_source(Some(expected), &rget(r, &url)?["head"]["sha"])?;
     Ok(ReviewData { reviewers, reviews, files, comments })
@@ -1263,6 +1264,7 @@ fn gitlab_review_data(r: &RemoteRepo, number: u64, expected: &str) -> Result<Rev
             let position = &note["position"];
             let right = position["new_line"].as_u64();
             ReviewComment {
+                outdated: position["head_sha"].as_str().is_some_and(|head| head != expected),
                 id: s(&note["id"]), path: s(&position["new_path"]), line: right.or(position["old_line"].as_u64()),
                 side: if right.is_some() { "RIGHT".into() } else { "LEFT".into() }, author: s(&note["author"]["username"]), body: s(&note["body"]),
             }
