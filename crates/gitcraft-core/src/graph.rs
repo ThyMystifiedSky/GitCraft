@@ -108,7 +108,7 @@ impl LayoutCursor {
                         active.insert(lane);
                         vec![lane]
                     })[0];
-                    if target != col { down.push(segment(col, target, target)); }
+                    if target != col { down.push(target); }
                 }
             } else {
                 active.remove(col);
@@ -121,9 +121,10 @@ impl LayoutCursor {
                 active.display()
             } else {
                 let mut straight = active.clone();
-                for edge in &down { straight.remove(edge.to as usize); }
+                for &target in &down { straight.remove(target); }
                 straight.display()
             };
+            let down = down.into_iter().map(|target| segment(col, target, target)).collect();
             out.rows.push(GraphRow {
                 col: column(col), color: (col % GRAPH_COLORS) as u8,
                 up, down, up_runs, down_runs, merge: commit.parents.len() > 1,
@@ -229,6 +230,15 @@ mod tests {
         let page = cursor.append(&[c("tip", &["root"])]);
         assert_eq!(page.width, u16::MAX);
         assert_eq!(page.rows[0].col, u16::MAX - 1);
+    }
+
+    #[test]
+    fn merge_removes_the_logical_lane_before_display_saturation() {
+        let mut cursor = LayoutCursor::new(None);
+        cursor.lanes = vec![None; usize::from(u16::MAX) + 1];
+        cursor.lanes[u16::MAX as usize] = Some("side".into());
+        let page = cursor.append(&[c("tip", &["main", "side"])]);
+        assert_eq!(page.rows[0].down_runs, [[0, 0]]);
     }
 
     #[test]
