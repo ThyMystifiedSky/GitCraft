@@ -53,6 +53,17 @@ diff-line-endings = Fins de ligne
 diff-keep-normal-save-behavior = Conserver le comportement d’enregistrement normal
 diff-convert-all-to-lf = Tout convertir en LF
 diff-convert-all-to-crlf = Tout convertir en CRLF
+# $old and $new are crlf, lf or mixed: the line breaks before and after.
+diff-only-the-line-endings-changed =
+    Seules les fins de ligne ont changé, de { $old ->
+        [crlf] CRLF
+        [lf] LF
+       *[mixed] CRLF et LF mélangés
+    } à { $new ->
+        [crlf] CRLF
+        [lf] LF
+       *[mixed] CRLF et LF mélangés
+    }. Toutes les lignes sont affichées sans modification.
 diff-preview = Aperçu
 diff-review-file-format = Vérifier le format du fichier
 diff-file-format-preview-unavailable = Aperçu du format de fichier indisponible
@@ -143,6 +154,16 @@ diff-find-in-original = Rechercher dans l’original
 diff-comparing = Comparaison…
 diff-loading-diff = Chargement du diff…
 diff-no-text-changes-to-show = Aucune modification de texte à afficher.
+diff-show-unchanged-lines-above =
+    { $count ->
+        [one] Afficher 1 ligne inchangée de plus au-dessus
+       *[other] Afficher { $count } lignes inchangées de plus au-dessus
+    }
+diff-show-unchanged-lines-below =
+    { $count ->
+        [one] Afficher 1 ligne inchangée de plus
+       *[other] Afficher { $count } lignes inchangées de plus
+    }
 diff-stage-hunk = Indexer le bloc
 diff-stage-lines =
     { $count ->
@@ -214,6 +235,7 @@ diff-could-not-preview-this-image = Impossible de prévisualiser cette image
 ## editor_view.rs
 
 diff-json-syntax-error = Erreur de syntaxe JSON. { $error }
+diff-synchronize-scrolling = Synchroniser le défilement
 diff-resize-comparison-panes = Redimensionner les volets de comparaison
 diff-original = Original
 diff-modified = Modifié
@@ -234,6 +256,10 @@ diff-use-regular-expression = Utiliser une expression régulière
 diff-invalid-regular-expression = Expression régulière non valide
 diff-no-matches = Aucun résultat
 diff-close-find = Fermer la recherche
+diff-go-to-line-hint = Ligne (1–{ $lines }) ou ligne:colonne
+diff-enter-a-line-from-1-to = Saisissez une ligne de 1 à { $lines }
+diff-close-go-to-line = Fermer Aller à la ligne
+diff-open-a-text-file-to-go-to = Ouvrez un fichier texte pour aller à une ligne
 diff-replace = Remplacer
 diff-show-replacement-controls = Afficher les options de remplacement
 diff-replace-with = Remplacer par

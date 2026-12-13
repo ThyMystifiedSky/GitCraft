@@ -39,6 +39,17 @@ diff-line-endings = 换行符
 diff-keep-normal-save-behavior = 保持常规保存方式
 diff-convert-all-to-lf = 全部转换为 LF
 diff-convert-all-to-crlf = 全部转换为 CRLF
+# $old and $new are crlf, lf or mixed: the line breaks before and after.
+diff-only-the-line-endings-changed =
+    仅换行符发生了变化，从 { $old ->
+        [crlf] CRLF
+        [lf] LF
+       *[mixed] CRLF 与 LF 混合
+    } 变为 { $new ->
+        [crlf] CRLF
+        [lf] LF
+       *[mixed] CRLF 与 LF 混合
+    }。所有行均显示为未更改。
 diff-preview = 预览
 diff-review-file-format = 审阅文件格式
 diff-file-format-preview-unavailable = 文件格式预览不可用
@@ -123,6 +134,8 @@ diff-find-in-original = 在原始版本中查找
 diff-comparing = 正在比较…
 diff-loading-diff = 正在加载差异…
 diff-no-text-changes-to-show = 没有可显示的文本更改。
+diff-show-unchanged-lines-above = 在上方多显示 { $count } 行未更改的内容
+diff-show-unchanged-lines-below = 多显示 { $count } 行未更改的内容
 diff-stage-hunk = 暂存代码块
 diff-stage-lines = 暂存 { $count } 行
 diff-discard-hunk = 丢弃代码块
@@ -164,6 +177,7 @@ diff-loading-image = 正在加载图像…
 diff-could-not-preview-this-image = 无法预览此图像
 
 diff-json-syntax-error = JSON 语法错误。{ $error }
+diff-synchronize-scrolling = 同步滚动
 diff-resize-comparison-panes = 调整比较窗格大小
 diff-original = 原始
 diff-modified = 修改后
@@ -182,6 +196,10 @@ diff-use-regular-expression = 使用正则表达式
 diff-invalid-regular-expression = 正则表达式无效
 diff-no-matches = 无匹配项
 diff-close-find = 关闭查找
+diff-go-to-line-hint = 行（1–{ $lines }）或 行:列
+diff-enter-a-line-from-1-to = 请输入 1 到 { $lines } 之间的行号
+diff-close-go-to-line = 关闭转到行
+diff-open-a-text-file-to-go-to = 打开文本文件后才能转到行
 diff-replace = 替换
 diff-show-replacement-controls = 显示替换选项
 diff-replace-with = 替换为
