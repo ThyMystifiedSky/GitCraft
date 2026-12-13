@@ -1211,6 +1211,68 @@ mod tests {
     use super::*;
 
     #[test]
+    fn sample_repository_tab_and_terminal_shortcuts() {
+        use egui::{Event, Key, Modifiers, RawInput};
+        let (root, sample) = gitcraft_core::sample::temporary_sample().unwrap();
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = App::new(&cc, super::super::StartOptions::default(), crate::settings::Store::in_memory());
+        app.tabs.clear();
+        let sample_path = sample.to_str().unwrap();
+        let view = gitcraft_core::session::open_repo(&app.engine, sample_path, None, None).unwrap();
+        assert!(!view.data.commits.is_empty());
+        let first = app.repo_tab_id(sample_path);
+        app.repo_mut(first).unwrap().view = Some(view);
+        // Three tabs distinguish forward, backward and wraparound.
+        let mut add = |name: &str| {
+            let path = root.path().join(name);
+            assert!(gitcraft_core::git::run(root.path(), &["init", "-q", name]).ok);
+            app.repo_tab_id(path.to_str().unwrap())
+        };
+        let second = add("second");
+        let third = add("third");
+        app.activate(first);
+
+        let press = |app: &mut App, key: Key, modifiers: Modifiers| {
+            let events = [true, false].map(|pressed| Event::Key {
+                key, physical_key: Some(key), pressed, repeat: false, modifiers,
+            });
+            let mut output = ctx.run_ui(RawInput { events: events.into(), ..Default::default() }, |_| {
+                app.dispatch_keys(&ctx);
+            });
+            output.textures_delta.clear();
+        };
+        let ctrl = Modifiers { ctrl: true, ..Default::default() };
+        let prev = Modifiers { shift: true, ..ctrl };
+        press(&mut app, Key::Tab, ctrl);
+        assert_eq!(app.active, second);
+        press(&mut app, Key::Tab, prev);
+        assert_eq!(app.active, first);
+        press(&mut app, Key::Tab, prev);
+        assert_eq!(app.active, third);
+        press(&mut app, Key::Tab, ctrl);
+        assert_eq!(app.active, first);
+
+        #[cfg(target_os = "macos")]
+        {
+            let labels = |id| app.bindings(command(id).unwrap()).iter().map(|key| label(key)).collect::<Vec<_>>();
+            assert_eq!(labels("nav:nextTab"), ["Ctrl+Tab", "\u{2318}+Shift+]"]);
+            assert_eq!(labels("nav:prevTab"), ["Ctrl+Shift+Tab", "\u{2318}+Shift+["]);
+            assert_eq!(labels("ui:terminalPanel"), ["Ctrl+\u{60}"]);
+            let command_shift = Modifiers { mac_cmd: true, command: true, shift: true, ..Default::default() };
+            press(&mut app, Key::CloseBracket, command_shift);
+            assert_eq!(app.active, second);
+            press(&mut app, Key::OpenBracket, command_shift);
+            assert_eq!(app.active, first);
+        }
+        for visible in [true, false] {
+            press(&mut app, Key::Backtick, ctrl);
+            assert_eq!(app.settings.flag("showTerminal", false), visible);
+            assert_eq!(app.active, first);
+        }
+    }
+
+    #[test]
     fn headless_palette_grows_after_a_short_query() {
         let ctx = egui::Context::default();
         let cc = eframe::CreationContext::_new_kittest(ctx.clone());
