@@ -786,6 +786,7 @@ fn opens_block(file: &str, line: &str) -> bool {
     let ruby = ext == "rb";
     let shell = matches!(ext, "sh" | "bash" | "zsh");
     let mut code = line.trim();
+    let mut command_start = 0;
     if python || yaml || ruby || shell {
         let mut quote = None;
         let mut escaped = false;
@@ -797,6 +798,9 @@ fn opens_block(file: &str, line: &str) -> bool {
             } else if quote == Some(ch) {
                 quote = None;
             } else if quote.is_none() {
+                if shell && ch == ';' {
+                    command_start = byte + 1;
+                }
                 let previous = code.as_bytes().get(byte.wrapping_sub(1)).copied();
                 let boundary = previous.is_none_or(|b| b.is_ascii_whitespace());
                 let quoted_key = boundary || matches!(previous, Some(b'[' | b'{' | b',' | b':'));
@@ -819,12 +823,21 @@ fn opens_block(file: &str, line: &str) -> bool {
         code.ends_with(':') && (matches!(first.trim_end_matches(':'), "if" | "elif" | "else" | "for" | "while" | "with" | "def" | "class" | "try" | "except" | "except*" | "finally" | "match" | "case" | "async")
             || code.ends_with("):") || code.starts_with("if("))
     } else if yaml {
-        code.ends_with(':') || code.ends_with(": |") || code.ends_with(": >")
+        // Literal and folded scalars may specify chomping and indentation in either order.
+        let header = match code.rsplit_once(':') {
+            Some((_, value)) if value.starts_with(char::is_whitespace) => value.trim_start(),
+            _ => code.strip_prefix("- ").unwrap_or(code).trim_start(),
+        };
+        code.ends_with(':') || header.strip_prefix(['|', '>']).is_some_and(|suffix| {
+            matches!(suffix.as_bytes(),
+                [] | [b'+' | b'-' | b'1'..=b'9'] |
+                [b'+' | b'-', b'1'..=b'9'] | [b'1'..=b'9', b'+' | b'-'])
+        })
     } else if ruby {
         matches!(first, "def" | "module" | "class" | "if" | "unless" | "elsif" | "else" | "begin" | "case" | "when" | "while" | "until" | "for")
             || code.ends_with(" do") || (code.contains(" do |") && code.ends_with('|'))
     } else if shell {
-        matches!(code.rsplit([' ', '\t', ';']).next(), Some("then" | "do" | "else"))
+        matches!(code[command_start..].trim_start(), "then" | "do" | "else")
     } else {
         false
     }
@@ -840,6 +853,18 @@ fn enter_uses_the_language_of_the_current_line() {
     assert!(!opens_block("a.rs", "field:"));
     assert!(opens_block("a.rs", "fn main() {"));
     assert!(opens_block("a.yaml", "description: |"));
+    for header in ["|-", ">-", "|+", ">+2", "|2-", "|2"] {
+        assert!(opens_block("a.yaml", &format!("description: {header} # text")));
+    }
+    assert!(!opens_block("a.yaml", "literal:|-"));
+    for header in ["|--", ">0", "|20", "|words"] {
+        assert!(!opens_block("a.yaml", &format!("description: {header}")));
+    }
+    for keyword in ["then", "do", "else"] {
+        assert!(opens_block("a.sh", keyword));
+        assert!(!opens_block("a.sh", &format!("echo {keyword}")));
+    }
+    assert!(!opens_block("a.sh", r"echo \; then"));
     assert!(opens_block("a.rb", "items.each do |item|"));
     assert!(opens_block("a.sh", "if true; then # comment"));
     assert!(opens_block("a.sh", r"printf '%s' '\' && {"));
