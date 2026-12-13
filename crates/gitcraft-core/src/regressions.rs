@@ -3173,3 +3173,71 @@ fn stale_conflict_editor_cannot_replace_an_external_resolution() {
     assert_eq!(std::fs::read(file).unwrap(), working);
     assert_eq!(git::run(dir, &["show", ":file.txt"]).stdout, "external\n");
 }
+
+#[test]
+fn audit_empty_unstage_keeps_the_index() {
+    let folder = fixture("gitcraft-empty-unstage-");
+    let d = folder.path();
+    std::fs::write(d.join("file.txt"), "selected\n").unwrap();
+    assert!(git::run(d, &["add", "file.txt"]).ok);
+    let out = Engine::default().perform(d.to_str().unwrap(), Action::Unstage { paths: vec![] });
+    assert_eq!(git::run(d, &["show", ":file.txt"]).stdout, "selected\n");
+    assert!(!out.ok);
+}
+
+#[test]
+fn audit_retargeted_discard_backup_is_not_restored() {
+    use crate::discard_backups;
+    let folder = fixture("gitcraft-backup-identity-");
+    let d = folder.path();
+    for text in ["first\n", "second\n"] {
+        std::fs::write(d.join("file.txt"), text).unwrap();
+        assert!(git::run(d, &["stash", "push", "-q"]).ok);
+    }
+    let first = git::run(d, &["rev-parse", "stash@{1}"]).stdout;
+    assert!(discard_backups::save(d, first.trim()).ok);
+    let backup = discard_backups::list(d).unwrap().pop().unwrap();
+    assert!(git::run(d, &["update-ref", &backup.reference, "stash@{0}"]).ok);
+    assert!(!discard_backups::restore(d, &backup.reference).ok);
+    assert_eq!(std::fs::read(d.join("file.txt")).unwrap(), b"base\n");
+}
+
+#[test]
+fn audit_fetch_does_not_invalidate_a_local_discard_review() {
+    let folder = fixture("gitcraft-review-upstream-");
+    let d = folder.path();
+    let g = |args: &[&str]| assert!(git::run(d, args).ok, "{args:?}");
+    g(&["branch", "upstream"]);
+    g(&["branch", "--set-upstream-to=upstream"]);
+    g(&["commit", "-qm", "ahead", "--allow-empty"]);
+    std::fs::write(d.join("file.txt"), "pending\n").unwrap();
+    let snapshot = crate::actions::discard_snapshot(d, None).unwrap();
+    g(&["branch", "-f", "upstream", "HEAD"]);
+    assert_eq!(snapshot, crate::actions::discard_snapshot(d, None).unwrap());
+}
+
+#[test]
+fn audit_checkout_undo_tracks_completed_switch_after_hook_error() {
+    let folder = fixture("gitcraft-hook-history-");
+    let dir = folder.path();
+    let repo = dir.to_str().unwrap();
+    let engine = Engine::default();
+    assert!(git::run(dir, &["branch", "topic"]).ok);
+    assert!(engine.perform(repo, Action::Checkout { target: "topic".into(), changes: Default::default(), branch: true }).ok);
+    let hook = dir.join(".git/hooks/post-checkout");
+    std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    assert!(git::run(dir, &["config", "core.hooksPath", ".git/hooks"]).ok);
+    std::fs::write(&hook, "#!/bin/sh\necho hook-failed >&2\nexit 1\n").unwrap();
+    #[cfg(unix)] {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let undo = engine.perform(repo, Action::Undo);
+    assert_eq!(current_branch(dir), "main");
+    assert!(undo.message.contains("hook-failed"), "{}", undo.message);
+    assert!(engine.undo_info(repo).redo.is_some());
+    let redo = engine.perform(repo, Action::Redo);
+    assert_eq!(current_branch(dir), "topic");
+    assert!(redo.message.contains("hook-failed"));
+    assert!(engine.undo_info(repo).undo.is_some());
+}

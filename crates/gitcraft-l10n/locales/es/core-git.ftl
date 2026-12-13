@@ -440,3 +440,4 @@ core-git-redo-successful = Rehacer completado: { $label }
 core-git-redo-failed = No se pudo rehacer: { $message }
 core-git-cannot-safely-verify-a-non-utf = No se puede verificar con seguridad un nombre de archivo que no es UTF-8 para Rehacer.
 core-git-show-whitespace-changes-to-change-parts = Muestra todos los cambios de espacios en blanco para preparar, descartar, guardar en un stash o revertir parte de este diff.
+core-git-select-paths-first = Selecciona al menos un archivo.

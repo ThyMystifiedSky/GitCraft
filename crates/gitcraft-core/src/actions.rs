@@ -445,6 +445,16 @@ enum UndoRec {
 }
 
 impl UndoRec {
+    // Older checkout entries lack the identity needed for a safe replay.
+    // Ignore them on load so they cannot permanently block older actions.
+    fn replayable(&self) -> bool {
+        match self {
+            Self::Checkout { commits, .. } => commits.iter().all(|id| valid_undo_oid(id)),
+            Self::CreateBranch { from: Some(_), source, .. } => valid_undo_oid(source),
+            _ => true,
+        }
+    }
+
     fn label(&self) -> String {
         match self {
             UndoRec::Commit { label, .. } | UndoRec::InitialCommit { label, .. } => label.clone(),
@@ -724,6 +734,8 @@ impl Engine {
                 Stacks::default()
             }
         };
+        state.undo.retain(UndoRec::replayable);
+        state.redo.retain(UndoRec::replayable);
         state.store = Some(store);
         self.stacks.lock().unwrap_or_else(|error| error.into_inner()).entry(undo_key(repo).into_owned()).or_insert(state);
     }
@@ -790,6 +802,10 @@ impl Engine {
     /// line Windows allows (32,767 characters). Stops at the first call that fails.
     fn git_on_paths<'a>(&self, dir: &Path, command: &[&'a str], paths: impl Iterator<Item = &'a str>) -> git::GitOut {
         let mut paths = paths.peekable();
+        // A bare reset with "--" unstages the entire index.
+        if paths.peek().is_none() {
+            return git::GitOut::failed(tr!("core-git-select-paths-first"));
+        }
         loop {
             let mut args = command.to_vec();
             let mut length = 0;
@@ -873,7 +889,9 @@ impl Engine {
 
     fn record_checkout(&self, repo: &str, dir: &Path, (from, before): (String, String), stash: Option<String>) {
         let (to, after) = self.checkout_start(dir);
-        self.push_undo(repo, UndoRec::Checkout { from, to, commits: [before, after], stash });
+        if valid_undo_oid(&before) && valid_undo_oid(&after) && (from != to || before != after || stash.is_some()) {
+            self.push_undo(repo, UndoRec::Checkout { from, to, commits: [before, after], stash });
+        }
     }
 
     fn replay_checkout(&self, dir: &Path, location: &str, oid: &str) -> git::GitOut {
@@ -1050,8 +1068,10 @@ impl Engine {
             self.git(dir, &["checkout", "-q", "--no-overwrite-ignore", target, "--"])
         };
         let notice = self.finish_checkout_discard(repo, dir, &mut prepared.discard, out.ok).or(prepared.notice);
-        let result = if out.ok {
+        if out.ok || (self.checkout_start(dir) != from && self.rev(dir, "HEAD") == revision) {
             self.record_checkout(repo, dir, from, prepared.stash);
+        }
+        let result = if out.ok {
             Ok(tr!("core-git-checked-out", target = target))
         } else if checkout_would_overwrite(&out) && matches!(changes, CheckoutChanges::Ask | CheckoutChanges::Carry) {
             Err(tr!("core-git-local-changes-block-this-checkout", message = out.message()))
@@ -1515,7 +1535,7 @@ impl Engine {
                 let sha = self.rev(dir, &format!("refs/heads/{name}"));
                 if checkout {
                     let o = self.git(dir, &["switch", "-q", "--no-guess", "--no-overwrite-ignore", "--", &name]);
-                    let (from, source) = start.filter(|_| o.ok).map(|(location, oid)| (Some(location), oid)).unwrap_or_default();
+                    let (from, source) = start.filter(|_| o.ok || self.branch_ref(dir) == format!("refs/heads/{name}")).map(|(location, oid)| (Some(location), oid)).unwrap_or_default();
                     self.push_undo(repo, UndoRec::CreateBranch { name: name.clone(), sha, from, source });
                     if !o.ok {
                         return ActionResult { ok: false, message: tr!("core-git-created-branch-but-could-not-check", name = name, message = o.message()) };
@@ -2950,13 +2970,13 @@ impl Engine {
     }
 
     fn stash_for_discard(&self, dir: &Path, paths: Option<&[&str]>, subject: &str) -> Result<String, git::GitOut> {
-        // Git writes the stash before cleanup. Check for Windows file locks before either step.
-        #[cfg(windows)]
-        self.check_discard_locks(dir, paths)?;
         // Git treats a bare trailing "--" like an unrestricted stash.
         if paths.is_some_and(|p| p.is_empty() || p.iter().any(|name| name.is_empty())) {
             return Err(git::GitOut::failed(gitcraft_l10n::text(DISCARD_NOTHING)));
         }
+        // Git writes the stash before cleanup. Check for Windows file locks before either step.
+        #[cfg(windows)]
+        self.check_discard_locks(dir, paths)?;
         // Keep an automatic stash so the discard can be undone.
         let mut a = vec!["stash", "push", "--include-untracked", "-m", subject];
         if let Some(p) = paths {
@@ -3021,7 +3041,16 @@ impl Engine {
         ActionResult { ok: true, message: message.into() }
     }
 
-    fn apply(&self, dir: &Path, rec: &UndoRec, undo: bool) -> git::GitOut {
+    fn apply(&self, dir: &Path, rec: &UndoRec, undo: bool, warning: &mut Option<String>) -> git::GitOut {
+        // A failing post-checkout hook reports an error after HEAD has moved.
+        // Advance history only when both the ref and its commit really match.
+        let mut switched = |mut out: git::GitOut, target: &str, oid: &str| {
+            if !out.ok && self.checkout_location(dir) == target && self.rev(dir, "HEAD") == oid {
+                *warning = Some(out.message());
+                out.ok = true;
+            }
+            out
+        };
         if let UndoRec::Commit { before, after, branch, .. } | UndoRec::Rewrite { before, after, branch, .. } = rec {
             let expected = if undo { after } else { before };
             if self.branch_ref(dir) != *branch || self.rev(dir, "HEAD") != *expected {
@@ -3053,7 +3082,8 @@ impl Engine {
                 if !valid_undo_oid(&commits[index]) || self.checkout_location(dir) != *expected || self.rev(dir, "HEAD") != commits[index] {
                     return git::GitOut::failed(tr!("core-git-return-to-the-original-branch-and"));
                 }
-                self.replay_checkout(dir, target, &commits[1 - index])
+                let oid = &commits[1 - index];
+                switched(self.replay_checkout(dir, target, oid), target, oid)
             }
             (UndoRec::DeleteBranch { name, sha, config }, false) => {
                 if self.rev(dir,&format!("refs/heads/{name}"))!=*sha || branch_config(dir,name).ok().as_ref()!=Some(config) {
@@ -3086,7 +3116,7 @@ impl Engine {
                 if let Some(from) = from {
                     let current = self.checkout_location(dir);
                     if current == created {
-                        let result = self.replay_checkout(dir, from, source);
+                        let result = switched(self.replay_checkout(dir, from, source), from, source);
                         if !result.ok { return result; }
                     } else if current != *from || !valid_undo_oid(source) || self.rev(dir, "HEAD") != *source {
                         return git::GitOut::failed(tr!("core-git-return-to-the-created-branch-before"));
@@ -3099,7 +3129,8 @@ impl Engine {
                     if self.checkout_location(dir) != *from || !valid_undo_oid(source) || self.rev(dir, "HEAD") != *source {
                         return git::GitOut::failed(tr!("core-git-return-to-the-original-checkout-before"));
                     }
-                    self.git(dir, &["switch", "-q", "--no-overwrite-ignore", "-c", name, "--", sha])
+                    let out = self.git(dir, &["switch", "-q", "--no-overwrite-ignore", "-c", name, "--", sha]);
+                    switched(out, &format!("refs/heads/{name}"), sha)
                 } else {
                     self.git(dir, &["branch", "--", name, sha])
                 }
@@ -3202,7 +3233,8 @@ impl Engine {
         let Some(mut rec) = rec else {
             return ActionResult { ok: false, message: tr!("core-git-nothing-to-undo").into() };
         };
-        let o = self.apply(dir, &rec, true);
+        let mut warning = None;
+        let o = self.apply(dir, &rec, true, &mut warning);
         if o.ok {
             if let UndoRec::Discard { redo_state, .. } = &mut rec { *redo_state = discard_state(dir).ok(); }
             let notice = match &mut rec {
@@ -3219,6 +3251,7 @@ impl Engine {
             self.save_undo(repo, snapshot);
             let mut message = tr!("core-git-undo-successful", label = label);
             if let Some(notice) = notice { message.push_str(&format!(". {notice}")); }
+            if let Some(warning) = warning { message.push_str(&format!("\n{warning}")); }
             ActionResult { ok: true, message }
         } else {
             self.stacks.lock().unwrap().entry(undo_key(repo).into_owned()).or_default().undo.push(rec);
@@ -3235,7 +3268,8 @@ impl Engine {
         let Some(rec) = rec else {
             return ActionResult { ok: false, message: tr!("core-git-nothing-to-redo").into() };
         };
-        let o = self.apply(dir, &rec, false);
+        let mut warning = None;
+        let o = self.apply(dir, &rec, false, &mut warning);
         if o.ok {
             let label = rec.label();
             let snapshot = {
@@ -3245,7 +3279,9 @@ impl Engine {
                 state.clone()
             };
             self.save_undo(repo, snapshot);
-            ActionResult { ok: true, message: tr!("core-git-redo-successful", label = label) }
+            let mut message = tr!("core-git-redo-successful", label = label);
+            if let Some(warning) = warning { message.push_str(&format!("\n{warning}")); }
+            ActionResult { ok: true, message }
         } else {
             self.stacks.lock().unwrap().entry(undo_key(repo).into_owned()).or_default().redo.push(rec);
             ActionResult { ok: false, message: tr!("core-git-redo-failed", message = o.message()) }
@@ -3272,10 +3308,15 @@ pub fn discard_snapshot(dir: &Path, paths: Option<&[String]>) -> Result<[u8; 32]
     let out = cmd.output().map_err(|e| e.to_string())?;
     if !out.status.success() { return Err(String::from_utf8_lossy(&out.stderr).into_owned()); }
     let mut digest = Sha256::new();
-    digest.update(Sha256::digest(&out.stdout));
+    // Fetches can change branch.upstream and branch.ab without any local edit.
     let mut buf = [0; 32768];
     let records = std::str::from_utf8(&out.stdout).map_err(|_| tr!("core-git-cannot-safely-verify-a-non-utf"))?;
     for record in records.split_terminator('\0') {
+        if record.starts_with("# ") && !record.starts_with("# branch.head ") && !record.starts_with("# branch.oid ") {
+            continue;
+        }
+        digest.update((record.len() as u64).to_le_bytes());
+        digest.update(record.as_bytes());
         if record.starts_with("# ") { continue; }
         let name = if let Some(name) = record.strip_prefix("? ") {
             name
@@ -4240,6 +4281,18 @@ mod tests {
         assert_eq!(crate::manage::remote_destinations(dir, "origin").push.unwrap(), [
             "ssh://mirror-one.example/project", "ssh://mirror-two.example/project",
         ]);
+    }
+
+    #[test]
+    fn legacy_checkout_records_do_not_block_other_history() {
+        let mut records: Vec<UndoRec> = serde_json::from_str(r#"[
+            {"CreateBranch":{"name":"safe","sha":"a"}},
+            {"Checkout":{"from":"a","to":"b"}},
+            {"CreateBranch":{"name":"unsafe","sha":"b","from":"a"}}
+        ]"#).unwrap();
+        records.retain(UndoRec::replayable);
+        assert_eq!(records.len(), 1);
+        assert!(matches!(&records[0], UndoRec::CreateBranch { name, .. } if name == "safe"));
     }
 
     #[test]
