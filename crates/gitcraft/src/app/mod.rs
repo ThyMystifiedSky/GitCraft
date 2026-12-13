@@ -221,7 +221,7 @@ pub struct App {
     shot_at: u64,
     shot_since: Instant,
     shot_wait: u64,
-    screenshot_sent: bool,
+    pub(crate) screenshot_sent: bool,
     frames: u64,
     movable: Option<bool>,
     /// Where the tabs bar ends, so Preferences start below it.
@@ -1156,7 +1156,7 @@ impl eframe::App for App {
 
 impl App {
     /// Picture-taking runs: open a view of the first repository tab.
-    fn show_for_picture(&mut self, view: &str) {
+    pub(crate) fn show_for_picture(&mut self, view: &str) {
         // The palette needs no repository: it shows over the Start tab too.
         if view == "palette" {
             self.open_palette(keys::Picker::Root);
