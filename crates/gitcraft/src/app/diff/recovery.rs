@@ -23,6 +23,7 @@ enum Command {
 enum Event {
     Ready(Option<Snapshot>),
     Saved,
+    WriteFailed,
     Error,
 }
 
@@ -34,9 +35,23 @@ pub struct Recovery {
     writing: bool,
     failed: bool,
     cleanup_failed: bool,
+    clearing: Option<mpsc::Receiver<bool>>,
+    retry_write: bool,
     disabled: bool,
     saved: Option<(u64, String)>,
     due: Option<Instant>,
+}
+
+// Atomic replacement writes a temporary sibling. Only inspect this snapshot's
+// private directory, under its lock, so another worker's staging file stays intact.
+fn cleanup_staging(dir: &Path) -> io::Result<()> {
+    for item in fs::read_dir(dir)? {
+        let item = item?;
+        if item.file_name().to_string_lossy().starts_with(".tmp") && item.file_type()?.is_file() {
+            fs::remove_file(item.path())?;
+        }
+    }
+    Ok(())
 }
 
 fn serve(
@@ -51,7 +66,8 @@ fn serve(
     std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
     builder.recursive(true).create(dir)?;
     let id = content_token(Some(format!("{repo}\0{file}").as_bytes()));
-    let path = dir.join(&id);
+    let folder = dir.join(format!("{id}.draft"));
+    let path = folder.join("snapshot");
     let lock = fs::OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -59,6 +75,15 @@ fn serve(
         .write(true)
         .open(dir.join(format!("{id}.lock")))?;
     lock.try_lock().map_err(io::Error::other)?;
+    builder.create(&folder)?;
+    cleanup_staging(&folder)?;
+    let legacy = dir.join(&id);
+    if legacy.try_exists()? {
+        if path.try_exists()? {
+            return Err(io::ErrorKind::AlreadyExists.into());
+        }
+        fs::rename(legacy, &path)?;
+    }
     let pending = match fs::read(&path) {
         Ok(data) => {
             let s: Snapshot = serde_json::from_slice(&data)?;
@@ -80,14 +105,23 @@ fn serve(
                     token,
                     text,
                 };
-                write_replacing(&path, &serde_json::to_vec(&snapshot)?)?;
-                report(Event::Saved);
+                // Keep the lock and ownership of the previous snapshot across a
+                // failed replacement. Retry must not load our own draft as pending.
+                let result = serde_json::to_vec(&snapshot)
+                    .map_err(io::Error::from)
+                    .and_then(|bytes| write_replacing(&path, &bytes));
+                report(if result.is_ok() {
+                    Event::Saved
+                } else {
+                    Event::WriteFailed
+                });
             }
             Command::Clear(reply) => {
-                let removed = match fs::remove_file(&path) {
-                    Ok(()) => true,
-                    Err(e) => e.kind() == io::ErrorKind::NotFound,
-                };
+                let removed = cleanup_staging(&folder).is_ok()
+                    && match fs::remove_file(&path) {
+                        Ok(()) => true,
+                        Err(e) => e.kind() == io::ErrorKind::NotFound,
+                    };
                 let _ = reply.send(removed);
             }
         }
@@ -102,31 +136,82 @@ impl Recovery {
         let Some((tx, _)) = &self.worker else {
             return false;
         };
+        if self.clearing.is_some() {
+            return false;
+        }
         let (reply, ack) = mpsc::channel();
         let ok = tx.send(Command::Clear(reply)).is_ok()
-            && ack.recv_timeout(Duration::from_secs(2)).unwrap_or(false);
+            && match ack.recv_timeout(Duration::from_secs(2)) {
+                Ok(ok) => ok,
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    self.clearing = Some(ack);
+                    false
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => false,
+            };
         self.cleanup_failed = !ok;
         ok
     }
 
-    pub fn clear(&mut self) -> bool {
-        // A draft found on disk belongs to the previous session until explicitly restored.
+    // Retain the worker while checking every tab. If another tab fails, tick
+    // rewrites this draft without taking the lock again or losing its text.
+    pub fn prepare_clear(&mut self) -> bool {
+        self.poll();
+        if self.clearing.is_some() {
+            return false;
+        }
         if self.pending.is_some() || self.loading || self.saved.is_none() {
-            *self = Self::default();
             return true;
         }
         if !self.remove() {
+            return false;
+        }
+        self.saved = None;
+        self.due = Some(Instant::now());
+        true
+    }
+
+    pub fn clear(&mut self) -> bool {
+        if !self.prepare_clear() {
             return false;
         }
         *self = Self::default();
         true
     }
 
+    fn retry(&mut self) {
+        if self.retry_write {
+            self.failed = false;
+            self.due = Some(Instant::now());
+        } else {
+            *self = Self::default();
+        }
+    }
+
     pub fn ready(&self) -> bool {
-        self.disabled || (self.worker.is_some() && !self.loading && self.pending.is_none() && !self.failed)
+        self.disabled
+            || (self.worker.is_some() && !self.loading && self.pending.is_none() && !self.failed)
     }
 
     fn poll(&mut self) {
+        // A timeout does not cancel a queued deletion. Never offer Restore
+        // until the worker has definitively finished that request.
+        if let Some(ack) = &self.clearing {
+            match ack.try_recv() {
+                Ok(true) => {
+                    self.pending = None;
+                    self.saved = None;
+                    self.cleanup_failed = false;
+                    self.clearing = None;
+                    self.due = Some(Instant::now());
+                }
+                Ok(false) | Err(mpsc::TryRecvError::Disconnected) => {
+                    self.cleanup_failed = true;
+                    self.clearing = None;
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+            }
+        }
         let Some((_, events)) = &self.worker else {
             return;
         };
@@ -137,6 +222,11 @@ impl Recovery {
                     self.loading = false;
                 }
                 Event::Saved => self.writing = false,
+                Event::WriteFailed => {
+                    self.writing = false;
+                    self.failed = true;
+                    self.retry_write = true;
+                }
                 Event::Error => {
                     self.loading = false;
                     self.failed = true;
@@ -158,17 +248,20 @@ impl Recovery {
             && !self.loading
             && !self.failed
             && !self.writing
+            && self.clearing.is_none()
             && let (Some(text), Some(token)) = (draft.as_ref(), token.as_ref())
-            && self
-                .saved
-                .as_ref()
-                .is_none_or(|(n, t)| *n != edits || t != token)
+            && (self.retry_write
+                || self
+                    .saved
+                    .as_ref()
+                    .is_none_or(|(n, t)| *n != edits || t != token))
         {
             let due = *self
                 .due
                 .get_or_insert_with(|| Instant::now() + Duration::from_millis(600));
             if Instant::now() >= due {
                 self.due = None;
+                self.retry_write = false;
                 self.writing = tx.send(Command::Save(token.clone(), text.clone())).is_ok();
                 self.saved = Some((edits, token.clone()));
             } else {
@@ -209,13 +302,18 @@ impl Recovery {
             });
         }
         self.poll();
+        if self.clearing.is_some() {
+            ui.label(tr!("diff-recovery-loading"));
+            ui.ctx().request_repaint_after(Duration::from_millis(100));
+            return true;
+        }
         if self.cleanup_failed {
             ui.label(tr!("diff-recovery-cleanup"));
         }
         if self.failed {
             ui.label(tr!("diff-recovery-unavailable"));
             if ui.button(tr!("diff-recovery-retry")).clicked() {
-                *self = Self::default();
+                self.retry();
                 ui.ctx().request_repaint();
                 return true;
             }
@@ -262,6 +360,96 @@ impl Recovery {
 mod tests {
     use super::*;
     #[test]
+    fn a_write_retry_retains_ownership_and_uses_the_same_worker() {
+        let (tx, rx) = mpsc::channel();
+        let (events, replies) = mpsc::channel();
+        let mut recovery = Recovery {
+            worker: Some((tx, replies)),
+            saved: Some((2, "base".into())),
+            writing: true,
+            ..Default::default()
+        };
+        events.send(Event::WriteFailed).unwrap();
+        recovery.poll();
+        recovery.retry();
+        assert!(recovery.ready() && recovery.saved.is_some());
+        recovery.tick(
+            &egui::Context::default(),
+            &Some("base".into()),
+            &Some("new".into()),
+            2,
+        );
+        assert!(matches!(rx.try_recv(), Ok(Command::Save(_, text)) if text == "new"));
+        let t = std::thread::spawn(move || {
+            let Command::Clear(reply) = rx.recv_timeout(Duration::from_secs(5)).unwrap() else {
+                panic!()
+            };
+            reply.send(true).unwrap();
+        });
+        assert!(recovery.clear());
+        t.join().unwrap();
+    }
+
+    #[test]
+    fn a_late_delete_cannot_leave_a_restorable_draft() {
+        let (reply, ack) = mpsc::channel();
+        let mut recovery = Recovery {
+            pending: Some(Snapshot {
+                repo: "r".into(),
+                file: "f".into(),
+                token: "a".into(),
+                text: "text".into(),
+            }),
+            clearing: Some(ack),
+            ..Default::default()
+        };
+        assert!(!recovery.prepare_clear());
+        assert!(recovery.clearing.is_some() && recovery.pending.is_some());
+        reply.send(true).unwrap();
+        recovery.poll();
+        assert!(recovery.clearing.is_none() && recovery.pending.is_none());
+    }
+
+    #[test]
+    fn failed_batch_cleanup_keeps_both_drafts_and_reschedules_the_first_backup() {
+        let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut app =
+            crate::app::App::new(&cc, Default::default(), crate::settings::Store::in_memory());
+        let mut drafts = Vec::new();
+        let mut jobs = Vec::new();
+        for (path, ok) in [("first", true), ("second", false)] {
+            let tab = app.repo_tab_id(path);
+            let d = &mut app.repo_mut(tab).unwrap().diff_ui;
+            d.editing = true;
+            d.draft = Some(path.into());
+            let (tx, rx) = mpsc::channel();
+            d.recovery = Recovery {
+                worker: Some((tx, mpsc::channel().1)),
+                saved: Some((0, "base".into())),
+                ..Default::default()
+            };
+            drafts.push((tab, d.editor, d.edits));
+            jobs.push(std::thread::spawn(move || {
+                let Command::Clear(reply) = rx.recv_timeout(Duration::from_secs(5)).unwrap() else {
+                    panic!()
+                };
+                reply.send(ok).unwrap();
+            }));
+        }
+        app.finish_shutdown(&drafts);
+        for job in jobs {
+            job.join().unwrap();
+        }
+        assert!(!app.discarding);
+        let first = &app.repo(drafts[0].0).unwrap().diff_ui;
+        let second = &app.repo(drafts[1].0).unwrap().diff_ui;
+        assert_eq!(first.draft.as_deref(), Some("first"));
+        assert_eq!(second.draft.as_deref(), Some("second"));
+        assert!(first.recovery.saved.is_none() && first.recovery.due.is_some());
+        assert!(second.recovery.cleanup_failed);
+    }
+
+    #[test]
     fn failed_cleanup_can_be_retried_without_forgetting_the_backup() {
         let (tx, rx) = mpsc::channel();
         let mut r = Recovery {
@@ -287,7 +475,8 @@ mod tests {
     #[test]
     fn shutdown_removes_only_the_authorized_revision_after_success() {
         let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
-        let mut app = crate::app::App::new(&cc, Default::default(), crate::settings::Store::in_memory());
+        let mut app =
+            crate::app::App::new(&cc, Default::default(), crate::settings::Store::in_memory());
         let tab = app.repo_tab_id("shutdown-fixture");
         let (tx, rx) = mpsc::channel();
         let d = &mut app.repo_mut(tab).unwrap().diff_ui;
@@ -303,9 +492,14 @@ mod tests {
         let authorized = app.shutdown_drafts();
         app.discarding = false;
         assert_eq!(authorized.len(), 1);
-        assert!(matches!(rx.try_recv(), Err(mpsc::TryRecvError::Empty)), "a failed install keeps the backup");
+        assert!(
+            matches!(rx.try_recv(), Err(mpsc::TryRecvError::Empty)),
+            "a failed install keeps the backup"
+        );
         let t = std::thread::spawn(move || {
-            let Command::Clear(reply) = rx.recv_timeout(Duration::from_secs(5)).unwrap() else { panic!() };
+            let Command::Clear(reply) = rx.recv_timeout(Duration::from_secs(5)).unwrap() else {
+                panic!()
+            };
             reply.send(true).unwrap();
         });
         app.finish_shutdown(&authorized);
@@ -359,7 +553,13 @@ mod tests {
             .is_none()
         );
         assert!(run("two", vec![]).is_none());
+        let folder = dir
+            .path()
+            .join(format!("{}.draft", content_token(Some(b"one\0a"))));
+        let orphan = folder.join(".tmp-abandoned");
+        fs::write(&orphan, "unfinished draft").unwrap();
         let recovered = run("one", vec![Command::Clear(mpsc::channel().0)]).unwrap();
+        assert!(!orphan.exists());
         assert_eq!(recovered.text, "new");
         assert_eq!(recovered.token, "base");
         assert!(run("one", vec![]).is_none());

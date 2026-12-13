@@ -179,15 +179,16 @@ impl App {
         let waiting: Vec<(u64, Editor)> = pending.iter().map(|(id, e, _)| (*id, *e)).collect();
         let mut dialog = Dialog::new(title, Body::Text(text))
             .choice(tr!("app-discard"), Kind::Danger, move |app, _| {
-                for (id, editor, _) in &pending {
-                    let Some(r) = app.repo_mut(*id) else { continue };
-                    if clear && *editor == Editor::File && !r.diff_ui.recovery.clear() {
-                        app.toast(false, tr!("diff-recovery-cleanup"));
+                if clear {
+                    let drafts = pending.iter().filter(|(_, editor, _)| *editor == Editor::File).map(|(id, _, _)| *id);
+                    if !app.prepare_discard(drafts) {
                         return;
                     }
-                    if clear {
+                    for (id, editor, _) in &pending {
+                        let Some(r) = app.repo_mut(*id) else { continue };
                         match editor {
                             Editor::File => {
+                                r.diff_ui.recovery = Default::default();
                                 r.diff_ui.draft = None;
                                 r.diff_ui.editing = false;
                             }
@@ -195,8 +196,7 @@ impl App {
                         }
                         r.guard = None;
                     }
-                }
-                if !clear {
+                } else {
                     app.discarding = true;
                 }
                 if let Some(f) = discard_then.borrow_mut().take() {
@@ -271,14 +271,30 @@ impl App {
             .map(|(&tab, repo)| (tab, repo.diff_ui.editor, repo.diff_ui.edits)).collect()
     }
 
-    pub(crate) fn finish_shutdown(&mut self, drafts: &[(u64, u64, u64)]) {
-        for &(tab, editor, edits) in drafts {
-            let Some(repo) = self.repo_mut(tab) else { continue };
-            let d = &mut repo.diff_ui;
-            if d.editor == editor && d.edits == edits && file_dirty(d) && !d.recovery.clear() {
-                self.discarding = false;
+    fn prepare_discard(&mut self, tabs: impl IntoIterator<Item = u64>) -> bool {
+        for tab in tabs {
+            if let Some(repo) = self.repo_mut(tab)
+                && !repo.diff_ui.recovery.prepare_clear()
+            {
                 self.toast(false, tr!("diff-recovery-cleanup"));
-                return;
+                return false;
+            }
+        }
+        true
+    }
+
+    pub(crate) fn finish_shutdown(&mut self, drafts: &[(u64, u64, u64)]) {
+        let tabs: Vec<_> = drafts.iter().filter_map(|&(tab, editor, edits)| {
+            let d = &self.repo(tab)?.diff_ui;
+            (d.editor == editor && d.edits == edits && file_dirty(d)).then_some(tab)
+        }).collect();
+        if !self.prepare_discard(tabs.iter().copied()) {
+            self.discarding = false;
+            return;
+        }
+        for tab in tabs {
+            if let Some(repo) = self.repo_mut(tab) {
+                repo.diff_ui.recovery = Default::default();
             }
         }
         self.discarding = true;
