@@ -1381,7 +1381,8 @@ fn hunk_menu(tab: u64, target: &DiffTarget, actions: bool, expected: &Arc<[DiffL
         }
     }
     entries.push(Entry::Separator);
-    if let Some(lines) = chosen {
+    if let Some(mut lines) = chosen {
+        lines.sort_unstable();
         let text = lines.iter().filter_map(|&line| hunk.lines.get(line)).map(|line| line.text.as_str()).collect::<Vec<_>>().join("\n");
         entries.push(item(tr!("diff-copy-lines", count = count), move |app: &mut App| app.ctx.copy_text(text)));
     }
