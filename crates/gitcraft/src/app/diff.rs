@@ -22,7 +22,7 @@ mod clipboard;
 mod cursor_history;
 mod editing;
 mod editor_view;
-mod find;
+pub(super) mod find;
 mod folding;
 mod minimap;
 mod preview_selection;

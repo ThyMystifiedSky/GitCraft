@@ -40,6 +40,7 @@ pub fn conflict_dirty(c: &ConflictUi) -> bool {
 
 pub fn discard_conflict(c: &mut ConflictUi) {
     c.base = None;
+    c.history = Default::default();
     c.picks.clear();
     c.manual = None;
 }
