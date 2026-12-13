@@ -33,6 +33,12 @@ pub struct EditorPrefs {
     pub syntax: bool,
     pub numbers: bool,
     pub minimap: bool,
+    /// The first lines of the blocks around the top of the editor stay in view.
+    pub sticky: bool,
+    /// Lines at each indentation level.
+    pub guides: bool,
+    /// Which spaces and tabs get a mark.
+    pub whitespace: super::display_aids::Whitespace,
 }
 
 impl EditorPrefs {
@@ -73,6 +79,9 @@ impl App {
             syntax: self.settings.flag("editorSyntax", true),
             numbers: self.settings.flag("editorLineNumbers", true),
             minimap: self.settings.flag("editorMinimap", true),
+            sticky: self.settings.flag("editorStickyScroll", true),
+            guides: self.settings.flag("editorIndentGuides", true),
+            whitespace: super::display_aids::Whitespace::from_setting(&self.settings.string("editorWhitespace", "none")),
         }
     }
 }
@@ -172,7 +181,9 @@ fn show_file_editor(
             d.find.hit(),
             reveal,
             FileLines {
+                blame: d.inline_blame.lines(revision.0, d.draft.is_some()),
                 jump: file.jump,
+                git: Some(&mut d.git_gutter),
                 added: file.changed,
                 scroll: file.scroll,
                 jump_column: d.go_to.take_cursor().map(|(_, column)| column),
@@ -381,8 +392,10 @@ pub(super) fn edit_comparison(
         search_original && reveal,
         FileLines {
             removed,
+            blame: None,
             added: &[],
             report: reports.map(|pair| &pair[0]),
+            git: None,
             aligned: aligned.then_some(rows.as_slice()),
             jump: old_jump,
             jump_column: None,
@@ -400,7 +413,9 @@ pub(super) fn edit_comparison(
             (file.generation, d.draft.as_ref().map(|_| d.edits)),
             d.find.hit().filter(|_| !search_original), !search_original && reveal,
             FileLines {
+                git: Some(&mut d.git_gutter),
                 added, jump: file.jump, scroll: new_pending,
+                blame: d.inline_blame.lines(file.generation, d.draft.is_some()),
                 report: reports.filter(|_| d.draft.is_none()).map(|pair| &pair[1]),
                 row_height: Some(editor_line_height(&file.prefs.font)),
                 ..Default::default()
@@ -781,6 +796,7 @@ fn editor(
         spacers,
         ..
     } = view;
+    let sticky_jump = d.sticky_jump.take();
     let c = p();
     let had_draft = d.draft.is_some();
     let mut text = d.draft.take().map_or(Cow::Borrowed(base), Cow::Owned);
@@ -851,6 +867,10 @@ fn editor(
             d.folds.reveal(hit.line);
         } else if let Some(line) = jump {
             d.folds.reveal(line);
+        }
+        if let Some(line) = sticky_jump {
+            d.folds.reveal(line);
+            d.cursors.clear();
         }
         let projection = presentation(
             &mut d.editor_cache.presentation,
@@ -1040,6 +1060,16 @@ fn editor(
                     .map(|row| egui::text::CCursor::new(row.start))
             })
         });
+    // A sticky line clicked: the caret goes to the start of its line, which scrolls to the top.
+    let sticky_cursor = sticky_jump.and_then(|line| {
+        let lines = &projection.positions.lines;
+        let at = lines.partition_point(|row| row.original < line);
+        lines[at..]
+            .iter()
+            .take_while(|row| row.original == line)
+            .find(|row| row.removed.is_none())
+            .map(|row| egui::text::CCursor::new(row.start))
+    });
     let mutations = Cell::new(0);
     let compose_emoji = crate::app::fonts::use_emoji_font(ui.ctx());
     let mut layouter = |ui: &Ui, buf: &dyn egui::TextBuffer, width: f32| {
@@ -1118,7 +1148,8 @@ fn editor(
     let output = ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| area.show(ui, |ui| {
         let origin = ui.cursor().top();
         ui.horizontal_top(|ui| {
-            let gutter_width = if prefs.numbers {
+            let git_width = d.git_gutter.width();
+            let gutter_width = git_width + if prefs.numbers {
                 GUTTER
             } else if d.folds.any() {
                 18.0
@@ -1143,6 +1174,20 @@ fn editor(
                 unmodified = text.as_ref();
                 &mut unmodified
             };
+            if let Some(cursor) = sticky_cursor {
+                set_editor_selection(ui, active_id, egui::text::CCursorRange::one(cursor), true);
+            }
+            // TextEdit recolors glyphs and inserts a linear selection into its galley
+            // before returning. Keep the original syntax colors for a rectangular drag.
+            let rectangle = !folded && d.cursors.dragging_rectangle(ui);
+            let mut plain = None;
+            let mut layout = |ui: &Ui, buf: &dyn egui::TextBuffer, width: f32| {
+                let galley = layouter(ui, buf, width);
+                if rectangle {
+                    plain = Some(galley.clone());
+                }
+                galley
+            };
             let edit = egui::TextEdit::multiline(buffer)
                 .id(active_id)
                 .code_editor()
@@ -1150,8 +1195,19 @@ fn editor(
                 .frame(egui::Frame::NONE)
                 .desired_width(f32::INFINITY)
                 .desired_rows(lines)
-                .layouter(&mut layouter);
+                .layouter(&mut layout);
+            let opacity = ui.opacity();
+            if rectangle {
+                ui.set_opacity(0.0);
+            }
             let mut out = edit.show(ui);
+            if rectangle {
+                ui.set_opacity(opacity);
+                if let Some(galley) = plain {
+                    ui.painter().with_clip_rect(out.text_clip_rect).galley(out.galley_pos, galley.clone(), c.fg);
+                    out.galley = galley;
+                }
+            }
             if track_scroll {
                 inset = (out.galley_pos.y - origin).max(0.0);
                 if wrap || folded {
@@ -1172,7 +1228,13 @@ fn editor(
                     );
                 }
             }
-            if let Some(cursor) = find_cursor {
+            if let Some(cursor) = sticky_cursor {
+                let position = out
+                    .galley
+                    .pos_from_cursor(cursor)
+                    .translate(out.galley_pos.to_vec2());
+                ui.scroll_to_rect(position, Some(egui::Align::Min));
+            } else if let Some(cursor) = find_cursor {
                 let position = out
                     .galley
                     .pos_from_cursor(cursor)
@@ -1217,7 +1279,7 @@ fn editor(
             d.cursors.paint(
                 ui,
                 &out,
-                ACCENT,
+                rectangle,
                 folded.then_some(projection.positions.as_ref()),
                 visible_rows.clone(),
                 visible_chars.clone(),
@@ -1236,6 +1298,20 @@ fn editor(
                     &projection.positions,
                     cursor,
                     &mut d.editor_cache.brackets,
+                );
+            }
+            if prefs.guides || prefs.whitespace != super::display_aids::Whitespace::None {
+                super::display_aids::paint(
+                    &ui.painter().with_clip_rect(out.text_clip_rect),
+                    &out.galley,
+                    out.galley_pos,
+                    visible_rows.clone(),
+                    &super::display_aids::Aids {
+                        guides: prefs.guides,
+                        whitespace: prefs.whitespace,
+                        tab: prefs.tab,
+                        color: c.line,
+                    },
                 );
             }
             let mut toggle = None;
@@ -1288,6 +1364,13 @@ fn editor(
                     Rect::from_min_max(pos2(0.0, row.min_y()), pos2(0.0, row.max_y()))
                 }
                 .translate(out.galley_pos.to_vec2());
+                if line.removed.is_none() && !changed && mutations.get() == 0
+                    && let Some(label) = d.inline_blame.lines(revision.0, had_draft).and_then(|rows| rows.get(line.original))
+                {
+                    let row = out.galley.layout_from_cursor(egui::text::CCursor::new(line.start)).row;
+                    let right = out.galley_pos.x + out.galley.rows[row].rect().right();
+                    super::inline_blame::paint(ui, &painter, label, right, rect.center().y);
+                }
                 if prefs.numbers && (!spacers || line.removed.is_none()) {
                     let number = line.removed.unwrap_or(line.original) + 1;
                     let ink = if line.removed.is_some() {
@@ -1303,9 +1386,12 @@ fn editor(
                         ink,
                     );
                 }
+                if git_width > 0.0 && line.removed.is_none() && !changed && mutations.get() == 0 {
+                    d.git_gutter.paint(ui, active_id, line.original, pos2(gutter.left(), rect.top()), rect.height());
+                }
                 if line.removed.is_none() && d.folds.foldable(line.original) {
                     let area = Rect::from_center_size(
-                        pos2(gutter.left() + 8.0, rect.center().y),
+                        pos2(gutter.left() + git_width + 8.0, rect.center().y),
                         vec2(16.0, rect.height()),
                     );
                     let button = ui.interact(
@@ -1336,6 +1422,36 @@ fn editor(
                     if button.clicked() {
                         toggle = Some(line.original);
                     }
+                }
+            }
+            if prefs.sticky && d.folds.any() {
+                let row_starts = (wrap || out.galley.rows.len() != lines)
+                    .then(|| d.editor_cache.wrapped_rows.as_ref().map(|(_, starts)| starts.as_slice()))
+                    .flatten();
+                let view = super::sticky::View {
+                    galley: &out.galley,
+                    galley_pos: out.galley_pos,
+                    clip,
+                    gutter,
+                    lines: &projection.positions.lines,
+                    row_starts,
+                    font: &font,
+                    numbers: prefs.numbers,
+                    id: active_id,
+                };
+                let (clicked, band) = super::sticky::show(ui, &mut d.folds, view);
+                if band > 0.0 && (reveal_caret || out.cursor_range != cursor_before || sticky_cursor.is_some())
+                    && let Some(cursor) = out.cursor_range
+                {
+                    let mut position = out.galley.pos_from_cursor(cursor.primary).translate(out.galley_pos.to_vec2());
+                    if position.top() < clip.top() + band {
+                        position.min.y -= band;
+                        ui.scroll_to_rect(position, None);
+                    }
+                }
+                if let Some(line) = clicked {
+                    d.sticky_jump = Some(line);
+                    ui.ctx().request_repaint();
                 }
             }
             observed_cursor = out.state.cursor.char_range();
@@ -1709,7 +1825,9 @@ mod editor_tests {
             hard_tabs: false,
             syntax: false,
             numbers: true,
-            minimap: false,
+            sticky: false, minimap: false,
+            guides: false,
+            whitespace: Default::default(),
         };
         let send = |draft: &mut DiffUi, events| {
             let mut output = ctx.run_ui(
@@ -1812,7 +1930,9 @@ mod editor_tests {
             hard_tabs: false,
             syntax: false,
             numbers: true,
-            minimap: false,
+            sticky: false, minimap: false,
+            guides: false,
+            whitespace: Default::default(),
         };
         let run = |draft: &mut DiffUi, jump, events| {
             let mut gutter_id = egui::Id::NULL;
@@ -1918,7 +2038,9 @@ mod editor_tests {
             hard_tabs: false,
             syntax: false,
             numbers: true,
-            minimap: false,
+            sticky: false, minimap: false,
+            guides: false,
+            whitespace: Default::default(),
         };
         ctx.data_mut(|data| data.insert_temp(id.with("split_size"), 0.29f32));
         let ready = std::cell::Cell::new(true);
@@ -2081,7 +2203,9 @@ mod editor_tests {
             hard_tabs: false,
             syntax: false,
             numbers: true,
-            minimap: false,
+            sticky: false, minimap: false,
+            guides: false,
+            whitespace: Default::default(),
         };
         let send = |draft: &mut DiffUi, events| {
             let mut output = ctx.run_ui(
@@ -2211,7 +2335,7 @@ mod editor_tests {
             crlf: false, hard_tabs: false,
             syntax: false,
             numbers: true,
-            minimap: false,
+            guides: false, whitespace: Default::default(), sticky: false, minimap: false,
         };
         let send = |draft: &mut DiffUi, events| {
             let mut output = ctx.run_ui(
@@ -2326,7 +2450,7 @@ mod editor_tests {
                 hard_tabs: false,
                 syntax: false,
                 numbers: true,
-                minimap: false,
+                guides: false, whitespace: Default::default(), sticky: false, minimap: false,
             };
             let send = |draft: &mut DiffUi, events| {
                 let mut output = ctx.run_ui(RawInput { events, ..Default::default() }, |ui| {
@@ -2438,7 +2562,9 @@ mod editor_tests {
             hard_tabs: false,
             syntax: false,
             numbers: true,
-            minimap: false,
+            sticky: false, minimap: false,
+            guides: false,
+            whitespace: Default::default(),
         };
         let run = |draft: &mut DiffUi| {
             let mut output = ctx.run_ui(
@@ -2514,7 +2640,9 @@ mod editor_tests {
             hard_tabs: false,
             syntax: false,
             numbers: true,
-            minimap: false,
+            sticky: false, minimap: false,
+            guides: false,
+            whitespace: Default::default(),
         };
         let run = |draft: &mut DiffUi, events| {
             let mut result = ctx.run_ui(
@@ -2586,7 +2714,9 @@ mod editor_tests {
             hard_tabs: false,
             syntax: false,
             numbers: true,
-            minimap: false,
+            sticky: false, minimap: false,
+            guides: false,
+            whitespace: Default::default(),
         };
         let mut state = DiffUi::default();
         let mut selection = egui::Id::NULL;
@@ -2670,7 +2800,9 @@ mod editor_tests {
             hard_tabs: false,
             syntax: true,
             numbers: true,
-            minimap: false,
+            sticky: false, minimap: false,
+            guides: false,
+            whitespace: Default::default(),
         };
         let removed = [super::folding::RemovedLine {
             before: Some(0),
@@ -2739,6 +2871,9 @@ fn headless_minimap_shows_beside_the_editor_and_drags_the_text() {
             syntax: true,
             numbers: true,
             minimap,
+            sticky: false,
+            guides: false,
+            whitespace: Default::default(),
         };
         let mut output = ctx.run_ui(
             RawInput {
@@ -2821,7 +2956,9 @@ fn headless_split_view_has_no_minimap_even_when_its_rows_are_aligned() {
         hard_tabs: false,
         syntax: false,
         numbers: true,
-        minimap: true,
+        sticky: false, minimap: true,
+        guides: false,
+        whitespace: Default::default(),
     };
     let map_id = editor_id(draft.editor).with("minimap");
     for _ in 0..3 {
@@ -2867,6 +3004,55 @@ fn headless_split_view_has_no_minimap_even_when_its_rows_are_aligned() {
 
 #[cfg(test)]
 #[test]
+fn headless_rectangle_paints_each_range_without_a_linear_highlight() {
+    use egui::{Event, Modifiers, PointerButton, RawInput};
+    let ctx = egui::Context::default();
+    let mut draft = DiffUi::default();
+    let id = editor_id(draft.editor);
+    let prefs = EditorPrefs {
+        font: egui::FontId::monospace(12.0), tab: 4, crlf: false, syntax: true, numbers: true,
+        hard_tabs: false, guides: false, whitespace: Default::default(), sticky: false, minimap: false,
+    };
+    let linear = egui::Color32::from_rgb(17, 222, 137);
+    let mut run = |events: Vec<Event>| {
+        let mut output = ctx.run_ui(RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(900.0, 600.0))),
+            events: std::iter::once(Event::ModifiersChanged(Modifiers::ALT)).chain(events).collect(),
+            ..Default::default()
+        }, |ui| {
+            ui.visuals_mut().selection.bg_fill = linear;
+            file_editor(ui, &mut draft, FileEditor {
+                file: "notes.txt", base: "abcdefgh\nabcdefgh\nabcdefgh\n", generation: 1, wrap: false,
+                dark: true, prefs: &prefs, editable: false, changed: &[], removed: &[], old_runs: &[],
+                jump: None, scroll: None, spacers: false,
+            });
+        });
+        output.textures_delta.clear();
+        output.shapes
+    };
+    run(vec![]);
+    let start = ctx.read_response(id).unwrap().rect.min + vec2(9.0, 6.0);
+    let end = start + vec2(21.0, editor_line_height(&prefs.font) * 2.0);
+    run(vec![Event::PointerMoved(start), Event::PointerButton {
+        pos: start, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::ALT,
+    }]);
+    let mut ranges = 0;
+    for clipped in run(vec![Event::PointerMoved(end)]) {
+        match clipped.shape {
+            egui::Shape::Rect(rect) if rect.fill == ACCENT.gamma_multiply(0.26) => ranges += 1,
+            egui::Shape::Text(text) => {
+                for row in &text.galley.rows {
+                    assert!(!row.visuals.mesh.vertices.iter().any(|v| v.color == linear));
+                }
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(ranges, 3);
+}
+
+#[cfg(test)]
+#[test]
 fn headless_ctrl_click_on_a_web_address_follows_it() {
     use egui::{Event, Modifiers, PointerButton, RawInput};
     let ctx = egui::Context::default();
@@ -2879,7 +3065,7 @@ fn headless_ctrl_click_on_a_web_address_follows_it() {
         crlf: false,
         syntax: true,
         numbers: true,
-        hard_tabs: false, minimap: false,
+        hard_tabs: false, guides: false, whitespace: Default::default(), sticky: false, minimap: false,
     };
     let run = |draft: &mut DiffUi, modifiers: Modifiers, events: Vec<Event>| {
         let mut output = ctx.run_ui(
@@ -2934,4 +3120,78 @@ fn headless_ctrl_click_on_a_web_address_follows_it() {
     assert_eq!(draft.follow_link, None, "no link on the plain line");
     run(&mut draft, ctrl, click(on_link, ctrl));
     assert_eq!(draft.follow_link.as_deref(), Some("https://example.com/docs"));
+}
+
+#[cfg(test)]
+#[test]
+fn headless_sticky_lines_name_the_blocks_above_and_go_to_them() {
+    use egui::{Event, Modifiers, PointerButton, RawInput};
+    let ctx = egui::Context::default();
+    let body: String = (0..200).map(|i| format!("        work({i});\n")).collect();
+    let text = format!("mod outer {{\n    fn inner() {{\n{body}    }}\n}}\n");
+    let mut draft = DiffUi::default();
+    let id = editor_id(draft.editor);
+    let font = egui::FontId::monospace(12.0);
+    let height = editor_line_height(&font);
+    let run = |draft: &mut DiffUi, sticky: bool, scroll: Option<f32>, events: Vec<Event>| {
+        let prefs = EditorPrefs { font: font.clone(), tab: 4, crlf: false, syntax: false, numbers: true, hard_tabs: false, guides: false, whitespace: Default::default(), minimap: false, sticky };
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(900.0, 600.0))),
+                events,
+                ..Default::default()
+            },
+            |ui| {
+                file_editor(
+                    ui,
+                    draft,
+                    FileEditor {
+                        file: "lib.rs",
+                        base: &text,
+                        generation: 1,
+                        wrap: false,
+                        dark: true,
+                        prefs: &prefs,
+                        editable: true,
+                        changed: &[],
+                        removed: &[],
+                        old_runs: &[],
+                        jump: None,
+                        scroll,
+                        spacers: false,
+                    },
+                );
+            },
+        );
+        output.textures_delta.clear();
+    };
+    let sticky = |row: usize| ctx.read_response(id.with(("sticky", row)));
+    run(&mut draft, true, None, vec![]);
+    assert!(sticky(0).is_none(), "nothing is sticky at the top of the file");
+    run(&mut draft, true, Some(height * 100.0), vec![]);
+    run(&mut draft, true, None, vec![]);
+    let (outer, inner) = (sticky(0).expect("the outer block"), sticky(1).expect("the inner block"));
+    assert!(sticky(2).is_none());
+    assert_eq!(inner.rect.top(), outer.rect.bottom());
+    let scrolled = ctx.read_response(id).unwrap().rect.top();
+    // Click the inner block's line: the editor goes to it.
+    let at = inner.rect.center();
+    let press = |pressed| Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    run(&mut draft, true, None, vec![Event::PointerMoved(at), press(true)]);
+    run(&mut draft, true, None, vec![press(false)]);
+    assert_eq!(draft.sticky_jump, Some(1));
+    // The scroll is animated.
+    for _ in 0..90 {
+        run(&mut draft, true, None, vec![]);
+    }
+    assert_eq!(draft.sticky_jump, None);
+    let state = egui::TextEdit::load_state(&ctx, id).unwrap();
+    let caret = state.cursor.char_range().unwrap().primary.index;
+    assert_eq!(caret, egui::text::CCursor::new("mod outer {\n".chars().count()).index, "the caret is on line 2");
+    let top = ctx.read_response(id).unwrap().rect.top();
+    assert!(top > scrolled + height * 90.0, "scrolled back up to the block: {scrolled} -> {top}");
+    // Turned off, nothing stays at the top.
+    run(&mut draft, false, Some(height * 100.0), vec![]);
+    run(&mut draft, false, None, vec![]);
+    assert!(sticky(0).is_none());
 }

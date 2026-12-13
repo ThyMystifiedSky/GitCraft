@@ -3,11 +3,73 @@ use gitcraft_core::files::{content_token, repo_file};
 use std::{
     fs, io,
     path::Path,
-    sync::mpsc,
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        mpsc,
+    },
     time::{Duration, Instant, SystemTime},
 };
 
 type Stamp = Option<(SystemTime, u64)>;
+
+// A network drive can block a filesystem call indefinitely. A permit is held by
+// the worker itself, even when its editor has gone away. Never queue more work.
+static ACTIVE: AtomicUsize = AtomicUsize::new(0);
+struct Permit<'a>(&'a AtomicUsize);
+impl<'a> Permit<'a> {
+    fn acquire(count: &'a AtomicUsize) -> Option<Self> {
+        count
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
+                (n < 2).then_some(n + 1)
+            })
+            .ok()
+            .map(|_| Self(count))
+    }
+}
+impl Drop for Permit<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+fn inspect_repo(
+    repo: &Path,
+    file: &str,
+    token: &str,
+    previous: Option<(Stamp, bool)>,
+) -> io::Result<(Stamp, bool)> {
+    let root = repo.canonicalize()?;
+    let path = repo_file(&root, file).map_err(io::Error::other)?;
+    let mut component = root.clone();
+    for part in path
+        .strip_prefix(&root)
+        .map_err(io::Error::other)?
+        .components()
+    {
+        component.push(part);
+        match fs::symlink_metadata(&component) {
+            Ok(meta) => {
+                #[cfg(windows)]
+                let redirected =
+                    std::os::windows::fs::MetadataExt::file_attributes(&meta) & 0x400 != 0;
+                #[cfg(not(windows))]
+                let redirected = meta.is_symlink();
+                if redirected {
+                    return Err(io::ErrorKind::PermissionDenied.into());
+                }
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                return Ok((None, content_token(None) != token));
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    let target = path.canonicalize()?;
+    if !target.starts_with(&root) {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    inspect(&target, token, previous)
+}
 
 #[derive(Default)]
 pub struct Watch {
@@ -15,6 +77,7 @@ pub struct Watch {
     checked: Option<(Stamp, bool)>,
     pending: Option<mpsc::Receiver<(Stamp, bool)>>,
     next: Option<Instant>,
+    started: Option<Instant>,
 }
 
 fn inspect(path: &Path, token: &str, previous: Option<(Stamp, bool)>) -> io::Result<(Stamp, bool)> {
@@ -64,19 +127,36 @@ impl Watch {
         }
         let now = Instant::now();
         if self.pending.is_none() && self.next.is_none_or(|due| now >= due) {
-            let Ok(path) = repo_file(Path::new(repo), file) else {
+            let Some(permit) = Permit::acquire(&ACTIVE) else {
+                ctx.request_repaint_after(Duration::from_secs(3));
                 return true;
             };
+            let (repo, file) = (repo.to_owned(), file.to_owned());
+            self.started = Some(now);
             let (tx, rx) = mpsc::channel();
             let (ctx, previous, token) = (ctx.clone(), self.checked, self.token.clone());
             self.next = Some(now + Duration::from_secs(3));
             self.pending = Some(rx);
             std::thread::spawn(move || {
-                let result = inspect(&path, &token, previous).unwrap_or((None, true));
+                let _permit = permit;
+                let result =
+                    inspect_repo(Path::new(&repo), &file, &token, previous).unwrap_or((None, true));
                 if tx.send(result).is_ok() {
                     ctx.request_repaint();
                 }
             });
+        }
+        if self.pending.is_some()
+            && let Some(started) = self.started
+        {
+            let timeout = started + Duration::from_secs(10);
+            if now >= timeout {
+                self.pending = None;
+                self.checked = Some((None, true));
+                self.next = Some(now + Duration::from_secs(3));
+            } else {
+                ctx.request_repaint_after(timeout.duration_since(now));
+            }
         }
         if self.pending.is_none()
             && let Some(next) = self.next
@@ -103,4 +183,29 @@ fn detects_replacement_deletion_and_restoration_without_writing() {
     assert!(missing.1);
     fs::write(&file, b"base").unwrap();
     assert!(!inspect(&file, &token, Some(missing)).unwrap().1);
+}
+
+#[test]
+fn watch_limits_outstanding_checks_across_editor_lifetimes() {
+    let count = AtomicUsize::new(0);
+    let first = Permit::acquire(&count).unwrap();
+    let _second = Permit::acquire(&count).unwrap();
+    assert!(Permit::acquire(&count).is_none());
+    drop(first);
+    assert!(Permit::acquire(&count).is_some());
+}
+
+#[test]
+fn watch_rejects_redirection_before_reading_the_file() {
+    let root = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    fs::write(outside.path().join("file"), "external").unwrap();
+    assert!(inspect_repo(root.path(), "../file", "", None).is_err());
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(outside.path(), root.path().join("link")).unwrap();
+    #[cfg(windows)]
+    if std::os::windows::fs::symlink_dir(outside.path(), root.path().join("link")).is_err() {
+        return; // Windows can require the symbolic link privilege.
+    }
+    assert!(inspect_repo(root.path(), "link/file", "", None).is_err());
 }
