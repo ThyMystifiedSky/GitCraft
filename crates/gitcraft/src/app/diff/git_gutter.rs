@@ -340,6 +340,74 @@ mod tests {
     }
 
     #[test]
+    fn headless_gutter_menu_picks_the_hunk_for_the_clicked_lane() {
+        use egui::{Event, Modifiers, PointerButton, RawInput, pos2};
+        for (lane, label, op) in [
+            (0, tr!("diff-unstage-hunk"), PatchOp::Unstage),
+            (1, tr!("diff-stage-hunk"), PatchOp::Stage),
+            (1, tr!("diff-discard-hunk"), PatchOp::Discard),
+        ] {
+            let ctx = egui::Context::default();
+            let mut gutter = GitGutter::default();
+            gutter.rows[0].insert(7, vec![2]);
+            gutter.rows[1].insert(7, vec![4]);
+            let render = |gutter: &mut GitGutter, events| {
+                let mut output = ctx.run_ui(
+                    RawInput {
+                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(500.0, 400.0))),
+                        events,
+                        ..Default::default()
+                    },
+                    |ui| {
+                        gutter.paint(ui, Id::NULL.with("git"), 7, pos2(20.0, 20.0), 20.0);
+                    },
+                );
+                output.textures_delta.clear();
+                output
+                    .shapes
+                    .into_iter()
+                    .find_map(|shape| match shape.shape {
+                        egui::Shape::Text(text) if text.galley.text() == &*label => {
+                            Some(text.visual_bounding_rect().center())
+                        }
+                        _ => None,
+                    })
+            };
+            let click = |pos, button| {
+                vec![
+                    Event::PointerMoved(pos),
+                    Event::PointerButton {
+                        pos,
+                        button,
+                        pressed: true,
+                        modifiers: Modifiers::NONE,
+                    },
+                    Event::PointerButton {
+                        pos,
+                        button,
+                        pressed: false,
+                        modifiers: Modifiers::NONE,
+                    },
+                ]
+            };
+            render(&mut gutter, vec![]);
+            render(
+                &mut gutter,
+                click(
+                    pos2(25.0 + lane as f32 * 10.0, 30.0),
+                    PointerButton::Secondary,
+                ),
+            );
+            let item = render(&mut gutter, vec![]).expect("action on the clicked marker");
+            render(&mut gutter, click(item, PointerButton::Primary));
+            assert_eq!(
+                gutter.action,
+                Some((HunkAction::Patch(op), if lane == 0 { 2 } else { 4 }))
+            );
+        }
+    }
+
+    #[test]
     fn deleted_tail_anchors_to_existing_row_and_preserves_hunk_number() {
         let diff = edits(&parse_diff(
             "@@ -1 +1 @@\n-one\n+1\n@@ -8,2 +8 @@\n 8\n-9\n\\ No newline at end of file",
