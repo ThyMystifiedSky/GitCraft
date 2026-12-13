@@ -91,6 +91,8 @@ diff-split-view = 分欄檢視
 diff-diff-display-settings = 差異顯示設定
 diff-display = 顯示
 diff-word-wrap = 自動換行
+diff-collapse-unchanged-lines = 摺疊未變更的行
+diff-show-hidden-unchanged-lines = 顯示 { $count } 行未變更的內容
 diff-diff-options = 差異選項
 diff-whitespace = 空白
 diff-show-all-whitespace-changes = 顯示所有空白變更
@@ -162,6 +164,8 @@ diff-fold-line =
         [unfold] 展開第 { $line } 行
        *[fold] 摺疊第 { $line } 行
     }
+# What a screen reader says for a sticky line at the top of the file editor. $line is its line number.
+diff-go-to-sticky-line = 移至第 { $line } 行
 diff-fold-all = 全部摺疊
 diff-unfold-all = 全部展開
 diff-overlay = 疊加
