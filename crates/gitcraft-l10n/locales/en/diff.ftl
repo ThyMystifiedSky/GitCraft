@@ -246,3 +246,7 @@ diff-more-unicode-characters-in-this-file = More Unicode characters in this file
 diff-invisible-unicode-character-u = Invisible Unicode character U+{ $code }
 diff-unicode-character-u-resembles = Unicode character U+{ $code } resembles { $other }
 diff-unicode-character-u-resembles-u = Unicode character U+{ $code } resembles U+{ $other }
+
+diff-external-update = The file changed outside GitCraft or could not be verified. Check the disk version before saving.
+diff-copy-unsaved = Copy Unsaved Text
+diff-reload-working = Reload from Disk
