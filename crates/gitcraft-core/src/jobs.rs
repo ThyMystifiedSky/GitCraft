@@ -100,6 +100,29 @@ impl ProgressOutput {
 /// status, background reads and the other core users do not install an askpass.
 pub const ASKPASS_LANGUAGE: &str = "GITCRAFT_ASKPASS_LANGUAGE";
 
+/// Git and OpenSSH return askpass answers via a pipe. Refuse direct output to
+/// a terminal, regular file, or missing handle before asking for any input.
+pub fn askpass_output_is_pipe() -> bool {
+    use std::io::IsTerminal;
+    let stdout = std::io::stdout();
+    !stdout.is_terminal() && is_pipe(&stdout)
+}
+
+#[cfg(windows)]
+fn is_pipe(output: &impl std::os::windows::io::AsRawHandle) -> bool {
+    use windows_sys::Win32::Storage::FileSystem::{GetFileType, FILE_TYPE_PIPE};
+    // SAFETY: the borrow keeps this handle alive and GetFileType never takes ownership.
+    unsafe { GetFileType(output.as_raw_handle()) == FILE_TYPE_PIPE }
+}
+
+#[cfg(unix)]
+fn is_pipe(output: &impl std::os::fd::AsFd) -> bool {
+    use std::os::unix::fs::FileTypeExt;
+    output.as_fd().try_clone_to_owned()
+        .and_then(|fd| std::fs::File::from(fd).metadata())
+        .is_ok_and(|info| info.file_type().is_fifo())
+}
+
 fn client_prompt(cmd: &mut std::process::Command, args: &[&str], program: &Path) {
     if !matches!(git::command_args(args), ["fetch" | "pull" | "push" | "clone" | "ls-remote", ..]) {
         return;
@@ -268,6 +291,13 @@ mod tests {
         let mut output = ProgressOutput::default();
         output.push(b"Resolving: 100%\r");
         assert_eq!(output.finish(), "Resolving: 100%\n");
+    }
+
+    #[test]
+    fn askpass_requires_a_pipe() {
+        let (_reader, writer) = std::io::pipe().unwrap();
+        assert!(is_pipe(&writer));
+        assert!(!is_pipe(&tempfile::tempfile().unwrap()));
     }
 
     #[test]

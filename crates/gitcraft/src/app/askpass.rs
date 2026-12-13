@@ -1,7 +1,7 @@
 //! Short-lived Git/OpenSSH askpass client. No settings store, IPC listener or
 //! repository window. The answer travels only over the requesting client's pipe.
 use std::cell::RefCell;
-use std::io::{IsTerminal, Write};
+use std::io::Write;
 use std::rc::Rc;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -168,7 +168,7 @@ pub(crate) fn run() -> Option<i32> {
         )
     });
     let Some(prompt) = prompt else { return Some(1) };
-    if args.next().is_some() || std::io::stdout().is_terminal() {
+    if args.next().is_some() || !gitcraft_core::jobs::askpass_output_is_pipe() {
         return Some(1);
     }
     let language = super::chosen_language(&language.to_string_lossy());
