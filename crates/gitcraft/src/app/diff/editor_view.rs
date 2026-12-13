@@ -174,6 +174,8 @@ fn show_file_editor(
             FileLines {
                 blame: d.inline_blame.lines(revision.0, d.draft.is_some()),
                 jump: file.jump,
+                added: file.changed,
+                scroll: file.scroll,
                 jump_column: d.go_to.take_cursor().map(|(_, column)| column),
                 folds: Some(&mut d.folds),
                 ..Default::default()
@@ -227,7 +229,7 @@ pub(super) fn edit_comparison(
     comparison: Option<&Comparison>,
     previous: Option<&Comparison>,
     hl: &(bool, Vec<Runs>, Vec<Runs>),
-    old_unicode: Option<&Report>,
+    reports: Option<&super::ComparisonUnicode>,
     mut file: FileEditor<'_>,
     d: &mut DiffUi,
     nav: (bool, bool),
@@ -291,13 +293,24 @@ pub(super) fn edit_comparison(
                 ..file
             },
             false,
-            old_unicode,
+            reports.map(|pair| pair[0].as_ref()),
         );
         return;
     }
 
     // Keep the last alignment while the background comparison catches up with typing.
     let scroll_comparison = comparison.or(previous);
+    let read_only = !file.editable;
+    let (search_original, reveal) = if read_only && d.find.open {
+        ui.horizontal(|ui| {
+            let before = d.find_original;
+            ui.selectable_value(&mut d.find_original, false, tr!("diff-find-in-modified"));
+            ui.selectable_value(&mut d.find_original, true, tr!("diff-find-in-original"));
+            if before != d.find_original { d.find.source_changed(); }
+        });
+        let text = if d.find_original { original } else { d.draft.as_deref().unwrap_or(file.base) };
+        (d.find_original, d.find.bar(ui, text, (file.generation, d.draft.as_ref().map(|_| d.edits))))
+    } else { (false, false) };
     let full = ui.available_rect_before_wrap();
     let (rect, overview) = split_view::reserve_ruler(full);
     let x = rect.left() + rect.width() * split_ratio(ui, id, rect);
@@ -323,7 +336,7 @@ pub(super) fn edit_comparison(
 
     // Retain the exactly aligned rows used for small unwrapped edits. Large or wrapped
     // documents stay in their own layouts and scroll together by corresponding logical line.
-    let aligned = !file.wrap
+    let aligned = !read_only && !file.wrap
         && !d.folds.has_collapsed()
         && d.draft
             .as_deref()
@@ -365,11 +378,13 @@ pub(super) fn edit_comparison(
         file.prefs,
         d.editor,
         (file.generation, None),
-        None,
-        false,
+        d.find.hit().filter(|_| search_original),
+        search_original && reveal,
         FileLines {
             removed,
             blame: None,
+            added: &[],
+            report: reports.map(|pair| &pair[0]),
             aligned: aligned.then_some(rows.as_slice()),
             jump: old_jump,
             jump_column: None,
@@ -380,7 +395,22 @@ pub(super) fn edit_comparison(
     );
     // Split view has its own overview ruler, aligned or not, so its panes get no minimap.
     let split_prefs = EditorPrefs { minimap: false, ..file.prefs.clone() };
-    let new_pane = show_file_editor(
+    let new_pane = if read_only {
+        file_lines(
+            &mut modified, file.file, d.draft.as_deref().unwrap_or(file.base),
+            file.wrap, file.dark, &split_prefs, d.editor,
+            (file.generation, d.draft.as_ref().map(|_| d.edits)),
+            d.find.hit().filter(|_| !search_original), !search_original && reveal,
+            FileLines {
+                added, jump: file.jump, scroll: new_pending,
+                blame: d.inline_blame.lines(file.generation, d.draft.is_some()),
+                report: reports.filter(|_| d.draft.is_none()).map(|pair| &pair[1]),
+                row_height: Some(editor_line_height(&file.prefs.font)),
+                ..Default::default()
+            },
+        )
+    } else {
+        show_file_editor(
         &mut modified,
         d,
         FileEditor {
@@ -393,7 +423,8 @@ pub(super) fn edit_comparison(
         },
         !aligned,
         None,
-    );
+        )
+    };
     let panes = [&old_pane, &new_pane];
     let layout = id.with((
         (
@@ -410,6 +441,8 @@ pub(super) fn edit_comparison(
             right.width().to_bits(),
             ui.pixels_per_point().to_bits(),
         ],
+        // Synchronizing again lines the follower up with the pane in front at once.
+        d.split_unsynced,
     ));
     let preferred = usize::from(old_jump.is_some() || !ui.rect_contains_pointer(left));
     let map = |from: usize, to: usize, y: f32| {
@@ -428,7 +461,11 @@ pub(super) fn edit_comparison(
             },
         )
     };
-    if sync.update(panes, layout, preferred, map) {
+    // Unsynchronized, each pane keeps its own place (the follower is mapped to where it is);
+    // jumps to a change and ruler clicks still move both.
+    let unsynced = d.split_unsynced;
+    let follow = |from: usize, to: usize, y: f32| if unsynced { panes[to].scroll.top } else { map(from, to, y) };
+    if sync.update(panes, layout, preferred, follow) {
         ui.ctx().request_repaint();
     }
     if let Some(cmp) = comparison {
@@ -1840,11 +1877,18 @@ mod editor_tests {
     #[test]
     fn headless_large_split_scrolls_both_ways_with_wrapping_and_ruler_navigation() {
         for wrap in [false, true] {
-            check_large_split_scroll(wrap);
+            check_large_split_scroll(wrap, false);
         }
     }
 
-    fn check_large_split_scroll(wrap: bool) {
+    #[test]
+    fn headless_unsynchronized_split_panes_scroll_on_their_own_until_synchronized_again() {
+        check_large_split_scroll(false, true);
+    }
+
+    /// With `unsynced_check`, the old pane scrolls alone while synchronized scrolling is off,
+    /// and the new pane catches up once it is on again.
+    fn check_large_split_scroll(wrap: bool, unsynced_check: bool) {
         use super::{Sync, edit_comparison, pos2, vec2};
         use egui::{Event, Key, Modifiers, PointerButton, RawInput};
         let ctx = egui::Context::default();
@@ -1856,10 +1900,11 @@ mod editor_tests {
         let base = format!("{heading}{}{common}", "// added line\n".repeat(5));
         assert!(base.len() > super::VIRTUAL_PREVIEW_THRESHOLD);
         let comparison = crate::app::textdiff::compare(&old, &base, false);
-        let mut draft = DiffUi {
+        let draft = std::cell::RefCell::new(DiffUi {
             editor: 82,
+            split_unsynced: unsynced_check,
             ..Default::default()
-        };
+        });
         let id = egui::Id::unique("large_split");
         let prefs = EditorPrefs {
             font: egui::FontId::monospace(12.0),
@@ -1907,7 +1952,7 @@ mod editor_tests {
                             scroll: None,
                             spacers: false,
                         },
-                        &mut draft,
+                        &mut draft.borrow_mut(),
                         (false, false),
                     );
                 },
@@ -1939,16 +1984,25 @@ mod editor_tests {
         };
         run(wheel(115.0, -2300.0));
         let after_old = settle(&mut run);
-        assert!(
+        if unsynced_check {
+            assert!(after_old[0] > 900.0 && after_old[1] == 0.0, "only the old pane scrolls: {after_old:?}");
+            draft.borrow_mut().split_unsynced = false;
+            let synchronized = settle(&mut run);
+            assert!(synchronized[0] == after_old[0] && synchronized[1] > 400.0, "the new pane catches up: {synchronized:?}");
+        }
+        assert!(unsynced_check ||
             after_old[0] > 900.0 && after_old[1] > 400.0,
             "old to new: {after_old:?}"
         );
-        if !wrap {
+        if !wrap && !unsynced_check {
             let expected = 43.0 * super::editor_line_height(&prefs.font);
             assert!(
                 (after_old[0] - after_old[1] - expected).abs() < 5.0,
                 "{after_old:?}"
             );
+        }
+        if unsynced_check {
+            return;
         }
         run(wheel(570.0, -1100.0));
         let after_new = settle(&mut run);
@@ -1998,7 +2052,7 @@ mod editor_tests {
         }]);
         assert_eq!(run(vec![]), [0.0; 2]);
         assert!(
-            draft.draft.is_none(),
+            draft.borrow().draft.is_none(),
             "navigation never edits the working text"
         );
     }

@@ -43,6 +43,17 @@ diff-line-endings = Finales de línea
 diff-keep-normal-save-behavior = Guardar como siempre
 diff-convert-all-to-lf = Convertir todo a LF
 diff-convert-all-to-crlf = Convertir todo a CRLF
+# $old and $new are crlf, lf or mixed: the line breaks before and after.
+diff-only-the-line-endings-changed =
+    Solo cambiaron los finales de línea, de { $old ->
+        [crlf] CRLF
+        [lf] LF
+       *[mixed] CRLF y LF mezclados
+    } a { $new ->
+        [crlf] CRLF
+        [lf] LF
+       *[mixed] CRLF y LF mezclados
+    }. Todas las líneas se muestran sin cambios.
 diff-preview = Vista previa
 diff-review-file-format = Revisar el formato del archivo
 diff-file-format-preview-unavailable = Vista previa del formato del archivo no disponible
@@ -199,6 +210,7 @@ diff-no-image = Sin imagen
 diff-loading-image = Cargando imagen…
 diff-could-not-preview-this-image = No se pudo previsualizar esta imagen
 diff-json-syntax-error = Error de sintaxis JSON. { $error }
+diff-synchronize-scrolling = Sincronizar el desplazamiento
 diff-resize-comparison-panes = Cambiar el tamaño de los paneles de comparación
 diff-original = Original
 diff-modified = Modificado
