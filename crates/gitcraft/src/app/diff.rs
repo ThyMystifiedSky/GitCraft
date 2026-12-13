@@ -2099,6 +2099,11 @@ fn file_lines(ui: &mut Ui, file: &str, text: &str, wrap: bool, dark: bool, prefs
             let painter = ui.painter().with_clip_rect(row_rect.intersect(ui.clip_rect()));
             selection.line(&painter, row_rect, &g, pos, line, line.as_ptr().addr() - text.as_ptr().addr(), 1, ACCENT);
             ui.painter().galley(pos, g.clone(), c.fg);
+            if prefs.guides || prefs.whitespace != display_aids::Whitespace::None {
+                display_aids::paint(&painter, &g, pos, 0..g.rows.len(), &display_aids::Aids {
+                    guides: prefs.guides, whitespace: prefs.whitespace, tab: prefs.tab, color: c.line,
+                });
+            }
             if let Some(report) = &unicode {
                 let painter = ui.painter().with_clip_rect(row_rect.intersect(ui.clip_rect()));
                 unicode_highlight::paint(ui, id.with(("unicode", i)), &painter, &g, pos,

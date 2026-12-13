@@ -65,7 +65,10 @@ fn line_rows(galley: &Galley, row: usize) -> Range<usize> {
 
 /// Where each indentation level of the line starting at `row` begins, or `None` for a blank line.
 fn levels(galley: &Galley, rows: Range<usize>, tab: usize) -> Option<Vec<f32>> {
-    let glyphs = || rows.clone().flat_map(|row| galley.rows[row].row.glyphs.iter().map(move |glyph| (row, glyph)));
+    let glyphs = || {
+        rows.clone()
+            .flat_map(|row| galley.rows[row].row.glyphs.iter().map(move |glyph| (row, glyph)))
+    };
     if glyphs().all(|(_, glyph)| glyph.chr.is_whitespace()) {
         return None;
     }
@@ -99,7 +102,11 @@ fn nearest(galley: &Galley, mut row: usize, up: bool, tab: usize) -> Option<Vec<
         if let Some(levels) = levels(galley, rows.clone(), tab) {
             return Some(levels);
         }
-        row = if up { rows.start.checked_sub(1)? } else { (rows.end < galley.rows.len()).then_some(rows.end)? };
+        row = if up {
+            rows.start.checked_sub(1)?
+        } else {
+            (rows.end < galley.rows.len()).then_some(rows.end)?
+        };
     }
     None
 }
@@ -107,20 +114,30 @@ fn nearest(galley: &Galley, mut row: usize, up: bool, tab: usize) -> Option<Vec<
 fn paint_guides(painter: &Painter, galley: &Galley, origin: Pos2, rows: Range<usize>, aids: &Aids) {
     let stroke = Stroke::new(1.0, aids.color);
     let mut row = line_rows(galley, rows.start).start;
+    let mut blank_run: Option<Vec<f32>> = None;
     while row < rows.end {
         let line = line_rows(galley, row);
-        let starts = levels(galley, line.clone(), aids.tab).unwrap_or_else(|| {
-            // A blank line continues the guides both lines around it share.
-            let above = line.start.checked_sub(1).and_then(|row| nearest(galley, row, true, aids.tab));
-            let below = (line.end < galley.rows.len()).then(|| nearest(galley, line.end, false, aids.tab)).flatten();
-            match (above, below) {
-                (Some(above), Some(below)) => {
-                    let shared = above.len().min(below.len());
-                    above.into_iter().take(shared).collect()
-                }
-                _ => Vec::new(),
-            }
-        });
+        let starts = if let Some(starts) = levels(galley, line.clone(), aids.tab) {
+            blank_run = None;
+            starts
+        } else {
+            blank_run
+                .get_or_insert_with(|| {
+                    // A blank line continues the guides both lines around it share.
+                    let above = line.start.checked_sub(1).and_then(|row| nearest(galley, row, true, aids.tab));
+                    let below = (line.end < galley.rows.len())
+                        .then(|| nearest(galley, line.end, false, aids.tab))
+                        .flatten();
+                    match (above, below) {
+                        (Some(above), Some(below)) => {
+                            let shared = above.len().min(below.len());
+                            above.into_iter().take(shared).collect()
+                        }
+                        _ => Vec::new(),
+                    }
+                })
+                .clone()
+        };
         if !starts.is_empty() {
             let top = origin.y + galley.rows[line.start].rect().min.y;
             let bottom = origin.y + galley.rows[line.end - 1].rect().max.y;
@@ -134,22 +151,27 @@ fn paint_guides(painter: &Painter, galley: &Galley, origin: Pos2, rows: Range<us
 }
 
 fn paint_whitespace(painter: &Painter, galley: &Galley, origin: Pos2, rows: Range<usize>, aids: &Aids) {
+    let mut until = 0;
+    let (mut first, mut last) = (None, None);
     for row in rows {
         let placed = &galley.rows[row];
         let glyphs = &placed.row.glyphs;
-        // Boundary marks run up to the row's first text after a line break, and after its last
-        // text before one; wrapped rows have no boundary in between.
-        let starts_line = row == 0 || galley.rows[row - 1].ends_with_newline;
-        let ends_line = placed.ends_with_newline || row + 1 == galley.rows.len();
-        let first = glyphs.iter().position(|glyph| !glyph.chr.is_whitespace());
-        let last = glyphs.iter().rposition(|glyph| !glyph.chr.is_whitespace());
-        let marked = |index: usize| match (aids.whitespace, first, last) {
-            (Whitespace::All, ..) | (Whitespace::Boundary, None, _) => true,
-            (Whitespace::Boundary, Some(first), Some(last)) => {
-                starts_line && index < first || ends_line && index > last
-            }
-            _ => false,
-        };
+        if aids.whitespace == Whitespace::Boundary && row >= until {
+            let line = line_rows(galley, row);
+            until = line.end;
+            let mut text = line.flat_map(|r| {
+                galley.rows[r]
+                    .row
+                    .glyphs
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, g)| !g.chr.is_whitespace())
+                    .map(move |(i, _)| (r, i))
+            });
+            first = text.next();
+            last = text.next_back().or(first);
+        }
+        let marked = |index: usize| first.is_none_or(|start| (row, index) < start) || last.is_some_and(|end| (row, index) > end);
         let rect = placed.rect();
         let y = origin.y + (rect.min.y + rect.max.y) / 2.0;
         for (index, glyph) in glyphs.iter().enumerate() {
@@ -178,9 +200,7 @@ mod tests {
         let ctx = egui::Context::default();
         let mut galley = None;
         let mut output = ctx.run_ui(Default::default(), |ui| {
-            galley = Some(ui.fonts_mut(|fonts| {
-                fonts.layout_no_wrap(text.to_owned(), egui::FontId::monospace(12.0), Color32::WHITE)
-            }));
+            galley = Some(ui.fonts_mut(|fonts| fonts.layout_no_wrap(text.to_owned(), egui::FontId::monospace(12.0), Color32::WHITE)));
         });
         output.textures_delta.clear();
         galley.unwrap()
@@ -208,7 +228,12 @@ mod tests {
         let galley = layout(&text);
         let ctx = egui::Context::default();
         let painter = Painter::new(ctx, egui::LayerId::background(), egui::Rect::EVERYTHING);
-        let aids = Aids { guides: true, whitespace: Whitespace::All, tab: 4, color: Color32::GRAY };
+        let aids = Aids {
+            guides: true,
+            whitespace: Whitespace::All,
+            tab: 4,
+            color: Color32::GRAY,
+        };
         paint(&painter, &galley, Pos2::ZERO, 100..140, &aids);
         paint(&painter, &galley, Pos2::ZERO, 1990..5000, &aids);
         assert_eq!(Whitespace::from_setting("boundary"), Whitespace::Boundary);
