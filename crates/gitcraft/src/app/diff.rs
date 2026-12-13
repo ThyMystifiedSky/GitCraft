@@ -26,6 +26,7 @@ mod find;
 mod folding;
 mod minimap;
 mod preview_selection;
+mod recovery;
 mod split_view;
 pub(super) mod unicode_highlight;
 
@@ -68,6 +69,7 @@ impl DiffCache {
 /// What the open diff shows: the view, the edit in progress, picked lines.
 #[derive(Default)]
 pub struct DiffUi {
+    pub(super) recovery: recovery::Recovery,
     pub(super) format_preview: Option<u64>,
     pub key: String,
     /// The file this view is of, which a save writes to.
@@ -541,6 +543,7 @@ impl App {
                 let mut all_saved = false;
                 if same_editor && let Some(r) = self.repo_mut(tab) {
                     if r.diff_ui.edits == edits {
+                        r.diff_ui.recovery.clear();
                         r.diff_ui.draft = None;
                         r.diff_ui.editing = false;
                         all_saved = true;
@@ -826,6 +829,7 @@ impl App {
                         }
                         if widgets::button(ui, Kind::Default, None, tr!("diff-cancel"), 22.0, true).clicked() {
                             if r.diff_ui.draft.is_none() {
+                                r.diff_ui.recovery = Default::default();
                                 r.diff_ui.editing = false;
                             } else {
                                 later.push(Box::new(move |app| {
@@ -871,6 +875,9 @@ impl App {
                 });
                 (next, prev)
             }).inner;
+        if r.diff_ui.editing && r.diff_ui.recovery.show(ui, &self.settings, &r.path, &target.file, &mut r.diff_ui.token, &mut r.diff_ui.draft, &mut r.diff_ui.edits, r.diff_ui.saving) {
+            return;
+        }
         // Keys: Esc closes, S / U stage and unstage, Ctrl+S saves.
         let typing = ui.ctx().egui_wants_keyboard_input();
         if !super::dialog_open(ui.ctx()) && !popup_was_open && !egui::Popup::is_any_open(ui.ctx()) {

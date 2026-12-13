@@ -45,6 +45,7 @@ pub fn discard_conflict(c: &mut ConflictUi) {
 }
 
 fn discard(r: &mut RepoTab) {
+    r.diff_ui.recovery.clear();
     r.diff_ui.draft = None;
     r.diff_ui.editing = false;
     discard_conflict(&mut r.conflict_ui);

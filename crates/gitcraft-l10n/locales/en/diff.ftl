@@ -230,3 +230,10 @@ diff-more-unicode-characters-in-this-file = More Unicode characters in this file
 diff-invisible-unicode-character-u = Invisible Unicode character U+{ $code }
 diff-unicode-character-u-resembles = Unicode character U+{ $code } resembles { $other }
 diff-unicode-character-u-resembles-u = Unicode character U+{ $code } resembles U+{ $other }
+
+diff-recovery-found = GitCraft found an unsaved draft for this file. Restoring it leaves the file on disk unchanged.
+diff-recovery-restore = Restore Draft
+diff-recovery-remove = Delete Saved Draft
+diff-recovery-unavailable = Draft backup is unavailable. Another window may be editing this file, or the backup could not be written.
+diff-recovery-conflict = The file on disk has changed. Copy the text below before closing this draft. GitCraft will keep the disk version.
+diff-recovery-loading = Checking for an unsaved draft...
