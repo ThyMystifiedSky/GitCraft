@@ -98,6 +98,9 @@ diff-split-view = Split View
 diff-diff-display-settings = Diff display settings
 diff-display = Display
 diff-word-wrap = Word Wrap
+# Beside the first line of a block of lines that moved. $line is its line number at the other place; clicking goes there.
+diff-moved-to-line = Moved to line { $line }
+diff-moved-from-line = Moved from line { $line }
 diff-ignore-leading-trailing-whitespace = Ignore Leading/Trailing Whitespace
 diff-preview-the-markdown = Preview the Markdown
 diff-show-the-markdown-code = Show the Markdown code
