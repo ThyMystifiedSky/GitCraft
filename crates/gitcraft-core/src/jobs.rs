@@ -10,10 +10,13 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}, mpsc};
 use std::time::{Duration, Instant};
 
+mod tab_cache;
+
 pub type Listener = Arc<dyn Fn(&str, &str, Option<u32>) + Send + Sync>;
 
 #[derive(Default)]
 pub struct Jobs {
+    tabs: Mutex<HashMap<std::path::PathBuf, Arc<tab_cache::TabCache>>>,
     running: Mutex<HashMap<String, Arc<Running>>>,
     listener: Mutex<Option<Listener>>,
     desktop_askpass: std::sync::OnceLock<std::path::PathBuf>,
@@ -162,18 +165,19 @@ fn client_origins(dir: Option<&Path>, args: &[&str]) -> String {
     remote_origins(&remotes.stdout, command.first() == Some(&"push"), target)
 }
 
-fn client_prompt(cmd: &mut std::process::Command, args: &[&str], program: &Path) {
+fn client_prompt(cmd: &mut std::process::Command, args: &[&str], program: &Path) -> String {
     if !matches!(git::command_args(args), ["fetch" | "pull" | "push" | "clone" | "ls-remote", ..]) {
-        return;
+        return String::new();
     }
     // Git tries SSH_ASKPASS after credential helpers, GIT_ASKPASS and core.askPass.
     // OpenSSH handles host verification and updates known_hosts itself.
     let origins = client_origins(cmd.get_current_dir(), args);
-    cmd.env(ASKPASS_ORIGINS, origins).env("SSH_ASKPASS", program)
+    cmd.env(ASKPASS_ORIGINS, &origins).env("SSH_ASKPASS", program)
         .env(ASKPASS_LANGUAGE, gitcraft_l10n::language().code());
     if std::env::var_os("SSH_ASKPASS_REQUIRE").is_none() {
         cmd.env("SSH_ASKPASS_REQUIRE", "force");
     }
+    origins
 }
 
 impl Jobs {
@@ -192,7 +196,8 @@ impl Jobs {
     pub fn run(&self, id: &str, dir: &Path, args: &[&str]) -> GitOut {
         let mut cmd = git::git_command(dir, args);
         if let Some(program) = self.desktop_askpass.get() {
-            client_prompt(&mut cmd, args, program);
+            let origins = client_prompt(&mut cmd, args, program);
+            self.tab_credentials(&mut cmd, dir, &origins);
         }
         cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         let started = Instant::now();

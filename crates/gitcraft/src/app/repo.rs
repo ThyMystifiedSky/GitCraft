@@ -1788,7 +1788,10 @@ impl App {
 
     /// Open a repository tab's data store when the tab is created.
     pub(crate) fn ensure_repo(&mut self, tab: u64, path: &str) {
-        self.repos.entry(tab).or_insert_with(|| RepoTab::new(path));
+        self.repos.entry(tab).or_insert_with(|| {
+            self.engine.jobs.open_tab(std::path::Path::new(path));
+            RepoTab::new(path)
+        });
     }
 }
 

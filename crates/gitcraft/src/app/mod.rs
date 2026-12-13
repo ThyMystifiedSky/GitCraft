@@ -844,6 +844,7 @@ impl App {
                 old
             }
         };
+        if let Some(path) = old.path() { self.engine.jobs.close_tab(std::path::Path::new(path)); }
         if let Some(mut r) = self.repos.remove(&old.id) {
             r.cancel_reads();
         }
@@ -878,6 +879,7 @@ impl App {
     fn close_tab_now(&mut self, id: u64) {
         let Some(at) = self.tabs.iter().position(|t| t.id == id) else { return };
         let tab = self.tabs.remove(at);
+        if let Some(path) = tab.path() { self.engine.jobs.close_tab(std::path::Path::new(path)); }
         if let Some(mut r) = self.repos.remove(&id) {
             r.cancel_reads();
         }

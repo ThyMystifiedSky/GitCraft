@@ -1430,6 +1430,7 @@ impl App {
         row(ui, tr!("prefs-forget-all-usernames-and-passwords"), help, None, None, false, |ui| {
             if pbutton(ui, if busy { tr!("prefs-forgetting") } else { tr!("prefs-forget-all") }, Kind::Default, enabled && !busy) {
                 let hosts = hosts(&self.settings);
+                self.engine.jobs.forget_tab_credentials();
                 self.prefs_task("forget", move || Ok(gitcraft_core::prefs::forget_credentials(&hosts)), |app, processed| {
                     if let Some(prefs) = app.prefs.as_mut() {
                         prefs.credential_presence = None;
