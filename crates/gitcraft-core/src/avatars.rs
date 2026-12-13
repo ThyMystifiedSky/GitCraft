@@ -49,8 +49,12 @@ pub(crate) fn remote_hint(list: &str) -> (Vec<String>, Option<Source>) {
         let (name, location) = line.split_once('\t').unwrap_or((line.trim(), ""));
         if name.is_empty() { continue; }
         if names.last().map(String::as_str) != Some(name) { names.push(name.to_owned()); }
-        if let Some((address, _)) = location.split_once(" (fetch)") {
-            if name == "origin" || selected.is_none() { selected = Some(address); }
+        // A push URL may itself contain " (fetch)". Only the final record
+        // annotation, optionally followed by Git's partial-clone filter, counts.
+        let Some((address, annotation)) = location.rsplit_once(" (") else { continue };
+        if (annotation == "fetch)" || (annotation.starts_with("fetch) [") && annotation.ends_with(']')))
+            && (name == "origin" || selected.is_none()) {
+            selected = Some(address);
         }
     }
     (names, selected.and_then(Source::from_remote))
@@ -114,7 +118,7 @@ impl Source {
     }
 
     pub fn key(&self, email: &str, sha: &str) -> String {
-        if email.ends_with("@users.noreply.github.com") { return email.to_owned(); }
+        if email.ends_with("@users.noreply.github.com") && github_url(email, 64).is_some() { return email.to_owned(); }
         match &self.0 {
             Provider::Github(repo) => format!("github:{repo}\0{email}\0{sha}"),
             Provider::Gitlab(host) => format!("gitlab:{host}\0{email}"),
@@ -248,15 +252,15 @@ pub fn fetch(email: &str, px: u32) -> Result<Option<Vec<u8>>, String> {
 }
 
 /// Do not redirect GitLab metadata or pictures, even to an otherwise trusted image host.
-async fn provider_picture(host: &Source, client: &reqwest::Client, email: &str, sha: &str, px: u32) -> Option<Vec<u8>> {
-    let request = host.lookup(email, sha, px)?;
+async fn provider_picture(host: &Source, client: &reqwest::Client, email: &str, sha: &str, px: u32) -> Result<Option<Vec<u8>>, ()> {
+    let request = host.lookup(email, sha, px).ok_or(())?;
     // A graph can outlive the preference that authorized its GitLab host.
-    if !host.authorized(&crate::hosting::config().gitlab_host) { return None; }
-    let bytes = download(client, request.as_str()).await.ok()??;
-    let data = serde_json::from_slice(&bytes).ok()?;
-    let address = host.picture(&data, email, px)?;
-    if !host.authorized(&crate::hosting::config().gitlab_host) { return None; }
-    download(client, &address).await.ok()?
+    if !host.authorized(&crate::hosting::config().gitlab_host) { return Err(()); }
+    let Some(bytes) = download(client, request.as_str()).await.map_err(|_| ())? else { return Ok(None) };
+    let data = serde_json::from_slice(&bytes).map_err(|_| ())?;
+    let Some(address) = host.picture(&data, email, px) else { return Ok(None) };
+    if !host.authorized(&crate::hosting::config().gitlab_host) { return Err(()); }
+    download(client, &address).await.map_err(|_| ())
 }
 
 fn accepted<T>(bytes: Vec<u8>, decode: &impl Fn(&[u8]) -> Option<T>) -> Option<(Vec<u8>, T)> {
@@ -266,20 +270,21 @@ fn accepted<T>(bytes: Vec<u8>, decode: &impl Fn(&[u8]) -> Option<T>) -> Option<(
 
 /// A bad response must not suppress a later retry via the negative cache.
 async fn first_picture<T>(
-    candidate: Option<Vec<u8>>,
+    candidate: Result<Option<Vec<u8>>, ()>,
     decode: &impl Fn(&[u8]) -> Option<T>,
     fallback: impl std::future::Future<Output = Result<Option<Vec<u8>>, String>>,
 ) -> Result<(Option<(Vec<u8>, T)>, bool), String> {
-    if let Some(bytes) = candidate {
+    let retry = !matches!(candidate, Ok(None));
+    if let Ok(Some(bytes)) = candidate {
         if let Some(image) = accepted(bytes, decode) {
             return Ok((Some(image), false));
         }
-        return Ok((fallback.await?.and_then(|body| accepted(body, decode)), true));
     }
     let second = fallback.await?;
-    let present = second.is_some();
-    let image = second.and_then(|bytes| accepted(bytes, decode));
-    Ok((image, present))
+    let Some(bytes) = second else { return Ok((None, retry)) };
+    let image = accepted(bytes, decode);
+    let rejected = image.is_none();
+    Ok((image, rejected))
 }
 
 /// Decoding uses the app's bounded image reader on its existing avatar worker.
@@ -296,10 +301,10 @@ pub fn fetch_author<T>(email: &str, px: u32, source: Option<&Source>, sha: &str,
     crate::runtime().block_on(async {
         let images = client(true)?;
         let candidate = if let Some(address) = github_url(&email, px) {
-            download(&images, &address).await.ok().flatten()
+            download(&images, &address).await.map_err(|_| ())
         } else if let Some(host) = source {
             provider_picture(host, &client(false)?, &email, sha, px).await
-        } else { None };
+        } else { Ok(None) };
         let (result, rejected) = first_picture(candidate, &decode, async {
             let Some(address) = url(&email, px) else { return Ok(None) };
             download(&images, &address).await
@@ -343,6 +348,9 @@ mod tests {
                     origin\thttps://github.com/owner/example.git (fetch) [blob:none]\n\
                     origin\thttps://gitlab.com/elsewhere/test.git (push)\n";
         let (names, hint) = remote_hint(list);
+        let misleading = "origin\thttps://example.com/team/repo (fetch)\n\
+                          origin\thttps://gitlab.com/group/name (fetch) (push)\n";
+        assert!(remote_hint(misleading).1.is_none());
         assert_eq!(names, ["fork", "origin"]);
         assert_eq!(hint.unwrap().0, Provider::Github("owner/example".into()));
         assert!(remote_hint("origin\tfile:///tmp/project (fetch)").1.is_none());
@@ -433,18 +441,29 @@ mod tests {
         let email = "author@example.com";
         assert_ne!(gh.key(email, "a"), gh.key(email, "b"));
         assert_eq!(gl.key(email, "a"), gl.key(email, "b"));
+        let other = Source::parse("git@git.example.com:owner/repo", "git.example.com").unwrap();
+        let invalid = "a_b@users.noreply.github.com";
+        assert_ne!(gl.key(invalid, "a"), other.key(invalid, "a"));
+        let valid = "octo@users.noreply.github.com";
+        assert_eq!(gl.key(valid, "a"), other.key(valid, "a"));
     }
 
     #[test]
     fn invalid_provider_body_uses_decodable_fallback_or_retries() {
         let decode = |bytes: &[u8]| (bytes == b"valid").then_some(42);
         crate::runtime().block_on(async {
-            let bad = Some(b"not an image".to_vec());
+            let bad = Ok(Some(b"not an image".to_vec()));
             let good = b"valid".to_vec();
             let (picked, _) = first_picture(bad.clone(), &decode, async { Ok(Some(good.clone())) }).await.unwrap();
             assert_eq!(picked, Some((good, 42)));
             let (picked, rejected) = first_picture(bad, &decode, async { Ok(None) }).await.unwrap();
             assert!(picked.is_none() && rejected);
+            let failed = first_picture(Err(()), &decode, async { Ok(None) }).await.unwrap();
+            assert_eq!(failed, (None, true));
+            let absent = first_picture(Ok(None), &decode, async { Ok(None) }).await.unwrap();
+            assert_eq!(absent, (None, false));
+            let success = first_picture(Err(()), &decode, async { Ok(Some(b"valid".to_vec())) }).await.unwrap();
+            assert_eq!(success.0.unwrap().1, 42);
         });
     }
 }

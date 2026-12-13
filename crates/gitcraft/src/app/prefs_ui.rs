@@ -1673,7 +1673,7 @@ impl App {
         self.prefs_task(method, move || {
             let token = if method == "gh" { gitcraft_core::hosting::gh_cli_token()? } else { gitcraft_core::hosting::browser_sign_in(id)? };
             gitcraft_core::hosting::save_sign_in(id, &token, method != "gh")?;
-            gitcraft_core::hosting::sync_git_credentials("");
+            gitcraft_core::hosting::sync_git_credentials();
             gitcraft_core::hosting::whoami_id(id)
         }, move |app, _| {
             app.toast(true, if method == "gh" { tr!("prefs-connected-to-with-the-github-cli", service = label) } else { tr!("prefs-connected-to", service = label) });
@@ -1685,7 +1685,6 @@ impl App {
 
     fn set_token(&mut self, id: &'static str, token: String, ok: &str) {
         let ok = ok.to_owned();
-        let gitlab = self.settings.string("gitlabHost", "");
         let integrations: Value = self.settings.get("integrations").unwrap_or_default();
         let forgejo_address = integrations["forgejoHost"].as_str().unwrap_or_default().to_owned();
         self.prefs_task("token", move || {
@@ -1693,7 +1692,7 @@ impl App {
                 gitcraft_core::hosting::verify_forgejo_token(&forgejo_address, token.trim())?;
             }
             gitcraft_core::hosting::save_secret_manually(&gitcraft_core::hosting::secret_name(id), token.trim())?;
-            gitcraft_core::hosting::sync_git_credentials(&gitlab);
+            gitcraft_core::hosting::sync_git_credentials();
             Ok(())
         }, move |app, ()| {
             app.toast(true, ok);
