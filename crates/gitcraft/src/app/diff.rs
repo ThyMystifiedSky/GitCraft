@@ -1902,6 +1902,57 @@ fn partial_patch_uses_the_side_whose_lines_did_not_move() {
 
 #[cfg(test)]
 #[test]
+fn headless_moved_jump_respects_expanded_hunk_context() {
+    use egui::{Event, Modifiers, PointerButton, RawInput};
+    let ctx = egui::Context::default();
+    let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+    let app = App::new(&cc, super::StartOptions::default(), crate::settings::Store::in_memory());
+    let moved = "fn this_function_has_moved() {}";
+    let between: String = (1..=40).map(|n| format!("line {n}\n")).collect();
+    let old_text = format!("{moved}\n{between}end\n");
+    let new_text = format!("{between}{moved}\nend\n");
+    let line = |kind, old_no, new_no, text: &str| DiffLine { kind, old_no, new_no, text: text.into() };
+    let lines = vec![
+        line(DiffLineKind::Hunk, None, None, "@@ -1,2 +1 @@"),
+        line(DiffLineKind::Removed, Some(1), None, moved),
+        line(DiffLineKind::Context, Some(2), Some(1), "line 1"),
+        line(DiffLineKind::Hunk, None, None, "@@ -41,2 +40,3 @@"),
+        line(DiffLineKind::Context, Some(41), Some(40), "line 40"),
+        line(DiffLineKind::Added, None, Some(41), moved),
+        line(DiffLineKind::Context, Some(42), Some(42), "end"),
+    ];
+    let target = DiffTarget { source: DiffSource::Unstaged, file: "notes.txt".into(), untracked: false, parent: None };
+    let mut repo = RepoTab::new("/fixture");
+    repo.diff_ui.key = diff_key(&target, false);
+    let render = |repo: &mut RepoTab, events: Vec<Event>| {
+        let mut later = Vec::new();
+        let mut output = ctx.run_ui(RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(900.0, 200.0))), events, ..Default::default() }, |ui| {
+            app.hunk_view(ui, 1, repo, &target, 7, &lines, DiffOptions::default(), Some(&old_text), Some(&new_text), None, true, false, false, false, &mut later);
+        });
+        output.textures_delta.clear();
+        assert!(later.is_empty(), "plain text needs no colouring");
+        output.shapes.into_iter().filter_map(|shape| match shape.shape {
+            egui::Shape::Text(text) => Some((text.galley.text().to_owned(), text.visual_bounding_rect().center())),
+            _ => None,
+        }).collect::<Vec<_>>()
+    };
+    let find = |texts: &[(String, egui::Pos2)], wanted: &str| texts.iter().find(|(text, _)| text == wanted).map(|(_, at)| *at);
+    let click = |at| vec![Event::PointerMoved(at), Event::PointerButton { pos: at, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE }, Event::PointerButton { pos: at, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE }];
+
+    render(&mut repo, vec![]);
+    repo.diff_ui.hunk_context.above.insert(1, 20);
+    let texts = render(&mut repo, vec![]);
+    let jump = find(&texts, &tr!("diff-moved-to-line", line = 41)).expect("source label");
+    render(&mut repo, click(jump));
+    assert!(repo.diff_ui.picked.is_none());
+    let texts = render(&mut repo, vec![]);
+    assert!(find(&texts, &tr!("diff-moved-from-line", line = 1)).is_some(), "{texts:?}");
+    render(&mut repo, click(find(&texts, moved).unwrap()));
+    assert_eq!(repo.diff_ui.picked.as_ref().map(|(hi, rows, _)| (*hi, rows.clone())), Some((1, vec![1])));
+}
+
+#[cfg(test)]
+#[test]
 fn headless_hunk_view_shows_unchanged_lines_on_request_and_still_picks_git_lines() {
     use egui::{Event, Modifiers, PointerButton, RawInput};
     let ctx = egui::Context::default();
