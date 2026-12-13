@@ -25,7 +25,7 @@ use std::{
 
 const WIDTH: u32 = 1440;
 const HEIGHT: u32 = 900;
-const USAGE: &str = "cargo run --locked --example ui_shot -- REPO OUT [click:x,y | rclick:x,y | key:Escape | type:text | wait:ms | view:palette | shot] ...";
+const USAGE: &str = "cargo run --locked --example ui_shot -- REPO OUT [--discard-edits] [click:x,y | rclick:x,y | key:Escape | type:text | wait:ms | view:palette | shot] ...";
 
 enum Step {
     Click(Pos2, PointerButton),
@@ -108,7 +108,7 @@ impl Driver {
         let input = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(
                 Pos2::ZERO,
-                vec2(WIDTH as f32, HEIGHT as f32),
+                vec2(WIDTH as f32, HEIGHT as f32) / ctx.pixels_per_point(),
             )),
             time: Some(self.start.elapsed().as_secs_f64()),
             events,
@@ -152,6 +152,7 @@ impl Driver {
         for step in steps {
             match step {
                 Step::Click(pos, button) => {
+                    let pos = pos / self.app.ctx.pixels_per_point();
                     self.frame(vec![Event::PointerMoved(pos)], None)?;
                     for pressed in [true, false] {
                         self.frame(
@@ -186,6 +187,9 @@ impl Driver {
                 Step::Type(text) => self.frame(vec![Event::Text(text)], None)?,
                 Step::Wait(duration) => self.wait(duration)?,
                 Step::View(view) => {
+                    if self.app.has_unsaved(None) && view != "palette" {
+                        return Err("Cannot switch presets with unsaved editor changes".into());
+                    }
                     self.app.show_for_picture(&view);
                     self.wait(Duration::from_millis(100))?;
                 }
@@ -208,6 +212,8 @@ fn main() -> Result<(), String> {
         .canonicalize()
         .map_err(|e| e.to_string())?;
     let dir = PathBuf::from(args.next().ok_or(USAGE)?);
+    let mut args = args.peekable();
+    let discard = args.next_if(|s| s == "--discard-edits").is_some();
     let steps = args
         .map(|s| parse(&s).ok_or_else(|| format!("Invalid step. {USAGE}")))
         .collect::<Result<Vec<_>, _>>()?;
@@ -239,7 +245,14 @@ fn main() -> Result<(), String> {
         start: Instant::now(),
     };
     let result = driver.run(&dir, steps);
+    let dirty = driver.app.has_unsaved(None);
     driver.app.on_exit();
+    if dirty && !discard {
+        let reason = result.err().map(|s| format!("{s}. ")).unwrap_or_default();
+        return Err(format!(
+            "{reason}Script ended with unsaved edits. Changes in memory were lost. Save during replay or explicitly pass --discard-edits."
+        ));
+    }
     result
 }
 

@@ -82,7 +82,7 @@ fn triangle(dst: &mut [[u8; 3]], texture: &ColorImage, clip: Rect, mut v: [Verte
     let min = a.min(b).min(c).max(clip.min);
     let max = a.max(b).max(c).min(clip.max);
     let bound = |f: f32| (f * scale - 0.5).ceil() as usize;
-    let inclusive = [(b, c), (c, a), (a, b)].map(|(p, q)| p.y < q.y || (p.y == q.y && p.x > q.x));
+    let inclusive = [(b, c), (c, a), (a, b)].map(|(p, q)| p.y > q.y || (p.y == q.y && p.x < q.x));
     for y in bound(min.y)..bound(max.y).min(HEIGHT as usize) {
         for x in bound(min.x)..bound(max.x).min(WIDTH as usize) {
             let p = pos2((x as f32 + 0.5) / scale, (y as f32 + 0.5) / scale);
@@ -106,5 +106,33 @@ fn triangle(dst: &mut [[u8; 3]], texture: &ColorImage, clip: Rect, mut v: [Verte
                 *out = (color(k) + *out as f32 * retain).round() as u8;
             }
         }
+    }
+}
+
+#[test]
+fn shared_edges_paint_each_pixel_exactly_once() {
+    use egui::Color32;
+    let texture = ColorImage::filled([1, 1], Color32::WHITE);
+    let clip = Rect::from_min_max(Pos2::ZERO, pos2(6.0, 6.0));
+    let mut pixels = vec![[0u8; 3]; WIDTH as usize * 6];
+    // Additive red makes both gaps and double coverage visible.
+    let vertex = |pos| Vertex {
+        pos,
+        uv: Pos2::ZERO,
+        color: Color32::from_rgb_additive(80, 0, 0),
+    };
+    for y in [0.5, 3.5] {
+        for x in [0.5, 3.5] {
+            let a = pos2(x, y);
+            let b = pos2(x + 3.0, y);
+            let c = pos2(x + 3.0, y + 3.0);
+            let d = pos2(x, y + 3.0);
+            for tri in [[a, b, c], [a, d, c]] {
+                triangle(&mut pixels, &texture, clip, tri.map(vertex), 1.0);
+            }
+        }
+    }
+    for row in pixels.chunks_exact(WIDTH as usize) {
+        assert_eq!(&row[..6], &[[80, 0, 0]; 6]);
     }
 }
