@@ -45,7 +45,7 @@ pub struct Hosted {
     pub checks: HashMap<String, Loaded<Vec<Value>>>,
     pub review: HashMap<u64, Loaded<Value>>,
     /// The source commit each review's patch was read for: a pull request that moved on needs a new read.
-    pub review_sha: HashMap<u64, String>,
+    review_key: HashMap<u64, ReviewKey>,
     /// Recently merged pull requests (number, source branch, source commit, URL), for the Merged pills.
     pub merged: Option<Loaded<Vec<MergedPr>>>,
     /// Open pull requests used by graph branch labels.
@@ -337,17 +337,35 @@ impl PrUi {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ReviewKey {
+    url: String,
+    target: String,
+    sha: String,
+    updated: String,
+}
+
+impl ReviewKey {
+    fn from_pr(pr: &Value) -> Self {
+        Self { url: s(pr, "url"), target: s(pr, "target"), sha: s(pr, "source_sha"), updated: s(pr, "updated") }
+    }
+
+    fn accepts(&self, remote: &RemoteRepo, number: u64) -> bool {
+        url::Url::parse(&self.url).is_ok_and(|url| launchpad_pr_matches(remote, &url, number))
+    }
+}
+
 #[derive(Default)]
 pub struct ReviewProgress {
-    sha: String,
+    comparison: String,
     reviewed: std::collections::HashSet<String>,
 }
 
 impl ReviewProgress {
-    fn update(&mut self, sha: &str, files: &[Value]) -> bool {
-        let changed = self.sha != sha;
+    fn update(&mut self, comparison: &str, files: &[Value]) -> bool {
+        let changed = self.comparison != comparison;
         if changed {
-            self.sha = sha.to_owned();
+            self.comparison = comparison.to_owned();
             self.reviewed.clear();
         } else if !self.reviewed.is_empty() {
             let available: std::collections::HashSet<_> = files.iter().filter_map(|f| f["path"].as_str()).collect();
@@ -1861,12 +1879,12 @@ impl App {
         if !pu.review_open {
             return;
         }
-        let current = self.hosted.get(&tab).and_then(|h| h.review_sha.get(&number)).is_some_and(|read| *read == s(pr, "source_sha"));
+        let key = ReviewKey::from_pr(pr);
+        let current = self.hosted.get(&tab).and_then(|h| h.review_key.get(&number)) == Some(&key);
         let data = self.hosted.get(&tab).and_then(|h| h.review.get(&number)).filter(|_| current);
         let sha = s(pr, "source_sha");
         let Some(data) = data else {
-            let sha2 = sha.clone();
-            later.push(Box::new(move |app| app.want_review(tab, number, sha2)));
+            later.push(Box::new(move |app| app.want_review(tab, number, key)));
             ui.label(egui::RichText::new(tr!("hosting-loading-review")).size(12.5).color(c.fg2));
             return;
         };
@@ -1931,7 +1949,7 @@ impl App {
     fn file_review(&self, ui: &mut Ui, tab: u64, number: u64, sha: &str, url: &str, open: bool, d: &Value, pu: &mut PrUi, later: &mut Vec<Later>) {
         let c = p();
         let files = d["files"].as_array().map_or(&[][..], Vec::as_slice);
-        if pu.progress.update(sha, files) {
+        if pu.progress.update(d["comparison"].as_str().unwrap_or_default(), files) {
             pu.review_line = None;
             pu.inline_text.clear();
             pu.inline_drafts.clear();
@@ -2019,27 +2037,25 @@ impl App {
         }
     }
 
-    fn want_review(&mut self, tab: u64, number: u64, sha: String) {
+    fn want_review(&mut self, tab: u64, number: u64, key: ReviewKey) {
         let Some(path) = self.repo(tab).map(|r| r.path.clone()) else { return };
         let gitlab = self.gitlab();
         let h = self.hosted_mut(tab);
-        if h.review.contains_key(&number) && h.review_sha.get(&number) == Some(&sha) {
+        if h.review.contains_key(&number) && h.review_key.get(&number) == Some(&key) {
             return;
         }
-        let replaced = h.review.insert(number, Loaded::Loading).is_some();
-        h.review_sha.insert(number, sha.clone());
-        if replaced && let Some(r) = self.repo_mut(tab).filter(|r| r.pr_ui.number == number) {
-            // A line picked in the old patch means nothing in the new one.
-            r.pr_ui.review_line = None;
-            r.pr_ui.inline_text.clear();
-            r.pr_ui.inline_drafts.clear();
-        }
-        let read_for = sha.clone();
+        h.review.insert(number, Loaded::Loading);
+        h.review_key.insert(number, key.clone());
         self.spawn(move || {
-            let r = gitcraft_core::session::remote_of(&path, &gitlab).and_then(|remote| gitcraft_core::hosting::review_data(&remote, number, &sha)).map(|d| serde_json::to_value(d).unwrap_or_default());
+            let r = gitcraft_core::session::remote_of(&path, &gitlab).and_then(|remote| {
+                if !key.accepts(&remote, number) {
+                    return Err(tr!("hosting-the-repository-s-destination-remote-changed").into());
+                }
+                gitcraft_core::hosting::review_data(&remote, number, &key.sha)
+            }).map(|d| serde_json::to_value(d).unwrap_or_default());
             super::Msg::Apply(Box::new(move |app: &mut App| {
                 let h = app.hosted_mut(tab);
-                if h.review_sha.get(&number) != Some(&read_for) {
+                if h.review_key.get(&number) != Some(&key) {
                     return;
                 }
                 h.review.insert(number, match r {
@@ -2055,12 +2071,21 @@ impl App {
     fn submit_review(&mut self, tab: u64, number: u64, sha: String, action: Value, sent: Sent) {
         let Some(path) = self.repo(tab).map(|r| r.path.clone()) else { return };
         let gitlab = self.gitlab();
+        let Some(hosted) = self.hosted.get(&tab) else { return };
+        let Some(key) = hosted.review_key.get(&number).filter(|key| key.sha == sha).cloned() else { return };
+        let Some(Loaded::Ready(review)) = hosted.review.get(&number) else { return };
+        let Some(comparison) = review["comparison"].as_str().map(str::to_owned) else { return };
         let Ok(action) = serde_json::from_value::<gitcraft_core::hosting::ReviewAction>(action) else { return };
         if let Some(r) = self.repo_mut(tab) {
             r.pr_ui.busy = true;
         }
         self.spawn(move || {
-            let r = gitcraft_core::session::remote_of(&path, &gitlab).and_then(|remote| gitcraft_core::hosting::submit_review(&remote, number, &sha, action));
+            let r = gitcraft_core::session::remote_of(&path, &gitlab).and_then(|remote| {
+                if !key.accepts(&remote, number) {
+                    return Err(tr!("hosting-the-repository-s-destination-remote-changed").into());
+                }
+                gitcraft_core::hosting::submit_review(&remote, number, &sha, &comparison, action)
+            });
             super::Msg::Apply(Box::new(move |app: &mut App| {
                 if let Some(t) = app.repo_mut(tab) {
                     t.pr_ui.busy = false;
@@ -2068,11 +2093,11 @@ impl App {
                         match &sent {
                             Sent::Message(text) if t.pr_ui.review_text == *text => t.pr_ui.review_text.clear(),
                             Sent::Reviewers(text) if t.pr_ui.reviewers == *text => t.pr_ui.reviewers.clear(),
-                            Sent::Inline(text, file, line) if t.pr_ui.progress.sha == sha && t.pr_ui.review_file == *file && t.pr_ui.inline_text == *text && t.pr_ui.review_line.as_ref() == Some(line) => {
+                            Sent::Inline(text, file, line) if t.pr_ui.progress.comparison == comparison && t.pr_ui.review_file == *file && t.pr_ui.inline_text == *text && t.pr_ui.review_line.as_ref() == Some(line) => {
                                 t.pr_ui.inline_text.clear();
                                 t.pr_ui.review_line = None;
                             }
-                            Sent::Inline(text, file, line) if t.pr_ui.progress.sha == sha => {
+                            Sent::Inline(text, file, line) if t.pr_ui.progress.comparison == comparison => {
                                 let key = (file.clone(), line.side, line.number);
                                 if t.pr_ui.inline_drafts.get(&key) == Some(text) { t.pr_ui.inline_drafts.remove(&key); }
                             }
@@ -2086,7 +2111,7 @@ impl App {
                 }
                 let h = app.hosted_mut(tab);
                 h.review.remove(&number);
-                h.review_sha.remove(&number);
+                h.review_key.remove(&number);
                 h.pr.remove(&number);
                 h.prs = List::default();
             }))
@@ -3754,6 +3779,18 @@ mod review_tests {
         ui.review_file = "a".into();
         ui.pick_review_line(Some(lines[0].clone()));
         assert_eq!(ui.inline_text, "first");
+    }
+
+    #[test]
+    fn review_cache_tracks_the_destination_and_target_even_at_the_same_head() {
+        let mut pr = serde_json::json!({"url":"https://github.com/owner/name/pull/3","source_sha":"same","target":"main"});
+        let key = ReviewKey::from_pr(&pr);
+        let mut remote = hosting::parse_remote("https://github.com/owner/name", "").unwrap();
+        assert!(key.accepts(&remote, 3));
+        remote.web = "https://github.com/other/name".into();
+        assert!(!key.accepts(&remote, 3));
+        pr["target"] = serde_json::json!("release");
+        assert_ne!(key, ReviewKey::from_pr(&pr));
     }
 
     #[test]
