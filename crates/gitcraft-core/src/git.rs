@@ -1336,7 +1336,12 @@ impl DiffOptions {
         let mut args = vec![format!("-U{context}"), format!("--inter-hunk-context={}", crate::metrics::DIFF_INTERHUNK_LINES)];
         match self.whitespace {
             Whitespace::Exact => {}
-            Whitespace::BlankLines => args.push("--ignore-matching-lines=^[[:space:]]*$".into()),
+            Whitespace::BlankLines => {
+                // Git's REG_NEWLINE also sees an empty string after every trailing newline.
+                // Match at least one space character and handle empty records separately.
+                args.push("--ignore-blank-lines".into());
+                args.push("--ignore-matching-lines=^[[:space:]]+$".into());
+            }
             Whitespace::LineEnd => args.push("--ignore-space-at-eol".into()),
             Whitespace::Amount => args.push("--ignore-space-change".into()),
             Whitespace::All => args.push("--ignore-all-space".into()),
@@ -2697,5 +2702,20 @@ mod history_reuse_tests {
             git(&dir, &["fetch", "-q", "--deepen", "1"]);
         });
         assert_ne!(listed(&dir, &view), first, "the deeper history is shown");
+    }
+}
+
+#[test]
+fn blank_line_filter_keeps_newline_terminated_content_changes() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    std::fs::write(dir.join("before"), "base\n").unwrap();
+    let options = DiffOptions { whitespace: Whitespace::BlankLines, ..Default::default() };
+    for (text, changed) in [("base\n\n", false), ("base\n \t\n", false), (" base\n", true), ("other\n", true)] {
+        std::fs::write(dir.join("after"), text).unwrap();
+        let output = git_cmd(dir).args(["diff", "--no-index"]).args(options.args())
+            .args(["--", "before", "after"]).output().unwrap();
+        assert_eq!(output.status.code(), Some(i32::from(changed)), "{text:?}");
+        assert_eq!(!output.stdout.is_empty(), changed, "{text:?}");
     }
 }
