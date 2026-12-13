@@ -14,6 +14,7 @@ const MAX_CURSORS: usize = 1000;
 pub struct Cursors {
     others: Vec<CCursorRange>,
     pointer_origin: Option<CCursorRange>,
+    rectangle: Option<egui::Vec2>,
     last_galley: Option<Arc<egui::Galley>>,
 }
 
@@ -34,6 +35,7 @@ impl Cursors {
     pub fn clear(&mut self) {
         self.others.clear();
         self.pointer_origin = None;
+        self.rectangle = None;
     }
 
     fn selections(&self, primary: CCursorRange) -> impl Iterator<Item = CCursorRange> + '_ {
@@ -52,11 +54,28 @@ impl Cursors {
         before: Option<CCursorRange>,
     ) {
         let alt = ui.input(|input| input.modifiers.alt);
-        if alt
-            && ui.input(|input| input.pointer.primary_pressed())
-            && out.response.contains_pointer()
+        if ui.input(|input| input.pointer.primary_pressed()) {
+            self.rectangle = None;
+            if alt && out.response.contains_pointer() {
+                self.pointer_origin = before;
+                self.rectangle = out.response.interact_pointer_pos().map(|pos| pos - out.galley_pos);
+            }
+        }
+        if let Some(origin) = self.rectangle
+            && (out.response.dragged_by(egui::PointerButton::Primary)
+                || out.response.drag_stopped_by(egui::PointerButton::Primary))
+            && let Some(pos) = out.response.interact_pointer_pos()
         {
-            self.pointer_origin = before;
+            self.others = rectangle(&out.galley, origin, pos - out.galley_pos);
+            if let Some(primary) = self.others.pop() {
+                out.cursor_range = Some(primary);
+                out.state.cursor.set_char_range(Some(primary));
+                out.state.clone().store(ui.ctx(), out.response.id);
+            }
+            if out.response.drag_stopped() {
+                self.rectangle = None;
+            }
+            return;
         }
         if !out.response.clicked() && !out.response.drag_started() {
             return;
@@ -147,6 +166,29 @@ impl Cursors {
             }
         }
     }
+}
+
+/// Map each edge independently on every displayed row, including short and wrapped rows.
+/// The moving end comes last, so it becomes the primary selection.
+fn rectangle(galley: &egui::Galley, from: egui::Vec2, to: egui::Vec2) -> Vec<CCursorRange> {
+    let rows = &galley.rows;
+    if rows.is_empty() { return Vec::new(); }
+    let row_at = |y| rows.partition_point(|row| row.max_y() < y).min(rows.len() - 1);
+    let first = row_at(from.y);
+    let last = row_at(to.y).clamp(first.saturating_sub(MAX_CURSORS - 1), first + MAX_CURSORS - 1);
+    let start = first.min(last);
+    let mut offset: usize = rows[..start].iter().map(|row| row.char_count_including_newline().0).sum();
+    let mut ranges = Vec::with_capacity(first.abs_diff(last) + 1);
+    for row in &rows[start..=first.max(last)] {
+        let cursor = |x: f32| {
+            let column = row.char_at(x - row.pos.x);
+            CCursor { index: CharIndex(offset + column.0), prefer_next_row: column == CharIndex::ZERO }
+        };
+        ranges.push(CCursorRange::two(cursor(from.x), cursor(to.x)));
+        offset += row.char_count_including_newline().0;
+    }
+    if first > last { ranges.reverse(); }
+    ranges
 }
 
 fn range(selection: CCursorRange) -> Range<usize> {
@@ -1213,4 +1255,21 @@ fn comment_markers_cover_common_formats() {
     ] {
         assert_eq!(comment_marker(file), marker, "{file}");
     }
+}
+
+#[test]
+fn headless_rectangle_selects_columns_and_clamps_short_rows() {
+    let ctx = egui::Context::default();
+    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let galley = ui.painter().layout_no_wrap("abcd\nx\nwxyz".into(), egui::FontId::monospace(14.0), Color32::WHITE);
+        let point = |row: usize, col| {
+            let r = &galley.rows[row];
+            egui::vec2(r.pos.x + r.x_offset(CharIndex(col)), r.pos.y + r.height() / 2.0)
+        };
+        let ranges = |a, b| rectangle(&galley, a, b).into_iter().map(range).collect::<Vec<_>>();
+        assert_eq!(ranges(point(0, 1), point(2, 3)), [1..3, 6..6, 8..10]);
+        assert_eq!(ranges(point(2, 3), point(0, 1)), [8..10, 6..6, 1..3]);
+        assert_eq!(ranges(point(0, 1), point(2, 1)), [1..1, 6..6, 8..8]);
+    });
+    out.textures_delta.clear();
 }
