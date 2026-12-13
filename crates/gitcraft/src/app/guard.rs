@@ -181,7 +181,7 @@ impl App {
             .choice(tr!("app-discard"), Kind::Danger, move |app, _| {
                 for (id, editor, _) in &pending {
                     let Some(r) = app.repo_mut(*id) else { continue };
-                    if *editor == Editor::File && !r.diff_ui.recovery.clear() {
+                    if clear && *editor == Editor::File && !r.diff_ui.recovery.clear() {
                         app.toast(false, tr!("diff-recovery-cleanup"));
                         return;
                     }
@@ -261,6 +261,30 @@ impl App {
         }
     }
 
+    /// A restart can fail after Discard. Keep the snapshots until the installer has
+    /// succeeded, and authorize only the editor revisions covered by the prompt.
+    pub(crate) fn shutdown_drafts(&self) -> Vec<(u64, u64, u64)> {
+        if !self.discarding {
+            return Vec::new();
+        }
+        self.repos.iter().filter(|(_, repo)| file_dirty(&repo.diff_ui))
+            .map(|(&tab, repo)| (tab, repo.diff_ui.editor, repo.diff_ui.edits)).collect()
+    }
+
+    pub(crate) fn finish_shutdown(&mut self, drafts: &[(u64, u64, u64)]) {
+        for &(tab, editor, edits) in drafts {
+            let Some(repo) = self.repo_mut(tab) else { continue };
+            let d = &mut repo.diff_ui;
+            if d.editor == editor && d.edits == edits && file_dirty(d) && !d.recovery.clear() {
+                self.discarding = false;
+                self.toast(false, tr!("diff-recovery-cleanup"));
+                return;
+            }
+        }
+        self.discarding = true;
+        self.ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+
     /// The window was asked to close: hold it while editor text is unsaved. Runs in `logic`,
     /// which also runs while the window is minimized.
     pub(crate) fn guard_close(&mut self, ctx: &egui::Context) {
@@ -279,7 +303,10 @@ impl App {
             return;
         }
         self.close_pending = false;
-        self.ask_unsaved(Vec::new(), false, Box::new(|app: &mut App| app.ctx.send_viewport_cmd(egui::ViewportCommand::Close)));
+        self.ask_unsaved(Vec::new(), false, Box::new(|app: &mut App| {
+            let drafts = app.shutdown_drafts();
+            app.finish_shutdown(&drafts);
+        }));
         ctx.request_repaint();
     }
 }

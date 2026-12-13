@@ -665,9 +665,14 @@ impl App {
                 if same_editor && let Some(r) = self.repo_mut(tab) {
                     if r.diff_ui.edits == edits {
                         cleaned = r.diff_ui.recovery.clear();
-                        r.diff_ui.draft = None;
-                        r.diff_ui.editing = false;
-                        all_saved = true;
+                        if cleaned {
+                            r.diff_ui.draft = None;
+                            r.diff_ui.editing = false;
+                            all_saved = true;
+                        } else {
+                            // The file was written. Keep cleanup retryable without using the stale token.
+                            r.diff_ui.token = token;
+                        }
                     } else if token.is_some() {
                         r.diff_ui.token = token;
                     }

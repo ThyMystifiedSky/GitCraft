@@ -285,6 +285,35 @@ mod tests {
     }
 
     #[test]
+    fn shutdown_removes_only_the_authorized_revision_after_success() {
+        let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut app = crate::app::App::new(&cc, Default::default(), crate::settings::Store::in_memory());
+        let tab = app.repo_tab_id("shutdown-fixture");
+        let (tx, rx) = mpsc::channel();
+        let d = &mut app.repo_mut(tab).unwrap().diff_ui;
+        d.editing = true;
+        d.draft = Some("text".into());
+        d.edits = 4;
+        d.recovery = Recovery {
+            worker: Some((tx, mpsc::channel().1)),
+            saved: Some((4, "base".into())),
+            ..Default::default()
+        };
+        app.discarding = true;
+        let authorized = app.shutdown_drafts();
+        app.discarding = false;
+        assert_eq!(authorized.len(), 1);
+        assert!(matches!(rx.try_recv(), Err(mpsc::TryRecvError::Empty)), "a failed install keeps the backup");
+        let t = std::thread::spawn(move || {
+            let Command::Clear(reply) = rx.recv_timeout(Duration::from_secs(5)).unwrap() else { panic!() };
+            reply.send(true).unwrap();
+        });
+        app.finish_shutdown(&authorized);
+        t.join().unwrap();
+        assert!(app.repo(tab).unwrap().diff_ui.recovery.worker.is_none());
+    }
+
+    #[test]
     fn background_tick_saves_without_drawing_the_tab() {
         let (tx, rx) = mpsc::channel();
         let mut r = Recovery {
