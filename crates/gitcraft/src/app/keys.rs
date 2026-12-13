@@ -1259,7 +1259,13 @@ mod tests {
         assert!(sample.join(".git").is_dir());
         let ctx = egui::Context::default();
         let cc = eframe::CreationContext::_new_kittest(ctx.clone());
-        let mut app = App::new(&cc, super::super::StartOptions::default(), crate::settings::Store::in_memory());
+        // Picture mode skips native service registration and credential sync.
+        // Only dispatch_keys runs here. No screenshot frame is requested.
+        let options = super::super::StartOptions {
+            screenshot: Some(root.join("unused.png")),
+            ..Default::default()
+        };
+        let mut app = App::new(&cc, options, crate::settings::Store::in_memory());
         app.tabs.clear();
         let sample_path = sample.to_str().unwrap();
         let view = gitcraft_core::session::open_repo(&app.engine, sample_path, None, None).unwrap();
