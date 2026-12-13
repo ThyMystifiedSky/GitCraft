@@ -351,10 +351,11 @@ impl App {
             return self.toast(false, tr!("diff-open-a-text-file-to-go-to"));
         }
         let Some(r) = self.repo_mut(tab) else { return };
-        if !r.diff_ui.editing && !r.diff_ui.file_view {
+        if !r.diff_ui.file_view {
             r.diff_ui.find.source_changed();
             r.diff_ui.file_view = true;
         }
+        r.diff_ui.md_preview = false;
         r.diff_ui.go_to.show();
     }
 
@@ -1923,6 +1924,7 @@ struct FileLines<'a> {
     removed: &'a [bool],
     aligned: Option<&'a [Option<usize>]>,
     jump: Option<usize>,
+    jump_column: Option<usize>,
     scroll: Option<f32>,
     row_height: Option<f32>,
     folds: Option<&'a mut folding::Folds>,
@@ -2003,13 +2005,14 @@ fn file_lines(ui: &mut Ui, file: &str, text: &str, wrap: bool, dark: bool, prefs
     let cw = char_width(ui, font);
     let longest = index.longest as f32 * cw + gutter + 20.0;
     let columns = ((ui.available_width() - gutter - 8.0 - 6.0).max(cw * 10.0) / cw).floor() as usize;
+    let count = index.count + usize::from(view.folds.is_some() && text.ends_with('\n'));
     let fold_generation = view.folds.as_deref().map_or(0, folding::Folds::generation);
     let visible = view.folds.as_deref().filter(|folds| folds.has_collapsed()).map(|folds| {
         let key = (revision, fold_generation);
         let id = id.with("visible_lines");
         let cached = ui.data_mut(|data| data.get_temp::<((FileRevision, u64), Arc<folding::VisibleLines>)>(id));
         cached.filter(|(cached, _)| *cached == key).map(|(_, rows)| rows).unwrap_or_else(|| {
-            let rows = Arc::new(folds.visible_lines(index.count));
+            let rows = Arc::new(folds.visible_lines(count));
             ui.data_mut(|data| data.insert_temp(id, (key, rows.clone())));
             rows
         })
@@ -2021,7 +2024,7 @@ fn file_lines(ui: &mut Ui, file: &str, text: &str, wrap: bool, dark: bool, prefs
             view.aligned.map_or(Some(row), |alignment| alignment.get(row).copied().flatten())
         }
     };
-    let rows = visible.as_ref().map_or_else(|| view.aligned.map_or(index.count, <[_]>::len), |rows| rows.len());
+    let rows = visible.as_ref().map_or_else(|| view.aligned.map_or(count, <[_]>::len), |rows| rows.len());
     let tops = wrap.then(|| {
         let tops_id = id.with("file_tops");
         let tops_key = (revision, columns, height.to_bits(), fold_generation);
@@ -2057,7 +2060,14 @@ fn file_lines(ui: &mut Ui, file: &str, text: &str, wrap: bool, dark: bool, prefs
     };
     let jump = view.jump.and_then(visual_row);
     if let Some(line) = jump.filter(|&line| line < rows) {
-        scroll = scroll.vertical_scroll_offset((row_top(line) - ui.available_height() / 3.0).max(0.0));
+        let column = view.jump_column.map_or(0, |column| {
+            view.jump.and_then(|i| index.line(text, i)).map_or(0, |text| column.min(text.chars().count()))
+        });
+        let offset = if wrap { column.saturating_sub(1) / columns } else { 0 };
+        scroll = scroll.vertical_scroll_offset((row_top(line) + offset as f32 * height - ui.available_height() / 3.0).max(0.0));
+        if !wrap && view.jump_column.is_some() {
+            scroll = scroll.horizontal_scroll_offset((column as f32 * cw + gutter - ui.available_width() / 2.0).max(0.0));
+        }
     }
     if reveal && let Some(hit) = hit
         && let Some(row) = visual_row(hit.line).filter(|&row| row < rows)
@@ -2092,7 +2102,7 @@ fn file_lines(ui: &mut Ui, file: &str, text: &str, wrap: bool, dark: bool, prefs
             let top = row_top(row);
             let y = origin.y + top;
             let Some(i) = line_at(row) else { continue };
-            let Some(line) = index.line(text, i) else { continue };
+            let Some(line) = index.line(text, i).or_else(|| (i == index.count && i < count).then(|| &text[text.len()..])) else { continue };
             if view.removed.get(i) == Some(&true) {
                 let rect = Rect::from_min_size(pos2(origin.x, y), vec2(width, row_top(row + 1) - top));
                 ui.painter().rect_filled(rect, 0, BAD.gamma_multiply(0.2));

@@ -110,7 +110,7 @@ fn show_file_editor(
     }
     let shown = d.draft.as_deref().unwrap_or(file.base);
     let revision = (file.generation, d.draft.as_ref().map(|_| d.edits));
-    if let Some(line) = d.go_to.bar(ui, go_to::line_count(shown)) {
+    if d.go_to.is_open() && let Some(line) = d.go_to.bar(ui, go_to::line_count(shown)) {
         file.jump = Some(line);
     }
     if file.editable
@@ -132,6 +132,9 @@ fn show_file_editor(
         editor(ui, d, file, revision, reveal, track_scroll, old_unicode)
     } else {
         d.folds.update(revision, file.file, shown, file.prefs.tab);
+        if let Some(line) = file.jump {
+            d.folds.reveal(line);
+        }
         if reveal && let Some(hit) = d.find.hit() {
             d.folds.reveal(hit.line);
         }
@@ -148,6 +151,7 @@ fn show_file_editor(
             reveal,
             FileLines {
                 jump: file.jump,
+                jump_column: d.go_to.take_cursor().map(|(_, column)| column),
                 folds: Some(&mut d.folds),
                 ..Default::default()
             },
@@ -344,6 +348,7 @@ pub(super) fn edit_comparison(
             removed,
             aligned: aligned.then_some(rows.as_slice()),
             jump: old_jump,
+            jump_column: None,
             scroll: old_pending,
             row_height: Some(editor_line_height(&file.prefs.font)),
             folds: None,
@@ -729,6 +734,7 @@ fn editor(
         .flatten();
     let hit = d.find.hit();
     let mut changed = false;
+    let mut go_to_caret = None;
     let mut reveal_caret = false;
     let mut restore_folds = None;
     let mut restore_scroll = None;
@@ -871,6 +877,7 @@ fn editor(
                 .nth(line)
                 .map_or(0, |line| line.trim_end_matches('\r').chars().count());
             let caret = egui::text::CCursor::new(row.start + column.min(length));
+            go_to_caret = Some(caret);
             d.cursors.clear();
             set_editor_selection(ui, target, egui::text::CCursorRange::one(caret), true);
         }
@@ -957,7 +964,7 @@ fn editor(
         .text
         .as_ref()
         .map(|_| projection.positions.clone());
-    let find_cursor = hit
+    let find_cursor = go_to_caret.or(hit
         .filter(|_| reveal)
         .and_then(|hit| text.get(..hit.start()))
         .map(|before| {
@@ -965,7 +972,7 @@ fn editor(
                 egui::text::CCursorRange::one(egui::text::CCursor::new(before.chars().count()));
             projection.positions.in_view(point).primary
         })
-        .or_else(|| {
+        ).or_else(|| {
             jump.and_then(|line| {
                 projection
                     .positions
