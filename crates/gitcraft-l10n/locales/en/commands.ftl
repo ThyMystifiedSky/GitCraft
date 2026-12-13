@@ -726,3 +726,13 @@ commands-home-end-keys = Home / End
 commands-select-the-first-or-last-graph-row = Select the first or last loaded graph row
 commands-clear-the-graph-selection-or-close = Clear the graph selection or close the active view
 commands-commit-from-the-summary-or-description = Commit from the summary or description
+
+commands-discard-review-details =
+    { $prompt }
+
+    { $items }
+commands-discard-inverse-preview =
+    Changes that will be applied to { $file } (+ restores a line, - removes a line)
+
+    { $changes }
+commands-discard-preview-limited = Preview shortened. The action includes the full selection.

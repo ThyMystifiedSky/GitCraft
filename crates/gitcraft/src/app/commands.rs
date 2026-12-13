@@ -12,6 +12,50 @@ use gitcraft_core::worktrees::{self, CreationCheck, RemovalState};
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
+/// Bounded preview built from the very same selection the confirmation will dispatch.
+fn discard_preview(action: &Action) -> Option<String> {
+    use gitcraft_core::{files::PatchOp,git::DiffLineKind};
+    fn list(items: impl Iterator<Item=String>) -> String {
+        let mut preview=String::new();
+        for (i,item) in items.enumerate() {
+            if i>=40 || preview.len()+item.len()>8192 {
+                preview.push_str(tr!("commands-discard-preview-limited"));
+                break;
+            }
+            preview.push_str(&item);
+            preview.push('\n');
+        }
+        preview
+    }
+    match action {
+        Action::Discard {paths} => Some(list(paths.iter().map(|path|format!("{path:?}")))),
+        Action::DiscardReviewed {status,..} => Some(list(status.staged.iter().chain(&status.unstaged).map(|entry|format!("{} {:?}",entry.status,entry.path)))),
+        Action::Patch {op:PatchOp::Discard,hunk,lines,expected,file,..}=>{
+            let body=expected.split(|l| l.kind==DiffLineKind::Hunk).nth(*hunk+1)?;
+            let selection=lines.as_ref().map(|lines|lines.iter().copied().collect::<std::collections::HashSet<_>>());
+            let changes=list(body.iter().enumerate().filter_map(|(index,line)|{
+                if selection.as_ref().is_some_and(|s|!s.contains(&index)){return None;}
+                let sign=match line.kind {
+                    DiffLineKind::Added=>'-',
+                    DiffLineKind::Removed=>'+',
+                    _=>return None
+                };
+                Some(format!("{sign} {}",line.text))
+            }));
+            Some(tr!("commands-discard-inverse-preview",file=format!("{file:?}"),changes=changes))
+        }
+        _=>None,
+    }
+}
+
+#[test]
+fn discard_preview_reverses_only_selected_lines() {
+    let expected=gitcraft_core::git::parse_diff("@@ -1 +1 @@\n-first\n+new\n@@ -9 +9 @@\n-old\n+changed\n");
+    let action=Action::Patch{file:"test.txt".into(),untracked:false,op:gitcraft_core::files::PatchOp::Discard,hunk:1,lines:Some(vec![0]),expected,options:Default::default()};
+    let text=discard_preview(&action).unwrap();
+    assert!(text.contains("+ old") && !text.contains("- changed") && !text.contains("first"));
+}
+
 fn s(v: &Values, key: &str) -> String {
     v.text(key).trim().to_owned()
 }
@@ -135,7 +179,8 @@ fn history_filter_from_fields(values: &Values) -> HistoryFilter {
 
 impl App {
     pub(crate) fn confirm_act(&mut self, tab: u64, title: &str, text: &str, confirm: &str, action: Action) {
-        self.dialog = Some(Dialog::confirm_with(title, text, confirm, true, move |app, _| app.act(tab, action)));
+        let preview = discard_preview(&action).map(|items| tr!("commands-discard-review-details", prompt=text, items=items));
+        self.dialog = Some(Dialog::confirm_with(title, preview.as_deref().unwrap_or(text), confirm, true, move |app, _| app.act(tab, action)));
     }
 
     pub(crate) fn copy(&mut self, text: &str) {
