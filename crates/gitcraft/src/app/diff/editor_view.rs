@@ -27,9 +27,30 @@ pub struct EditorPrefs {
     pub tab: usize,
     /// New lines typed or pasted are CRLF.
     pub crlf: bool,
+    /// Tab and indentation insert a tab character instead of spaces.
+    pub hard_tabs: bool,
     pub syntax: bool,
     pub numbers: bool,
     pub minimap: bool,
+}
+
+impl EditorPrefs {
+    /// These preferences as a file's EditorConfig changes them: its indentation, and the line
+    /// endings of new lines.
+    pub(in crate::app) fn follow(mut self, config: &gitcraft_core::editorconfig::EditorConfig) -> Self {
+        use gitcraft_core::editorconfig::IndentStyle;
+        if let Some(style) = config.indent_style {
+            self.hard_tabs = style == IndentStyle::Tab;
+        }
+        let width = if self.hard_tabs { config.tab_width.or(config.indent_size) } else { config.indent_size.or(config.tab_width) };
+        if let Some(width) = width {
+            self.tab = width.clamp(1, 64);
+        }
+        if let Some(ending) = config.end_of_line {
+            self.crlf = ending == gitcraft_core::files::LineEnding::Crlf;
+        }
+        self
+    }
 }
 
 pub(super) fn editor_line_height(font: &FontId) -> f32 {
@@ -47,6 +68,7 @@ impl App {
                 .settings
                 .string("editorEol", if cfg!(windows) { "crlf" } else { "lf" })
                 == "crlf",
+            hard_tabs: false,
             syntax: self.settings.flag("editorSyntax", true),
             numbers: self.settings.flag("editorLineNumbers", true),
             minimap: self.settings.flag("editorMinimap", true),
@@ -144,6 +166,8 @@ fn show_file_editor(
             reveal,
             FileLines {
                 jump: file.jump,
+                added: file.changed,
+                scroll: file.scroll,
                 folds: Some(&mut d.folds),
                 ..Default::default()
             },
@@ -196,7 +220,7 @@ pub(super) fn edit_comparison(
     comparison: Option<&Comparison>,
     previous: Option<&Comparison>,
     hl: &(bool, Vec<Runs>, Vec<Runs>),
-    old_unicode: Option<&Report>,
+    reports: Option<&super::ComparisonUnicode>,
     mut file: FileEditor<'_>,
     d: &mut DiffUi,
     nav: (bool, bool),
@@ -260,13 +284,24 @@ pub(super) fn edit_comparison(
                 ..file
             },
             false,
-            old_unicode,
+            reports.map(|pair| pair[0].as_ref()),
         );
         return;
     }
 
     // Keep the last alignment while the background comparison catches up with typing.
     let scroll_comparison = comparison.or(previous);
+    let read_only = !file.editable;
+    let (search_original, reveal) = if read_only && d.find.open {
+        ui.horizontal(|ui| {
+            let before = d.find_original;
+            ui.selectable_value(&mut d.find_original, false, tr!("diff-find-in-modified"));
+            ui.selectable_value(&mut d.find_original, true, tr!("diff-find-in-original"));
+            if before != d.find_original { d.find.source_changed(); }
+        });
+        let text = if d.find_original { original } else { d.draft.as_deref().unwrap_or(file.base) };
+        (d.find_original, d.find.bar(ui, text, (file.generation, d.draft.as_ref().map(|_| d.edits))))
+    } else { (false, false) };
     let full = ui.available_rect_before_wrap();
     let (rect, overview) = split_view::reserve_ruler(full);
     let x = rect.left() + rect.width() * split_ratio(ui, id, rect);
@@ -292,7 +327,7 @@ pub(super) fn edit_comparison(
 
     // Retain the exactly aligned rows used for small unwrapped edits. Large or wrapped
     // documents stay in their own layouts and scroll together by corresponding logical line.
-    let aligned = !file.wrap
+    let aligned = !read_only && !file.wrap
         && !d.folds.has_collapsed()
         && d.draft
             .as_deref()
@@ -334,10 +369,12 @@ pub(super) fn edit_comparison(
         file.prefs,
         d.editor,
         (file.generation, None),
-        None,
-        false,
+        d.find.hit().filter(|_| search_original),
+        search_original && reveal,
         FileLines {
             removed,
+            added: &[],
+            report: reports.map(|pair| &pair[0]),
             aligned: aligned.then_some(rows.as_slice()),
             jump: old_jump,
             scroll: old_pending,
@@ -347,7 +384,21 @@ pub(super) fn edit_comparison(
     );
     // Split view has its own overview ruler, aligned or not, so its panes get no minimap.
     let split_prefs = EditorPrefs { minimap: false, ..file.prefs.clone() };
-    let new_pane = show_file_editor(
+    let new_pane = if read_only {
+        file_lines(
+            &mut modified, file.file, d.draft.as_deref().unwrap_or(file.base),
+            file.wrap, file.dark, &split_prefs, d.editor,
+            (file.generation, d.draft.as_ref().map(|_| d.edits)),
+            d.find.hit().filter(|_| !search_original), !search_original && reveal,
+            FileLines {
+                added, jump: file.jump, scroll: new_pending,
+                report: reports.filter(|_| d.draft.is_none()).map(|pair| &pair[1]),
+                row_height: Some(editor_line_height(&file.prefs.font)),
+                ..Default::default()
+            },
+        )
+    } else {
+        show_file_editor(
         &mut modified,
         d,
         FileEditor {
@@ -360,7 +411,8 @@ pub(super) fn edit_comparison(
         },
         !aligned,
         None,
-    );
+        )
+    };
     let panes = [&old_pane, &new_pane];
     let layout = id.with((
         (
@@ -1612,6 +1664,7 @@ mod editor_tests {
             font: egui::FontId::monospace(12.0),
             tab: 4,
             crlf: true,
+            hard_tabs: false,
             syntax: false,
             numbers: true,
             minimap: false,
@@ -1714,6 +1767,7 @@ mod editor_tests {
             font: egui::FontId::monospace(12.0),
             tab: 4,
             crlf: false,
+            hard_tabs: false,
             syntax: false,
             numbers: true,
             minimap: false,
@@ -1819,6 +1873,7 @@ mod editor_tests {
             font: egui::FontId::monospace(12.0),
             tab: 4,
             crlf: false,
+            hard_tabs: false,
             syntax: false,
             numbers: true,
             minimap: false,
@@ -1981,6 +2036,7 @@ mod editor_tests {
             font: egui::FontId::monospace(12.0),
             tab: 4,
             crlf: true,
+            hard_tabs: false,
             syntax: false,
             numbers: true,
             minimap: false,
@@ -2092,6 +2148,104 @@ mod editor_tests {
     }
 
     #[test]
+    fn headless_editor_commands_select_lines_insert_lines_indent_and_expand() {
+        use egui::text::{CCursor, CCursorRange};
+        use egui::{Event, Key, Modifiers, RawInput};
+        for editable in [true, false] {
+            let ctx = egui::Context::default();
+            let mut draft = DiffUi { editor: 85, ..Default::default() };
+            let id = editor_id(draft.editor);
+            let base = "fn f() {\n    call(first, second);\n}\n";
+            let prefs = EditorPrefs {
+                font: egui::FontId::monospace(12.0),
+                tab: 4,
+                crlf: false,
+                hard_tabs: false,
+                syntax: false,
+                numbers: true,
+                minimap: false,
+            };
+            let send = |draft: &mut DiffUi, events| {
+                let mut output = ctx.run_ui(RawInput { events, ..Default::default() }, |ui| {
+                    file_editor(
+                        ui,
+                        draft,
+                        FileEditor {
+                            file: "fixture.rs",
+                            base,
+                            generation: 1,
+                            wrap: false,
+                            dark: true,
+                            prefs: &prefs,
+                            editable,
+                            changed: &[],
+                            removed: &[],
+                            old_runs: &[],
+                            jump: None,
+                            scroll: None,
+                            spacers: false,
+                        },
+                    );
+                });
+                output.textures_delta.clear();
+            };
+            let key = |key, modifiers| Event::Key { key, modifiers, physical_key: None, pressed: true, repeat: false };
+            let cmd = Modifiers { ctrl: true, command: true, ..Modifiers::NONE };
+            let expand = if cfg!(target_os = "macos") {
+                Modifiers { ctrl: true, shift: true, mac_cmd: true, command: true, alt: false }
+            } else {
+                Modifiers::ALT | Modifiers::SHIFT
+            };
+            let selected = || {
+                let range = egui::TextEdit::load_state(&ctx, id).and_then(|state| state.cursor.char_range()).unwrap();
+                let sorted = range.as_sorted_char_range();
+                base.chars().skip(sorted.start.0).take(sorted.end.0 - sorted.start.0).collect::<String>()
+            };
+            let place = |offset| {
+                let mut state = egui::TextEdit::load_state(&ctx, id).unwrap();
+                state.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(offset))));
+                state.store(&ctx, id);
+            };
+
+            send(&mut draft, vec![]);
+            ctx.memory_mut(|memory| memory.request_focus(id));
+            let caret = base.find("irst").unwrap();
+            place(caret);
+            send(&mut draft, vec![]);
+            send(&mut draft, vec![key(Key::L, cmd)]);
+            assert_eq!(selected(), "    call(first, second);\n", "editable: {editable}");
+
+            place(caret);
+            send(&mut draft, vec![key(Key::ArrowRight, expand)]);
+            assert_eq!(selected(), "first");
+            send(&mut draft, vec![key(Key::ArrowRight, expand), key(Key::ArrowRight, expand)]);
+            assert_eq!(selected(), "(first, second)");
+            send(&mut draft, vec![key(Key::ArrowLeft, expand)]);
+            assert_eq!(selected(), "first, second", "shrinking goes back the way it came");
+            assert!(draft.draft.is_none(), "selecting edits nothing");
+
+            place(caret);
+            send(&mut draft, vec![key(Key::Enter, cmd), Event::Text("next();".into())]);
+            send(&mut draft, vec![key(Key::CloseBracket, cmd)]);
+            if editable {
+                assert_eq!(
+                    draft.draft.as_deref(),
+                    Some("fn f() {\n    call(first, second);\n        next();\n}\n"),
+                    "a new line below, typed into, then indented"
+                );
+                send(&mut draft, vec![key(Key::OpenBracket, cmd), key(Key::Enter, cmd | Modifiers::SHIFT)]);
+                assert_eq!(
+                    draft.draft.as_deref(),
+                    Some("fn f() {\n    call(first, second);\n    \n    next();\n}\n"),
+                    "outdented, and a new line above"
+                );
+            } else {
+                assert!(draft.draft.is_none(), "a read-only file takes no edits");
+            }
+        }
+    }
+
+    #[test]
     fn headless_unicode_decorations_work_in_edit_mode_and_virtual_previews() {
         for (editable, large) in [(true, false), (true, true), (false, true)] {
             check_unicode_view(editable, large);
@@ -2118,6 +2272,7 @@ mod editor_tests {
             font: egui::FontId::monospace(12.0),
             tab: 4,
             crlf: false,
+            hard_tabs: false,
             syntax: false,
             numbers: true,
             minimap: false,
@@ -2193,6 +2348,7 @@ mod editor_tests {
             font: egui::FontId::monospace(12.0),
             tab: 4,
             crlf: true,
+            hard_tabs: false,
             syntax: false,
             numbers: true,
             minimap: false,
@@ -2264,6 +2420,7 @@ mod editor_tests {
             font: egui::FontId::monospace(12.0),
             tab: 4,
             crlf: true,
+            hard_tabs: false,
             syntax: false,
             numbers: true,
             minimap: false,
@@ -2347,6 +2504,7 @@ mod editor_tests {
             font: egui::FontId::monospace(12.0),
             tab: 4,
             crlf: true,
+            hard_tabs: false,
             syntax: true,
             numbers: true,
             minimap: false,
@@ -2414,6 +2572,7 @@ fn headless_minimap_shows_beside_the_editor_and_drags_the_text() {
             font: egui::FontId::monospace(12.0),
             tab: 4,
             crlf: false,
+            hard_tabs: false,
             syntax: true,
             numbers: true,
             minimap,
@@ -2496,6 +2655,7 @@ fn headless_split_view_has_no_minimap_even_when_its_rows_are_aligned() {
         font: egui::FontId::monospace(12.0),
         tab: 4,
         crlf: false,
+        hard_tabs: false,
         syntax: false,
         numbers: true,
         minimap: true,
