@@ -132,18 +132,6 @@ mod guided_tests {
 /// Returns the path of the sample repository, creating it the first time.
 pub fn ensure_sample() -> Result<PathBuf, String> {
     let root = crate::paths::prepare_data_dir().map_err(|error| error.to_string())?;
-    sample_in(root)
-}
-
-/// Build the same sample and bare origin in a fresh directory without touching
-/// an existing sample in the user's application data. Keep the guard alive while using it.
-pub fn temporary_sample() -> Result<(tempfile::TempDir, PathBuf), String> {
-    let root = tempfile::tempdir().map_err(|error| error.to_string())?;
-    let repo = sample_in(root.path().to_owned())?;
-    Ok((root, repo))
-}
-
-fn sample_in(root: PathBuf) -> Result<PathBuf, String> {
     let repo = root.join("sample-project");
     if repo.join(".git").exists() {
         return Ok(repo);

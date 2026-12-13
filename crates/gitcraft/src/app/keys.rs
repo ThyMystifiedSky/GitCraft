@@ -1213,7 +1213,39 @@ mod tests {
     #[test]
     fn sample_repository_tab_and_terminal_shortcuts() {
         use egui::{Event, Key, Modifiers, RawInput};
-        let (root, sample) = gitcraft_core::sample::temporary_sample().unwrap();
+        // Both Git and the cached application directories need process-wide
+        // isolation. Never change the runner's environment while other tests run.
+        const CHILD: &str = "GITCRAFT_SHORTCUT_FIXTURE";
+        let Some(root) = std::env::var_os(CHILD) else {
+            let scratch = tempfile::tempdir().unwrap();
+            let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+            for (name, _) in std::env::vars_os() {
+                if name.to_string_lossy().to_ascii_uppercase().starts_with("GIT_") {
+                    child.env_remove(name);
+                }
+            }
+            for name in [CHILD, "HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "XDG_RUNTIME_DIR"] {
+                child.env(name, scratch.path());
+            }
+            for name in ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"] {
+                child.env(name, scratch.path().join(name));
+            }
+            let config = scratch.path().join("empty.gitconfig");
+            std::fs::write(&config, "").unwrap();
+            let status = child.current_dir(scratch.path())
+                .env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", config)
+                .args(["--exact", "app::keys::tests::sample_repository_tab_and_terminal_shortcuts", "--nocapture"])
+                .status().unwrap();
+            assert!(status.success() && scratch.path().join("passed").is_file());
+            return;
+        };
+        let root = std::path::PathBuf::from(root);
+        for dir in [gitcraft_core::paths::state_dir(), gitcraft_core::paths::data_dir(), gitcraft_core::paths::config_dir()] {
+            assert!(dir.starts_with(&root));
+        }
+        assert!(std::env::var_os("GIT_DIR").is_none());
+        let sample = gitcraft_core::sample::ensure_sample().unwrap();
+        assert!(sample.join(".git").is_dir());
         let ctx = egui::Context::default();
         let cc = eframe::CreationContext::_new_kittest(ctx.clone());
         let mut app = App::new(&cc, super::super::StartOptions::default(), crate::settings::Store::in_memory());
@@ -1225,8 +1257,8 @@ mod tests {
         app.repo_mut(first).unwrap().view = Some(view);
         // Three tabs distinguish forward, backward and wraparound.
         let mut add = |name: &str| {
-            let path = root.path().join(name);
-            assert!(gitcraft_core::git::run(root.path(), &["init", "-q", name]).ok);
+            let path = root.join(name);
+            assert!(gitcraft_core::git::run(&root, &["init", "-q", name]).ok);
             app.repo_tab_id(path.to_str().unwrap())
         };
         let second = add("second");
@@ -1270,6 +1302,7 @@ mod tests {
             assert_eq!(app.settings.flag("showTerminal", false), visible);
             assert_eq!(app.active, first);
         }
+        std::fs::write(root.join("passed"), "").unwrap();
     }
 
     #[test]

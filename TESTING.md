@@ -188,7 +188,7 @@ See [storage and migration](docs/STORAGE.md) for the expected layout and rollbac
 ### macOS repository tabs and terminal
 
 1. Open the sample project and two more repository tabs. Try **Ctrl+Tab** and **Ctrl+Shift+Tab** to move forward and back. Also try **⌘+Shift+]** and **⌘+Shift+[**.
-2. Return to the sample and press **Ctrl+`** twice. Check that the built-in terminal opens and hides. Restore default bindings before testing if you customized them.
+2. Return to the sample and press **Ctrl+&#96;** twice. Check that the built-in terminal opens and hides. Restore default bindings before testing if you customized them.
 3. Record the GitCraft version, macOS version, keyboard layout and result for each shortcut. The automated `sample_repository_tab_and_terminal_shortcuts` test sends egui key events to the app dispatcher. Physical keyboard and operating system behavior need a separate manual check.
 
 ### Mixed-DPI commit graph
