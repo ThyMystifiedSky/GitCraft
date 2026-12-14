@@ -35,6 +35,7 @@ app-activity-log = 活動記錄
 app-install-gitcraft-and-restart = 安裝 GitCraft { $version } 並重新啟動
 app-update-to-version = 更新至 v{ $version }
 app-checking-update = 正在檢查更新…
+app-update-retry-when-idle = GitCraft 忙碌中。請在目前的操作完成後再次按一下更新按鈕。
 app-update-unconfirmed = 無法確認最新版本。請在重新啟動前重試。
 app-downloading-update = 正在下載更新…
 app-downloading-update-2 = 正在下載更新 { $percent }%

@@ -27,6 +27,7 @@ pub enum Phase {
 pub struct UpdateState {
     pub phase: Phase,
     ready: Option<Prepared>,
+    generation: u64,
     /// Download progress in percent (`u32::MAX`: unknown).
     pub percent: Arc<AtomicU32>,
     pub error: Option<String>,
@@ -53,13 +54,14 @@ enum Refresh {
 }
 
 // Compare with the running version first (updates::check), then with the
-// verified download. Never replace a newer installer with an older feed.
-fn refresh(ready: Option<&Prepared>, latest: Option<Update>, valid: impl FnOnce(&std::path::Path, &Update) -> bool) -> Result<Refresh, String> {
+// verified download. Only an explicit manual check can reconcile a rolled-back
+// feed with the cache. That path verifies the replacement and never installs it.
+fn refresh(request: Request, ready: Option<&Prepared>, latest: Option<Update>, valid: impl FnOnce(&std::path::Path, &Update) -> bool) -> Result<Refresh, String> {
     let Some(cached) = ready else {
         return Ok(latest.map_or(Refresh::Current, Refresh::Download));
     };
     let Some(latest) = latest else { return Err(tr!("app-update-unconfirmed").into()) };
-    if updates::is_newer(&latest.version, &cached.update.version) {
+    if request != Request::Manual && updates::is_newer(&latest.version, &cached.update.version) {
         return Err(tr!("app-update-unconfirmed").into());
     }
     if cached.update.version == latest.version && cached.update.signature == latest.signature
@@ -125,6 +127,7 @@ impl App {
 
     fn refresh_update(&mut self, request: Request) {
         if self.update.busy() || self.screenshot.is_some() { return; }
+        self.update.generation = self.update.generation.wrapping_add(1);
         self.update.checked_at = Some(Instant::now());
         if let Err(e) = updates::can_install() {
             if request != Request::Automatic {
@@ -137,7 +140,7 @@ impl App {
         let cached = self.update.ready.clone();
         self.spawn(move || {
             let result = updates::check(VERSION)
-                .and_then(|latest| refresh(cached.as_ref(), latest, updates::matches_download));
+                .and_then(|latest| refresh(request, cached.as_ref(), latest, updates::matches_download));
             Msg::Apply(Box::new(move |app| app.update_checked(request, result)))
         });
     }
@@ -205,30 +208,36 @@ impl App {
 
     fn update_ready(&mut self, request: Request) {
         self.update.phase = Phase::Ready;
-        if request == Request::Install && self.dialog.is_none() && self.leaving.is_none()
-            && !self.close_pending && !self.discarding && self.busy_repos.is_empty() {
-            self.confirm_install();
-        } else if request != Request::Automatic {
+        if request == Request::Install {
+            if self.dialog.is_some() || self.leaving.is_some() || self.close_pending || self.discarding {
+                self.toast_category(tr!("app-update-retry-when-idle"), super::NoticeCategory::Updates);
+                return;
+            }
+            self.confirm_install(self.update.generation);
+        } else if request == Request::Manual {
             self.toast(true, tr!("app-an-update-is-ready-restart-gitcraft"));
         }
     }
 
     /// Ask about current edits after the network round trip. Never carry
     /// permission to discard a draft through a background download.
-    fn confirm_install(&mut self) {
-        if self.update.phase != Phase::Ready {
+    fn confirm_install(&mut self, generation: u64) {
+        // An hourly check or a Git job can start while the save prompt is open.
+        if self.update.phase != Phase::Ready || self.update.generation != generation {
             self.discarding = false;
+            self.toast_category(tr!("app-update-unconfirmed"), super::NoticeCategory::Updates);
             return;
         }
-        let Some(prepared) = self.update.ready.clone() else { return };
-        let file = prepared.file.clone();
-        if self.ask_unsaved(Vec::new(), false, Box::new(move |app| {
-            if app.update.ready.as_ref().is_some_and(|p| p.file == file) {
-                app.confirm_install();
-            } else {
-                app.discarding = false;
-            }
-        })) {
+        if !self.busy_repos.is_empty() {
+            self.discarding = false;
+            self.toast_category(tr!("app-update-retry-when-idle"), super::NoticeCategory::Updates);
+            return;
+        }
+        let Some(prepared) = self.update.ready.clone() else {
+            self.discarding = false;
+            return;
+        };
+        if self.ask_unsaved(Vec::new(), false, Box::new(move |app| app.confirm_install(generation))) {
             return;
         }
         if let Err(e) = self.settings.flush() {
@@ -327,12 +336,52 @@ mod tests {
     fn latest_release_supersedes_the_ready_one_without_intermediate_installs() {
         let state = ready();
         let latest = release("0.1.75");
-        let next = refresh(state.ready.as_ref(), Some(latest.clone()), |_, _| panic!("wrong version")).unwrap();
+        let next = refresh(Request::Install, state.ready.as_ref(), Some(latest.clone()), |_, _| panic!("wrong version")).unwrap();
         assert!(matches!(next, Refresh::Download(u) if u == latest));
         assert_eq!(state.version(), "0.1.71");
         for feed in [None, Some(release("0.1.70"))] {
-            assert!(refresh(state.ready.as_ref(), feed, |_, _| true).is_err());
+            assert!(refresh(Request::Install, state.ready.as_ref(), feed, |_, _| true).is_err());
         }
+    }
+
+    #[test]
+    fn manual_check_can_recover_after_a_stable_release_is_withdrawn() {
+        let state = ready();
+        let cache = state.ready.as_ref();
+        let older = release("0.1.70");
+        assert!(refresh(Request::Automatic, cache, Some(older.clone()), |_, _| true).is_err());
+        let result = refresh(Request::Manual, cache, Some(older.clone()), |_, _| true);
+        assert!(matches!(result, Ok(Refresh::Download(u)) if u == older));
+    }
+
+    #[test]
+    fn headless_busy_repo_blocks_install_before_and_after_confirmation() {
+        let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut app = App::new(&cc, Default::default(), crate::settings::Store::in_memory());
+        app.update = ready();
+        app.busy_repos.push("fetch".into());
+        app.update_ready(Request::Install);
+        assert_eq!(app.update.phase, Phase::Ready);
+        assert!(!app.toasts.is_empty());
+        app.discarding = true;
+        app.confirm_install(app.update.generation);
+        assert!(!app.discarding);
+        assert_eq!(app.update.phase, Phase::Ready);
+    }
+
+    #[test]
+    fn headless_later_failed_check_invalidates_discard_for_same_package() {
+        let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut app = App::new(&cc, Default::default(), crate::settings::Store::in_memory());
+        app.update = ready();
+        let generation = app.update.generation;
+        app.update.generation += 1;
+        app.update_checked(Request::Automatic, Err("offline".into()));
+        app.discarding = true;
+        app.confirm_install(generation);
+        assert!(!app.discarding);
+        assert_eq!(app.update.phase, Phase::Ready);
+        assert_eq!(app.update.version(), "0.1.71");
     }
 
     #[test]
@@ -341,10 +390,10 @@ mod tests {
         let cache = state.ready.as_ref();
         let mut same = release("0.1.71");
         same.notes = "updated notes".into();
-        assert!(matches!(refresh(cache, Some(same.clone()), |_, _| true), Ok(Refresh::Reuse)));
-        assert!(matches!(refresh(cache, Some(same.clone()), |_, _| false), Ok(Refresh::Download(_))));
+        assert!(matches!(refresh(Request::Install, cache, Some(same.clone()), |_, _| true), Ok(Refresh::Reuse)));
+        assert!(matches!(refresh(Request::Install, cache, Some(same.clone()), |_, _| false), Ok(Refresh::Download(_))));
         same.signature = "replaced".into();
-        assert!(matches!(refresh(cache, Some(same), |_, _| true), Ok(Refresh::Download(_))));
+        assert!(matches!(refresh(Request::Install, cache, Some(same), |_, _| true), Ok(Refresh::Download(_))));
     }
 
     #[test]

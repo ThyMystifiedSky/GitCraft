@@ -71,6 +71,7 @@ app-activity-log = Journal d’activité
 app-install-gitcraft-and-restart = Installer GitCraft { $version } et redémarrer
 app-update-to-version = Mettre à jour vers la v{ $version }
 app-checking-update = Recherche de mises à jour…
+app-update-retry-when-idle = GitCraft est occupé. Cliquez à nouveau sur le bouton de mise à jour à la fin de l’opération en cours.
 app-update-unconfirmed = Impossible de confirmer la dernière version. Réessayez avant de redémarrer.
 app-downloading-update = Téléchargement de la mise à jour…
 app-downloading-update-2 = Téléchargement de la mise à jour { $percent } %

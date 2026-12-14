@@ -24,6 +24,7 @@ app-activity-log = Activity log
 app-install-gitcraft-and-restart = Install GitCraft { $version } and restart
 app-update-to-version = Update to v{ $version }
 app-checking-update = Checking for updates…
+app-update-retry-when-idle = GitCraft is busy. Click the update button again when the current operation finishes.
 app-update-unconfirmed = The latest release could not be confirmed. Try again before restarting.
 app-downloading-update = Downloading update…
 app-downloading-update-2 = Downloading update { $percent }%
