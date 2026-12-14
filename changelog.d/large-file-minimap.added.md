@@ -1,0 +1,1 @@
+Large files, which open in a read-only preview, now show the minimap too: it marks changed lines, staged and unstaged changes, search matches and conflict markers, and you can click, drag or scroll it to move through the file.

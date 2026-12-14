@@ -3071,6 +3071,10 @@ struct FileLines<'a> {
     scroll: Option<f32>,
     row_height: Option<f32>,
     folds: Option<&'a mut folding::Folds>,
+    /// Draws a minimap right of the lines.
+    minimap: bool,
+    /// The lines with a search match, for the minimap.
+    found: Option<&'a [usize]>,
 }
 
 #[derive(Default)]
@@ -3154,9 +3158,12 @@ fn file_lines(ui: &mut Ui, file: &str, text: &str, wrap: bool, dark: bool, prefs
         unicode_highlight::caption(ui);
     }
     let index = cached_file_lines(ui, id.with("line_index"), revision, text);
+    // The minimap takes the right edge before the lines measure the width left for them.
+    let (body, map) = minimap::reserve(ui.available_rect_before_wrap(), view.minimap);
+    let map_id = id.with("minimap");
     let cw = char_width(ui, font);
     let longest = index.longest as f32 * cw + gutter + 20.0;
-    let columns = ((ui.available_width() - gutter - 8.0 - 6.0).max(cw * 10.0) / cw).floor() as usize;
+    let columns = ((body.width() - gutter - 8.0 - 6.0).max(cw * 10.0) / cw).floor() as usize;
     let count = index.count + usize::from(view.folds.is_some() && text.ends_with('\n'));
     let fold_generation = view.folds.as_deref().map_or(0, folding::Folds::generation);
     let visible = view.folds.as_deref().filter(|folds| folds.has_collapsed()).map(|folds| {
@@ -3216,9 +3223,9 @@ fn file_lines(ui: &mut Ui, file: &str, text: &str, wrap: bool, dark: bool, prefs
             view.jump.and_then(|i| index.line(text, i)).map_or(0, |text| column.min(text.chars().count()))
         });
         let offset = if wrap { column.saturating_sub(1) / columns } else { 0 };
-        scroll = scroll.vertical_scroll_offset((row_top(line) + offset as f32 * height - ui.available_height() / 3.0).max(0.0));
+        scroll = scroll.vertical_scroll_offset((row_top(line) + offset as f32 * height - body.height() / 3.0).max(0.0));
         if !wrap && view.jump_column.is_some() {
-            scroll = scroll.horizontal_scroll_offset((column as f32 * cw + gutter - ui.available_width() / 2.0).max(0.0));
+            scroll = scroll.horizontal_scroll_offset((column as f32 * cw + gutter - body.width() / 2.0).max(0.0));
         }
     }
     if reveal && let Some(hit) = hit
@@ -3231,12 +3238,17 @@ fn file_lines(ui: &mut Ui, file: &str, text: &str, wrap: bool, dark: bool, prefs
         scroll = scroll.vertical_scroll_offset(row_top(row) + offset as f32 * height);
         if !wrap {
             let x = columns_before as f32 * cw + gutter + 8.0;
-            scroll = scroll.horizontal_scroll_offset((x - ui.available_width() / 2.0).max(0.0));
+            scroll = scroll.horizontal_scroll_offset((x - body.width() / 2.0).max(0.0));
         }
+    }
+    if let Some(rect) = map
+        && let Some(offset) = minimap::interact(ui, map_id, rect, view.git.as_deref().is_some_and(|git| git.width() > 0.0))
+    {
+        scroll = scroll.vertical_scroll_offset(offset);
     }
     let mut toggle = None;
     let mut fold_all = None;
-    let output = scroll.show_viewport(ui, |ui, viewport| {
+    let output = ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| scroll.show_viewport(ui, |ui, viewport| {
         let width = if wrap { ui.available_width() } else { longest.max(ui.available_width()) };
         let (_, _) = ui.allocate_exact_size(vec2(width, total.max(viewport.height())), Sense::hover());
         let clip = ui.clip_rect();
@@ -3324,7 +3336,31 @@ fn file_lines(ui: &mut Ui, file: &str, text: &str, wrap: bool, dark: bool, prefs
                 }
             }
         });
-    });
+    })).inner;
+    if let Some(rect) = map {
+        let git = view.git.as_deref();
+        minimap::paint(ui, map_id, rect, rows, split_view::Scroll::from_output(&output), c.white(0.85), |row| {
+            let line = line_at(row);
+            let text = line.and_then(|i| index.line(text, i)).unwrap_or_default();
+            let mut mark = line.map_or_else(minimap::Mark::default, |i| {
+                let mut mark = minimap::Mark::source(git.map(|git| git.changes(i)).unwrap_or_default(), || {
+                    if view.removed.get(i) == Some(&true) {
+                        Some(git_gutter::Change::Removed)
+                    } else {
+                        (view.added.get(i) == Some(&true)).then_some(git_gutter::Change::Added)
+                    }
+                });
+                mark.found = view.found.is_some_and(|found| found.binary_search(&i).is_ok());
+                mark
+            });
+            if minimap::conflict_marker(text.chars()) {
+                mark.tint = Some(super::theme::WARN.gamma_multiply(0.35));
+                mark.lane = Some(super::theme::WARN);
+            }
+            let runs = line.and_then(|i| runs.as_ref().and_then(|runs| runs.get(i)));
+            minimap::Row { text: minimap::Text::Line(text), runs, byte: 0, mark }
+        });
+    }
     if let Some(folds) = view.folds {
         if let Some(row) = toggle {
             folds.toggle(row);
@@ -3620,4 +3656,43 @@ fn preview_uri(key: &str, side: impl std::fmt::Display, id: u64, bytes: &[u8]) -
 fn is_markdown(file: &str) -> bool {
     let lower = file.to_ascii_lowercase();
     [".md", ".markdown", ".mdown", ".mkd"].iter().any(|ext| lower.ends_with(ext))
+}
+
+#[cfg(test)]
+#[test]
+fn headless_large_file_preview_has_a_minimap_that_marks_changes_and_scrolls() {
+    use egui::{Event, Modifiers, PointerButton, RawInput};
+    let ctx = egui::Context::default();
+    let count = 200_000;
+    let text: String = (0..count).map(|n| format!("line {n}\n")).collect();
+    let mut added = vec![false; count];
+    added[0] = true;
+    let prefs = EditorPrefs { font: FontId::monospace(12.0), tab: 4, crlf: false, hard_tabs: false, syntax: false, numbers: true, guides: false, whitespace: Default::default(), sticky: false, minimap: true };
+    let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 400.0));
+    let run = |minimap: bool, events| {
+        let mut top = 0.0;
+        let mut out = ctx.run_ui(RawInput { screen_rect: Some(screen), events, ..Default::default() }, |ui| {
+            let view = FileLines { added: &added, minimap, ..Default::default() };
+            top = file_lines(ui, "big.txt", &text, false, true, &prefs, 1, (1, None), None, false, view).scroll.top;
+        });
+        out.textures_delta.clear();
+        // The minimap's left lane marks the added first line.
+        let lane = out.shapes.iter().find_map(|shape| match &shape.shape {
+            egui::Shape::Rect(rect) if rect.fill == GOOD && rect.rect.width() == 2.0 => Some(rect.rect),
+            _ => None,
+        });
+        (lane, top)
+    };
+    assert_eq!(run(false, vec![]).0, None, "no minimap when it is turned off");
+    let (lane, top) = run(true, vec![]);
+    let lane = lane.expect("the minimap marks the added line");
+    assert_eq!(top, 0.0);
+    assert!(lane.left() > 800.0 - minimap::WIDTH - 20.0, "the minimap is at the right edge: {lane:?}");
+    // Clicking the bottom of the minimap scrolls the preview to the end of the file.
+    let bottom = pos2(lane.left() + 40.0, 395.0);
+    let press = |pressed| Event::PointerButton { pos: bottom, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    run(true, vec![Event::PointerMoved(bottom), press(true)]);
+    let (_, top) = run(true, vec![press(false)]);
+    let height = editor_line_height(&prefs.font);
+    assert!(top > (count as f32 - 40.0) * height, "scrolled to {top}");
 }

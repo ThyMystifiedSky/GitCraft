@@ -174,6 +174,9 @@ fn show_file_editor(
         if reveal && let Some(hit) = d.find.hit() {
             d.folds.reveal(hit.line);
         }
+        // Split view has its own overview ruler for both panes.
+        let minimap = file.prefs.minimap && !track_scroll;
+        let found = minimap.then(|| d.find.match_lines(shown, revision)).flatten();
         file_lines(
             ui,
             file.file,
@@ -193,6 +196,8 @@ fn show_file_editor(
                 scroll: file.scroll,
                 jump_column: d.go_to.take_cursor().map(|(_, column)| column),
                 folds: Some(&mut d.folds),
+                minimap,
+                found: found.as_deref(),
                 ..Default::default()
             },
         )
@@ -404,6 +409,8 @@ pub(super) fn edit_comparison(
             scroll: old_pending,
             row_height: Some(editor_line_height(&file.prefs.font)),
             folds: None,
+            minimap: false,
+            found: None,
         },
     );
     // Split view has its own overview ruler, aligned or not, so its panes get no minimap.
@@ -1732,7 +1739,7 @@ fn paint_minimap<R>(
                 mark.lane = Some(WARN);
             }
             minimap::Row {
-                glyphs,
+                text: minimap::Text::Glyphs(glyphs),
                 runs: line_runs,
                 byte,
                 mark,

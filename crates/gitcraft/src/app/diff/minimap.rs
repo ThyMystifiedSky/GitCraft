@@ -63,9 +63,27 @@ impl Mark {
     }
 }
 
+/// The characters of a minimap row.
+pub(super) enum Text<'a> {
+    /// A laid-out row of the editor.
+    Glyphs(&'a [Glyph]),
+    /// A line of the large-file preview, which lays out only the rows on screen.
+    Line(&'a str),
+}
+
+impl Text<'_> {
+    pub(super) fn chars(&self) -> impl Iterator<Item = char> + '_ {
+        let (glyphs, line) = match self {
+            Self::Glyphs(glyphs) => (Some(glyphs.iter().map(|glyph| glyph.chr)), None),
+            Self::Line(line) => (None, Some(line.chars())),
+        };
+        glyphs.into_iter().flatten().chain(line.into_iter().flatten())
+    }
+}
+
 /// One visual row of the editor, as the minimap draws it.
 pub(super) struct Row<'a> {
-    pub glyphs: &'a [Glyph],
+    pub text: Text<'a>,
     /// The syntax colours of the row's line, in bytes of the line.
     pub runs: Option<&'a Runs>,
     /// Bytes of the line before the row's first glyph: non-zero for a wrapped continuation.
@@ -214,7 +232,7 @@ pub(super) fn paint<'a>(
             );
         };
         let Row {
-            glyphs,
+            text,
             runs,
             byte,
             mark,
@@ -235,7 +253,7 @@ pub(super) fn paint<'a>(
         if mark.git[1] {
             band(middle, rect.right(), ACCENT);
         }
-        paint_text(glyphs.iter().map(|glyph| glyph.chr), runs, byte, ink, |from, to, color| {
+        paint_text(text.chars(), runs, byte, ink, |from, to, color| {
             let x = |at: usize| left + at as f32 * column;
             painter.rect_filled(
                 Rect::from_min_size(pos2(x(from), top), vec2(x(to) - x(from), ROW_HEIGHT - 0.5)),
@@ -347,7 +365,7 @@ mod tests {
                 } else {
                     Mark::default()
                 };
-                Row { glyphs: &[], runs: None, byte: 0, mark }
+                Row { text: Text::Glyphs(&[]), runs: None, byte: 0, mark }
             });
         });
         output.textures_delta.clear();
