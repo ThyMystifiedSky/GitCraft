@@ -60,7 +60,9 @@ fn refresh(request: Request, ready: Option<&Prepared>, latest: Option<Update>, v
     let Some(cached) = ready else {
         return Ok(latest.map_or(Refresh::Current, Refresh::Download));
     };
-    let Some(latest) = latest else { return Err(tr!("app-update-unconfirmed").into()) };
+    let Some(latest) = latest else {
+        return if request == Request::Manual { Ok(Refresh::Current) } else { Err(tr!("app-update-unconfirmed").into()) };
+    };
     if request != Request::Manual && updates::is_newer(&latest.version, &cached.update.version) {
         return Err(tr!("app-update-unconfirmed").into());
     }
@@ -74,6 +76,17 @@ fn refresh(request: Request, ready: Option<&Prepared>, latest: Option<Update>, v
 impl UpdateState {
     pub(super) fn version(&self) -> &str {
         self.ready.as_ref().map_or("", |p| p.update.version.trim_start_matches('v'))
+    }
+
+    fn replace_ready(&mut self, next: Option<Prepared>) {
+        if let Some(old) = std::mem::replace(&mut self.ready, next) {
+            gitcraft_core::runtime().spawn_blocking(move || {
+                if std::fs::remove_file(&old.file).is_ok()
+                    && let Some(dir) = old.file.parent() {
+                    let _ = std::fs::remove_dir(dir);
+                }
+            });
+        }
     }
 
     fn busy(&self) -> bool {
@@ -148,6 +161,7 @@ impl App {
     fn update_checked(&mut self, request: Request, result: Result<Refresh, String>) {
         match result {
             Ok(Refresh::Current) => {
+                self.update.replace_ready(None);
                 self.update.phase = Phase::None;
                 if request == Request::Manual {
                     self.toast(true, tr!("app-gitcraft-is-the-newest-version", version = VERSION));
@@ -187,14 +201,7 @@ impl App {
         match result {
             Ok(file) => {
                 // Publish version and file together, only after signature verification.
-                if let Some(old) = self.update.ready.replace(Prepared { update, file }) {
-                    gitcraft_core::runtime().spawn_blocking(move || {
-                        if std::fs::remove_file(&old.file).is_ok()
-                            && let Some(dir) = old.file.parent() {
-                            let _ = std::fs::remove_dir(dir);
-                        }
-                    });
-                }
+                self.update.replace_ready(Some(Prepared { update, file }));
                 self.update_ready(request);
             }
             Err(e) => {
@@ -352,6 +359,21 @@ mod tests {
         assert!(refresh(Request::Automatic, cache, Some(older.clone()), |_, _| true).is_err());
         let result = refresh(Request::Manual, cache, Some(older.clone()), |_, _| true);
         assert!(matches!(result, Ok(Refresh::Download(u)) if u == older));
+    }
+
+    #[test]
+    fn headless_manual_check_clears_withdrawn_update_only_after_confirming_current() {
+        let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut app = App::new(&cc, Default::default(), crate::settings::Store::in_memory());
+        let temp = tempfile::tempdir().unwrap();
+        app.update = ready();
+        app.update.ready.as_mut().unwrap().file = temp.path().join("old");
+        app.update_checked(Request::Manual, Err("missing feed".into()));
+        assert_eq!(app.update.phase, Phase::Ready);
+        let current = refresh(Request::Manual, app.update.ready.as_ref(), None, |_, _| true);
+        app.update_checked(Request::Manual, current);
+        assert_eq!(app.update.phase, Phase::None);
+        assert!(app.update.ready.is_none());
     }
 
     #[test]

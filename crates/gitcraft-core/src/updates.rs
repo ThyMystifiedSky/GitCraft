@@ -217,9 +217,7 @@ pub fn check(current: &str) -> Result<Option<Update>, String> {
         let mut response = client(CHECK_TIMEOUT)?.get(ENDPOINT)
             .header(reqwest::header::CACHE_CONTROL, "no-cache")
             .send().await.map_err(crate::hosting::transport_error)?;
-        if response.status() == reqwest::StatusCode::NOT_FOUND {
-            return Ok(None);
-        }
+        // Only a valid manifest can confirm that a pending update was withdrawn.
         if !response.status().is_success() {
             return Err(tr!("core-system-the-update-feed-answered", status = response.status()));
         }
