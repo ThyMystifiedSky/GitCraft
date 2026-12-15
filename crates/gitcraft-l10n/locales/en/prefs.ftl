@@ -507,6 +507,7 @@ prefs-github-copilot-subscription-copilot-cli = GitHub Copilot subscription (Cop
 prefs-google-gemini = Google (Gemini)
 prefs-ai-endpoint = OpenAI-compatible endpoint
 prefs-ai-endpoint-setup = Endpoint setup
+prefs-ai-concurrent-edit = AI settings changed in another window. GitCraft kept those settings. Please reapply your changes.
 prefs-ai-server = Server
 prefs-ai-custom-url = Custom URL
 prefs-ai-server-help = Use any OpenAI-compatible server or choose a preset. Each option remembers its own URL, key and models.

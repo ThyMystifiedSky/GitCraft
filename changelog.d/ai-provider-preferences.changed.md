@@ -1,1 +1,1 @@
-AI preferences group connection settings by provider. Choose OpenAI-compatible endpoint to enter any compatible server URL or use separate Ollama, LM Studio and llama.cpp presets. Each remembers its own settings.
+AI preferences group connection settings by provider. Choose OpenAI-compatible endpoint to enter any compatible server URL or use separate Ollama, LM Studio and llama.cpp presets. Each remembers its own settings. GitCraft warns if another window saves AI settings before your changes can be written.

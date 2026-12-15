@@ -46,6 +46,7 @@ pub struct PrefsUi {
     pub service: String,
     pub models: Option<(String, Loaded<Vec<gitcraft_core::ai_models::Model>>)>,
     pub test: Option<(String, bool, String)>,
+    ai_connection: Option<(String, String)>,
     pub program: Option<(String, String, Result<String, String>)>,
     editor_launcher: Option<(String, String, Loaded<String>)>,
     pub gitflow: Option<gitcraft_core::manage::GitflowConfig>,
@@ -318,6 +319,9 @@ impl App {
 
     /// Save fields edited but not saved yet (their focus is gone with the section or the screen).
     fn save_pending(&mut self, pui: &mut PrefsUi) {
+        if pui.ai_connection.is_some() {
+            self.bind_ai_edits(pui, &self.ai_config());
+        }
         for (id, (t, kind)) in std::mem::take(&mut pui.pending) {
             let Some(v) = pui.buffers.remove(&id) else { continue };
             let current = self.pref(&t);
@@ -391,7 +395,9 @@ impl App {
             Target::Setting(k) if k.contains('.') => {
                 let parts: Vec<&str> = k.split('.').collect();
                 let root = parts[0];
-                let mut v = self.settings.get::<Value>(root).filter(Value::is_object).unwrap_or_else(|| json!({}));
+                let mut v = if root == "ai" { self.ai_settings() } else {
+                    self.settings.get::<Value>(root).filter(Value::is_object).unwrap_or_else(|| json!({}))
+                };
                 {
                     let mut at = &mut v;
                     for part in &parts[1..parts.len() - 1] {
@@ -402,7 +408,7 @@ impl App {
                     }
                     at[parts[parts.len() - 1]] = value;
                 }
-                self.settings.set(root, v);
+                if root == "ai" { self.set_ai_settings(v); } else { self.settings.set(root, v); }
             }
             Target::Setting(k) => {
                 if k == "theme" {
@@ -448,9 +454,9 @@ impl App {
                 });
             }
             Target::Ai(k) => {
-                let mut ai = self.settings.get::<Value>("ai").filter(Value::is_object).unwrap_or_else(|| json!({}));
+                let mut ai = self.ai_settings();
                 ai[k] = value;
-                self.settings.set("ai", ai);
+                self.set_ai_settings(ai);
             }
             Target::Integration(k) => {
                 let mut i: Value = self.settings.get("integrations").unwrap_or_else(|| json!({}));
@@ -905,6 +911,10 @@ impl App {
             pui.buffers.remove(&id);
             pui.pending.remove(&id);
             if v != current {
+                if matches!(&t, Target::Ai(k) if k == "endpoint")
+                    && let Some((_, endpoint)) = &mut pui.ai_connection {
+                    endpoint.clone_from(&v);
+                }
                 self.set_pref(&t, Value::String(v));
             }
         }
@@ -1839,6 +1849,7 @@ impl App {
         h(ui, tr!("prefs-ai"));
         note(ui, tr!("prefs-commit-and-stash-messages-commit-composition"));
         let ai = self.ai_config();
+        self.bind_ai_edits(pui, &ai);
         let a = |k: &str| Target::Ai(k.into());
         let provider = ai.provider.clone();
         let cli = gitcraft_core::ai_cli::Agent::from_provider(&provider).is_some();
@@ -2138,6 +2149,30 @@ impl App {
         t
     }
 
+    // Another window can change the connection while a field still has focus.
+    // Clear even unedited buffers, since a later lost-focus event commits them.
+    fn bind_ai_edits(&mut self, pui: &mut PrefsUi, ai: &gitcraft_core::ai::AiConfig) {
+        if pui.ai_connection.as_ref().is_some_and(|(provider, endpoint)| *provider == ai.provider && *endpoint == ai.endpoint) {
+            return;
+        }
+        if pui.ai_connection.replace((ai.provider.clone(), ai.endpoint.clone())).is_none() {
+            return;
+        }
+        let mut discarded = pui.buffers.remove("ai_key").is_some_and(|key| !key.is_empty());
+        for target in super::ai::CONNECTION_FIELDS.into_iter().map(|k| Target::Ai(k.into()))
+            .chain(AI_FEATURES.iter().map(|(id, ..)| Target::Setting(format!("ai.models.{id}"))))
+        {
+            let id = format!("{target:?}");
+            pui.buffers.remove(&id);
+            pui.buffers.remove(&format!("manual:{id}"));
+            discarded |= pui.pending.remove(&id).is_some();
+        }
+        pui.test = None;
+        if discarded {
+            self.toast(false, tr!("prefs-ai-concurrent-edit"));
+        }
+    }
+
     fn last_endpoint(&self) -> &'static str {
         self.settings.get::<Value>("ai")
             .and_then(|ai| endpoint_preset(ai.get("lastEndpoint")?.as_str()?))
@@ -2146,14 +2181,15 @@ impl App {
 
     fn choose_provider(&mut self, pui: &mut PrefsUi, provider: &str) {
         // Commit edits to the outgoing connection before switching field targets.
+        self.bind_ai_edits(pui, &self.ai_config());
         self.save_pending(pui);
         pui.buffers.remove("ai_key");
         pui.test = None;
         let previous_endpoint = self.last_endpoint();
         let mut ai: Value = serde_json::to_value(self.ai_config()).unwrap_or_else(|_| json!({}));
         let old = ai["provider"].as_str().unwrap_or("anthropic").to_owned();
-        let keys = ["endpoint", "cliPath", "cliConfigDir", "defaultModel", "responseFormat", "models"];
-        let mut connections = self.settings.get::<Value>("ai").and_then(|v| v.get("connections").cloned()).unwrap_or_else(|| json!({}));
+        let keys = super::ai::CONNECTION_FIELDS;
+        let mut connections = self.ai_settings().get("connections").filter(|v| v.is_object()).cloned().unwrap_or_else(|| json!({}));
         let mut current = json!({});
         for k in keys {
             current[k] = ai[k].clone();
@@ -2168,7 +2204,8 @@ impl App {
         ai["lastEndpoint"] = json!(last.map_or(previous_endpoint, |server| server.id));
         ai["provider"] = json!(provider);
         ai["connections"] = connections;
-        self.settings.set("ai", ai);
+        self.set_ai_settings(ai);
+        self.bind_ai_edits(pui, &self.ai_config());
     }
 
     fn save_ai_key(&mut self, provider: &str, value: String) {
@@ -2675,7 +2712,14 @@ mod tests {
         app.choose_provider(&mut prefs, "lm_studio");
         assert!(app.ai_config().default_model.is_empty());
         app.set_pref(&Target::Ai("defaultModel".into()), json!("studio"));
+        let disk = app.settings.value("ai").unwrap();
+        assert_eq!(disk["provider"], "custom");
+        assert_eq!(disk["endpoint"], "https://example.test/v1");
+        assert_eq!(disk["connections"]["lm_studio"]["defaultModel"], "studio");
+        let field = format!("{:?}", Target::Ai("endpoint".into()));
+        prefs.buffers.insert(field.clone(), "old-url".into());
         app.choose_provider(&mut prefs, "llama_cpp");
+        assert!(!prefs.buffers.contains_key(&field));
         assert!(app.ai_config().default_model.is_empty());
         app.choose_provider(&mut prefs, "codex");
         assert_eq!(serde_json::to_value(app.ai_config()).unwrap(), codex);
@@ -2684,6 +2728,43 @@ mod tests {
         assert_eq!(app.ai_config().endpoint, "https://example.test/v1");
         app.choose_provider(&mut prefs, "lm_studio");
         assert_eq!(app.ai_config().default_model, "studio");
+    }
+
+    #[test]
+    fn older_versions_can_edit_custom_without_overwriting_newer_presets() {
+        let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut app = App::new(&cc, Default::default(), crate::settings::Store::in_memory());
+        let mut prefs = PrefsUi::default();
+        app.choose_provider(&mut prefs, "llama_cpp");
+        app.set_pref(&Target::Ai("endpoint".into()), json!("http://localhost:8181"));
+        let mut raw = app.settings.get::<Value>("ai").unwrap();
+        assert_eq!(raw["provider"], "custom");
+        assert_eq!(raw["endpoint"], "");
+        raw["endpoint"] = json!("https://custom.example.test/v1");
+        app.settings.set("ai", raw);
+        assert_eq!(app.ai_config().endpoint, "http://localhost:8181");
+        app.choose_provider(&mut prefs, "custom");
+        assert_eq!(app.ai_config().endpoint, "https://custom.example.test/v1");
+    }
+
+    #[test]
+    fn external_ai_switch_invalidates_pending_and_unedited_fields_before_save() {
+        let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut app = App::new(&cc, Default::default(), crate::settings::Store::in_memory());
+        let mut prefs = PrefsUi::default();
+        app.choose_provider(&mut prefs, "lm_studio");
+        let target = Target::Ai("endpoint".into());
+        let id = format!("{target:?}");
+        prefs.pending.insert(id.clone(), (target, Pending::Text));
+        prefs.buffers.insert(id, "old-url".into());
+        prefs.buffers.insert("ai_key".into(), "unsaved".into());
+        prefs.buffers.insert(format!("{:?}", Target::Ai("defaultModel".into())), "old-model".into());
+        app.choose_provider(&mut PrefsUi::default(), "llama_cpp");
+        app.save_pending(&mut prefs);
+        assert!(prefs.buffers.is_empty());
+        assert!(prefs.pending.is_empty());
+        assert!(app.ai_config().endpoint.is_empty());
+        assert_eq!(app.ai_config().provider, "llama_cpp");
     }
 
     #[test]

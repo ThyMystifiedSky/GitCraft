@@ -105,6 +105,9 @@ impl Store {
         let root = object(&mut self.doc);
         let settings = object(root.entry("settings").or_insert_with(|| Value::Object(Map::new())));
         if settings.get(key) != Some(&value) {
+            if key == "ai" {
+                self.changes.ai_base.get_or_insert_with(|| settings.get(key).cloned().unwrap_or(Value::Null));
+            }
             settings.insert(key.to_owned(), value.clone());
             self.changes.settings.insert(key.to_owned(), Some(value));
             self.touch();
@@ -298,6 +301,7 @@ impl Store {
     /// Replace all preferences (a profile switch): the whole object is written as it is.
     pub fn replace_settings(&mut self, value: Value) {
         object(&mut self.doc).insert("settings".into(), value.clone());
+        self.changes.ai_base = None;
         self.changes.settings.clear();
         self.changes.entries.clear();
         self.changes.sections.insert("settings".into(), Some(value));
@@ -392,6 +396,11 @@ impl Store {
         };
         match gitcraft_core::settings_file::save_changes_within(&path, &self.changes, wait) {
             Ok(merged) => {
+                if let Some(Some(expected)) = self.changes.settings.get("ai")
+                    && merged.get("settings").and_then(|settings| settings.get("ai")) != Some(expected)
+                {
+                    self.warning = Some(tr!("prefs-ai-concurrent-edit").into());
+                }
                 self.changes = Changes::default();
                 self.due = None;
                 self.retry = None;
@@ -436,6 +445,29 @@ fn object(value: &mut Value) -> &mut Map<String, Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stale_ai_changes_do_not_replace_another_windows_connections() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let mut first = Store::open_at(path.clone());
+        let mut stale = Store::open_at(path.clone());
+        let saved = serde_json::json!({"provider":"custom", "lastEndpoint":"lm_studio", "connections":{"lm_studio":{"defaultModel":"chosen"}}});
+        first.set("ai", &saved);
+        first.flush().unwrap();
+        stale.set("ai", serde_json::json!({"provider":"custom"}));
+        stale.set("ai", serde_json::json!({"provider":"ollama"}));
+        stale.set("zoom", 1.5);
+        stale.flush().unwrap();
+        assert!(stale.warning.is_some());
+        assert_eq!(stale.value("ai"), Some(&saved));
+        let loaded = Store::open_at(path);
+        assert_eq!(loaded.value("ai"), Some(&saved));
+        assert_eq!(loaded.zoom(), 1.5);
+        stale.set("ai", serde_json::json!({"provider":"codex"}));
+        stale.flush().unwrap();
+        assert_eq!(stale.value("ai").unwrap()["provider"], "codex");
+    }
 
     #[test]
     fn reload_does_not_mark_an_unread_newer_version_as_seen() {

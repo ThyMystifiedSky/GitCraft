@@ -185,6 +185,9 @@ fn merge_review_marks(root: &mut serde_json::Map<String, Value>, changes: &Chang
 /// `settings` when a profile is switched). `None` removes the key or entry.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Changes {
+    /// Compare the original AI snapshot under the file lock. Its connection
+    /// settings must move together, even when other preferences can merge.
+    pub ai_base: Option<Value>,
     pub review_marks: std::collections::BTreeMap<String, std::collections::BTreeMap<String, Option<u64>>>,
     pub settings: std::collections::BTreeMap<String, Option<Value>>,
     pub entries: std::collections::BTreeMap<String, std::collections::BTreeMap<String, Option<Value>>>,
@@ -218,6 +221,9 @@ impl Changes {
         }
         let settings = settings.as_object_mut().expect("just made an object");
         for (key, value) in &self.settings {
+            if key == "ai" && self.ai_base.as_ref().is_some_and(|base| settings.get(key).unwrap_or(&Value::Null) != base) {
+                continue;
+            }
             match value {
                 Some(value) => settings.insert(key.clone(), value.clone()),
                 None => settings.remove(key),

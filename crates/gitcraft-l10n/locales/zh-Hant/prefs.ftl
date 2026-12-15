@@ -486,6 +486,7 @@ prefs-github-copilot-subscription-copilot-cli = GitHub Copilot 訂閱（Copilot 
 prefs-google-gemini = Google（Gemini）
 prefs-ai-endpoint = 相容於 OpenAI 的端點
 prefs-ai-endpoint-setup = 端點設定
+prefs-ai-concurrent-edit = 其他視窗變更了 AI 設定。GitCraft 已保留這些設定。請重新套用你的變更。
 prefs-ai-server = 伺服器
 prefs-ai-custom-url = 自訂 URL
 prefs-ai-server-help = 使用任何相容於 OpenAI 的伺服器或選擇預設。各選項會分別儲存自己的 URL、金鑰和模型。

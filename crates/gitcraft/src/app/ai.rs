@@ -8,7 +8,10 @@ use super::widgets::Kind;
 use gitcraft_core::actions::{Action, RecomposeSource};
 use gitcraft_core::ai::{self, AiConfig, ComposedCommit};
 use gitcraft_core::ai_context::{self, PreviewKind};
+use serde_json::{Value, json};
 use std::path::Path;
+
+pub(super) const CONNECTION_FIELDS: [&str; 6] = ["endpoint", "cliPath", "cliConfigDir", "defaultModel", "responseFormat", "models"];
 
 /// What an AI request produced, and where it goes.
 pub enum AiOutput {
@@ -58,15 +61,54 @@ impl App {
         self.ai_config().enabled
     }
 
+    /// Older releases only know Custom and Ollama. Keep Custom's URL and
+    /// credential identity together on disk and overlay newer presets here.
+    pub(super) fn ai_settings(&self) -> Value {
+        let mut saved = self.settings.get::<Value>("ai").filter(Value::is_object).unwrap_or_else(|| json!({}));
+        if saved["provider"] == "custom"
+            && let Some(id @ ("lm_studio" | "llama_cpp")) = saved["activePreset"].as_str()
+            && let Some(connection) = saved["connections"][id].as_object()
+        {
+            let id = id.to_owned();
+            let connection = connection.clone();
+            // Retain changes made to Custom by a previous release.
+            let mut custom = json!({});
+            let defaults = serde_json::to_value(AiConfig::default()).unwrap_or_default();
+            for field in CONNECTION_FIELDS {
+                custom[field] = saved.get(field).unwrap_or(&defaults[field]).clone();
+                saved[field] = connection.get(field).unwrap_or(&defaults[field]).clone();
+            }
+            saved["connections"]["custom"] = custom;
+            saved["provider"] = json!(id);
+        }
+        saved
+    }
+
+    pub(super) fn set_ai_settings(&mut self, mut saved: Value) {
+        if let Some(id @ ("lm_studio" | "llama_cpp")) = saved["provider"].as_str() {
+            let id = id.to_owned();
+            let mut current = json!({});
+            if !saved["connections"].is_object() {
+                saved["connections"] = json!({});
+            }
+            let fallback = saved["connections"]["custom"].clone();
+            let defaults = serde_json::to_value(AiConfig::default()).unwrap_or_default();
+            for field in CONNECTION_FIELDS {
+                current[field] = saved.get(field).unwrap_or(&defaults[field]).clone();
+                saved[field] = fallback.get(field).unwrap_or(&defaults[field]).clone();
+            }
+            saved["connections"][&id] = current;
+            saved["activePreset"] = json!(id);
+            saved["provider"] = json!("custom");
+        } else if let Some(obj) = saved.as_object_mut() {
+            obj.remove("activePreset");
+        }
+        self.settings.set("ai", saved);
+    }
+
     /// Preferences > AI as the backend reads it.
     pub(crate) fn ai_config(&self) -> AiConfig {
-        let mut base = serde_json::to_value(AiConfig::default()).unwrap_or_default();
-        if let (Some(obj), Some(saved)) = (base.as_object_mut(), self.settings.get::<serde_json::Value>("ai").and_then(|v| v.as_object().cloned())) {
-            for (k, v) in saved {
-                obj.insert(k, v);
-            }
-        }
-        serde_json::from_value(base).unwrap_or_default()
+        serde_json::from_value(self.ai_settings()).unwrap_or_default()
     }
 
     /// Run one AI request away from the window, with a busy note and Stop AI.
