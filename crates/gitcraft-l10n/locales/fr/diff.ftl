@@ -334,8 +334,8 @@ diff-formatter-apply = Appliquer au brouillon
 diff-formatter-final-newline = avec saut de ligne final
 diff-formatter-no-final-newline = sans saut de ligne final
 diff-formatter-endings = LF × { $lf }, CRLF × { $crlf }, { $final_break }
-diff-formatter-endings-before = Fins de ligne actuelles : { $details }
-diff-formatter-endings-after = Fins de ligne après formatage : { $details }
+diff-formatter-endings-before = Fins de ligne actuelles : { $details }
+diff-formatter-endings-after = Fins de ligne après formatage : { $details }
 diff-ignore-blank-lines = Ignorer les modifications des lignes vides
 diff-character-marks = Surligner les caractères modifiés dans les mots
 
