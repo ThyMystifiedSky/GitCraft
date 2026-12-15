@@ -61,7 +61,7 @@ fn list_api(config: &ai::AiConfig, key: Option<&str>) -> Result<Vec<Model>, Stri
     let mut url = catalog_url(config)?;
     let provider = config.provider.as_str();
     let name = ai::provider_label(provider);
-    if key.is_none() && !matches!(provider, "ollama" | "custom") {
+    if key.is_none() && ai::endpoint_preset(provider).is_none() {
         return Err(tr!("core-ai-save-your-api-key-first-then", name = name));
     }
     let client = crate::hosting::http_client();
@@ -148,6 +148,9 @@ mod tests {
     fn catalogs_use_the_configured_api_base_and_keep_proxy_queries() {
         for (provider, endpoint, expected) in [
             ("openai", "", "https://api.openai.com/v1/models"),
+            ("lm_studio", "", "http://localhost:1234/v1/models"),
+            ("llama_cpp", "", "http://localhost:8080/v1/models"),
+            ("ollama", "", "http://localhost:11434/v1/models"),
             (
                 "google",
                 "",

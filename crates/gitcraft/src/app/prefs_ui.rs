@@ -10,6 +10,7 @@ use super::theme::{ACCENT, GOOD, WARN, p};
 use super::widgets::{self, Kind, REMOVED};
 use egui::{Align2, Color32, CornerRadius, FontId, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use gitcraft_core::actions::Action;
+use gitcraft_core::ai::{ENDPOINT_PRESETS, endpoint_preset};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::Path;
@@ -851,6 +852,14 @@ fn row(ui: &mut Ui, label: &str, help: &str, warning: Option<&str>, error: Optio
     ui.add_space(8.0);
 }
 
+// Reserve the actual translated button width. On narrow rows let the action
+// wrap below the field instead of shrinking the field to a few characters.
+fn field_before_button(ui: &Ui, icon: Option<Icon>, text: &str) -> f32 {
+    let available = ui.available_width();
+    let remaining = available - widgets::button_width(ui, icon, text, 28.0).ceil() - ui.spacing().item_spacing.x - 1.0;
+    if remaining >= 140.0 { remaining } else { available }
+}
+
 fn pbutton(ui: &mut Ui, text: &str, kind: Kind, enabled: bool) -> bool {
     widgets::button(ui, kind, None, text, 28.0, enabled).clicked()
 }
@@ -984,8 +993,7 @@ impl App {
 
     /// A path with a Browse button (file or folder).
     fn path(&mut self, ui: &mut Ui, pui: &mut PrefsUi, t: Target, placeholder: &str, folder: bool, title: &str) {
-        let browse_w = 84.0;
-        let w = ui.available_width() - browse_w - 8.0;
+        let w = field_before_button(ui, Some(Icon::FolderOpen), tr!("prefs-browse"));
         ui.allocate_ui(vec2(w, 28.0), |ui| self.text(ui, pui, t.clone(), placeholder, true));
         if widgets::button(ui, Kind::Default, Some(Icon::FolderOpen), tr!("prefs-browse"), 28.0, true).clicked() {
             let dialog = if folder { craft_dialogs::FileDialog::folder() } else { craft_dialogs::FileDialog::open() }.title(title);
@@ -1829,7 +1837,7 @@ impl App {
     fn ai_section(&mut self, ui: &mut Ui, pui: &mut PrefsUi) {
         let c = p();
         h(ui, tr!("prefs-ai"));
-        note(ui, tr!("prefs-use-your-chatgpt-claude-or-github"));
+        note(ui, tr!("prefs-commit-and-stash-messages-commit-composition"));
         let ai = self.ai_config();
         let a = |k: &str| Target::Ai(k.into());
         let provider = ai.provider.clone();
@@ -1846,41 +1854,58 @@ impl App {
             "claude_code" => "Claude",
             "copilot" => "GitHub Copilot",
             "google" => "Google",
-            "ollama" => "Ollama",
-            _ => tr!("prefs-compatible-server"),
+            _ => tr!("prefs-ai-endpoint"),
         };
-        row(ui, tr!("prefs-enable-ai"), tr!("prefs-commit-and-stash-messages-commit-composition"), None, None, false, |ui| self.toggle(ui, a("enabled"), true));
-        row(ui, tr!("prefs-provider"), tr!("prefs-requests-go-directly-to-this-connection"), None, None, false, |ui| {
-            let options = [("anthropic", tr!("prefs-anthropic-api-claude")), ("openai", "OpenAI API"), ("codex", tr!("prefs-chatgpt-subscription-codex-cli")), ("claude_code", tr!("prefs-claude-subscription-claude-code")), ("copilot", tr!("prefs-github-copilot-subscription-copilot-cli")), ("google", tr!("prefs-google-gemini")), ("ollama", tr!("prefs-ollama-local-ai")), ("custom", tr!("prefs-local-openai-compatible-api"))];
-            let shown = options.iter().find(|(v, _)| *v == provider).map(|(_, l)| *l).unwrap_or("");
-            let mut chosen = None;
+        row(ui, tr!("prefs-enable-ai"), "", None, None, false, |ui| self.toggle(ui, a("enabled"), true));
+        let preset = endpoint_preset(&provider);
+        let selected = if preset.is_some() { "custom" } else { provider.as_str() };
+        let mut chosen = None;
+        row(ui, tr!("prefs-provider"), tr!("prefs-ai-provider-requests"), None, None, true, |ui| {
+            let options = [
+                ("anthropic", tr!("prefs-anthropic-api-claude")),
+                ("openai", "OpenAI API"),
+                ("codex", tr!("prefs-chatgpt-subscription-codex-cli")),
+                ("claude_code", tr!("prefs-claude-subscription-claude-code")),
+                ("copilot", tr!("prefs-github-copilot-subscription-copilot-cli")),
+                ("google", tr!("prefs-google-gemini")),
+                ("custom", tr!("prefs-ai-endpoint")),
+            ];
+            let shown = options.iter().find(|(v, _)| *v == selected).map(|(_, l)| *l).unwrap_or("");
             let w = ui.available_width();
-            egui::ComboBox::from_id_salt("ai_provider").selected_text(shown).width(w - 8.0).show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt("ai_provider").selected_text(shown).width(w.min(460.0) - 8.0).show_ui(ui, |ui| {
                 for (v, l) in options {
-                    if ui.selectable_label(v == provider, l).clicked() {
-                        chosen = Some(v);
+                    if ui.selectable_label(v == selected, l).clicked() && v != selected {
+                        chosen = Some(if v == "custom" { self.last_endpoint() } else { v });
                     }
                 }
             });
-            if let Some(v) = chosen {
-                self.choose_provider(v, None);
-                pui.test = None;
-            }
         });
-        row(ui, tr!("prefs-local-ai-presets"), tr!("prefs-start-your-local-server-select-its"), None, None, false, |ui| {
-            for (name, prov, url) in [("Ollama", "ollama", "http://localhost:11434/v1"), ("LM Studio", "custom", "http://localhost:1234/v1"), ("llama.cpp", "custom", "http://localhost:8080/v1")] {
-                if pbutton(ui, name, Kind::Default, true) {
-                    self.choose_provider(prov, Some(url));
+        if let Some(current) = preset {
+            sub(ui, tr!("prefs-ai-endpoint-setup"));
+            row(ui, tr!("prefs-ai-server"), tr!("prefs-ai-server-help"), None, None, true, |ui| {
+                for server in ENDPOINT_PRESETS {
+                    let name = server.product.unwrap_or_else(|| tr!("prefs-ai-custom-url"));
+                    let active = current.id == server.id;
+                    if ui.selectable_label(active, name).clicked() && !active {
+                        chosen = Some(server.id);
+                    }
                 }
-            }
-        });
+            });
+        } else {
+            sub(ui, &tr!("prefs-ai-provider-setup", service = label));
+        }
+        if let Some(next) = chosen {
+            self.choose_provider(pui, next);
+            ui.ctx().request_repaint();
+            return;
+        }
         if cli {
             let sign_in_help = if provider == "copilot" {
                 tr!("prefs-install-github-copilot-cli-then-sign").into()
             } else {
                 tr!("prefs-install-then-run-in-a-terminal", program = cli_name, command = cli_login, service = label)
             };
-            row(ui, &format!("{label} sign-in"), &sign_in_help, None, None, false, |ui| {
+            row(ui, tr!("prefs-ai-sign-in"), &sign_in_help, None, None, true, |ui| {
                 if provider == "copilot" {
                     let waiting = self.prefs_data.busy.iter().any(|b| b == "copilot_sign_in");
                     if pbutton(ui, if waiting { tr!("prefs-waiting-for-github") } else { tr!("prefs-sign-in-with-github") }, Kind::Primary, !waiting) {
@@ -1903,10 +1928,11 @@ impl App {
                 _ => (tr!("prefs-find-on-this-computer-or-browse", program = cli_name), None),
             };
             row(ui, tr!("prefs-program"), &help, None, err.as_deref(), true, |ui| {
-                let w = ui.available_width() - 150.0;
-                ui.allocate_ui(vec2(w, 28.0), |ui| self.path(ui, pui, a("cliPath"), tr!("prefs-program-path"), false, &tr!("prefs-choose-the-executable", program = cli_name)));
                 let finding = self.prefs_data.busy.iter().any(|b| b == "find");
-                if pbutton(ui, if finding { tr!("prefs-finding") } else { tr!("prefs-find-automatically") }, Kind::Default, !finding) {
+                let find = if finding { tr!("prefs-finding") } else { tr!("prefs-find-automatically") };
+                let w = field_before_button(ui, None, find);
+                ui.allocate_ui(vec2(w, 28.0), |ui| self.path(ui, pui, a("cliPath"), tr!("prefs-program-path"), false, &tr!("prefs-choose-the-executable", program = cli_name)));
+                if pbutton(ui, find, Kind::Default, !finding) {
                     let prov = provider.clone();
                     self.prefs_task("find", move || {
                         let agent = gitcraft_core::ai_cli::Agent::from_provider(&prov).ok_or(tr!("prefs-this-provider-does-not-use-a"))?;
@@ -1922,9 +1948,18 @@ impl App {
                     });
                 }
             });
-            row(ui, &tr!("prefs-cli-folder", program = cli_name), &tr!("prefs-optional-choose-the-folder-you-used", variable = cli_var), None, None, false, |ui| self.path(ui, pui, a("cliConfigDir"), cli_folder, true, &tr!("prefs-choose-the-config-folder", program = cli_name)));
+            row(ui, &tr!("prefs-cli-folder", program = cli_name), &tr!("prefs-optional-choose-the-folder-you-used", variable = cli_var), None, None, true, |ui| self.path(ui, pui, a("cliConfigDir"), cli_folder, true, &tr!("prefs-choose-the-config-folder", program = cli_name)));
         } else {
-            let optional = matches!(provider.as_str(), "ollama" | "custom");
+            let optional = preset.is_some();
+            if let Some(server) = preset {
+                let placeholder = if server.base.is_empty() { "https://example.com/v1" } else { server.base };
+                let help = if server.base.is_empty() {
+                    tr!("prefs-ai-custom-url-help").to_owned()
+                } else {
+                    tr!("prefs-ai-preset-url-help", url = server.base)
+                };
+                row(ui, tr!("prefs-api-endpoint-url"), &help, None, None, true, |ui| self.text(ui, pui, a("endpoint"), placeholder, true));
+            }
             let key_page = match provider.as_str() {
                 "anthropic" => Some("https://console.anthropic.com/settings/keys"),
                 "openai" => Some("https://platform.openai.com/api-keys"),
@@ -1955,13 +1990,10 @@ impl App {
                 });
                 ui.add_space(8.0);
             }
-            let help = if provider == "anthropic" { tr!("prefs-optional-api-base-or-full-messages") } else { tr!("prefs-enter-a-server-address-a-v1") };
-            let placeholder = match provider.as_str() {
-                "ollama" => "http://localhost:11434/v1",
-                "custom" => "http://localhost:1234/v1",
-                _ => tr!("prefs-provider-default"),
-            };
-            row(ui, tr!("prefs-api-endpoint-url"), help, None, None, false, |ui| self.text(ui, pui, a("endpoint"), placeholder, true));
+            if !optional {
+                let help = if provider == "anthropic" { tr!("prefs-optional-api-base-or-full-messages") } else { tr!("prefs-enter-a-server-address-a-v1") };
+                row(ui, tr!("prefs-api-endpoint-url"), help, None, None, false, |ui| self.text(ui, pui, a("endpoint"), tr!("prefs-provider-default"), true));
+            }
         }
         // Models.
         let source = format!("{}|{}|{}|{}", ai.provider, ai.endpoint, ai.cli_path, ai.cli_config_dir);
@@ -1977,9 +2009,10 @@ impl App {
             model_help += &if models.is_empty() { format!("\n{}", tr!("prefs-no-models-were-listed")) } else { format!("\n{}", tr!("prefs-models-found", count = models.len())) };
         }
         row(ui, if cli { tr!("prefs-default-model-optional") } else { tr!("prefs-default-model") }, &model_help, None, models_err.as_deref(), true, |ui| {
-            let w = ui.available_width() - 140.0;
+            let fetch = if models_loading { tr!("prefs-fetching") } else if models.is_empty() { tr!("prefs-fetch-models") } else { tr!("prefs-refresh-models") };
+            let w = field_before_button(ui, None, fetch);
             ui.allocate_ui(vec2(w, 28.0), |ui| self.model_field(ui, pui, a("defaultModel"), &models, &fallback));
-            if pbutton(ui, if models_loading { tr!("prefs-fetching") } else if models.is_empty() { tr!("prefs-fetch-models") } else { tr!("prefs-refresh-models") }, Kind::Default, !models_loading) {
+            if pbutton(ui, fetch, Kind::Default, !models_loading) {
                 let config = self.ai_config();
                 pui.models = Some((source.clone(), Loaded::Loading));
                 let s2 = source.clone();
@@ -2005,9 +2038,9 @@ impl App {
             Some((sig, ok, text)) if *sig == signature => (text.clone(), (!ok).then_some(tr!("prefs-connection-test-failed-check-the-settings"))),
             _ => (if cli { tr!("prefs-checks-your-subscription-sign-in-and").into() } else { tr!("prefs-tests-the-default-model-with-the").into() }, None),
         };
-        row(ui, tr!("prefs-test-connection"), &help, None, err, false, |ui| {
+        row(ui, tr!("prefs-connection"), &help, None, err, true, |ui| {
             let testing = self.prefs_data.busy.iter().any(|b| b == "test");
-            if pbutton(ui, if testing { tr!("prefs-testing") } else { tr!("prefs-test-connection") }, Kind::Default, !testing && ai.enabled) {
+            if pbutton(ui, if testing { tr!("prefs-testing") } else { tr!("prefs-test-connection") }, Kind::Primary, !testing && ai.enabled) {
                 let config = self.ai_config();
                 let sig = signature.clone();
                 self.prefs_task("test", move || Ok(gitcraft_core::ai::with_config(config, gitcraft_core::ai::test_connection)), move |app, r: Result<String, String>| {
@@ -2105,7 +2138,18 @@ impl App {
         t
     }
 
-    fn choose_provider(&mut self, provider: &str, preset: Option<&str>) {
+    fn last_endpoint(&self) -> &'static str {
+        self.settings.get::<Value>("ai")
+            .and_then(|ai| endpoint_preset(ai.get("lastEndpoint")?.as_str()?))
+            .map_or("custom", |server| server.id)
+    }
+
+    fn choose_provider(&mut self, pui: &mut PrefsUi, provider: &str) {
+        // Commit edits to the outgoing connection before switching field targets.
+        self.save_pending(pui);
+        pui.buffers.remove("ai_key");
+        pui.test = None;
+        let previous_endpoint = self.last_endpoint();
         let mut ai: Value = serde_json::to_value(self.ai_config()).unwrap_or_else(|_| json!({}));
         let old = ai["provider"].as_str().unwrap_or("anthropic").to_owned();
         let keys = ["endpoint", "cliPath", "cliConfigDir", "defaultModel", "responseFormat", "models"];
@@ -2120,12 +2164,8 @@ impl App {
         for k in keys {
             ai[k] = saved.get(k).cloned().unwrap_or_else(|| defaults[k].clone());
         }
-        if let Some(url) = preset {
-            ai["endpoint"] = json!(url);
-            ai["defaultModel"] = json!("");
-            ai["models"] = json!({});
-            ai["responseFormat"] = json!("auto");
-        }
+        let last = endpoint_preset(provider).or_else(|| endpoint_preset(&old));
+        ai["lastEndpoint"] = json!(last.map_or(previous_endpoint, |server| server.id));
         ai["provider"] = json!(provider);
         ai["connections"] = connections;
         self.settings.set("ai", ai);
@@ -2577,8 +2617,8 @@ mod tests {
         let ctx = egui::Context::default();
         let cc = eframe::CreationContext::_new_kittest(ctx.clone());
         let mut app = App::new(&cc, crate::app::StartOptions::default(), crate::settings::Store::in_memory());
-        app.choose_provider("copilot", None);
         let mut prefs = PrefsUi::default();
+        app.choose_provider(&mut prefs, "copilot");
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| app.ai_section(ui, &mut prefs));
         output.textures_delta.clear();
         let painted: Vec<_> = output.shapes.iter().filter_map(|shape| match &shape.shape {
@@ -2588,6 +2628,62 @@ mod tests {
         assert!(painted.contains(&"Sign in with GitHub"));
         assert!(painted.contains(&"Fetch Models"));
         assert!(!painted.contains(&"Provider API Key"));
+    }
+
+    #[test]
+    fn headless_ai_presets_follow_provider_changes() {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = App::new(&cc, Default::default(), crate::settings::Store::in_memory());
+        let mut prefs = PrefsUi::default();
+        for provider in ["codex", "ollama", "openai", "custom", "claude_code", "lm_studio", "google", "llama_cpp", "anthropic", "copilot"] {
+            app.choose_provider(&mut prefs, provider);
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| app.ai_section(ui, &mut prefs));
+            output.textures_delta.clear();
+            let painted: Vec<_> = output.shapes.iter().filter_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) => Some(text.galley.text()),
+                _ => None,
+            }).collect();
+            for item in [tr!("prefs-ai-endpoint"), tr!("prefs-ai-custom-url"), "Ollama", "LM Studio", "llama.cpp", tr!("prefs-ai-server-help")] {
+                assert_eq!(painted.contains(&item), matches!(provider, "ollama" | "custom" | "lm_studio" | "llama_cpp"), "{provider} / {item}");
+            }
+        }
+    }
+
+    #[test]
+    fn switching_endpoints_keeps_codex_and_saved_connections_independent() {
+        let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut app = App::new(&cc, Default::default(), crate::settings::Store::in_memory());
+        let mut prefs = PrefsUi::default();
+        app.settings.set("ai", json!({
+            "provider": "codex", "cliPath": "codex.exe", "cliConfigDir": "home",
+            "defaultModel": "codex-model", "models": {"commit": "override"},
+            "connections": {"ollama": {"endpoint": "http://example.test:11434/api", "defaultModel": "saved"}}
+        }));
+        let codex = serde_json::to_value(app.ai_config()).unwrap();
+        assert_eq!(app.last_endpoint(), "custom");
+        app.choose_provider(&mut prefs, "custom");
+        let target = Target::Ai("endpoint".into());
+        let id = format!("{target:?}");
+        prefs.pending.insert(id.clone(), (target, Pending::Text));
+        prefs.buffers.insert(id, "https://example.test/v1".into());
+        prefs.buffers.insert("ai_key".into(), "unsaved".into());
+        app.choose_provider(&mut prefs, "ollama");
+        assert!(!prefs.buffers.contains_key("ai_key"));
+        assert_eq!(app.ai_config().endpoint, "http://example.test:11434/api");
+        assert_eq!(app.ai_config().default_model, "saved");
+        app.choose_provider(&mut prefs, "lm_studio");
+        assert!(app.ai_config().default_model.is_empty());
+        app.set_pref(&Target::Ai("defaultModel".into()), json!("studio"));
+        app.choose_provider(&mut prefs, "llama_cpp");
+        assert!(app.ai_config().default_model.is_empty());
+        app.choose_provider(&mut prefs, "codex");
+        assert_eq!(serde_json::to_value(app.ai_config()).unwrap(), codex);
+        assert_eq!(app.last_endpoint(), "llama_cpp");
+        app.choose_provider(&mut prefs, "custom");
+        assert_eq!(app.ai_config().endpoint, "https://example.test/v1");
+        app.choose_provider(&mut prefs, "lm_studio");
+        assert_eq!(app.ai_config().default_model, "studio");
     }
 
     #[test]

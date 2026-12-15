@@ -16,7 +16,7 @@ const FALLBACK_BETA: &str = "server-side-fallback-2026-07-01";
 #[serde(rename_all = "camelCase", default)]
 pub struct AiConfig {
     pub enabled: bool,
-    /// anthropic, openai, codex, claude_code, copilot, google, ollama or custom.
+    /// anthropic, openai, codex, claude_code, copilot, google or an OpenAI-compatible endpoint ID.
     pub provider: String,
     pub endpoint: String,
     pub cli_path: String,
@@ -67,18 +67,41 @@ pub fn with_config<T>(value: AiConfig, run: impl FnOnce() -> T) -> T {
     run()
 }
 
+/// Stable IDs keep endpoint settings separate, including the original Ollama
+/// and custom connections. An empty base requires an explicit URL.
+pub struct EndpointPreset {
+    pub id: &'static str,
+    pub product: Option<&'static str>,
+    pub base: &'static str,
+    key: &'static str,
+}
+
+pub const ENDPOINT_PRESETS: &[EndpointPreset] = &[
+    EndpointPreset { id: "custom", product: None, base: "", key: "custom-ai-key" },
+    EndpointPreset { id: "ollama", product: Some("Ollama"), base: "http://localhost:11434/v1", key: "ollama-key" },
+    EndpointPreset { id: "lm_studio", product: Some("LM Studio"), base: "http://localhost:1234/v1", key: "lm-studio-key" },
+    EndpointPreset { id: "llama_cpp", product: Some("llama.cpp"), base: "http://localhost:8080/v1", key: "llama-cpp-key" },
+];
+
+pub fn endpoint_preset(provider: &str) -> Option<&'static EndpointPreset> {
+    ENDPOINT_PRESETS.iter().find(|p| p.id == provider)
+}
+
 pub fn key_name(provider: &str) -> &'static str {
     match provider {
         "openai" => "openai-key", "google" => "google-key",
-        "ollama" => "ollama-key", "custom" => "custom-ai-key", _ => "anthropic-key",
+        _ => endpoint_preset(provider).map_or("anthropic-key", |preset| preset.key),
     }
 }
 
 pub(crate) fn provider_label(p: &str) -> &'static str {
     match p {
-        "openai" => "OpenAI", "google" => "Google", "ollama" => "Ollama",
+        "openai" => "OpenAI", "google" => "Google",
         "codex" => "ChatGPT via Codex", "claude_code" => "Claude Code", "copilot" => "GitHub Copilot",
-        "custom" => tr!("core-ai-your-compatible-ai-server"), _ => "Anthropic",
+        _ => match endpoint_preset(p) {
+            Some(preset) => preset.product.unwrap_or_else(|| tr!("core-ai-your-compatible-ai-server")),
+            None => "Anthropic",
+        },
     }
 }
 
@@ -88,9 +111,7 @@ pub(crate) fn api_url(c: &AiConfig) -> Result<String, String> {
         "anthropic" => API_URL,
         "openai" => "https://api.openai.com/v1/chat/completions",
         "google" => "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-        "ollama" => "http://localhost:11434/v1/chat/completions",
-        "custom" => "",
-        _ => return Err(tr!("core-ai-choose-a-supported-provider-in-preferences").into()),
+        _ => endpoint_preset(&c.provider).ok_or(tr!("core-ai-choose-a-supported-provider-in-preferences"))?.base,
     };
     let endpoint = if c.endpoint.trim().is_empty() { default } else { c.endpoint.trim() };
     if endpoint.is_empty() { return Err(tr!("core-ai-set-the-api-endpoint-url-in").into()); }
@@ -136,7 +157,7 @@ pub fn configured() -> bool {
         ai_cli::signed_in(agent, &c.cli_path, &c.cli_config_dir)
     } else {
         api_url(&c).is_ok() && selected_model(&c, "test").is_ok()
-            && (matches!(c.provider.as_str(), "ollama" | "custom") || secret_get(key_name(&c.provider)).is_some())
+            && (endpoint_preset(&c.provider).is_some() || secret_get(key_name(&c.provider)).is_some())
     }
 }
 
@@ -214,7 +235,7 @@ fn ask(feature: &str, system: &str, prompt: String, effort: &str, schema: Value)
     let model = selected_model(&c, feature)?;
     let url = api_url(&c)?;
     let key = secret_get(key_name(&c.provider)).filter(|k| !k.trim().is_empty());
-    if key.is_none() && !matches!(c.provider.as_str(), "ollama" | "custom") {
+    if key.is_none() && endpoint_preset(&c.provider).is_none() {
         return Err(tr!("core-ai-add-your-api-key-in-preferences", name = provider_label(&c.provider)));
     }
     if c.provider != "anthropic" {
@@ -849,6 +870,24 @@ mod connection_tests {
 
     fn local_config() -> AiConfig {
         AiConfig { provider: "custom".into(), default_model: "local-model".into(), ..Default::default() }
+    }
+
+    #[test]
+    fn endpoint_presets_use_independent_settings_and_standard_chat_routes() {
+        let mut keys = std::collections::HashSet::new();
+        for preset in ENDPOINT_PRESETS {
+            let config = AiConfig { provider: preset.id.into(), ..Default::default() };
+            assert!(keys.insert(key_name(preset.id)));
+            assert_ne!(key_name(preset.id), key_name("anthropic"));
+            if preset.id == "custom" {
+                assert!(api_url(&config).is_err());
+            } else {
+                assert_eq!(api_url(&config).unwrap(), format!("{}/chat/completions", preset.base));
+            }
+        }
+        assert_eq!(key_name("custom"), "custom-ai-key");
+        assert_eq!(key_name("ollama"), "ollama-key");
+        assert!(endpoint_preset("codex").is_none());
     }
 
     #[test]
