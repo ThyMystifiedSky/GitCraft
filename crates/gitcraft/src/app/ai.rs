@@ -11,7 +11,7 @@ use gitcraft_core::ai_context::{self, PreviewKind};
 use serde_json::{Value, json};
 use std::path::Path;
 
-pub(super) const CONNECTION_FIELDS: [&str; 6] = ["endpoint", "cliPath", "cliConfigDir", "defaultModel", "responseFormat", "models"];
+pub(super) const CONNECTION_FIELDS: [&str; 7] = ["endpoint", "originalEndpointHash", "cliPath", "cliConfigDir", "defaultModel", "responseFormat", "models"];
 
 /// What an AI request produced, and where it goes.
 pub enum AiOutput {
@@ -66,6 +66,13 @@ impl App {
     /// Custom URL entered by an older release takes precedence on return.
     pub(super) fn ai_settings(&self) -> Value {
         let mut saved = self.settings.get::<Value>("ai").filter(Value::is_object).unwrap_or_else(|| json!({}));
+        // An older provider switch archives the blank compatibility fields
+        // over connections.custom. Its selector preserves unknown entries.
+        if saved["connections"]["custom"]["endpoint"] == ""
+            && saved["connections"]["customBeforePreset"].is_object()
+        {
+            saved["connections"]["custom"] = saved["connections"]["customBeforePreset"].clone();
+        }
         if saved["provider"] == "custom"
             && saved["endpoint"] == ""
             && let Some(id @ ("lm_studio" | "llama_cpp")) = saved["activePreset"].as_str()
@@ -94,11 +101,17 @@ impl App {
                 current[field] = saved.get(field).unwrap_or(&defaults[field]).clone();
                 saved[field] = defaults[field].clone();
             }
+            if saved["connections"]["custom"].is_object() {
+                saved["connections"]["customBeforePreset"] = saved["connections"]["custom"].clone();
+            }
             saved["connections"][&id] = current;
             saved["activePreset"] = json!(id);
             saved["provider"] = json!("custom");
         } else if let Some(obj) = saved.as_object_mut() {
             obj.remove("activePreset");
+            if let Some(connections) = obj.get_mut("connections").and_then(Value::as_object_mut) {
+                connections.remove("customBeforePreset");
+            }
         }
         self.settings.set("ai", saved);
     }

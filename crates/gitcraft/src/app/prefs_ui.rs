@@ -455,6 +455,9 @@ impl App {
             }
             Target::Ai(k) => {
                 let mut ai = self.ai_settings();
+                if k == "endpoint" && ai["originalEndpointHash"].is_null() {
+                    ai["originalEndpointHash"] = json!(self.ai_config().endpoint_hash());
+                }
                 ai[k] = value;
                 self.set_ai_settings(ai);
             }
@@ -1985,15 +1988,14 @@ impl App {
             row(ui, if optional { tr!("prefs-api-key-optional") } else { tr!("prefs-provider-api-key") }, help, None, None, false, |ui| {
                 let buf = pui.buffers.entry("ai_key".into()).or_default();
                 let w = ui.available_width() - 190.0;
-                field(ui, buf, if optional { tr!("prefs-optional-key") } else { tr!("prefs-paste-key") }, w, TextVisibility::Masked, FontId::proportional(13.0), "ai_key");
-                let key = buf.trim().to_owned();
                 let saving = self.prefs_data.busy.iter().any(|b| b == "key");
-                if pbutton(ui, tr!("prefs-save"), Kind::Default, !key.is_empty() && !saving) {
-                    pui.buffers.remove("ai_key");
-                    self.save_ai_key(&provider, key);
+                field(ui, buf, if optional { tr!("prefs-optional-key") } else { tr!("prefs-paste-key") }, w, TextVisibility::Masked, FontId::proportional(13.0), "ai_key");
+                let ready = provider != "custom" || !self.ai_config().endpoint.trim().is_empty();
+                if pbutton(ui, tr!("prefs-save"), Kind::Default, ready && !buf.trim().is_empty() && !saving) {
+                    self.save_ai_key(buf.trim().to_owned());
                 }
                 if pbutton(ui, tr!("prefs-remove-key"), Kind::Default, !saving) {
-                    self.save_ai_key(&provider, String::new());
+                    self.save_ai_key(String::new());
                 }
             });
             if let Some(page) = key_page {
@@ -2212,7 +2214,7 @@ impl App {
         self.bind_ai_edits(pui, &self.ai_config());
     }
 
-    fn save_ai_key(&mut self, provider: &str, value: String) {
+    fn save_ai_key(&mut self, value: String) {
         let (path, expected) = match self.settings.prepare_ai_key_change() {
             Ok(snapshot) => snapshot,
             Err(e) => {
@@ -2220,15 +2222,19 @@ impl App {
                 return;
             }
         };
-        let name = gitcraft_core::ai::key_name(provider);
+        let name = self.ai_config().credential_name();
         let removed = value.is_empty();
         self.prefs_task("key", move || {
             gitcraft_core::settings_file::with_current_ai(&path, &expected, || {
-                gitcraft_core::hosting::save_secret_manually(name, value.trim())
-            })
-        }, move |app, ()| {
+                gitcraft_core::hosting::save_secret_manually(&name, value.trim())
+            })?;
+            Ok((name, value))
+        }, move |app, (name, submitted)| {
             app.toast(true, if removed { tr!("prefs-saved-api-key-removed") } else { tr!("prefs-saved-to-the-system-credential-store") });
-            if let Some(p) = app.prefs.as_mut() {
+            if app.ai_config().credential_name() == name && let Some(p) = app.prefs.as_mut() {
+                if !removed && p.buffers.get("ai_key").is_some_and(|draft| draft.trim() == submitted) {
+                    p.buffers.remove("ai_key");
+                }
                 p.models = None;
             }
         });
@@ -2744,6 +2750,27 @@ mod tests {
         assert_eq!(app.ai_config().endpoint, "https://example.test/v1");
         app.choose_provider(&mut prefs, "lm_studio");
         assert_eq!(app.ai_config().default_model, "studio");
+    }
+
+    #[test]
+    fn legacy_provider_switch_cannot_erase_the_custom_connection() {
+        let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut app = App::new(&cc, Default::default(), crate::settings::Store::in_memory());
+        let mut prefs = PrefsUi::default();
+        app.choose_provider(&mut prefs, "custom");
+        app.set_pref(&Target::Ai("endpoint".into()), json!("https://custom.test/v1"));
+        app.set_pref(&Target::Ai("defaultModel".into()), json!("custom-model"));
+        let key = app.ai_config().credential_name();
+        app.choose_provider(&mut prefs, "lm_studio");
+        let mut raw = app.settings.get::<Value>("ai").unwrap();
+        raw["connections"]["custom"] = json!({"endpoint":"","defaultModel":""});
+        raw["provider"] = json!("codex");
+        raw.as_object_mut().unwrap().remove("activePreset");
+        app.settings.set("ai", raw);
+        app.choose_provider(&mut prefs, "custom");
+        assert_eq!(app.ai_config().endpoint, "https://custom.test/v1");
+        assert_eq!(app.ai_config().default_model, "custom-model");
+        assert_eq!(app.ai_config().credential_name(), key);
     }
 
     #[test]

@@ -19,6 +19,9 @@ pub struct AiConfig {
     /// anthropic, openai, codex, claude_code, copilot, google or an OpenAI-compatible endpoint ID.
     pub provider: String,
     pub endpoint: String,
+    /// The endpoint that owns the pre-existing, provider-wide credential.
+    /// Set on the first URL edit so a new destination cannot inherit that key.
+    pub original_endpoint_hash: Option<String>,
     pub cli_path: String,
     pub cli_config_dir: String,
     /// Shared by every feature, including Test Connection; feature models override this.
@@ -36,7 +39,7 @@ pub struct AiConfig {
 impl Default for AiConfig {
     fn default() -> Self {
         AiConfig {
-            enabled: true, provider: "anthropic".into(), endpoint: String::new(),
+            enabled: true, provider: "anthropic".into(), endpoint: String::new(), original_endpoint_hash: None,
             cli_path: String::new(), cli_config_dir: String::new(),
             default_model: String::new(), response_format: "auto".into(),
             instructions: String::new(), models: Default::default(), feature_instructions: Default::default(),
@@ -87,7 +90,26 @@ pub fn endpoint_preset(provider: &str) -> Option<&'static EndpointPreset> {
     ENDPOINT_PRESETS.iter().find(|p| p.id == provider)
 }
 
-pub fn key_name(provider: &str) -> &'static str {
+impl AiConfig {
+    pub fn endpoint_hash(&self) -> String {
+        use sha2::{Digest, Sha256};
+        let digest = Sha256::digest(self.endpoint.trim().as_bytes());
+        digest.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    pub fn credential_name(&self) -> String {
+        let name = key_name(&self.provider);
+        if let Some(original) = &self.original_endpoint_hash {
+            let current = self.endpoint_hash();
+            if current != *original {
+                return format!("{name}-{current}");
+            }
+        }
+        name.to_owned()
+    }
+}
+
+fn key_name(provider: &str) -> &'static str {
     match provider {
         "openai" => "openai-key", "google" => "google-key",
         _ => endpoint_preset(provider).map_or("anthropic-key", |preset| preset.key),
@@ -157,7 +179,7 @@ pub fn configured() -> bool {
         ai_cli::signed_in(agent, &c.cli_path, &c.cli_config_dir)
     } else {
         api_url(&c).is_ok() && selected_model(&c, "test").is_ok()
-            && (endpoint_preset(&c.provider).is_some() || secret_get(key_name(&c.provider)).is_some())
+            && (endpoint_preset(&c.provider).is_some() || secret_get(&c.credential_name()).is_some())
     }
 }
 
@@ -234,7 +256,7 @@ fn ask(feature: &str, system: &str, prompt: String, effort: &str, schema: Value)
     }
     let model = selected_model(&c, feature)?;
     let url = api_url(&c)?;
-    let key = secret_get(key_name(&c.provider)).filter(|k| !k.trim().is_empty());
+    let key = secret_get(&c.credential_name()).filter(|k| !k.trim().is_empty());
     if key.is_none() && endpoint_preset(&c.provider).is_none() {
         return Err(tr!("core-ai-add-your-api-key-in-preferences", name = provider_label(&c.provider)));
     }
@@ -870,6 +892,21 @@ mod connection_tests {
 
     fn local_config() -> AiConfig {
         AiConfig { provider: "custom".into(), default_model: "local-model".into(), ..Default::default() }
+    }
+
+    #[test]
+    fn edited_urls_do_not_inherit_the_previous_servers_key() {
+        let mut c = AiConfig { provider: "custom".into(), endpoint: "https://first.test/v1".into(), ..Default::default() };
+        let first = c.credential_name();
+        assert_eq!(first, "custom-ai-key");
+        c.original_endpoint_hash = Some(c.endpoint_hash());
+        c.endpoint = "https://second.test/v1".into();
+        let second = c.credential_name();
+        assert_ne!(second, first);
+        c.endpoint = "https://third.test/v1".into();
+        assert_ne!(c.credential_name(), second);
+        c.endpoint = "https://first.test/v1".into();
+        assert_eq!(c.credential_name(), first);
     }
 
     #[test]

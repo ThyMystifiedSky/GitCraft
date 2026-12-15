@@ -32,7 +32,7 @@ pub fn list(config: &ai::AiConfig) -> Result<Vec<Model>, String> {
     let mut models = if let Some(agent) = ai_cli::Agent::from_provider(&config.provider) {
         ai_cli::list_models(agent, &config.cli_path, &config.cli_config_dir)?
     } else {
-        let key = secret_get(ai::key_name(&config.provider)).filter(|k| !k.trim().is_empty());
+        let key = secret_get(&config.credential_name()).filter(|k| !k.trim().is_empty());
         list_api(config, key.as_deref())?
     };
     let mut seen = HashSet::new();
