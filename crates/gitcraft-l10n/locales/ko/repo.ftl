@@ -255,7 +255,7 @@ repo-checkout-stash-and-commit =
 repo-checkout-discard-details =
     { "" }
 
-    Discard: 커밋 후에 커밋되지 않은 변경사항을 지웁니다.
+    버리기: 확인 후 커밋되지 않은 변경 사항을 삭제합니다.
 
 repo-local-changes-block-checkout = 로컬 변경 사항 차단 체크아웃
 repo-switch-with-uncommitted-changes = 커밋되지 않은 변경 사항으로 전환하시겠습니까?
@@ -269,7 +269,7 @@ repo-staged-unstaged-and-untracked-changes-will = { $target } 체크아웃 전�
 repo-pull-integrates-changes-from-your-configured = { " " }풀은 구성된 업스트림의 변경 사항을 통합하며, 먼저 로컬 수정을 스태시하라는 메시지가 표시될 수 있습니다.
 
 repo-the-remote-branch-has-commits-you =
-    원격 브랜치에 없는 커밋이 있습니다. 최신 참조를 확인하려면 { $remote }를 가져오세요.{ $pull }
+    원격 브랜치에 로컬에 없는 커밋이 있습니다. 최신 참조를 확인하려면 { $remote }에서 가져오세요.{ $pull }
 
     Force Push는 { $branch }를 { $remote }/{ $destination }으로 보내고, 검토된 원격 팁을 대체합니다. 원격이 다시 변경되면 Git은 업데이트를 거부합니다.
 

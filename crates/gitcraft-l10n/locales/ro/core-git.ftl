@@ -64,7 +64,7 @@ core-git-operation-worktree = Arbore de lucru
 core-git-save-undo-history = Salvează istoria undo
 core-git-cancelled = Anulat
 core-git-finish-or-abort-the-current-merge = Finalizează sau abortează îmbinarea, rebase-ul sau replay-ul înainte de stash. Starea de conflict a fost păstrată.
-core-git-choose-how-to-handle-your-uncommitted = Alegeți cum să gestionați modificările necommise înainte de finalizarea comenzii.
+core-git-choose-how-to-handle-your-uncommitted = Alege cum să tratezi modificările neincluse într-un commit înainte de checkout.
 
 core-git-could-not-save-local-changes-in =
     Nu a putut salva modificările locale într-un stash.
@@ -89,7 +89,7 @@ core-git-local-changes-block-this-checkout =
 core-git-that-remote-branch-is-no-longer = Ramura la distanță nu mai este disponibilă. Reîmprospătați depozitul și încercați din nou.
 core-git-local-branch-does-not-track-create = Ramura locală '{ $local }' nu urmărește '{ $remote_branch }'. Creează o ramură locală cu un nume diferit din commit-ul remot selectat, sau modifică explicit upstream-ul înainte de a face checkout.
 core-git-changes-before-checking-out-2 = Modificări înainte de check-out { $remote_branch }
-core-git-the-local-branch-changed-during-checkout = Sucursala locală s-a schimbat în timpul procesului de finalizare a comenzii.
+core-git-the-local-branch-changed-during-checkout = Ramura locală s-a schimbat în timpul operației de checkout. Reîmprospătează și încearcă din nou.
 
 core-git-the-local-branch-is-checked-out =
     { $error }
@@ -226,7 +226,7 @@ core-git-choose-a-supported-maintenance-task = Alegeți o activitate de întreț
 core-git-choose-an-existing-remote = Alege o telecomandă existentă.
 core-git-this-fetch-option-is-no-longer = Această opțiune de fetch nu mai este disponibilă pentru remotul selectat.
 core-git-fetched-repository-history = Fetchat istoria depozitului
-core-git-fetched = Pagina { $remote } din { $changes }
+core-git-fetched = Fetch de la { $remote } finalizat: { $changes }
 
 core-git-fetched-branch-changes =
     { $change ->

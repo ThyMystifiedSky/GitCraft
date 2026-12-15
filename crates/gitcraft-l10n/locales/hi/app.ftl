@@ -63,19 +63,19 @@ app-resolve-a-merge-conflict = मर्ज कॉन्फ्लिक्ट �
 app-the-sample-is-paused-in-a =
     नमूना एक विलय में ठहरा हुआ है. विरोधाभास फ़ाइल सूची में settings.txt खोलें.
 
-    परिणाम को सीधे रखने या संपादित करने के लिए परिवर्तन चुनें. फ़ाइल को हल करने के बाद, कमिट फलक में कमिट और सम्मिलित चुनें.
+    रखने के लिए बदलाव चुनें या सीधे नतीजा संपादित करें। टकराव सुलझाने के बाद कमिट पैनल में “{ panels-commit-and-merge }” चुनें।
 
 app-recover-changes-from-a-stash = स्टैश से बदलाव रिकवर करें
 
 app-expand-stashes-and-select-draft-release =
-    सहेजे गए परिवर्तन को देखने के लिए Stashes को विस्तारित करें और Draft release note edits को चुनें. इसका मेन्यू खोलें और Pop Stash चुनें.
+    “{ panels-stashes-heading }” खोलें और सहेजा गया बदलाव देखने के लिए “Draft release note edits” चुनें। इसका मेन्यू खोलकर “{ commands-pop-stash }” चुनें।
 
     मौजूदा शाखा उसी पंक्ति को संपादित करती है. विवादित फ़ाइल सूची से notes.txt को हल करें. सहेजे गए stash को हटाने से पहले जाँचें कि पुनर्प्राप्त परिवर्तन मौजूद हैं.
 
 app-select-document-the-release-checks-in =
-    ग्राफ में जारी चेक दस्तावेज चुनें. diff की समीक्षा करने के लिए guide.md को परिवर्तित फ़ाइल सूची से खोलें.
+    ग्राफ़ में “Document the release checks” चुनें। अंतर देखने के लिए बदली गई फ़ाइलों की सूची से guide.md खोलें।
 
-    इस कमिट में रिकॉर्ड संस्करण को पढ़ने के लिए अपरिवर्तित फ़ाइलों को शामिल करें और checklist.md खोलें चालू करें.
+    “{ panels-include-unchanged-files }” चालू करें और इस कमिट में सहेजा गया संस्करण पढ़ने के लिए checklist.md खोलें।
 
 app-start-practicing = अभ्यास शुरू करें
 app-close-sample-tab = नमूना टैब बंद करें

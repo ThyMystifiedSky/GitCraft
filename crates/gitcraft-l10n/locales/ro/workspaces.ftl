@@ -34,7 +34,7 @@ workspaces-folders-could-not-be-read =
 
 workspaces-filter-discovered-repositories = Filtrează depozitele descoperite
 workspaces-select-visible = Selectează vizibil
-workspaces-clear-visible = Afișează vizibil
+workspaces-clear-visible = Deselectează elementele vizibile
 workspaces-selected-count = { $count } selectate
 workspaces-no-git-working-directories-found = Nu au fost găsite directoare de lucru Git.
 workspaces-no-repositories-match-the-filter = Nu există depozite care se potrivesc filtrului.

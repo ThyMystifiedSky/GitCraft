@@ -139,7 +139,7 @@ prefs-host-domain = Dominio dell'host
 prefs-a-personal-access-token-with-the-2 = Un token di accesso personale con gli ambiti api e read_user.
 prefs-atlassian-account-email = Email dell'account Atlassian
 prefs-enter-your-atlassian-account-email-for = Inserisci l'email del tuo account Atlassian per un token API con scopo specifico, oppure lascia vuoto per un token portatore o un accesso tramite browser.
-prefs-use-a-scoped-bitbucket-api-token = Utilizza un token API Bitbucket con ambito. La creazione di repository richiede l'accesso in lettura dell'area di lavoro e l'accessi amministrativo al repository.
+prefs-use-a-scoped-bitbucket-api-token = Usa un token API Bitbucket con ambiti specifici. Per creare repository servono accesso in lettura all'area di lavoro e diritti di amministratore sul repository. Per il push servono accesso in lettura e scrittura al repository.
 prefs-an-http-access-token-with-project = Un token di accesso HTTP con autorizzazioni Project (Admin) e Repository (Admin).
 prefs-for-pushing-over-https = per push via HTTPS
 prefs-username = Nome utente
@@ -242,7 +242,7 @@ prefs-use-local-ssh-agent = Utilizzare l'agente SSH locale
 prefs-ssh-private-key = Chiave privata SSH
 prefs-ssh-public-key = Chiave pubblica SSH
 prefs-generate-new-private-public-key = Generare una nuova chiave privata/pubblica
-prefs-this-will-create-new-keys-and = Questo creerà nuove chiavi e configurerà GitCraft per utilizzarle, aggiungendo la chiave pubblica ai tuoi servizi sotto Integrazioni.
+prefs-this-will-create-new-keys-and = Verranno create nuove chiavi e GitCraft verrà configurato per usarle. Aggiungi la chiave pubblica ai tuoi servizi in Integrazioni.
 prefs-generate = Genera
 prefs-select-this-to-have-git-use = Seleziona questa opzione per far usare a Git il gestore di credenziali nella tua configurazione Git per accedere ai repository tramite HTTPS.
 prefs-use-default-git-credential-manager = Utilizzare il gestore di credenziali Git predefinito
@@ -490,21 +490,14 @@ prefs-file-used-for-ssh-signature-verification = File usato per la verifica dell
 prefs-path-to-allowed-signers-file = Percorso al file dei firmatari consentiti
 prefs-sign-commits-by-default = Firmare i commit per impostazione predefinita
 prefs-sign-tags-by-default = Segna tag per impostazione predefinita
-prefs-use-your-chatgpt-claude-or-github = Usa il tuo abbonamento a ChatGPT, Claude o GitHub Copilot, un’API ospitata o un server locale per le funzioni di IA di GitCraft.
-prefs-compatible-server = Server compatibile
 prefs-commit-and-stash-messages-commit-composition = I messaggi di commit e stash, i commit di composizione, le spiegazioni di modifica, le bozze di richiesta di pull e la risoluzione dei conflitti utilizzano tutti questa connessione.
 prefs-enable-ai = Abilita l'AI
 prefs-provider = Provider
-prefs-requests-go-directly-to-this-connection = Le richieste vanno direttamente a questa connessione quando si preme un pulsante AI. Una connessione locale mantiene il codice sul server.
 prefs-anthropic-api-claude = API Anthropic (Claude)
 prefs-chatgpt-subscription-codex-cli = Abbonamento ChatGPT (Codex CLI)
 prefs-claude-subscription-claude-code = Abbonamento Claude (Codice Claude)
 prefs-github-copilot-subscription-copilot-cli = Abbonamento GitHub Copilot (CLI Copilot)
 prefs-google-gemini = Google (Gemini)
-prefs-local-openai-compatible-api = API locale / compatibile con OpenAI
-prefs-ollama-local-ai = Ollama (AI locale)
-prefs-local-ai-presets = Presets AI locali
-prefs-start-your-local-server-select-its = Avvia il tuo server locale, seleziona il suo preset qui, quindi fai fetch dei suoi modelli qui sotto. I preset resettano le sovrascritture dei modelli per il nuovo server.
 prefs-install-github-copilot-cli-then-sign = Installa GitHub Copilot CLI, quindi accedi con GitHub o riutilizza un accesso esistente a Copilot CLI.
 prefs-install-then-run-in-a-terminal = Installa { $program }, poi esegui { $command } in un terminale e accedi al tuo account { $service }. Le richieste utilizzano il permesso di quella CLI. GitCraft passa il contesto necessario affinché l'helper { $program }.
 prefs-sign-in-with-github = Accedi con GitHub
@@ -631,7 +624,7 @@ prefs-use-profile-default = Usa profilo predefinito
 prefs-base-branches = Rami base
 
 prefs-one-pattern-per-line-gitcraft-compares =
-    GitCraft confronta il tuo ramo con il primo ramo che corrisponde (il ramo predefinito del remoto quando è vuoto).
+    Inserisci un modello per riga. GitCraft confronta il tuo ramo con il primo ramo corrispondente (il ramo predefinito del remoto se l’elenco è vuoto).
     origin/main - include un singolo ramo (main) sull'origine
     origin/** - include tutti i rami sull'origine
     origin/feature/** - include i rami sull'origine che iniziano con feature/
@@ -679,7 +672,7 @@ prefs-discard-changes = Scarta modifiche
 prefs-formatter = Formattatore esterno
 prefs-formatter-help = Formattazione con strumento esterno invia il testo corrente al relativo input standard e visualizza in anteprima l'output standard.
 prefs-formatter-args = Argomenti Formattatore
-prefs-formatter-args-help = Il formatter viene eseguito in una cartella temporanea senza argomenti di file da GitCraft.
+prefs-formatter-args-help = Racchiudi tra virgolette gli argomenti contenenti spazi. Il formattatore viene eseguito in una cartella temporanea senza argomenti di file forniti da GitCraft.
 prefs-vscode-theme = Colori della sintassi VS Code
 prefs-vscode-default = Segui il tema GitCraft
 prefs-vscode-help = Scegli un tema di colore da VS Code, VS Code Insiders o VSCodium e abbina l'aspetto chiaro o scuro della finestra per rendere il testo leggibile.
@@ -688,3 +681,15 @@ prefs-vscode-missing = Questo tema non è stato caricato. GitCraft sta utilizzan
 prefs-vscode-window = Utilizzare i colori della finestra VS Code
 prefs-vscode-window-help = Utilizza anche il tema selezionato per lo sfondo dell'editor, la selezione, la barra laterale e altri colori della finestra.
 prefs-vscode-rescan = Riscansiona i temi installati
+
+prefs-ai-provider-setup = Configurazione di { $service }
+prefs-ai-sign-in = Accesso
+prefs-ai-provider-requests = GitCraft invia richieste a questo fornitore quando usi una funzione di IA.
+prefs-ai-endpoint = Endpoint compatibile con OpenAI
+prefs-ai-endpoint-setup = Configurazione endpoint
+prefs-ai-concurrent-edit = Le impostazioni IA sono cambiate in un'altra finestra. GitCraft ha mantenuto quelle impostazioni. Applica di nuovo le modifiche.
+prefs-ai-server = Server
+prefs-ai-custom-url = URL personalizzato
+prefs-ai-server-help = Usa qualsiasi server compatibile con OpenAI o scegli una preimpostazione. Ogni opzione conserva URL, chiave e modelli propri.
+prefs-ai-custom-url-help = Inserisci l'indirizzo del server, la base API /v1 o l'URL completo /chat/completions.
+prefs-ai-preset-url-help = Lascia vuoto per usare { $url } o inserisci l'indirizzo del tuo server.

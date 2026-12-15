@@ -155,7 +155,7 @@ panels-discard-summary =
     Oförberedda  { $unstaged }
     Ospårade  { $untracked }{ $overlap }
 
-    Använd Återställ eller kassera backupen i Actions för att återhämta filerna.
+    Använd ”{ app-undo }” eller säkerhetskopian av de kasserade ändringarna under Åtgärder för att återställa filerna.
 
 panels-resolve-the-files-to-keep-the = Lös filerna för att behålla de återanvända ändringarna.
 panels-stash-pop-stopped-on-conflicts = Stash pop stoppade på konflikter
@@ -243,8 +243,8 @@ panels-conflicted-files = Konfliktfiler ({ $count })
 panels-mark-all-resolved = Markera alla som lösta
 panels-current = Nuvarande
 panels-incoming = Inkommande
-panels-take-current = Ta nuvarande ({ $branch })
-panels-take-incoming = Ta inkommande ({ $branch })
+panels-take-current = Använd aktuell version ({ $branch })
+panels-take-incoming = Använd inkommande version ({ $branch })
 panels-open-in-the-merge-tool = Öppna i sammanfogningsverktyget
 panels-mark-resolved = Märk som löst
 panels-filter-changed-files = Filtrera ändrade filer

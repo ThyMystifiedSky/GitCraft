@@ -68,7 +68,7 @@ agents-sessions =
     }
 
 agents-session-history-reflects-activity-saved-by = A munkamenet-előzmények az ügynök által mentett tevékenységeket tükrözik.
-agents-resume = Megerősítés
+agents-resume = Folytatás
 agents-copy-resume-command = Másolás folytatás parancs
 agents-copy-session-id = Munkamenet azonosítójának másolása
 agents-resume-session = A munkamenet folytatása

@@ -441,7 +441,7 @@ core-git-git-saved-a-backup-in-stashes =
 
 core-git-discarded-changes-a-backup-is-available = त्यागे गए परिवर्तन. एक बैकअप क्रियाएँ के अंतर्गत उपलब्ध है.
 core-git-discarded-changes-the-backup-was-kept = हटाए गए बदलाव। बैकअप स्टैश में रखा गया था।
-core-git-return-to-the-original-branch-and = मूल शाखा में वापस जाएँ और इस क्रिया को रद्द करने या फिर से करने से पहले कमिट करें; भंडार बदल गया है.
+core-git-return-to-the-original-branch-and = रिपॉज़िटरी बदल गई है। इस कार्रवाई को पूर्ववत करने या दोहराने से पहले मूल शाखा और मूल कमिट पर लौटें।
 core-git-stash-or-commit-staged-changes-before = इस फास्ट-फॉरवर्ड को अनडू या रीडू करने से पहले स्टेज किए गए बदलावों को स्टैश करें या कमिट करें। स्टेज किए गए बदलाव रखे गए हैं।
 core-git-this-branch-or-its-settings-changed = अनडू के बाद इस ब्रांच या इसकी सेटिंग्स बदल गई; इसे हटाने से मना किया गया।
 core-git-the-deleted-branch-or-its-settings = मिटाई शाखा या इसके विन्यास बाहरी रूप से फिर से बनाया गया. उन्हें मिटाकर लिखने से इनकार कर रहा है.

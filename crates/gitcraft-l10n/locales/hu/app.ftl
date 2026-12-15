@@ -63,19 +63,19 @@ app-resolve-a-merge-conflict = Egyesítési ütközés megoldása
 app-the-sample-is-paused-in-a =
     A mẫu összevonásban van leállítva. Nyissa meg a settings.txt fájlt a konfliktusos fájlok listájában.
 
-    Válassza ki a változtatásokat, amelyeket meg kell tartani, vagy szeresd közvetlenül az eredményt. A fájl megoldásakor válassza ki Commit és Merge a commit panelben.
+    Válassza ki a megtartandó módosításokat, vagy szerkessze közvetlenül az eredményt. A feloldás után a commit panelen válassza a „{ panels-commit-and-merge }” lehetőséget.
 
 app-recover-changes-from-a-stash = Stash változtatások visszaállítása
 
 app-expand-stashes-and-select-draft-release =
-    Kiterjesztse ki a Stash-okat és válassza ki a Draft verziójegyzék szerkesztéseket, hogy lássa a mentett változást. Nyissa meg a menüjét és válassza ki Pop Stash-ot.
+    Nyissa le a „{ panels-stashes-heading }” részt, és a mentett módosítás megtekintéséhez válassza a „Draft release note edits” elemet. A menüjében válassza a „{ commands-pop-stash }” parancsot.
 
     A jelenlegi ág ugyanazon sort szerkeszi. Oldalja meg a notes.txt fájlt a konfliktusos fájlok listájából. Ellenőrizze, hogy a visszanyerett változások jelen vannak, mielőtt eltávolítja a mentett stash-ot.
 
 app-select-document-the-release-checks-in =
-    Nyissa meg a guide.md fájlt a változott fájlok listájából, és tekintse át a diff fájlt, majd kattintson a Dokumentáció gombra.
+    A gráfon válassza a „Document the release checks” commitot. A különbségek áttekintéséhez nyissa meg a guide.md fájlt a módosított fájlok listájából.
 
-    Kapcsold be a változatlan fájlok belefoglalását és nyisd meg a checklist.md fájlt, hogy olvasd a véglegesítésben rögzített verziót.
+    Kapcsolja be a „{ panels-include-unchanged-files }” beállítást, és nyissa meg a checklist.md fájlt a commitban rögzített változat megtekintéséhez.
 
 app-start-practicing = Kezdj el gyakorolni
 app-close-sample-tab = Minta fül bezárása
@@ -97,7 +97,7 @@ app-your-changes-are-lost-if-you =
 app-save-is-unavailable-while-gitcraft-installs =
     { $files }
 
-    A mentés nem elérhető, amíg a GitCraft nem telepíti az frissítést. Igazítsa ki ezeket a változásokat, vagy törölje a műveletet és próbálja újra, amíg a telepítés befejeződik.
+    A GitCraft frissítésének telepítése közben nem lehet menteni. Vesse el ezeket a módosításokat, vagy szakítsa meg a műveletet, és próbálkozzon újra a telepítés után.
 
 app-discard = Elvetés
 app-save = Mentés

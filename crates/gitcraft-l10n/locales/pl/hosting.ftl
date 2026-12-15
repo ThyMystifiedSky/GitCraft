@@ -217,7 +217,7 @@ hosting-loaded-results-shown =
     }
 
 hosting-connect-a-hosting-or-issue-tracking = Podłącz konto hostingowe lub issue tracking, aby zobaczyć swoje pull requesty i problemy tutaj.
-hosting-open-accounts = Otwórz rachunki
+hosting-open-accounts = Otwórz konta
 hosting-retrying = Ponowne uruchomienie…
 hosting-retry-2 = Ponów { $service }
 hosting-account-settings = Ustawienia konta

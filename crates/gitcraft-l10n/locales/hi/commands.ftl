@@ -37,7 +37,7 @@ commands-git-will-also-synchronize-the-remote = Git इस पंजीकृत
 commands-git-will-use-the-new-url = अगली बार जब इस सबमॉड्यूल को इनिशियलाइज़ किया जाएगा तो Git नए URL का उपयोग करेगा।
 
 commands-gitmodules-submodule-url-current-new-the =
-    { "." }gitमोड्यूल्स · उपमोड्यूल.{ $name }.url
+    { "." }gitmodules · submodule.{ $name }.url
 
     वर्तमान
     { $url }
@@ -371,7 +371,7 @@ commands-start-a-pull-request-from = { $name } से एक खींचें 
 commands-the-hosting-service = होस्टिंग सेवा
 commands-view-pull-request-on =  pull request #{ $number } को { $host } पर देखें
 commands-copy-link-for-pull-request =  pull अनुरोध #{ $number } के लिए लिंक की नक़ल करें
-commands-explain-branch-changes-preview = शाखा परिवर्तनों को समझाएं (पूर्वावलोकन)
+commands-explain-branch-changes-preview = AI से शाखा के बदलाव समझें (पूर्वावलोकन)
 commands-set-upstream-now-deleted = अपस्ट्रीम सेट करें (अब { $upstream }, मिटाया गया)
 commands-set-upstream-now = अपस्ट्रीम सेट करें (अब { $upstream })
 commands-create-worktree-from = { $name } से वर्कट्री बनाएँ
@@ -493,7 +493,7 @@ commands-restore-this-file = इस फ़ाइल को बहाल कर�
 commands-unstage = स्टेज से हटाएँ
 commands-stage = स्टेज करें
 commands-stash-file = फ़ाइल स्टैश करें
-commands-discard-changes = परिवर्तनों को नज़रअंदाज़ करें
+commands-discard-changes = बदलाव त्यागें
 commands-discard-unstaged-changes-to-the-rename = { $file } के स्टेज नहीं की गई परिवर्तनों को त्यागें? नाम बदलना स्टेज किया हुआ रहेगा। आप इसे अनडू कर सकते हैं।
 commands-discard-all-changes-to-you-can = { $file } में किए गए सभी परिवर्तनों को मिटाएं? आप इसे पहले जैसा कर सकते हैं.
 commands-discard = बदलाव छोड़ें

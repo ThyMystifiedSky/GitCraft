@@ -196,7 +196,7 @@ diff-discard-lines =
 
 diff-stash-hunk = Odložit Hunk
 diff-stash-selected-lines = Odložit vybrané řádky
-diff-unstage-hunk = Odložit Hunk
+diff-unstage-hunk = Odebrat blok změn z indexu
 
 diff-unstage-lines =
     { $count ->

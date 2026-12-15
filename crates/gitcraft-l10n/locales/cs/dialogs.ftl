@@ -9,7 +9,7 @@ dialogs-folder-name = Název složky
 dialogs-suggested-from-the-repository-url = Navrhované z URL úložiště
 dialogs-destination = Destinace
 dialogs-initialize-submodules = Inicializovat submoduly
-dialogs-shallow-clone = Hluboký klon
+dialogs-shallow-clone = Mělké klonování
 dialogs-commit-depth = Hloubka commitu
 dialogs-limit-history-by = Omejit historii do
 dialogs-since-date = Od datum
@@ -49,7 +49,7 @@ dialogs-ssh-host-key-changed-verify-the =
     { "" }
 
 dialogs-ssh-could-not-verify-the-host =
-    SSH neověřil host. Zkuste znovu v terminálu a přijměte jeho klíč pouze po potvrzení odepsání s administrátorem serveru.
+    SSH neověřilo hostitele. Zkuste to znovu v terminálu a klíč přijměte až po ověření otisku u správce serveru.
     { "" }
 
 dialogs-select = Vybrat…
@@ -128,7 +128,7 @@ dialogs-patch = Patch
 dialogs-save-patch = Uložit patch
 dialogs-patch-saved-to = Patch uložen na { $file }
 dialogs-save-file-patch = Uložit soubor patch
-dialogs-choose-a-patch-to-preview = Výběr zvukové předvolby pro náhled
+dialogs-choose-a-patch-to-preview = Vyberte patch k náhledu
 dialogs-private-github-repository = Soukromý GitHub repozitář
 dialogs-destination-branch = Cílová větev
 dialogs-patch-filename = Název patchu

@@ -34,7 +34,7 @@ repo-files-left =
     }
 
 repo-deleted-in-modified-in = Excluído em { $deleted }, modificado em { $modified }.
-repo-this-is-a-binary-file-so = Este é um arquivo binário, então suas linhas não podem ser mescladas aqui Escolha qual versão manter com Take current ou Take incoming.
+repo-this-is-a-binary-file-so = Este é um arquivo binário e suas linhas não podem ser mescladas aqui. Escolha “Usar versão atual” ou “Usar versão recebida” para indicar qual versão manter.
 repo-this-file-has-no-conflict-markers = Este arquivo não possui marcadores de conflito. Escolha qual versão manter ou marque como resolvido na lista de arquivos.
 repo-take-all = Pegue tudo
 repo-no-lines-on-this-side = (sem linhas deste lado)

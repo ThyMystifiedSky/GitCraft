@@ -48,7 +48,7 @@ core-ai-provider-model-instructions-first-request =
     Первый запрос
     { $prompt }
 
-core-ai-the-ai-returned-an-empty-commit = ИИ вернул путное резюме коммита. Попробуйте снова или выберите другую модель в { core-ai-settings }.
+core-ai-the-ai-returned-an-empty-commit = ИИ вернул пустое резюме коммита. Повторите попытку или выберите другую модель в разделе «{ core-ai-settings }».
 core-ai-there-are-no-changes-to-stash = В stash нет изменений.
 core-ai-there-are-no-changes-to-tracked = Нет никаких изменений в отслеживаемых файлах, которые можно было бы объяснить.
 core-ai-has-no-changes-compared-with = { $branch } не имеет изменений по сравнению с { $base }.

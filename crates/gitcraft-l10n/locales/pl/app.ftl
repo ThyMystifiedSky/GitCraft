@@ -63,19 +63,19 @@ app-resolve-a-merge-conflict = Rozwiązywanie konfliktu scalania
 app-the-sample-is-paused-in-a =
     Projekt jest wstrzymany w scaleniu. Otwórz settings.txt w liście plików w konflikcie.
 
-    Wybierz zmiany do zachowania lub edytuj wynik bezpośrednio. Po rozwiązaniu pliku, wybierz Commit i Merge w panelu commitu.
+    Wybierz zmiany do zachowania lub edytuj wynik bezpośrednio. Po rozwiązaniu konfliktu wybierz „{ panels-commit-and-merge }” w panelu commita.
 
 app-recover-changes-from-a-stash = Przywróć zmiany z odłożonego
 
 app-expand-stashes-and-select-draft-release =
-    Rozwiń Stashes i wybierz edycje notatek o wydaniu Draft, aby zobaczyć zapisana zmianę. Otwórz jego menu i wybierz Pop Stash.
+    Rozwiń „{ panels-stashes-heading }” i wybierz „Draft release note edits”, aby zobaczyć zapisaną zmianę. Otwórz menu tej pozycji i wybierz „{ commands-pop-stash }”.
 
     Aktualna gałąź edytuje tę samą linię. Rozwiąż notes.txt z listy plików w konflikcie. Sprawdź, czy przywrócone zmiany są obecne przed usunięciem zapisanego stasha.
 
 app-select-document-the-release-checks-in =
-    Wybierz Dokumentuj sprawdzenia wydania w grafie. Otwórz guide.md z listy zmienionych plików, aby przejrzeć diff.
+    Wybierz „Document the release checks” na grafie. Otwórz guide.md z listy zmienionych plików, aby przejrzeć różnice.
 
-    Włącz Include unchanged files i otwórz checklist.md, aby przeczytać wersję zarejestrowaną w tym commicie.
+    Włącz „{ panels-include-unchanged-files }” i otwórz checklist.md, aby przeczytać wersję zapisaną w tym commicie.
 
 app-start-practicing = Rozpocznij ćwiczenia
 app-close-sample-tab = Zamknij zakładkę sample
@@ -210,7 +210,7 @@ app-open-tabs = Otwórz karty
 app-closed-recently = Zamknięte niedawno
 app-profiles-heading = Profile
 app-manage-profiles = Zarządzaj profilami…
-app-accounts = Rachunki…
+app-accounts = Konta…
 app-follow-system = Postępuj zgodnie z systemem
 app-dark = Ciemny
 app-light = Jasny

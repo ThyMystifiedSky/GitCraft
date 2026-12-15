@@ -136,7 +136,7 @@ repo-copy-commit-sha = نسخ SHA الإيداع
 repo-detached = { $sha } منفصل
 repo-no-remote = لا توجد أجهزة تحكم عن بعد
 repo-last-fetch-failed = فشل آخر جلب
-repo-auto-fetch-off = جلب تلقائي (auto-fetch)
+repo-auto-fetch-off = الجلب التلقائي متوقف
 repo-fetch-pending = جلب معلّق
 repo-fetch-overdue = جلب متأخر
 repo-fetched-recently = تم جلبها مؤخراً
@@ -369,7 +369,7 @@ repo-checkout-discard-details =
     التخلي: إزالة التغييرات غير الملتزم بها بعد التأكيد.
 
 repo-local-changes-block-checkout = تغييرات محلية تمنع التبديل؟
-repo-switch-with-uncommitted-changes = حفظ مؤقت ومتابعة
+repo-switch-with-uncommitted-changes = هل تريد التبديل مع وجود تغييرات لم تُسجّل في التزام؟
 repo-bring-changes = جلب التغييرات
 repo-stash-and-continue = حفظ مؤقت وتبديل
 repo-stash-and-switch = حفظ مؤقت وتبديل

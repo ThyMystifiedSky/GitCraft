@@ -182,7 +182,7 @@ core-git-this-repository-has-no-remote-to = Bu depoda göndermek için bir uzak 
 core-git-pushed-2 = İtilmiş { $branch }
 core-git-force-pushed = { $name } zorla gönderildi
 core-git-local-branch-no-longer-exists = Yerel şube { $branch } artık mevcut değildir.
-core-git-choose-a-server-remote-for-this = İptal etmeden önce bu dal için uzak bir sunucu seçin.
+core-git-choose-a-server-remote-for-this = Push yapmadan önce bu dal için bir uzak sunucu deposu seçin.
 core-git-the-branch-upstream-must-point-to = Upstream dal uzak bir dalı işaret etmeli.
 core-git-the-branch-no-longer-exists = Dal artık mevcut değil.
 core-git-the-branchs-upstream-changed-during-the = Fetch sırasında dalın üst akışı değişti. Tekrar dene.
@@ -212,7 +212,7 @@ core-git-skipped-commit = Commit atlandı
 core-git-remote-refs-changed = Uzak referanslar değiştirildi
 core-git-reset-the-current-bisect-before-starting = Başlamadan önce mevcut bisect'i sıfırla.
 core-git-no-bisect-is-in-progress = Bisect işlemi devam etmiyor.
-core-git-finish-the-current-git-operation-and = Takip edilen değişiklikleri önce commit edin veya saklayın.
+core-git-finish-the-current-git-operation-and = Önce devam eden Git işlemini tamamlayın ve izlenen değişiklikleri commit edin veya stash’e alın.
 core-git-choose-a-commit-for-this-bisect = Bu bisect adımı için bir commit seçin.
 core-git-git-could-not-resolve-the-selected = Seçilen commit çözülemedi.
 core-git-choose-a-known-good-ancestor-of = Kötü bir commit'in bilinen iyi bir atasını seçin.
@@ -367,7 +367,7 @@ core-git-restored-files-from =
     }
 
 core-git-choose-current-or-incoming-conflict-contents = Mevcut veya gelen çatışma içeriklerini seç.
-core-git-is-no-longer-an-unresolved-file = { $path } artık çözülmüş bir dosya değil. Önce değişikliklerini yenileyin.
+core-git-is-no-longer-an-unresolved-file = { $path } artık çözülmemiş bir dosya değil. Önce dosyadaki değişiklikleri yenileyin.
 core-git-could-not-back-up = { $path } yedeklenemedi: { $error }
 
 core-git-could-not-restore-original-contents-are =
@@ -441,13 +441,13 @@ core-git-git-saved-a-backup-in-stashes =
 
 core-git-discarded-changes-a-backup-is-available = Değişiklikler atılmış. Bir yedek kopyası Eylemler altında mevcuttur.
 core-git-discarded-changes-the-backup-was-kept = Değişiklikler atıldı. Yedek Saklamalarda (Stashes) tutuldu.
-core-git-return-to-the-original-branch-and = Bu işlemi geri almadan veya tekrar yapmadan önce orijinal dalı geri alın ve gönderin; depo değişti.
+core-git-return-to-the-original-branch-and = Depo değişti. Bu işlemi geri almadan veya yinelemeden önce özgün dala ve commit’e dönün.
 core-git-stash-or-commit-staged-changes-before = Bu fast-forward'ı geri almadan veya yeniden yapmadan önce hazırlanmış değişiklikleri saklayın veya commit edin. Hazırlanmış değişiklikler korundu.
 core-git-this-branch-or-its-settings-changed = Bu dal veya ayarları Geri Al'dan sonra değiştirildi; silmeyi reddetti.
 core-git-the-deleted-branch-or-its-settings = Sililmiş dal veya onun ayarları dışarıdan yeniden yaratıldı. Üzerlerine yazmayı reddediyorum.
 core-git-the-renamed-branch-moved-or-no = Yeni adı verilen dal taşındı veya artık mevcut değil.
 core-git-this-branch-has-changed-since-the = Bu dal, kaydedilen eylemden bu yana değişti; yeni commit'leri silmeyi reddediyor.
-core-git-return-to-the-created-branch-before = Oluşturulmadan önce oluşturulan dala geri dönün.
+core-git-return-to-the-created-branch-before = Dalın oluşturulmasını geri almadan önce oluşturulan dala dönün.
 core-git-return-to-the-original-checkout-before = Dal oluşturmayı yeniden yapmadan önceki orijinal checkout'a dönün.
 core-git-return-to-the-branch-and-commit = Bu sıfırlamadan önce geri almayı veya yeniden yapmayı iptal etmeden önce bu sıfırlamanın yapıldığı dala ve commit'e dönün.
 core-git-stash-or-commit-your-changes-before = Hard reset'i geri almadan veya yeniden yapmadan önce değişikliklerinizi saklayın (stash) veya commit edin.

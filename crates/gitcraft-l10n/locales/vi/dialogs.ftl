@@ -45,7 +45,7 @@ dialogs-cloning = Đang Clone…
 dialogs-clone-finished = Clone hoàn tất
 
 dialogs-ssh-host-key-changed-verify-the =
-    Chìa khóa máy SSH đã thay đổi. Hãy kiểm tra dấu vân tay mới với người quản trị máy chủ trước khi cập nhật tập tin known_ hosts SSH của bạn.
+    Khóa máy chủ SSH đã thay đổi. Hãy xác minh dấu vân tay mới với quản trị viên máy chủ trước khi cập nhật tệp known_hosts của SSH.
     { "" }
 
 dialogs-ssh-could-not-verify-the-host =

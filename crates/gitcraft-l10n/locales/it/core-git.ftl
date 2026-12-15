@@ -98,7 +98,7 @@ core-git-the-local-branch-is-checked-out =
 
 core-git-the-local-branch-changed-during-the = Il ramo locale è cambiato durante il rapido avanzamento. Aggiorna e rivedi il suo stato corrente.
 core-git-checked-out-and-fast-forwarded-it = Checkout di { $local } e fast-forwardato su { $remote_branch }
-core-git-fast-forwarded-to = Pagina { $local } di { $remote_branch }
+core-git-fast-forwarded-to = Aggiornamento fast-forward di { $local } a { $remote_branch } completato
 core-git-undo-fast-forward = Avanza { $branch } con fast-forward
 core-git-checked-out-2 = Spostato { $local }
 core-git-is-already-up-to-date-with = { $local } è già aggiornato con { $remote_branch }.
@@ -226,7 +226,7 @@ core-git-choose-a-supported-maintenance-task = Scegliere un'attività di manuten
 core-git-choose-an-existing-remote = Scegli un telecomando esistente.
 core-git-this-fetch-option-is-no-longer = Questa opzione fetch non è più disponibile per il remoto selezionato.
 core-git-fetched-repository-history = Cronologia del repository recuperato
-core-git-fetched = Pagina { $remote } di { $changes }
+core-git-fetched = Fetch da { $remote } completato: { $changes }
 
 core-git-fetched-branch-changes =
     { $change ->
@@ -381,7 +381,7 @@ core-git-marked-conflicted = Conflitto segnalato
 core-git-conflict-content-cannot-be-decoded = Il contenuto del conflitto contiene byte indecodificabili. Scegli l'encoding del repository o converti esplicitamente l'output rivisto in UTF-8.
 core-git-saved-and-resolved = Salvato e risolto { $file }
 core-git-the-branch-or-target-no-longer = Il ramo o la destinazione non esiste più. Aggiorna il repository e riprova.
-core-git-fast-forwarded-to-2 = Pagina { $ref_name } di { $target }
+core-git-fast-forwarded-to-2 = Aggiornamento fast-forward di { $ref_name } a { $target } completato
 core-git-open-the-worktree-that-has-checked = Apri l'albero di lavoro con { $ref_name } selezionato prima di eseguire un fast-forward.
 core-git-cannot-be-fast-forwarded-to = { $ref_name } non può essere inviato velocemente a { $target }.
 core-git-upstream-removed = Upstream rimosso
@@ -439,9 +439,9 @@ core-git-git-saved-a-backup-in-stashes =
     Git ha salvato un backup in Stashes prima che la pulizia non riuscisse. Alcune modifiche potrebbero essere già state rimosse.
     { $message }
 
-core-git-discarded-changes-a-backup-is-available = Un backup è disponibile sotto Azioni.
+core-git-discarded-changes-a-backup-is-available = Modifiche scartate. È disponibile una copia di sicurezza in Azioni.
 core-git-discarded-changes-the-backup-was-kept = Modifiche scartate. Il backup è stato conservato in Stashes.
-core-git-return-to-the-original-branch-and = Torna al ramo originale e fai il commit prima di annullare o rifare questa azione; il repository è cambiato.
+core-git-return-to-the-original-branch-and = Il repository è cambiato. Torna al ramo e al commit originali prima di annullare o ripetere questa azione.
 core-git-stash-or-commit-staged-changes-before = Stash o committa le modifiche nell'indice prima di annullare o ripetere questo fast-forward. Le modifiche nell'indice sono state mantenute.
 core-git-this-branch-or-its-settings-changed = Questo ramo o le sue impostazioni sono cambiate dopo Annulla; rifiutando di eliminarlo.
 core-git-the-deleted-branch-or-its-settings = Il ramo cancellato o le sue impostazioni sono stati ricreati esternamente. Rifiuto di sovrascriverli.
@@ -449,7 +449,7 @@ core-git-the-renamed-branch-moved-or-no = Il ramo rinominato è stato spostato o
 core-git-this-branch-has-changed-since-the = Questo ramo è cambiato dall'azione registrata; rifiutando di eliminare i suoi nuovi commit.
 core-git-return-to-the-created-branch-before = Torna al ramo creato prima di annullare la sua creazione.
 core-git-return-to-the-original-checkout-before = Torna al checkout originale prima di ripetere la creazione del ramo.
-core-git-return-to-the-branch-and-commit = Torna al ramo e committa dove è stato eseguito questo reset prima di annullare o rifare.
+core-git-return-to-the-branch-and-commit = Torna al ramo e al commit in cui è stato eseguito il reset prima di annullarlo o ripeterlo.
 core-git-stash-or-commit-your-changes-before = Stash o committa le tue modifiche prima di annullare o rifare un hard reset.
 core-git-the-working-tree-changed-after-undo = L'albero di lavoro è cambiato dopo Annulla. Scarta di nuovo i file desiderati invece di ripetere questa azione.
 core-git-check-out-another-branch-before-undoing = Controlla un altro ramo prima di annullare o rifare questo avanzamento rapido.

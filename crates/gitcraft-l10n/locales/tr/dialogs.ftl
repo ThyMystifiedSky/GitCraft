@@ -71,7 +71,7 @@ dialogs-remote-url = Uzak URL
 dialogs-existing-url = Mevcut URL
 dialogs-add-a-remote = Bir uzaktan ekle
 dialogs-choose-a-remote-name-that-is = Bu depoda kullanılmayan bir uzak isim seçin.
-dialogs-check-out-a-local-branch-before = Yayınlamadan önce yerel bir dal oluşturun.
+dialogs-check-out-a-local-branch-before = Yayımlamadan önce yerel bir dala geçin.
 dialogs-attach-remote = Uzak Bağla
 
 dialogs-branch-initial-push-will-be-available =

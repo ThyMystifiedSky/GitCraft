@@ -72,7 +72,7 @@ agents-session-history-reflects-activity-saved-by = Historie relací odráží a
 agents-resume = Pokračovat
 agents-copy-resume-command = Příkaz Kopírovat obnovení
 agents-copy-session-id = Kopírovat ID relace
-agents-resume-session = Pokračovat v অধিবেশনে
+agents-resume-session = Pokračovat v relaci
 
 agents-browse-all-sessions =
     { $count ->

@@ -192,8 +192,8 @@ diff-unstage-hunk = Hunk onklaar maken
 
 diff-unstage-lines =
     { $count ->
-        [one] Niet-klaargezette { $count } Bestand
-       *[other] Niet-klaargezette { $count } Bestanden
+        [one] { $count } regel uit de staging area halen
+       *[other] { $count } regels uit de staging area halen
     }
 
 diff-stash-lines =
@@ -216,8 +216,8 @@ diff-revert-hunk-in-working-tree = Reverteer Hunk in Werkruimte
 
 diff-revert-lines-in-working-tree =
     { $count ->
-        [one] Reverteer { $count } Bestand in Werkruimte
-       *[other] Reverteer { $count } Bestanden in Werkruimte
+        [one] Wijzigingen in { $count } regel in de werkmap terugdraaien
+       *[other] Wijzigingen in { $count } regels in de werkmap terugdraaien
     }
 
 diff-apply-the-inverse-of-this-hunk = Pas de inverse van deze hunk toe op je werkmap

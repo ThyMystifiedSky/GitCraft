@@ -375,7 +375,7 @@ commands-start-a-pull-request-from = بدء طلب سحب من { $name }
 commands-the-hosting-service = خدمة الاستضافة
 commands-view-pull-request-on = عرض طلب السحب #{ $number } على { $host }
 commands-copy-link-for-pull-request = نسخ رابط لطلب السحب #{ $number }
-commands-explain-branch-changes-preview = شرح تغييرات الفرع (معاينة)
+commands-explain-branch-changes-preview = شرح تغييرات الفرع بالذكاء الاصطناعي (معاينة)
 commands-set-upstream-now-deleted = إعداد المصدر (الآن { $upstream }، محذوف)
 commands-set-upstream-now = إعداد المصدر (الآن { $upstream })
 commands-create-worktree-from = إنشاء شجرة عمل من { $name }
@@ -611,7 +611,7 @@ commands-permanently-delete-files =
 
 commands-delete-files-2 = حذف ملفات
 commands-copy-file-paths = نسخ مسارات الملفات
-commands-copy-file-contents-to-clipboard = نسخ محتويات الملف إلى القرص الصلب
+commands-copy-file-contents-to-clipboard = نسخ محتويات الملف إلى الحافظة
 commands-open-in = فتح في { $editor }
 commands-open-file-in-default-program = فتح الملف في البرنامج الافتراضي
 commands-file-history-2 = سجل الملفات

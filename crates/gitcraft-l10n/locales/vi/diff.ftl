@@ -159,12 +159,12 @@ diff-clear-line-selection = Xoá sự chọn
 diff-copy-lines = Sao chép { $count } dòng
 diff-copy-hunk = Sao chép Hunk
 diff-revert-hunk-in-working-tree = Hoàn tác Hunk trong Working Tree
-diff-revert-lines-in-working-tree = Lặp lại { $count } dòng trong cây làm việc
+diff-revert-lines-in-working-tree = Hoàn tác thay đổi trên { $count } dòng trong cây làm việc
 diff-apply-the-inverse-of-this-hunk = Ứng dụng giá trị ngược của phần này vào thư mục làm việc của bạn
 diff-discard-lines-confirm = Loại bỏ { $count } dòng?
 diff-discard-this-hunk = Loại bỏ hunk này?
 diff-discard = Bỏ thay đổi
-diff-these-changes-are-removed-from-the = Những thay đổi này sẽ bị gỡ bỏ khỏi thư mục làm việc. Bạn có thể lấy lại chúng bằng Lặp lại.
+diff-these-changes-are-removed-from-the = Các thay đổi này bị xóa khỏi thư mục làm việc. Bạn có thể khôi phục bằng lệnh «{ app-undo }».
 
 diff-fold-line =
     { $action ->

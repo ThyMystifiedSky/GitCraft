@@ -17,8 +17,8 @@ core-git-unknown-git-reference-type = Tipe referensi Git tidak diketahui.
 
 core-git-enter-a-valid-name-git-reserves =
     { $kind ->
-        [branch] Masukkan nama cabang yang valid. Git menyisihkan tanda kurung dan beberapa karakter.
-       *[tag] Masukkan nama tag yang valid. Git menyisihkan tanda kurung dan beberapa karakter.
+        [branch] Masukkan nama cabang yang valid. Git melarang tanda hubung di awal nama dan beberapa karakter tertentu.
+       *[tag] Masukkan nama tag yang valid. Git melarang tanda hubung di awal nama dan beberapa karakter tertentu.
     }
 
 core-git-no-local-changes-to-save = Tidak ada perubahan lokal yang akan disimpan

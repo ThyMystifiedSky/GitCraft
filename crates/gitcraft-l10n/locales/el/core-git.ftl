@@ -164,7 +164,7 @@ core-git-local-tag-no-longer-exists = Η τοπική ετικέτα { $name } �
 core-git-pushed-tag =
     { $action ->
         [delete] Διαγραμμένο tag { $name } από { $remote }
-       *[push] Έλεγξε tag { $name } στο { $remote }
+       *[push] Έγινε push της ετικέτας { $name } στο { $remote }
     }
 
 core-git-fetched-all-remotes = Έλεγξε όλα τα απομακρυσμένα
@@ -176,11 +176,11 @@ core-git-pulled = Έλεγξε
 core-git-pull-local-branch = pull (τοπικός κλάδος)
 core-git-review-the-branch-and-destination-again = Επανεξέταστε τον κλάδο και τον προορισμό πριν κάνετε forced push.
 core-git-the-branch-commit-push-destination-or = Ο κλάδος, η υποβολή, ο προορισμός ώθησης ή η απομακρυσμένη συμβουλή άλλαξαν μετά την επιβεβαίωση.
-core-git-pushed-the-reviewed-commit = Έλεγξε το ελεγμένο commit
+core-git-pushed-the-reviewed-commit = Έγινε push του ελεγμένου commit
 core-git-push-is-not-available-when-in = Το Push δεν είναι διαθέσιμο όταν βρίσκεστε σε κατάσταση detached HEAD
 core-git-this-repository-has-no-remote-to = Αυτό το αποθετήριο δεν έχει απομακρυσμένο για push. Προσθέστε ένα πρώτα.
-core-git-pushed-2 = Έλεγξε { $branch }
-core-git-force-pushed = Μπρώμισε τη { $name }
+core-git-pushed-2 = Έγινε push του κλάδου { $branch }
+core-git-force-pushed = Έγινε αναγκαστικό push του { $name }
 core-git-local-branch-no-longer-exists = Ο τοπικός κλάδος { $branch } δεν υπάρχει πλέον.
 core-git-choose-a-server-remote-for-this = Επιλέξτε έναν απομακρυσμένο διακομιστή για αυτόν τον κλάδο πριν την ώθηση.
 core-git-the-branch-upstream-must-point-to = Ο κλάδος που βρίσκεται σε ανώτερο επίπεδο πρέπει να δείχνει σε έναν απομακρυσμένο κλάδο.
@@ -208,7 +208,7 @@ core-git-rebase-aborted = Αποτυχία rebase
 core-git-rebase-paused-amend-or-split-the = Rebase παγωμένος. Αλλάξτε ή χωρίστε το commit, στη συνέχεια επιλέξτε Συνέχιση Rebase.
 core-git-undo-rebase = Rebase
 core-git-rebase-continued = Συνέχιση rebase
-core-git-skipped-commit = Χωρίστηκε commit
+core-git-skipped-commit = Το commit παραλείφθηκε
 core-git-remote-refs-changed = Αλλάχθηκαν απομακρυσμένα refs
 core-git-reset-the-current-bisect-before-starting = Επαναφορά της τρέχουσας διχοτόμησης πριν από την έναρξη μιας άλλης.
 core-git-no-bisect-is-in-progress = Δεν υπάρχει διχοτόμηση σε εξέλιξη.
@@ -436,11 +436,11 @@ core-git-git-could-not-restore-the-original = { $success }. Το Git δεν κα
 core-git-cannot-discard-changes-while-is-in = Δεν είναι δυνατή η απόρριψη των αλλαγών ενώ χρησιμοποιείται το "{ $path }". Κλείστε το πρόγραμμα που το χρησιμοποιεί και, στη συνέχεια, προσπαθήστε ξανά.
 
 core-git-git-saved-a-backup-in-stashes =
-    Το Git έβαλεสำรอง στα Stashes πριν αποτύχει η καθαρισμός. Μερικές αλλαγές μπορεί ήδη αφαιρεθούν.
+    Το Git αποθήκευσε αντίγραφο ασφαλείας στα Stashes πριν αποτύχει η εκκαθάριση. Ορισμένες αλλαγές ενδέχεται να έχουν ήδη αφαιρεθεί.
     { $message }
 
-core-git-discarded-changes-a-backup-is-available = Απορρίφθηκαν αλλαγές. Υπάρχειสำรอง στις Actions.
-core-git-discarded-changes-the-backup-was-kept = Απορρίφθηκαν αλλαγές. Τοสำรอง διατηρήθηκε στα Stashes.
+core-git-discarded-changes-a-backup-is-available = Οι αλλαγές απορρίφθηκαν. Υπάρχει αντίγραφο ασφαλείας στις Ενέργειες.
+core-git-discarded-changes-the-backup-was-kept = Οι αλλαγές απορρίφθηκαν. Το αντίγραφο ασφαλείας διατηρήθηκε στα Stashes.
 core-git-return-to-the-original-branch-and = Επιστρέψτε στον αρχικό κλάδο και υποβάλετε πριν αναιρέσετε ή επαναλάβετε αυτή την ενέργεια· το αποθετήριο έχει αλλάξει.
 core-git-stash-or-commit-staged-changes-before = Stash ή commit τις έτοιμες αλλαγές πριν την ακύρωση ή επαναφορά αυτού του fast-forward. Οι έτοιμες αλλαγές διατηρήθηκαν.
 core-git-this-branch-or-its-settings-changed = Αυτός ο κλάδος ή οι ρυθμίσεις του άλλαξαν μετά το Undo. Απόρριψη της διαγραφής του.

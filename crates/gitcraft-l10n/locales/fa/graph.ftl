@@ -81,8 +81,8 @@ graph-remote-branch = شاخه راه دور: { $name }
 
 graph-worktree-uncommitted-changes =
     { $count ->
-        [one] { $count } تغییر آماده‌نشده در درخت کاری در { $path }. کلیک کنید تا باز شود.
-       *[other] { $path } در درخت کاری { $count } تغییر ذخیره نشده دارد. کلیک کنید تا باز شود.
+        [one] در درخت کاری در { $path }، ‏{ $count } تغییر کامیت‌نشده وجود دارد. برای باز کردن کلیک کنید.
+       *[other] در درخت کاری در { $path }، ‏{ $count } تغییر کامیت‌نشده وجود دارد. برای باز کردن کلیک کنید.
     }
 
 graph-file-count = { $count } پرونده

@@ -102,7 +102,7 @@ hosting-into-target-branch = in i
 hosting-updated = · uppdaterad
 hosting-draft = Utkast
 hosting-check-out-this-pull-request-s = Checka ut denna pull-förfrågan's exakta källa-commit i detached HEAD-läge
-hosting-checkout = Till kassan { $source }
+hosting-checkout = Checka ut { $source }
 hosting-merge-pull-request = Sammanfoga pull-förfrågan
 hosting-server-default-strategy = serverns standardstrategi
 hosting-merge-2 = Sammanfoga #{ $number }?
@@ -171,7 +171,7 @@ hosting-start-a-pull-request-from = Starta en pull-förfrågan från { $branch }
 hosting-write-with-ai = Skriv med AI
 hosting-create-pull-request = Skapa en pull-förfrågan
 hosting-creating-pull-request = Skapa pull-förfrågan…
-hosting-created = Sidan { $number } av { $title }
+hosting-created = Skapade #{ $number }: { $title }
 hosting-check-out-pull-request = Kolla in pull request #{ $number }?
 
 hosting-gitcraft-will-check-out-the-pull =

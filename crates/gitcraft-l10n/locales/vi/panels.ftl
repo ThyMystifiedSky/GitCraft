@@ -154,7 +154,7 @@ panels-discard-summary =
     Chưa chọn để commit  { $unstaged }
     Chưa theo dõi  { $untracked }{ $overlap }
 
-    Sử dụng Undo hoặc loại bỏ bản sao lưu trong Actions để khôi phục các tệp.
+    Để khôi phục tệp, hãy dùng «{ app-undo }» hoặc bản sao lưu các thay đổi đã loại bỏ trong mục Hành động.
 
 panels-resolve-the-files-to-keep-the = Xử lý các tập tin để giữ lại các thay đổi đã áp dụng lại.
 panels-stash-pop-stopped-on-conflicts = Stash pop dừng do xung đột
@@ -200,7 +200,7 @@ panels-tree = Cây
 panels-resolve-the-conflicts-or-abort-the = Giải quyết xung đột hoặc hủy thao tác trước khi loại bỏ thay đổi.
 panels-checking-discard = Kiểm tra các thay đổi để loại bỏ…
 panels-review-discard = Xem lại bỏ qua
-panels-discard-all = Bỏ qua Tất cả
+panels-discard-all = Loại bỏ mọi thay đổi
 panels-discard-all-changes = Bỏ bỏ tất cả các thay đổi?
 panels-cannot-preview-discard = Không thể xem trước bỏ qua
 panels-check-again = Kiểm tra lại
@@ -218,8 +218,8 @@ panels-conflicted-files = Tập tin mâu thuẫn ({ $count })
 panels-mark-all-resolved = Đánh dấu tất cả đã giải quyết
 panels-current = Hiện tại
 panels-incoming = Đến
-panels-take-current = Đưa dòng điện ({ $branch })
-panels-take-incoming = Lấy vào ({ $branch })
+panels-take-current = Dùng phiên bản hiện tại ({ $branch })
+panels-take-incoming = Dùng phiên bản đến ({ $branch })
 panels-open-in-the-merge-tool = Mở trong công cụ hợp nhất
 panels-mark-resolved = Đánh dấu đã giải quyết
 panels-filter-changed-files = Tập tin đã thay đổi

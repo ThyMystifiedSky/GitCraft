@@ -30,7 +30,7 @@ core-git-undo-checkout = Przełącz na { $to }
 core-git-create-branch = Utworzyć oddział { $name }
 core-git-delete-branch = usuń gałąź { $name }
 core-git-undo-rename-branch = Zmień nazwę z { $from } na { $to }
-core-git-create-tag = Wyświetlanie tagów { $name }
+core-git-create-tag = utwórz tag { $name }
 core-git-undo-reset = reset
 core-git-delete-tag = usuń tag { $name }
 core-git-discard-changes = Odrzuć zmiany
@@ -302,7 +302,7 @@ core-git-created-commits =
        *[other] Utworzono { $count } commitów
     }
 
-core-git-stash-the-selected-rename-by-itself = Odłóż wybrane rename automatycznie.
+core-git-stash-the-selected-rename-by-itself = Zapisz wyłącznie wybraną zmianę nazwy w osobnym schowku stash.
 core-git-discard-the-selected-rename-by-itself = Odrzuć wybraną zmianę nazwy sama w sobie.
 core-git-stashed-rename-to = Odłóż rename do { $destination }
 core-git-stashed-1-file = Odłóż 1 plik

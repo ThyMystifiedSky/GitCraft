@@ -65,7 +65,7 @@ graph-first-bad-commit = 最初のバッドコミット { $sha }
 graph-bisect-in-progress-marked-testing = Bisect中 · { $count } 件マーク済み · { $sha } テスト中
 graph-reset-bisect = 二分探索を終了
 graph-no-commits-yet-make-the-first = まだコミットはありません。右の最初のコミットを作成します。
-graph-wip-hint = /wip を実行
+graph-wip-hint = // WIP
 graph-could-not-load-history-retry = 履歴を読み込めませんでした。やり直します。
 graph-load-more-commits = もっと多くのコミットをロード
 graph-loading-more-commits = もっと多くのコミットを読み込み中…
@@ -95,7 +95,7 @@ graph-search-match-count =
 graph-search-match-position =
     { $scope ->
         [loaded] { $count } 件中 { $position } 件
-       *[all] { $position } 件中 { $count } 件
+       *[all] 全 { $count } 件中 { $position } 件目
     }
 
 graph-searching-older-commits = 古いコミットの検索…

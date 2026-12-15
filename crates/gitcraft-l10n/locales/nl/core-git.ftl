@@ -26,7 +26,7 @@ core-git-there-are-no-changes-to-discard = Er zijn geen wijzigingen om te verwer
 core-git-resolve-the-conflicts-in-working-changes = Los de conflicten op in Working Changes. De stash is bewaard.
 core-git-pulled-successfully-but-reapplying-your-local = Succesvol getrokken, maar het opnieuw toepassen van uw lokale wijzigingen veroorzaakte conflicten.
 core-git-checkout-and-restore-stashed-changes = checkout { $to } en herstel gestashed wijzigingen
-core-git-undo-checkout = Aan de kassa { $to }
+core-git-undo-checkout = { $to } uitchecken
 core-git-create-branch = Maak een tak aan { $name }
 core-git-delete-branch = branch { $name } verwijderen
 core-git-undo-rename-branch = Naam wijzigen van { $from } naar { $to }
@@ -258,7 +258,7 @@ core-git-submodule-added = Submodule toegevoegd
 core-git-submodules-updated = Submodules bijgewerkt
 core-git-updated-the-submodule-url = Bijgewerkt de submodule URL
 core-git-the-submodule-has-local-work-commit = De submodule heeft lokaal werk. Commit, stash of maak er een back-up van voordat je het verwijdert.
-core-git-the-submodule-folder-contains-local-files = De submodule map bevat lokale bestanden. Maak deze op de achtergrond op voordat u deze verwijdert.
+core-git-the-submodule-folder-contains-local-files = De submodulemap bevat lokale bestanden. Maak er een back-up van voordat je de map verwijdert.
 core-git-removed-submodule = Verwijderde submodule { $path }
 core-git-its-upstream-changed = { $branch } (het is stroomopwaarts veranderd)
 
@@ -290,8 +290,8 @@ core-git-created-commits =
        *[other] Aangemaakt { $count } commits
     }
 
-core-git-stash-the-selected-rename-by-itself = Stash de geselecteerde hernoeming automatisch.
-core-git-discard-the-selected-rename-by-itself = Verwijder de geselecteerde naamswijziging vanzelf.
+core-git-stash-the-selected-rename-by-itself = Sla alleen de geselecteerde naamswijziging op in een stash.
+core-git-discard-the-selected-rename-by-itself = Verwerp alleen de geselecteerde naamswijziging.
 core-git-stashed-rename-to = Stashed hernoemen naar { $destination }
 core-git-stashed-1-file = 1 bestand gestashed
 core-git-cannot-stash-changes-one-of-the = kan wijzigingen niet stashen - één van de bestanden heeft geen wijzigingen om te stashen.
@@ -382,7 +382,7 @@ core-git-conflict-content-cannot-be-decoded = Conflictinhoud bevat onleesbare by
 core-git-saved-and-resolved = Opgeslagen en opgelost { $file }
 core-git-the-branch-or-target-no-longer = De branch of target bestaat niet meer. Vernieuw de repository en probeer het opnieuw.
 core-git-fast-forwarded-to-2 = Snel vooruit { $ref_name } naar { $target }
-core-git-open-the-worktree-that-has-checked = Open de werkboom die { $ref_name } heeft uitgevinkt voordat u deze fast-forwardt.
+core-git-open-the-worktree-that-has-checked = Open eerst de werkboom waarin { $ref_name } is uitgecheckt voordat je deze via fast-forward bijwerkt.
 core-git-cannot-be-fast-forwarded-to = { $ref_name } kan niet worden doorgestuurd naar { $target }.
 core-git-upstream-removed = Upstream verwijderd
 core-git-now-tracks = { $branch } volgt nu { $upstream }
@@ -429,7 +429,7 @@ core-git-reapply-git-hit-conflicts-look-in = Opnieuw toepassen · Git hit confli
 core-git-reapply-git-restored-the-local-changes = Opnieuw toepassen · Git heeft de lokale wijzigingen hersteld.
 core-git-reapply-git-did-not-report-a = · Git heeft geen melding gemaakt van een voltooid herstel.
 core-git-pull = Pull· { $branch }
-core-git-commit-or-unstage-your-staged-changes-2 = Commit of onklaargezette bestanden of onklaargezette bestanden voordat u deze gestashed herstelt.
+core-git-commit-or-unstage-your-staged-changes-2 = Commit de klaargezette wijzigingen of haal ze uit de staging area voordat je deze naamswijziging uit de stash herstelt.
 core-git-resolve-the-existing-conflicts-before-restoring = Los de bestaande conflicten op voordat je een andere stash herstelt.
 core-git-the-stash-list-changed-select-the = De stashlijst is gewijzigd. Selecteer de stash opnieuw voordat u deze herstelt.
 core-git-git-could-not-restore-the-original = { $success }. Git kon de oorspronkelijke staging-status niet herstellen.

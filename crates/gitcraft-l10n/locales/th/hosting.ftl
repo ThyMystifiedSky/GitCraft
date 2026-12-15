@@ -172,10 +172,10 @@ hosting-write-with-ai = เขียนด้วย AI
 hosting-create-pull-request = สร้างคำขอรวมโค้ด
 hosting-creating-pull-request = กำลังสร้างคำขอ pull…
 hosting-created = สร้าง # { $number }: { $title }
-hosting-check-out-pull-request = ตรวจสอบคำขอดึง # { $number }?
+hosting-check-out-pull-request = เช็กเอาต์คำขอพูล #{ $number } หรือไม่
 
 hosting-gitcraft-will-check-out-the-pull =
-    GitCraft จะตรวจสอบการคอมมิชชั่นของต้นฉบับของคำขอ pull ในโหมด HEAD แบบแยกออกมาใน:
+    GitCraft จะเช็กเอาต์คอมมิตต้นทางของคำขอพูลในโหมด detached HEAD ที่:
     { $path }
 
 hosting-check-out = เช็กเอาต์

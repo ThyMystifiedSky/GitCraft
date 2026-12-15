@@ -213,7 +213,7 @@ repo-reword = Перефразировать
 repo-squash = Сквош
 repo-fixup = Исправить
 repo-edit = Правка
-repo-drop = Капля
+repo-drop = Исключить коммит
 repo-interactive-cherry-pick = Интерактивный Cherry Pick
 repo-interactive-rebase = Интерактивный Rebase
 
@@ -342,7 +342,7 @@ repo-checkout-stash-and-commit =
 repo-checkout-discard-details =
     { "" }
 
-    Отбросить: удалить нефиксированные изменения после фиксации.
+    Отбросить: удалить незакоммиченные изменения после подтверждения.
 
 repo-local-changes-block-checkout = Локальные изменения блока извлечения
 repo-switch-with-uncommitted-changes = Переключаться с нефиксированными изменениями?

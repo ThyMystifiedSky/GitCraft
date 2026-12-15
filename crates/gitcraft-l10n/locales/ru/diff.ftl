@@ -116,7 +116,7 @@ diff-collapse-unchanged-lines = Свернуть неизмененные стр
 
 diff-show-hidden-unchanged-lines =
     { $count ->
-        [one] Показать 1 неизмененную строку
+        [one] Показать { $count } неизменённую строку
         [few] Показать { $count } неизмененные строки
         [many] Показать { $count } неизмененных строк
        *[other] Показать { $count } неизмененных строк
@@ -168,7 +168,7 @@ diff-no-text-changes-to-show = Нет изменений текста для п�
 
 diff-show-unchanged-lines-above =
     { $count ->
-        [one] Показать еще 1 неизменную строку выше
+        [one] Показать еще { $count } неизменную строку выше
         [few] Показать еще { $count } неизмененные строки выше
         [many] Показать еще { $count } неизмененных строк выше
        *[other] Показать еще { $count } неизмененных строк выше
@@ -176,7 +176,7 @@ diff-show-unchanged-lines-above =
 
 diff-show-unchanged-lines-below =
     { $count ->
-        [one] Показать еще 1 неизменную строку
+        [one] Показать еще { $count } неизменную строку
         [few] Показать еще { $count } неизмененные строки
         [many] Показать еще { $count } неизмененных строк
        *[other] Показать еще { $count } неизмененных строк

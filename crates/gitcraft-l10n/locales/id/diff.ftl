@@ -164,7 +164,7 @@ diff-apply-the-inverse-of-this-hunk = Terapkan invers dari bagian ini ke direkto
 diff-discard-lines-confirm = Buang { $count } baris?
 diff-discard-this-hunk = Buang hunk ini?
 diff-discard = Buang
-diff-these-changes-are-removed-from-the = Perubahan ini akan dihapus dari folder kerja. Anda dapat mengembalikannya dengan Ulang.
+diff-these-changes-are-removed-from-the = Perubahan ini dihapus dari folder kerja. Anda dapat memulihkannya dengan «{ app-undo }».
 
 diff-fold-line =
     { $action ->

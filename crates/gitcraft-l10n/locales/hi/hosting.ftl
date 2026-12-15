@@ -210,7 +210,7 @@ hosting-matching-workspace-repositories = मेल खाते कार्य
 
 hosting-loaded-results-shown =
     { $total ->
-        [one] { $shown } में से { $total } लोड परिणाम
+        [one] { $total } में से { $shown } परिणाम लोड हुए
        *[other] { $total } में से { $shown } परिणाम लोड हुए
     }
 

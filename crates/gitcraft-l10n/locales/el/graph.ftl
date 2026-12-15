@@ -21,7 +21,7 @@ graph-column-width =
        *[changes] Πλάτος στηλών αλλαγών
     }
 
-graph-drag-or-use-the-left-and = Κάντε κλικ, ή χρησιμοποιήστε τα πλήκτρα βέλη Αριστερά και Δεξιά, για μέτρηση. Διπλό κλικ ή πατήστε Delete για επαναφορά.
+graph-drag-or-use-the-left-and = Σύρετε ή χρησιμοποιήστε το αριστερό και το δεξί βέλος για αλλαγή μεγέθους. Κάντε διπλό κλικ ή πατήστε Delete για επαναφορά.
 graph-column-branch-tag = ΚΛΆΔΟΣ / ΕΤΙΚΈΤΑ
 graph-go-to-the-pinned-branch = Μετάβαση στο καρφιτσωμένο κλάδο
 graph-column-commit-message = Μήνυμα commit
@@ -54,7 +54,7 @@ graph-column-sha = SHA
 graph-column-changes = Αλλαγές
 graph-clear-filters = Καθαρισμός φίλτρων
 graph-edit = Επεξεργασία
-graph-committer-dates-through-utc = Ημερομηνίες υποβολής { $from } έως { $through } ώρα Ευρώπης
+graph-committer-dates-through-utc = Ημερομηνίες καταχωριστή από { $from } έως και { $through } UTC
 graph-committer-date-from-utc = Ημερομηνία commit από { $from } UTC
 graph-committer-date-through-utc = Ημερομηνία commit μέσω { $through } UTC
 graph-filtered-history = Το φιλτραρισμένο ιστορικό

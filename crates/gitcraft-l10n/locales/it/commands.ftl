@@ -371,7 +371,7 @@ commands-start-a-pull-request-from = Avviare una richiesta di pull da { $name }
 commands-the-hosting-service = Il servizio di hosting
 commands-view-pull-request-on = Visualizza la richiesta di pull #{ $number } su { $host }
 commands-copy-link-for-pull-request = Copia link per la richiesta di pull #{ $number }
-commands-explain-branch-changes-preview = Spiegare le modifiche ai rami (anteprima)
+commands-explain-branch-changes-preview = Spiega le modifiche del ramo con l'IA (anteprima)
 commands-set-upstream-now-deleted = Set Upstream (ora { $upstream }, cancellato)
 commands-set-upstream-now = Imposta Upstream ({ $upstream })
 commands-create-worktree-from = Creare worktree da { $name }
@@ -519,14 +519,14 @@ commands-copy-file-path = Copia percorso file
 
 commands-stage-files =
     { $count ->
-        [one] Seleziona { $count } file
-       *[other] Seleziona { $count } files
+        [one] Aggiungi { $count } file all’area di staging
+       *[other] Aggiungi { $count } file all’area di staging
     }
 
 commands-unstage-files =
     { $count ->
-        [one] Deseleziona { $count } file
-       *[other] Deseleziona { $count } files
+        [one] Rimuovi { $count } file dall’area di staging
+       *[other] Rimuovi { $count } file dall’area di staging
     }
 
 commands-stash-files =

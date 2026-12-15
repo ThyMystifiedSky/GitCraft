@@ -63,19 +63,19 @@ app-resolve-a-merge-conflict = Розв’ язати конфлікт об’ �
 app-the-sample-is-paused-in-a =
     Зразок призупинений у злитті. Відкрийте settings.txt у списку конфліктних файлів.
 
-    Виберіть зміни для збереження або відредагуйте результат безпосередньо. Після вирішення файлу виберіть Commit та Merge у панелі комітів.
+    Виберіть зміни, які потрібно зберегти, або відредагуйте результат безпосередньо. Після розв’язання конфлікту виберіть «{ panels-commit-and-merge }» на панелі коміту.
 
 app-recover-changes-from-a-stash = Відновити зміни зі stash
 
 app-expand-stashes-and-select-draft-release =
-    Розгорніть Stashes та виберіть редагування Draft release note, щоб побачити збережену зміну. Відкрийте його меню та виберіть Pop Stash.
+    Розгорніть «{ panels-stashes-heading }» і виберіть «Draft release note edits», щоб переглянути збережену зміну. Відкрийте меню запису й виберіть «{ commands-pop-stash }».
 
     Поточна гілка редагує ту саму рядок. Вирішіть notes.txt зі списку конфліктних файлів. Перевірте, чи присутні відновлені зміни, перш ніж видаляти збережений stash.
 
 app-select-document-the-release-checks-in =
-    Виберіть Document the release checks на графіку. Відкрийте guide.md зі списку змінених файлів для перегляду diff.
+    Виберіть «Document the release checks» на графі. Відкрийте guide.md зі списку змінених файлів, щоб переглянути відмінності.
 
-    Увімкніть Include unchanged files та відкрийте checklist.md, щоб прочитати версію, записану в цьому коміті.
+    Увімкніть «{ panels-include-unchanged-files }» і відкрийте checklist.md, щоб прочитати версію, записану в цьому коміті.
 
 app-start-practicing = Почати практику
 app-close-sample-tab = Закрити вкладку прикладу
@@ -246,7 +246,7 @@ app-stash-with-a-title = Відкласти з назвою
 app-stash-and-keep-staged-changes = Відкласти зміни, зберігши зміни в індексі
 app-stash-untracked-files-only = Відкласти лише невідстежувані файли
 app-pop = Витягти
-app-pop-the-latest-stash = Видалити останній stash
+app-pop-the-latest-stash = Застосувати й видалити останній запис stash
 app-terminal = Термінал
 app-toggle-the-terminal-panel-ctrl = Перемикач панелі термінала (Ctrl+`)
 app-actions = Дії

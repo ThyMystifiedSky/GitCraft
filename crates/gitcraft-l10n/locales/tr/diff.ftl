@@ -229,7 +229,7 @@ diff-discard-lines-confirm =
     }
 
 diff-discard-this-hunk = Bu bölümü atla?
-diff-discard = Vazgeç
+diff-discard = Değişiklikleri at
 diff-these-changes-are-removed-from-the = Bu değişiklikler çalışma dizininden kaldırılmıştır. Geri Al tuşuna basarak geri getirebilirsiniz.
 
 diff-fold-line =

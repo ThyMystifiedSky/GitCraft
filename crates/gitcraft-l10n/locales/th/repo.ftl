@@ -161,8 +161,8 @@ repo-there-is-no-older-commit-to = ไม่มีคอมมิทเก่า
 repo-pick = เลือก
 repo-reword = ปรับคำ
 repo-squash = สควอช
-repo-fixup = แก้ไข
-repo-edit = แก้ไข
+repo-fixup = รวมกับคอมมิตก่อนหน้า (Fixup)
+repo-edit = หยุดเพื่อแก้ไข (Edit)
 repo-drop = ทิ้ง
 repo-interactive-cherry-pick = เลือกคอมมิตแบบโต้ตอบ
 repo-interactive-rebase = Rebase แบบโต้ตอบ
@@ -293,13 +293,13 @@ repo-open-terminal = เปิดเทอร์มินัล
 repo-local-changes-block-the-pull = การเปลี่ยนแปลงในเครื่องบล็อกการพูล
 repo-temporarily-stash-your-tracked-changes-pull = เก็บการเปลี่ยนแปลงที่ติดตามไว้ชั่วคราว ดึงข้อมูล และนำกลับมาใช้ใหม่ หากการนำกลับมาใช้ใหม่ทำให้เกิดความขัดแย้ง GitCraft จะแสดงไฟล์เพื่อแก้ไขและเก็บ stash ไว้ ตรวจสอบการ stage การเปลี่ยนแปลงของคุณหลังจากนั้น
 repo-stash-and-pull = เก็บชั่วคราวและพูล
-repo-ssh-found-a-different-key-than = SSH พบกุญแจที่แตกต่างจากกุญญาที่บันทึกไว้สำหรับเครื่องนี้ โปรดสอบถามผู้ดูแลระบบเซิร์ฟเวอร์เพื่อยืนยันลายนิ้วมือใหม่ เมื่อตรวจสอบแล้ว ให้ปรับปรุงรายการของเครื่องในแฟ้ม known_ hosts ของ SSH และลองใช้คำสั่ง Git อีกครั้ง
+repo-ssh-found-a-different-key-than = SSH พบกุญแจที่แตกต่างจากกุญแจที่บันทึกไว้สำหรับเครื่องนี้ โปรดสอบถามผู้ดูแลระบบเซิร์ฟเวอร์เพื่อยืนยันลายนิ้วมือใหม่ เมื่อตรวจสอบแล้ว ให้ปรับปรุงรายการของเครื่องในแฟ้ม known_hosts ของ SSH และลองใช้คำสั่ง Git อีกครั้ง
 repo-ssh-could-not-verify-the-servers = SSH ไม่สามารถตรวจสอบตัวตนของเซิร์ฟเวอร์ได้ ตรวจสอบ fingerprint ที่คาดหวังกับโฮสต์หรือผู้ดูแลระบบเซิร์ฟเวอร์ ลองใช้คำสั่ง Git ในเทอร์มินัลและยอมรับคีย์ก็ต่อเมื่อ fingerprint ที่แสดงตรงกันเท่านั้น
 
 repo-fingerprint-reported-by-ssh =
     { $instructions }
 
-    รหัสผ่านที่รายงานโดย SSH: { $fingerprint }
+    ลายนิ้วมือที่ SSH รายงาน: { $fingerprint }
 
 repo-ssh-host-key-changed = กุญแจของเครื่อง SSH ถูกเปลี่ยนแปลง
 repo-ssh-host-key-needs-verification = กุญแจโฮสต์ SSH ต้องการการยืนยัน

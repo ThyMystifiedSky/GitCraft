@@ -63,19 +63,19 @@ app-resolve-a-merge-conflict = Lösa en sammanfogningskonflikt
 app-the-sample-is-paused-in-a =
     Exemplet är pausat i en merge. Öppna settings.txt i listan över konflikterade filer.
 
-    Välj ändringarna att behålla eller redigera resultatet direkt. Efter att ha löst filen, välj Commit och Merge i commit-panelen.
+    Välj vilka ändringar du vill behålla eller redigera resultatet direkt. När konflikten är löst väljer du ”{ panels-commit-and-merge }” i commitpanelen.
 
 app-recover-changes-from-a-stash = Återställ ändringar från en stash
 
 app-expand-stashes-and-select-draft-release =
-    Expandera Stashes och välj Draft release note edits för att se den sparade ändringen. Öppna dess meny och välj Pop Stash.
+    Expandera ”{ panels-stashes-heading }” och välj ”Draft release note edits” för att se den sparade ändringen. Öppna dess meny och välj ”{ commands-pop-stash }”.
 
     Den aktuella grenen ändrar samma rad. Lös notes.txt från listan över konflikterade filer. Kontrollera att de återställda ändringarna finns innan du tar bort den sparade stashen.
 
 app-select-document-the-release-checks-in =
-    Välj Document the release checks i grafen. Öppna guide.md från listan över ändrade filer för att granska diffen.
+    Välj ”Document the release checks” i grafen. Öppna guide.md i listan över ändrade filer för att granska skillnaderna.
 
-    Aktivera Include unchanged files och öppna checklist.md för att läsa versionen som registrerades i denna incheckning.
+    Aktivera ”{ panels-include-unchanged-files }” och öppna checklist.md för att läsa versionen i denna commit.
 
 app-start-practicing = Börja öva
 app-close-sample-tab = Stäng exempelfliken

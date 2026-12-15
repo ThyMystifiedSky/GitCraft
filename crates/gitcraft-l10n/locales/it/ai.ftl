@@ -59,7 +59,7 @@ ai-explaining-the-commit = Spiega il commit…
 ai-what-changes = Cosa cambia con { $branch }
 ai-explaining = Spiegando { $branch }…
 ai-no-branch-to-compare-with = Nessun ramo da confrontare
-ai-commit-or-stash-your-working-changes = Commetti o stash prima le tue modifiche di lavoro, in modo che solo queste vengano ricomposte.
+ai-commit-or-stash-your-working-changes = Prima esegui il commit delle modifiche di lavoro o salvale in uno stash, così verranno ricomposti solo questi commit.
 
 ai-recompose-commits-text =
     { $count ->

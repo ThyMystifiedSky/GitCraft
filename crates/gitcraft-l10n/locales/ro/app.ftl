@@ -63,19 +63,19 @@ app-resolve-a-merge-conflict = Rezolvarea unui conflict de îmbinare
 app-the-sample-is-paused-in-a =
     Exemplul este blocat într-o îmbinare. Deschide settings.txt în lista fișierelor conflictate.
 
-    Alege modificările de menținut sau editează rezultatul direct. După rezolvarea fișierului, alege Commit și Merge în panoul de commit.
+    Alege modificările de păstrat sau editează direct rezultatul. După rezolvarea conflictului, alege „{ panels-commit-and-merge }” în panoul de commit.
 
 app-recover-changes-from-a-stash = Recuperează modificările dintr-un stash
 
 app-expand-stashes-and-select-draft-release =
-    Extinde Stash-uri și selectează editările de notă de lansare Draft pentru a vedea modificarea salvată. Deschide meniul și alege Pop Stash.
+    Extinde „{ panels-stashes-heading }” și selectează „Draft release note edits” pentru a vedea modificarea salvată. Deschide meniul intrării și alege „{ commands-pop-stash }”.
 
     Ramura curentă editează aceeași linie. Rezolvă notes.txt din lista fișierelor conflictate. Verifică că modificările recuperate sunt prezente înainte de a elimina stash-ul salvat.
 
 app-select-document-the-release-checks-in =
-    Selectează Document the release checks în grafic. Deschide guide.md din lista fișierelor modificate pentru a revizui diff-ul.
+    Selectează „Document the release checks” în graf. Deschide guide.md din lista fișierelor modificate pentru a examina diferențele.
 
-    Activează Include fișiere nemodificate și deschide checklist.md pentru a citi versiunea înregistrată în acest Commit.
+    Activează „{ panels-include-unchanged-files }” și deschide checklist.md pentru a citi versiunea înregistrată în acest commit.
 
 app-start-practicing = Începe să exersezi
 app-close-sample-tab = Închide fila de mostre

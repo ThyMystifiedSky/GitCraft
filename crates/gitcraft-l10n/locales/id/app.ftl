@@ -63,19 +63,19 @@ app-resolve-a-merge-conflict = Selesaikan konflik penggabungan
 app-the-sample-is-paused-in-a =
     Contohnya dihentikan sementara dalam penggabungan. Buka settings.txt dalam daftar berkas yang berkonflik.
 
-    Pilih perubahan untuk disimpan atau langsung disunting. Setelah menyelesaikan berkas, pilih Kommit dan Gabung di panel commit.
+    Pilih perubahan yang ingin disimpan atau sunting hasilnya langsung. Setelah konflik teratasi, pilih “{ panels-commit-and-merge }” di panel commit.
 
 app-recover-changes-from-a-stash = Pulihkan perubahan dari stash
 
 app-expand-stashes-and-select-draft-release =
-    Kembangkan Stashes dan pilih Draft release note edits untuk melihat perubahan yang disimpan. Buka menunya dan pilih Pop Stash.
+    Buka bagian “{ panels-stashes-heading }” dan pilih “Draft release note edits” untuk melihat perubahan yang disimpan. Buka menunya dan pilih “{ commands-pop-stash }”.
 
     Cabang saat ini mengedit baris yang sama. Selesaikan notes.txt dari daftar berkas yang berkonflik. Periksa apakah perubahan yang dipulihkan ada sebelum menghapus stash yang disimpan.
 
 app-select-document-the-release-checks-in =
-    Pilih Dokumentasikan pemeriksaan rilis di grafik. Buka guide.md dari daftar berkas yang diubah untuk meninjau diff.
+    Pilih “Document the release checks” di grafik. Buka guide.md dari daftar berkas yang diubah untuk meninjau perbedaan.
 
-    Aktifkan Sertakan berkas yang tidak berubah dan buka checklist.md untuk membaca versi yang dicatat dalam commit ini.
+    Aktifkan “{ panels-include-unchanged-files }” dan buka checklist.md untuk membaca versi yang tercatat dalam commit ini.
 
 app-start-practicing = Mulai berlatih
 app-close-sample-tab = Tutup tab contoh

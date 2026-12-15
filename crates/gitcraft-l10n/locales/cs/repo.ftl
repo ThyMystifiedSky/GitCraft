@@ -127,7 +127,7 @@ repo-copy-commit-sha = Kopírovat commit SHA
 repo-detached = Odpojený { $sha }
 repo-no-remote = Žádný vzdálený repozitář
 repo-last-fetch-failed = Selhání posledního stáhnout
-repo-auto-fetch-off = Automatické stáhnout
+repo-auto-fetch-off = Automatické stahování je vypnuté
 repo-fetch-pending = Stáhnout v čekání
 repo-fetch-overdue = Stáhnout prodle lhůty
 repo-fetched-recently = Stáhnuto nedávno
@@ -340,7 +340,7 @@ repo-stash-and-switch = Odložit a přepnout
 repo-commit-first = Commitovat先
 repo-discard-and-switch = Odstranit a přepnout
 repo-discard-changes-and-switch = Zahodit změny a přepnout?
-repo-staged-unstaged-and-untracked-changes-will = Připravené, nepřipravené a nesledované změny budou zaneseny před přepnutím na { $target }. GitCraft udržuje zálohu pro obnovu.
+repo-staged-unstaged-and-untracked-changes-will = Před přepnutím na { $target } budou zahozeny připravené i nepřipravené změny a nesledované soubory. GitCraft uchová zálohu pro obnovení.
 repo-pull-integrates-changes-from-your-configured = { " " }Pull integruje změny z konfigurovaného upstreamu a může požádat vás o nejprve odložení lokálních úprav.
 
 repo-the-remote-branch-has-commits-you =

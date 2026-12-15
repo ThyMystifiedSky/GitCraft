@@ -63,19 +63,19 @@ app-resolve-a-merge-conflict = Giải quyết xung đột hợp nhất
 app-the-sample-is-paused-in-a =
     Mẫu đang tạm dừng trong quá trình hợp nhất. Mở settings.txt trong danh sách các tệp xung đột.
 
-    Chọn các thay đổi để giữ lại hoặc chỉnh sửa kết quả trực tiếp. Sau khi giải quyết tệp, chọn Commit và Merge trong bảng commit.
+    Chọn các thay đổi cần giữ hoặc chỉnh sửa trực tiếp kết quả. Sau khi giải quyết xung đột, chọn “{ panels-commit-and-merge }” trong bảng commit.
 
 app-recover-changes-from-a-stash = Khôi phục thay đổi từ stash
 
 app-expand-stashes-and-select-draft-release =
-    Mở rộng Stashes và chọn các chỉnh sửa ghi chú phát hành để xem thay đổi đã lưu. Mở menu của nó và chọn Pop Stash.
+    Mở rộng “{ panels-stashes-heading }” và chọn “Draft release note edits” để xem thay đổi đã lưu. Mở trình đơn của mục này và chọn “{ commands-pop-stash }”.
 
     Nhánh hiện tại chỉnh sửa cùng một dòng. Giải quyết notes.txt từ danh sách các tệp xung đột. Kiểm tra xem các thay đổi được khôi phục có hiện diện trước khi xóa stash đã lưu.
 
 app-select-document-the-release-checks-in =
-    Chọn Document các kiểm tra phát hành trong biểu đồ. Mở guide.md từ danh sách các tệp đã thay đổi để xem diff.
+    Chọn “Document the release checks” trong đồ thị. Mở guide.md từ danh sách tệp đã thay đổi để xem khác biệt.
 
-    Bật Include tệp chưa thay đổi và mở checklist.md để đọc phiên bản được ghi lại trong Commit này.
+    Bật “{ panels-include-unchanged-files }” và mở checklist.md để đọc phiên bản được ghi trong commit này.
 
 app-start-practicing = Bắt đầu luyện tập
 app-close-sample-tab = Đóng thẻ mẫu

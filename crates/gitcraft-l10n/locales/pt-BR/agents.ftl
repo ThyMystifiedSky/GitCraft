@@ -80,8 +80,8 @@ agents-browse-all-sessions =
     }
 
 agents-show-recent-sessions = Mostrar sessões recentes
-agents-terminal = Terminal { $number } de ônibus
-agents-new-terminal = Novo terminal de passageiros
+agents-terminal = Terminal { $number }
+agents-new-terminal = Novo terminal
 agents-kill-this-terminal-session = Matar esta sessão de terminal
 agents-minimize-the-terminal = Minimizar o terminal
 agents-restore-the-terminal = Restaurar o terminal

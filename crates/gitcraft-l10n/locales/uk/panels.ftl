@@ -157,7 +157,7 @@ panels-discard-summary =
     Поза індексом  { $unstaged }
     Невідстежувані  { $untracked }{ $overlap }
 
-    Використовуйте Undo або видалення резервної копії в Actions для відновлення файлів.
+    Щоб відновити файли, скористайтеся командою «{ app-undo }» або резервною копією відкинутих змін у розділі «Дії».
 
 panels-resolve-the-files-to-keep-the = Розв’ язати файли, щоб зберегти повторно застосовані зміни.
 panels-stash-pop-stopped-on-conflicts = Поп сташа зупинено на конфліктах
@@ -253,8 +253,8 @@ panels-conflicted-files = Конфліктні файли ({ $count })
 panels-mark-all-resolved = Позначити всі як розв’ язані
 panels-current = Поточний
 panels-incoming = Вхідні
-panels-take-current = Взяти поточний ({ $branch })
-panels-take-incoming = Прийняти вхідні ({ $branch })
+panels-take-current = Прийняти поточну версію ({ $branch })
+panels-take-incoming = Прийняти вхідну версію ({ $branch })
 panels-open-in-the-merge-tool = Відкрити в інструменті об' єднання
 panels-mark-resolved = Позначити як вирішено
 panels-filter-changed-files = Фільтрувати змінені файли

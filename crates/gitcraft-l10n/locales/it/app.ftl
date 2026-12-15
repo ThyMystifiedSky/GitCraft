@@ -63,19 +63,19 @@ app-resolve-a-merge-conflict = Risolvi un conflitto di merge
 app-the-sample-is-paused-in-a =
     Il sample è in pausa in un merge. Apri settings.txt nell'elenco dei file in conflitto.
 
-    Scegli le modifiche da mantenere o modifica il risultato direttamente. Dopo aver risolto il file, scegli Commit e Merge nel pannello commit.
+    Scegli le modifiche da mantenere o modifica direttamente il risultato. Dopo aver risolto il conflitto, scegli «{ panels-commit-and-merge }» nel pannello del commit.
 
 app-recover-changes-from-a-stash = Recupera le modifiche da uno stash
 
 app-expand-stashes-and-select-draft-release =
-    Espandi Stash e seleziona le modifiche della nota di rilascio Draft per visualizzare la modifica salvata. Apri il suo menu e scegli Pop Stash.
+    Espandi «{ panels-stashes-heading }» e seleziona «Draft release note edits» per vedere la modifica salvata. Apri il relativo menu e scegli «{ commands-pop-stash }».
 
     Il ramo corrente modifica la stessa riga. Risolvi notes.txt dall'elenco dei file in conflitto. Verifica che le modifiche recuperate siano presenti prima di rimuovere lo stash salvato.
 
 app-select-document-the-release-checks-in =
-    Seleziona Document the release checks nel grafico. Apri guide.md dall'elenco dei file modificati per rivedere il diff.
+    Seleziona «Document the release checks» nel grafico. Apri guide.md nell’elenco dei file modificati per esaminare le differenze.
 
-    Attiva Include unchanged files e apri checklist.md per leggere la versione registrata in questo commit.
+    Attiva «{ panels-include-unchanged-files }» e apri checklist.md per leggere la versione registrata nel commit.
 
 app-start-practicing = Inizia pratica
 app-close-sample-tab = Chiudi la scheda campione

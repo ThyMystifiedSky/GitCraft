@@ -147,7 +147,7 @@ graph-behind-upstream =
 
 graph-ahead-and-behind-upstream = { $upstream } के लिए लोकल रिफ़ से { $ahead } आगे और { $behind } पीछे है।
 graph-merging-into = { $incoming } को { $current } में मिलाया जा रहा है
-graph-rebasing-onto = { $incoming } को { $current } पर रीसेटिंग
+graph-rebasing-onto = { $incoming } को { $current } पर रीबेस किया जा रहा है
 graph-merge-in-progress = मिलाएं प्रगति में
 graph-rebase-in-progress = रीबेस प्रगति में
 

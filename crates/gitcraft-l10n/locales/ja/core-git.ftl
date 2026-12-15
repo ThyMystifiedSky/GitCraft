@@ -211,7 +211,7 @@ core-git-rebase-continued = リベースを続行
 core-git-skipped-commit = スキップされたコミット
 core-git-remote-refs-changed = リモートの ref が変更されました
 core-git-reset-the-current-bisect-before-starting = 他の二分割を開始する前に現在の二分切れをリセットします。
-core-git-no-bisect-is-in-progress = bisectは進行中です。
+core-git-no-bisect-is-in-progress = bisect は実行中ではありません。
 core-git-finish-the-current-git-operation-and = 現在のGit操作を完了し、追跡中の変更をコミットまたはスタッシュしてから行ってください。
 core-git-choose-a-commit-for-this-bisect = この二分割ステップのコミットを選択します。
 core-git-git-could-not-resolve-the-selected = Git は選択したコミットを解決できませんでした。
@@ -403,7 +403,7 @@ core-git-git-saved-a-backup-in-stashes =
 
 core-git-discarded-changes-a-backup-is-available = 変更を破棄しました。バックアップは アクション で利用できます。
 core-git-discarded-changes-the-backup-was-kept = 変更を破棄しました。バックアップは Stashes に保存されました。
-core-git-return-to-the-original-branch-and = 元のブランチに戻り、この操作を取り消すか、やり直す前にコミットしてください。リポジトリが変更されています。
+core-git-return-to-the-original-branch-and = この操作を取り消すかやり直す前に、元のブランチとコミットに戻ってください。リポジトリが変更されています。
 core-git-stash-or-commit-staged-changes-before = このファストフォワードを元に戻す、またはやり直す前に、ステージ済みの変更をスタッシュまたはコミットしてください。ステージ済みの変更は保持されています。
 core-git-this-branch-or-its-settings-changed = Undo後、このブランチまたはその設定が変更されました。削除を拒否します。
 core-git-the-deleted-branch-or-its-settings = 削除されたブランチまたはその設定が外部で再作成されました。上書きを拒否します。

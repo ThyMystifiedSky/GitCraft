@@ -35,7 +35,7 @@ core-hosting-the-server-connection-failed-check-the = De serververbinding is mis
 core-hosting-the-server-response-could-not-be = De serverrespons kon niet worden gelezen.
 core-hosting-the-service-is-rate-limited-until = De service is beperkt tot { $time }. Probeer het dan opnieuw.
 core-hosting-token-accepted = Geaccepteerd door token
-core-hosting-git-credential-manager-timed-out = Git Credential Manager is uitgeschakeld.
+core-hosting-git-credential-manager-timed-out = De time-out voor Git Credential Manager is verstreken.
 core-hosting-does-not-support-browser-sign-in = { $service } ondersteunt geen aanmelding via de browser. Gebruik een persoonlijk toegangstoken.
 core-hosting-git-credential-manager-is-unavailable-install = Git Credential Manager is niet beschikbaar. Installeer deze voor uw platform of plak een toegangstoken.
 core-hosting-the-sign-in-was-cancelled = De aanmelding is geannuleerd.
@@ -72,7 +72,7 @@ core-hosting-rebase-the-source-branch-before-merging = Rebase de bron branch voo
 core-hosting-the-hosting-service-reports-an-unmet = De hostingservice meldt een niet-vervulde samenvoegvereiste. Bekijk deze in de browser.
 core-hosting-the-hosting-service-reports-a-blocking = De hostingservice meldt een blokkerende samenvoegcontrole. Bekijk deze in de browser.
 core-hosting-this-hosting-service-does-not-support-2 = Deze hostingservice ondersteunt geen pull-verzoeken.
-core-hosting-draft-pull-requests-cannot-be-merged = Pull-verzoeken kunnen niet worden samengevoegd.
+core-hosting-draft-pull-requests-cannot-be-merged = Concept-pull-requests kunnen niet worden samengevoegd.
 core-hosting-this-pull-request-is-closed = Dit pullverzoek is gesloten.
 core-hosting-the-pull-request-has-no-available = De pull request heeft geen beschikbare bronrepository of commit. Refresh deze of open deze in de browser.
 core-hosting-the-azure-repository-has-no-project = De Azure repository heeft geen project.
@@ -172,7 +172,7 @@ core-hosting-the-service-created-but-did-not =
        *[private] De service heeft { $url } gemaakt, maar heeft de aangevraagde privézichtbaarheid niet bevestigd. Verifieer de toegang tot de opslagplaats voordat u verbinding maakt of pusht.
     }
 
-core-hosting-that-remote-already-exists-choose-another = Kies een andere naam of gebruik het tabblad URL om de naam van de externe computer te wijzigen.
+core-hosting-that-remote-already-exists-choose-another = Die remote bestaat al. Kies een andere naam of gebruik het tabblad URL.
 core-hosting-the-remote-url-changed-review-it = De externe URL is gewijzigd. Controleer deze voordat u pusht.
 core-hosting-the-branch-was-pushed-but-its = De branch werd gepusht, maar de stroomopwaartse branch kon niet worden opgeslagen: { $message }
 core-hosting-the-hosted-repository-was-created-at = De gehoste opslagplaats is gemaakt op { $url }, maar de installatie is niet voltooid. { $error }

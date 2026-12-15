@@ -302,7 +302,7 @@ core-git-stashed-files =
        *[other] Lägg undan { $count } filer
     }
 
-core-git-commit-or-unstage-your-staged-changes = Commit eller förbered dina förberedda filer innan du applicerar en lagdad fil.
+core-git-commit-or-unstage-your-staged-changes = Gör en commit av de förberedda ändringarna eller ta bort dem från indexet innan du tillämpar en fil från en stash.
 core-git-stash-or-commit-the-current-changes = Lägg undan eller commita de aktuella ändringarna i { $path } innan du applicerar dess lagrade version.
 core-git-took-from-the-stash = Hämtade { $path } från läggandet
 core-git-that-change-could-not-be-found = Den ändringen kunde inte hittas i commiten.
@@ -449,7 +449,7 @@ core-git-the-renamed-branch-moved-or-no = Den omnamnade grenen har flyttats elle
 core-git-this-branch-has-changed-since-the = Denna gren har ändrats sedan den registrerade åtgärden; vägrar att radera sina nya commits.
 core-git-return-to-the-created-branch-before = Återgå till den skapade grenen innan du ångrar dess skapande.
 core-git-return-to-the-original-checkout-before = Återgå till den ursprungliga kassan innan du gör om skapandet av grenen.
-core-git-return-to-the-branch-and-commit = Återvänd till grenen och commita där denna återställning utfördes innan du ångrar eller gör om den.
+core-git-return-to-the-branch-and-commit = Gå tillbaka till grenen och den commit där återställningen utfördes innan du ångrar eller gör om den.
 core-git-stash-or-commit-your-changes-before = Stash eller commit dina ändringar innan du ångrar eller gör om en hard reset.
 core-git-the-working-tree-changed-after-undo = Arbetsträdet ändrades efter Ångra. Kasserar de avsedda filerna igen istället för att göra om denna åtgärd.
 core-git-check-out-another-branch-before-undoing = Kolla in en annan gren innan du ångrar eller gör om denna snabbspolning.

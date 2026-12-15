@@ -188,7 +188,7 @@ diff-discard-lines =
 
 diff-stash-hunk = Lägg undan Hunk
 diff-stash-selected-lines = Lägg undan valda rader
-diff-unstage-hunk = Unstage Hunk på Pinterest
+diff-unstage-hunk = Ta bort ändringsblocket från index
 
 diff-unstage-lines =
     { $count ->

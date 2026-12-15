@@ -36,7 +36,7 @@ repo-files-left =
     }
 
 repo-deleted-in-modified-in = Usunięte w { $deleted }, zmodyfikowane w { $modified }.
-repo-this-is-a-binary-file-so = Jest to plik binarny, więc jego linie nie mogą być scalone. Wybierz, którą wersję zachować. Take current lub Take incoming.
+repo-this-is-a-binary-file-so = To plik binarny, więc nie można tutaj scalić jego wierszy. Wybierz „Użyj bieżącej wersji” lub „Użyj nadchodzącej wersji”, aby wskazać wersję do zachowania.
 repo-this-file-has-no-conflict-markers = Ten plik nie ma żadnych znaczników konfliktów. Wybierz wersję do zachowania lub zaznacz ją jako rozwiązaną z listy plików.
 repo-take-all = Weź wszystko
 repo-no-lines-on-this-side = (brak linii po tej stronie)
@@ -243,7 +243,7 @@ repo-rebasing-commits-onto-root =
 
 repo-cancel-esc = Anuluj (Esc)
 repo-newest-at-the-top-drag-rows = Przeciągnij wiersze lub użyj Ctrl+↑ ↓, aby zmienić kolejność. Squash łączy wiadomości, Fixup zachowuje wcześniejszą wiadomość, a Edit zatrzymuje się na zmiany.
-repo-skip-checks-that-git-allows-rewording = Pomiń sprawdzanie, czy Git pozwala na pominięcie przeformułowania
+repo-skip-checks-that-git-allows-rewording = Pomiń kontrole, które Git pozwala pominąć przy zmianie opisu commitu
 repo-move-down-ctrl = Przesuń w dół (Ctrl+↓)
 repo-move-up-ctrl = Przesuń się w górę (Ctrl+↑)
 repo-finish-editing-the-message-first = Najpierw zakończ edytowanie wiadomości
@@ -470,8 +470,8 @@ repo-workspace-status-count =
 repo-read-branch-and-working-copy-status = Odczytywanie gałęzi i statusu kopii roboczej ponownie
 repo-refresh = Odśwież
 repo-fetch-every-cloned-repository = Pobierz każdy klonowany repozytorium
-repo-pull-all = Pobierz wszystko
-repo-pull-every-cloned-repository = Pobierz każdy klonowany repozytorium
+repo-pull-all = Wykonaj pull dla wszystkich
+repo-pull-every-cloned-repository = Wykonaj pull dla każdego sklonowanego repozytorium
 repo-open-all = Otwórz wszystkie
 repo-open-every-cloned-repository-in-tabs = Otwórz każde sklonowane repozytorium w zakładkach
 repo-clone-missing = Brakujący klon

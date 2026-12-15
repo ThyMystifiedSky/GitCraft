@@ -7,7 +7,7 @@ core-hosting-choose-an-ssh-public-key-file = Bir SSH açık anahtar dosyası (.p
 core-hosting-avatar-response = Avatar servisi { $status }'i geri verdi.
 core-hosting-the-picture-is-too-large = Resim çok büyük.
 core-hosting-settings = Tercihler > Entegrasyonlar
-core-hosting-unlock-your-login-keychain-and-allow = Giriş anahtarlıklarınızı kilitli hale getirin ve GitCraft'a erişimini sağlayın.
+core-hosting-unlock-your-login-keychain-and-allow = Oturum açma anahtar zincirinizin kilidini açın ve GitCraft’ın erişimine izin verin.
 core-hosting-check-access-to-windows-credential-manager = Windows Kimlik Bilgileri Yöneticisi'ne erişimi kontrol edin ve Windows oturumunuza giriş yapın.
 core-hosting-start-and-unlock-a-secret-service = Masaüstü oturumunuzda bir Gizli Hizmet anahtarlık kilidini aç ve başlat.
 core-hosting-gitcraft-could-not-access-the-system = GitCraft sistem kimlik bilgileri deposuna erişmedi. { $advice } ({ $error })
@@ -173,7 +173,7 @@ core-hosting-the-service-created-but-did-not =
     }
 
 core-hosting-that-remote-already-exists-choose-another = Bu uzak mesafe zaten mevcut. Başka bir isim seçin veya URL sekmesini kullanın.
-core-hosting-the-remote-url-changed-review-it = Uzak URL değişti. İptal etmeden önce kontrol edin.
+core-hosting-the-remote-url-changed-review-it = Uzak deponun URL'si değişti. Göndermeden önce gözden geçirin.
 core-hosting-the-branch-was-pushed-but-its = Dal gönderildi, ancak üst akışı kaydedilemedi.: { $message }
 core-hosting-the-hosted-repository-was-created-at = Konuk depo { $url }'de oluşturuldu, ancak kurulum tamamlanmadı. { $error }
 core-hosting-the-local-repository-was-created-publishing = Yerel depo oluşturuldu. Yayınlama tamamlanmadı. { $error }

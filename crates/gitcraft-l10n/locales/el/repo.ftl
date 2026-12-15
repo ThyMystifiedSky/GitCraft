@@ -131,7 +131,7 @@ repo-fetched-recently = Απομακρυσμένο πρόσφατα
 repo-local-work = Τοπική εργασία
 repo-reviews = Ανασκόผลες
 repo-open-a-repository-to-see-its = Άνοιγμα αποθετηρίου για να δείτε τις εργασίες σας, τα worktrees και την κατάσταση fetch.
-repo-open-a-repository = Δημιουργία αποθετηρίου
+repo-open-a-repository = Άνοιγμα αποθετηρίου
 repo-filter-repositories-or-branches = Φιλτράρισμα αποθετηρίων ή κλάδων
 repo-no-open-repositories-match-this-filter = Δεν υπάρχουν ανοιχτά αποθετήρια που να ταιριάζουν με αυτό το φίλτρο.
 repo-open-a-git-repository = Άνοιγμα αποθετηρίου Git
@@ -199,7 +199,7 @@ repo-reword = Επαναδιατύπωση
 repo-squash = Squash
 repo-fixup = Διόρθωση
 repo-edit = Επεξεργασία
-repo-drop = Σταγόνα
+repo-drop = Απόρριψη commit
 repo-interactive-cherry-pick = Διαδραστική Cherry Pick
 repo-interactive-rebase = Διαδραστική Rebase
 
@@ -375,8 +375,8 @@ repo-working-in-repositories =
 
 repo-removed-orig-backup-files =
     { $count ->
-        [one] Αφαιρέθηκε { $count } αρχείο αντιγράφων ασφαλείας .Αρχική σελίδα
-       *[other] Αφαιρέθηκαν { $count } αρχεία αντιγράφων ασφαλείας .Αρχική σελίδα
+        [one] Αφαιρέθηκε { $count } αρχείο αντιγράφων ασφαλείας .orig
+       *[other] Αφαιρέθηκαν { $count } αρχεία αντιγράφων ασφαλείας .orig
     }
 
 repo-squash-merge-into = Σκουός συγχώνευση { $branch } σε { $into }
@@ -521,7 +521,7 @@ repo-clone-this-repository = Κλώνος αυτού του αποθετηρίο
 repo-clone = Κλωνοποίηση
 repo-use-a-folder-that-already-has = Χρήση ενός φακέλου που έχει ήδη αυτό το αποθετήριο
 repo-locate = Εντοπίστε…
-repo-unavailable = Διαθέσιμο
+repo-unavailable = Μη διαθέσιμο
 repo-conflicts = Συγκρούσεις
 repo-clean = Καθαρισμός
 repo-undo-pick = Απώλεια Επίλυσης

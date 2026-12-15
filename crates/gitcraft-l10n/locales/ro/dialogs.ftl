@@ -45,7 +45,7 @@ dialogs-cloning = Clonare…
 dialogs-clone-finished = Clona a terminat
 
 dialogs-ssh-host-key-changed-verify-the =
-    Verificați noua amprentă cu administratorul serverului înainte de a actualiza fișierul dvs. SSH known_hosts.
+    Cheia gazdei SSH s-a schimbat. Verificați noua amprentă cu administratorul serverului înainte de a actualiza fișierul SSH known_hosts.
     { "" }
 
 dialogs-ssh-could-not-verify-the-host =

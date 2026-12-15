@@ -98,7 +98,7 @@ diff-previous-change-shortcut = Mudança anterior ({ $shortcut })
 diff-next-change-shortcut = Próxima mudança ({ $shortcut })
 diff-diff-view = Vista de Diff
 diff-file-view = Vista de arquivo
-diff-hunk-view = Hunk ViewTradução
+diff-hunk-view = Visualização por blocos de alterações
 diff-inline-view = Visualização em linha
 diff-split-view = Aplicativos de Split View
 diff-diff-display-settings = Configurações de exibição de Diff
@@ -170,7 +170,7 @@ diff-show-unchanged-lines-below =
        *[other] Mostrar mais { $count } linhas inalteradas
     }
 
-diff-stage-hunk = Stage HunkTradução
+diff-stage-hunk = Preparar bloco
 
 diff-stage-lines =
     { $count ->
@@ -186,9 +186,9 @@ diff-discard-lines =
        *[other] Descartar { $count } linhas
     }
 
-diff-stash-hunk = Stash HunkTradução
+diff-stash-hunk = Guardar bloco no stash
 diff-stash-selected-lines = Stash Linhas Selecionadas
-diff-unstage-hunk = Unstage HunkTradução
+diff-unstage-hunk = Remover bloco da área de preparação
 
 diff-unstage-lines =
     { $count ->
@@ -211,7 +211,7 @@ diff-copy-lines =
        *[other] Copiar { $count } linhas
     }
 
-diff-copy-hunk = Copy HunkTradução
+diff-copy-hunk = Copiar bloco
 diff-revert-hunk-in-working-tree = Reverter Hunk na Árvore de Trabalho
 
 diff-revert-lines-in-working-tree =
@@ -264,7 +264,7 @@ diff-previous = Anterior
 diff-previous-match-shift-enter = Correspondência anterior (Shift+Enter)
 diff-next = Próximo
 diff-next-match-enter = Próximo jogo (Enter)
-diff-match-case = Caso de fósforo
+diff-match-case = Diferenciar maiúsculas de minúsculas
 diff-word = Palavra
 diff-match-whole-word = Combinar palavra inteira
 diff-use-regular-expression = Use a expressão regular
@@ -302,7 +302,7 @@ diff-search-every-line = Todas as linhas
 diff-search-deletions = Linhas removidas
 diff-search-additions = Linhas adicionadas
 diff-search-context = Linhas inalteradas
-diff-inline-blame = Inline BlameTradução
+diff-inline-blame = Autoria por linha
 diff-inline-blame-paused = Blame inline está pausado enquanto este arquivo tem edições não salvas.
 diff-inline-blame-stale = Blame não corresponde mais a este arquivo. Atualize o diff para tentar novamente.
 diff-json-compare = Comparar valores JSON

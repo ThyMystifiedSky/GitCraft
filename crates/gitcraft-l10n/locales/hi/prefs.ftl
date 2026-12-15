@@ -490,21 +490,14 @@ prefs-file-used-for-ssh-signature-verification = SSH हस्ताक्षर
 prefs-path-to-allowed-signers-file = स्वीकार्य हस्ताक्षरकर्ता फ़ाइल का पथ
 prefs-sign-commits-by-default = डिफ़ॉल्ट द्वारा हस्ताक्षरित कमिट
 prefs-sign-tags-by-default = डिफ़ॉल्ट द्वारा टैग हस्ताक्षर करें
-prefs-use-your-chatgpt-claude-or-github = GitCraft की एआई सुविधाओं के लिए ChatGPT, Claude या GitHub Copilot की अपनी सदस्यता, किसी होस्ट किए गए API या स्थानीय सर्वर का उपयोग करें।
-prefs-compatible-server = संगत सर्वर
 prefs-commit-and-stash-messages-commit-composition = कमिट और स्टैश संदेश, कमिट संरचना, परिवर्तन स्पष्टीकरण, पुल अनुरोध ड्राफ्ट और संघर्ष समाधान सभी इस कनेक्शन का उपयोग करते हैं।
 prefs-enable-ai = एआई सक्षम करें
 prefs-provider = प्रदाता
-prefs-requests-go-directly-to-this-connection = जब आप AI बटन दबाते हैं तो अनुरोध सीधे इस कनेक्शन पर जाते हैं। एक स्थानीय कनेक्शन आपके कोड को आपके सर्वर पर रखता है।
 prefs-anthropic-api-claude = Anthropic API (Claude)
 prefs-chatgpt-subscription-codex-cli = ChatGPT सदस्यता (Codex CLI)
 prefs-claude-subscription-claude-code = Claude सदस्यता (Claude Code)
 prefs-github-copilot-subscription-copilot-cli = GitHub Copilot सदस्यता (Copilot CLI)
 prefs-google-gemini = Google (Gemini)
-prefs-local-openai-compatible-api = स्थानीय / OpenAI-संगत API
-prefs-ollama-local-ai = Ollama (स्थानीय एआई)
-prefs-local-ai-presets = स्थानीय एआई प्रीसेट
-prefs-start-your-local-server-select-its = अपना स्थानीय सर्वर शुरू करें, यहां इसका प्रीसेट चुनें, फिर नीचे इसके मॉडल फ़ेच करें। प्रीसेट नई सर्वर के लिए मॉडल ओवरराइड्स को रीसेट करते हैं।
 prefs-install-github-copilot-cli-then-sign = GitHub Copilot CLI स्थापित करें, फिर GitHub के साथ लॉगइन करें या मौजूदा Copilot CLI लॉगइन का पुनः उपयोग करें. AI अनुरोध आपके Copilot अनुदान का उपयोग करते हैं.
 prefs-install-then-run-in-a-terminal = { $program } स्थापित करें, फिर टर्मिनल में { $command } चलाएँ और अपने { $service } खाते में साइन इन करें। अनुरोधों के लिए उस CLI की अनुमति का उपयोग किया जाता है। GitCraft हेल्पर को { $program } के लिए आवश्यक संदर्भ पास करता है।
 prefs-sign-in-with-github = GitHub के साथ साइन इन करें
@@ -634,7 +627,7 @@ prefs-one-pattern-per-line-gitcraft-compares =
     प्रति पंक्ति एक पैटर्न. GitCraft आपकी शाखा को पहले शाखा के साथ तुलना करता है जो मेल खाता है (रिमोट की डिफ़ॉल्ट शाखा जब खाली हो).
     origin/main - मूल पर एक शाखा (मुख्य) शामिल करें
     origin/** - origin पर सभी शाखाओं को शामिल करें
-    origin/feature/ ** - मूल पर शाखाएँ शामिल करें जो feature / से शुरू होती हैं
+    origin/feature/** - origin पर वे शाखाएँ शामिल करें जो feature/ से शुरू होती हैं
     !origin/abc - मूल पर एक शाखा (abc) को बाहर करें
 
 prefs-branches-excluded-from-conflict-prevention = संघर्ष रोकथाम से बाहर शाखाएँ
@@ -688,3 +681,15 @@ prefs-vscode-missing = यह प्रसंग लोड नहीं कि�
 prefs-vscode-window = VS Code विंडो रंग का उपयोग करें
 prefs-vscode-window-help = संपादक पृष्ठभूमि, चयन, बाजू पट्टी तथा अन्य विंडो रंगों के लिए चयनित प्रसंग का प्रयोग करें.
 prefs-vscode-rescan = संस्थापित प्रसंग फिर से स्कैन करें
+
+prefs-ai-provider-setup = { $service } सेटअप
+prefs-ai-sign-in = साइन इन
+prefs-ai-provider-requests = जब आप AI सुविधा का उपयोग करते हैं, तो GitCraft इस प्रदाता को अनुरोध भेजता है।
+prefs-ai-endpoint = OpenAI के साथ संगत एंडपॉइंट
+prefs-ai-endpoint-setup = एंडपॉइंट सेटअप
+prefs-ai-concurrent-edit = दूसरी विंडो में AI सेटिंग बदली गईं। GitCraft ने वे सेटिंग रखी हैं। अपने बदलाव फिर से लागू करें।
+prefs-ai-server = सर्वर
+prefs-ai-custom-url = कस्टम URL
+prefs-ai-server-help = OpenAI के साथ संगत कोई भी सर्वर इस्तेमाल करें या प्रीसेट चुनें। हर विकल्प का अपना URL, कुंजी और मॉडल सहेजे जाते हैं।
+prefs-ai-custom-url-help = सर्वर का पता, /v1 API बेस या पूरा /chat/completions URL दर्ज करें।
+prefs-ai-preset-url-help = { $url } इस्तेमाल करने के लिए खाली छोड़ें या अपने सर्वर का पता दर्ज करें।

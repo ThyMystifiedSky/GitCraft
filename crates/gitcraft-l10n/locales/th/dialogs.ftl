@@ -45,7 +45,7 @@ dialogs-cloning = กำลังโคลน…
 dialogs-clone-finished = โคลนเสร็จสิ้น
 
 dialogs-ssh-host-key-changed-verify-the =
-    กุญแจของเครื่อง SSH ถูกเปลี่ยนแปลง โปรดตรวจสอบลายนิ้วมือใหม่กับผู้ดูแลระบบเซิร์ฟเวอร์ก่อนที่จะปรับปรุงแฟ้ม known_ hosts ของ SSH ของคุณ
+    คีย์โฮสต์ SSH เปลี่ยนไป โปรดยืนยันลายนิ้วมือใหม่กับผู้ดูแลเซิร์ฟเวอร์ก่อนอัปเดตไฟล์ known_hosts ของ SSH
     { "" }
 
 dialogs-ssh-could-not-verify-the-host =

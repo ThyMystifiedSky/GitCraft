@@ -37,7 +37,7 @@ commands-git-will-also-synchronize-the-remote = O Git também irá sincronizar o
 commands-git-will-use-the-new-url = O Git usará o novo URL na próxima vez que este submódulo for inicializado.
 
 commands-gitmodules-submodule-url-current-new-the =
-    { "." }gitmodules · submódulo.{ $name }.url
+    { "." }gitmodules · submodule.{ $name }.url
 
     Atual
     { $url }
@@ -371,7 +371,7 @@ commands-start-a-pull-request-from = Inicie uma solicitação de pull a partir d
 commands-the-hosting-service = o serviço de hospedagem
 commands-view-pull-request-on = Ver pull request #{ $number } em { $host }
 commands-copy-link-for-pull-request = Copiar link para pull request #{ $number }
-commands-explain-branch-changes-preview = Explicar mudanças de branch (Preview)
+commands-explain-branch-changes-preview = Explicar alterações da branch com IA (prévia)
 commands-set-upstream-now-deleted = Set Upstream (agora { $upstream }, excluído)
 commands-set-upstream-now = Definir Upstream (agora { $upstream })
 commands-create-worktree-from = Criar árvore de trabalho a partir de { $name }

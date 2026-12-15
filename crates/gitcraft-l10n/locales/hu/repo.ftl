@@ -187,8 +187,8 @@ repo-rename-commit = Átnevezni a commitet
 
 repo-drop-commits-confirm =
     { $count ->
-        [one] Megszakad-e a { $count } Commit?
-       *[other] Megszakad-e a { $count } Commit?
+        [one] Eltávolítja a(z) { $count } commitot?
+       *[other] Eltávolítja a(z) { $count } commitot?
     }
 
 repo-pick-commits-next-to-each-other = A Pick paranccsal egymás melletti commiteket választhatunk ki a kivett ágon, hogy összenyomjuk őket.
@@ -223,7 +223,7 @@ repo-rebasing-commits-onto-root =
 
 repo-cancel-esc = Mégse (Esc)
 repo-newest-at-the-top-drag-rows = A legújabbak a tetején. Húzza a sorokat, vagy a Ctrl+↑ ↓ billentyűkombinációval rendezze át őket.A Squash az üzeneteket egyesíti, a Fixup megtartja a korábbi üzenetet, a Edit pedig szünetelteti a módosításokat.
-repo-skip-checks-that-git-allows-rewording = Skip ellenőrzi, hogy a Git lehetővé teszi-e az újrafogalmazást
+repo-skip-checks-that-git-allows-rewording = Az üzenet átírásakor a Git által kihagyhatónak jelölt ellenőrzések kihagyása
 repo-move-down-ctrl = Mozgás lefelé (Ctrl+↓)
 repo-move-up-ctrl = Mozgás felfelé (Ctrl+↑)
 repo-finish-editing-the-message-first = Először fejezze be az üzenet szerkesztését
@@ -332,7 +332,7 @@ repo-staged-unstaged-and-untracked-changes-will = Az előkészített, előkész�
 repo-pull-integrates-changes-from-your-configured = { " " }A Pull integrálja a változásokat a konfigurowott upstream-től, és először kérhet, hogy stash-oljon el a helyi módosításait.
 
 repo-the-remote-branch-has-commits-you =
-    A távoli ágban commitek vannak, amik nem vannak engedélyezve. { $remote } fetch a legújabb referenciák megtekintéséhez. { $pull }
+    A távoli ágon olyan commitok vannak, amelyek helyben hiányoznak. A legfrissebb hivatkozások megtekintéséhez futtassa a fetch műveletet ezen a távoli tárolón: { $remote }.{ $pull }
 
     A Force Push küldi { $branch }-et { $remote }/{ $destination }-ra, felülírva a megvizsgált távoli csúcsot. A Git elutasítja a frissítést, ha a távoli változtatások újra változnak.
 

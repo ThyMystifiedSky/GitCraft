@@ -64,7 +64,7 @@ core-git-operation-worktree = Árvore de trabalho
 core-git-save-undo-history = Salvar o histórico de desfazer
 core-git-cancelled = Cancelado
 core-git-finish-or-abort-the-current-merge = Finalize ou abortar a mesclagem, rebase ou reprodução atual antes de fazer stash. O estado de conflito foi mantido.
-core-git-choose-how-to-handle-your-uncommitted = Escolha como lidar com suas alterações não confirmadas antes de finalizar a compra.
+core-git-choose-how-to-handle-your-uncommitted = Escolha como lidar com suas alterações não commitadas antes do checkout.
 
 core-git-could-not-save-local-changes-in =
     Não foi possível salvar as alterações locais em um stash.
@@ -226,7 +226,7 @@ core-git-choose-a-supported-maintenance-task = Escolha uma tarefa de manutençã
 core-git-choose-an-existing-remote = Escolha um controle remoto existente.
 core-git-this-fetch-option-is-no-longer = Esta opção de fetch não está mais disponível para o remote selecionado.
 core-git-fetched-repository-history = Histórico de repositório obtido
-core-git-fetched = Página { $remote } de { $changes }
+core-git-fetched = Fetch de { $remote } concluído: { $changes }
 
 core-git-fetched-branch-changes =
     { $change ->
@@ -290,7 +290,7 @@ core-git-created-commits =
        *[other] Criado { $count } commits
     }
 
-core-git-stash-the-selected-rename-by-itself = Stash a renomeação selecionada automaticamente.
+core-git-stash-the-selected-rename-by-itself = Coloque apenas a renomeação selecionada em um stash separado.
 core-git-discard-the-selected-rename-by-itself = Descartar o renome selecionado por si só.
 core-git-stashed-rename-to = Stash renomeação para { $destination }
 core-git-stashed-1-file = 1 arquivo stashado
@@ -442,7 +442,7 @@ core-git-git-saved-a-backup-in-stashes =
 core-git-discarded-changes-a-backup-is-available = Alterações descartadas. Um backup está disponível em Ações.
 core-git-discarded-changes-the-backup-was-kept = Alterações descartadas. O backup foi mantido em Stashes.
 core-git-return-to-the-original-branch-and = Retorne ao branch original e faça o commit antes de desfazer ou refazer esta ação; o repositório foi alterado.
-core-git-stash-or-commit-staged-changes-before = Stash ou prepare alterações preparadas antes de desfazer ou refazer este fast-forward. As alterações preparadas foram mantidas.
+core-git-stash-or-commit-staged-changes-before = Faça stash ou commit das alterações preparadas antes de desfazer ou refazer este fast-forward. As alterações preparadas foram mantidas.
 core-git-this-branch-or-its-settings-changed = Este branch ou suas configurações foram alteradas após o Undo; recusando-se a excluí-lo.
 core-git-the-deleted-branch-or-its-settings = O branch excluído ou suas configurações foram recriados externamente. Recusa de sobrescrevê-los.
 core-git-the-renamed-branch-moved-or-no = O branch renomeado foi movido ou não existe mais.

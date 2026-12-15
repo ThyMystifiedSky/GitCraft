@@ -45,7 +45,7 @@ dialogs-cloning = Клонування…
 dialogs-clone-finished = Клонування завершено
 
 dialogs-ssh-host-key-changed-verify-the =
-    Ключ вузла SSH змінено. Перевірте новий відбиток у адміністратора сервера перед оновленням файла відомих вузлів SSH.
+    Ключ вузла SSH змінено. Перевірте новий відбиток у адміністратора сервера перед оновленням файла SSH known_hosts.
     { "" }
 
 dialogs-ssh-could-not-verify-the-host =
@@ -132,7 +132,7 @@ dialogs-choose-a-patch-to-preview = Виберіть латку для пере�
 dialogs-private-github-repository = Приватне сховище GitHub
 dialogs-destination-branch = Цільова гілка
 dialogs-patch-filename = Назва файла латки
-dialogs-choose-a-private-repository-that-you = Виберіть приватне сховище, яким ви володієте або яким адмініструєте. Латку буде додано до gitcraft- patches у вибраній гілці.
+dialogs-choose-a-private-repository-that-you = Виберіть приватне сховище, яким ви володієте або яким адмініструєте. Латку буде додано до gitcraft-patches у вибраній гілці.
 dialogs-share-a-private-patch = Спільне використання приватного латку
 dialogs-review-patch = Перегляд патча
 dialogs-checking-the-destination-and-preparing-the = Перевірка місця призначення і підготовка латки…

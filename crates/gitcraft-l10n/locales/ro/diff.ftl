@@ -194,9 +194,9 @@ diff-discard-lines =
        *[other] Discard { $count } Linii
     }
 
-diff-stash-hunk = Stash Hunk pe Pinterest
+diff-stash-hunk = Pune blocul de modificări în stash
 diff-stash-selected-lines = Stash Linii Selectate
-diff-unstage-hunk = Unstage Hunk pe Pinterest
+diff-unstage-hunk = Scoate blocul de modificări din index
 
 diff-unstage-lines =
     { $count ->

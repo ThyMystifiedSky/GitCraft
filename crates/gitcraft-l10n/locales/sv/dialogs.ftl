@@ -45,7 +45,7 @@ dialogs-cloning = Kloning…
 dialogs-clone-finished = Klonning klar
 
 dialogs-ssh-host-key-changed-verify-the =
-    Kontrollera det nya fingeravtrycket med serveradministratören innan du uppdaterar din SSH-fil known_hosts.
+    SSH-värdens nyckel har ändrats. Kontrollera det nya fingeravtrycket med serveradministratören innan du uppdaterar SSH-filen known_hosts.
     { "" }
 
 dialogs-ssh-could-not-verify-the-host =
@@ -101,7 +101,7 @@ dialogs-creating-repository = Skapa arkiv…
 dialogs-retry-connection-and-push = Försök igen anslutning och Skicka
 dialogs-repository-created-and-branch-pushed = Förråd skapat och gren skickad
 dialogs-repository-created-and-remote-attached = Arkiv skapat och fjärr kopplad
-dialogs-review-publishing = Review Publishing AB
+dialogs-review-publishing = Granska publicering
 dialogs-repository-created = Förråd skapat
 dialogs-loading-destinations = Laddar destinationer…
 dialogs-connect-your-account-to-create-a = Anslut ditt { $service }-konto för att skapa en lagringsplats där.

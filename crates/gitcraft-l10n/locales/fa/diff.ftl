@@ -316,7 +316,7 @@ diff-json-result =
     { $changes }
 
 diff-external-update = فایل خارج از GitCraft تغییر کرده است یا قابل تأیید نیست. قبل از ذخیره، نسخه دیسک را بررسی کنید.
-diff-copy-unsaved = رونوشت متن ذخیره‌شده
+diff-copy-unsaved = کپی متن ذخیره‌نشده
 diff-reload-working = بارگذاری مجدد از دیسک
 diff-format-buffer = قالب‌بندی با ابزار خارجی
 diff-formatter-error = قالب‌بندی شکست خورد

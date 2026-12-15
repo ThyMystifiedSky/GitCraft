@@ -496,6 +496,48 @@ fn mixed_direction_messages_isolate_the_tab_title() {
 }
 
 #[test]
+fn translations_preserve_literal_names_and_tool_placeholders() {
+    // These identify real objects in the sample repo, filesystem paths and
+    // substitution tokens. Fluent cannot check them as it does variables.
+    for (language, files) in catalog_files() {
+        for (id, literal) in [
+            ("app-expand-stashes-and-select-draft-release", "Draft release note edits"),
+            ("app-select-document-the-release-checks-in", "Document the release checks"),
+            ("dialogs-ssh-host-key-changed-verify-the", "known_hosts"),
+            ("repo-ssh-found-a-different-key-than", "known_hosts"),
+            ("dialogs-choose-a-private-repository-that-you", "gitcraft-patches"),
+            ("prefs-delete-orig-files-after-merging", ".orig"),
+            ("repo-removed-orig-backup-files", ".orig"),
+            ("prefs-arguments-file-is-the-file-repo", "$FILE"),
+            ("prefs-arguments-file-is-the-file-repo", "$REPO_PATH"),
+            ("prefs-arguments-repo-path-is-the-repository", "$REPO_PATH"),
+            ("prefs-repo-path-is-the-repository-folder", "$REPO_PATH"),
+        ] {
+            let prefix = format!("{id} =");
+            for (_, source) in files.iter() {
+                let mut lines = source.lines();
+                if let Some(first) = lines.find(|line| line.starts_with(&prefix)) {
+                    let mut value = std::iter::once(first).chain(lines.take_while(|line| line.starts_with(' ')));
+                    assert!(value.any(|line| line.contains(literal)), "{language}: {id} must contain {literal}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn folded_line_counts_do_not_assume_one_means_exactly_one() {
+    let mut args = fluent_bundle::FluentArgs::new();
+    args.set("count", 21);
+    for language in [Language::Russian, Language::Ukrainian] {
+        for id in ["diff-show-hidden-unchanged-lines", "diff-show-unchanged-lines-above", "diff-show-unchanged-lines-below"] {
+            let label = super::format_in(super::catalog(language), id, &args);
+            assert!(label.contains("21"), "{language:?} {id}: {label}");
+        }
+    }
+}
+
+#[test]
 fn file_counts_use_the_selected_languages_plural_rules() {
     for (language, count, expected) in [
         (Language::BrazilianPortuguese, 1, "1 arquivo"),

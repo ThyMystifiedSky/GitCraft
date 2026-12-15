@@ -168,7 +168,7 @@ core-git-pushed-tag =
     }
 
 core-git-fetched-all-remotes = Alle Remotes geholt
-core-git-check-out-a-local-branch-before = Schauen Sie sich eine lokale Niederlassung an, bevor Sie ziehen.
+core-git-check-out-a-local-branch-before = Wechseln Sie vor dem Pull auf einen lokalen Branch.
 core-git-set-an-upstream-branch-before-pulling = Setzen Sie einen Upstream-Zweig vor dem Ziehen.
 core-git-pulled-fast-forward-only = Gezogen (nur Vorlauf)
 core-git-pulled-rebase = Gepullt (rebase)
@@ -302,7 +302,7 @@ core-git-stashed-files =
        *[other] { $count } Dateien gestashed
     }
 
-core-git-commit-or-unstage-your-staged-changes = Committen oder vorgemerkte Änderungen vor dem Anwenden einer gestashten Datei.
+core-git-commit-or-unstage-your-staged-changes = Führen Sie für die vorgemerkten Änderungen einen Commit durch oder entfernen Sie sie aus dem Index, bevor Sie die Datei aus dem Stash anwenden.
 core-git-stash-or-commit-the-current-changes = Stashen oder committen Sie die aktuellen Änderungen in { $path }, bevor Sie die gestashte Version anwenden.
 core-git-took-from-the-stash = { $path } aus dem Stash abgerufen
 core-git-that-change-could-not-be-found = Diese Änderung konnte im Commit nicht gefunden werden.
@@ -429,7 +429,7 @@ core-git-reapply-git-hit-conflicts-look-in = · Git-Konflikte treffen. Suchen Si
 core-git-reapply-git-restored-the-local-changes = · Git hat die lokalen Änderungen wiederhergestellt.
 core-git-reapply-git-did-not-report-a = · Git hat keine vollständige Wiederherstellung gemeldet.
 core-git-pull = Pull· { $branch }
-core-git-commit-or-unstage-your-staged-changes-2 = Commiten oder vorgemerken Sie Ihre vorgemerkten Änderungen, bevor Sie diesen gestasheden Umbenennung wiederherstellen.
+core-git-commit-or-unstage-your-staged-changes-2 = Führen Sie für die vorgemerkten Änderungen einen Commit durch oder entfernen Sie sie aus dem Index, bevor Sie diese Umbenennung aus dem Stash wiederherstellen.
 core-git-resolve-the-existing-conflicts-before-restoring = Lösen Sie die bestehenden Konflikte, bevor Sie einen weiteren Stash wiederherstellen.
 core-git-the-stash-list-changed-select-the = Die Stash-Liste wurde geändert. Wählen Sie den Stash erneut aus, bevor Sie ihn wiederherstellen.
 core-git-git-could-not-restore-the-original = { $success }. Git konnte den ursprünglichen Staging-Zustand nicht wiederherstellen.
@@ -441,7 +441,7 @@ core-git-git-saved-a-backup-in-stashes =
 
 core-git-discarded-changes-a-backup-is-available = Verworfene Änderungen. Eine Sicherung ist unter Aktionen verfügbar.
 core-git-discarded-changes-the-backup-was-kept = Verworfene Änderungen. Das Backup wurde in Stashes aufbewahrt.
-core-git-return-to-the-original-branch-and = Kehren Sie zum ursprünglichen Zweig zurück und übertragen Sie, bevor Sie diese Aktion rückgängig machen oder wiederholen; das Repository hat sich geändert.
+core-git-return-to-the-original-branch-and = Das Repository hat sich geändert. Kehren Sie zum ursprünglichen Branch und Commit zurück, bevor Sie diese Aktion rückgängig machen oder wiederholen.
 core-git-stash-or-commit-staged-changes-before = Stash oder commiten Sie vorgemerkte Dateien, bevor Sie diesen fast-forward rückgängig machen oder wiederholen. Die vorgemerkten Dateien wurden beibehalten.
 core-git-this-branch-or-its-settings-changed = Dieser Zweig oder seine Einstellungen wurden nach Undo geändert; es wird abgelehnt, ihn zu löschen.
 core-git-the-deleted-branch-or-its-settings = Der gelöschte Branch oder seine Einstellungen wurden extern neu erstellt. Ablehnung des Überschreibens.
@@ -449,7 +449,7 @@ core-git-the-renamed-branch-moved-or-no = Der umbenannte Branch wurde verschoben
 core-git-this-branch-has-changed-since-the = Dieser Zweig hat sich seit der aufgezeichneten Aktion geändert; er weigert sich, seine neuen Commits zu löschen.
 core-git-return-to-the-created-branch-before = Zur erstellten Branch zurückkehren, bevor deren Erstellung rückgängig gemacht wird.
 core-git-return-to-the-original-checkout-before = Zur ursprünglichen Checkout-Position zurückkehren, bevor die Branch-Erstellung wiederholt wird.
-core-git-return-to-the-branch-and-commit = Kehren Sie zum Branch zurück und übertragen Sie, wo dieser Reset durchgeführt wurde, bevor Sie ihn rückgängig machen oder wiederholen.
+core-git-return-to-the-branch-and-commit = Kehren Sie zu dem Branch und Commit zurück, auf dem der Reset ausgeführt wurde, bevor Sie ihn rückgängig machen oder wiederholen.
 core-git-stash-or-commit-your-changes-before = Stash oder commiten Sie Ihre Änderungen, bevor Sie einen Hard Reset rückgängig machen oder wiederholen.
 core-git-the-working-tree-changed-after-undo = Das Arbeitsverzeichnis hat sich nach Undo geändert. Verwerfen Sie die beabsichtigten Dateien erneut anstelle dieser Aktion wiederholen.
 core-git-check-out-another-branch-before-undoing = Einen anderen Branch auschecken, bevor dieses Fast-Forward rückgängig gemacht oder wiederholt wird.

@@ -106,7 +106,7 @@ panels-the-upstream-branch-no-longer-exists = O branch { $upstream } do upstream
 panels-checked-out = Checkout
 panels-double-click-to-open-its-worktree = Dê um duplo-clique para abrir sua árvore de trabalho
 panels-double-click-to-check-out-and = Clique duas vezes para fazer check-out e avançar rapidamente o branch local se ele estiver atrasado
-panels-double-click-to-checkout = Clique duas vezes para finalizar a compra
+panels-double-click-to-checkout = Clique duas vezes para fazer checkout
 
 panels-hide-all =
     { $what ->
@@ -243,8 +243,8 @@ panels-conflicted-files = Arquivos em conflito ({ $count })
 panels-mark-all-resolved = Marcar tudo como resolvido
 panels-current = Atual
 panels-incoming = Chegando
-panels-take-current = Pegar atual ({ $branch })
-panels-take-incoming = Pegar remota ({ $branch })
+panels-take-current = Usar versão atual ({ $branch })
+panels-take-incoming = Usar versão recebida ({ $branch })
 panels-open-in-the-merge-tool = Abrir na ferramenta de mesclagem
 panels-mark-resolved = Marcar resolvido
 panels-filter-changed-files = Filtrar arquivos alterados

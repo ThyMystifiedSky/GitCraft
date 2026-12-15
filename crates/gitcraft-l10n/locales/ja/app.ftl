@@ -63,19 +63,19 @@ app-resolve-a-merge-conflict = マージコンフリクトを解決
 app-the-sample-is-paused-in-a =
     サンプルはマージ中に一時停止されました。 衝突ファイルリストで settings.txt を開きます。
 
-    保存する変更を選択するか、結果を直接編集します。ファイルを解決した後、コミットパネルで コミットとマージを選択します。
+    残す変更を選ぶか、結果を直接編集します。競合を解消したら、コミットパネルで「{ panels-commit-and-merge }」を選択します。
 
 app-recover-changes-from-a-stash = スタッシュからの変更を復元
 
 app-expand-stashes-and-select-draft-release =
-    スタッシュを展開し、ドラフトリリースノートの編集を選択して保存された変更を確認します。メニューを開き「Pop Stash」を選択します。
+    「{ panels-stashes-heading }」を展開し、「Draft release note edits」を選択して保存した変更を確認します。そのメニューを開き、「{ commands-pop-stash }」を選択します。
 
     現在のブランチが同じ行を編集しています。conflicted files リストから notes.txt を解決します。保存したスタッシュを削除する前に、復元された変更があることを確認してください。
 
 app-select-document-the-release-checks-in =
-    グラフでリリースチェックをドキュメント化します。diff を確認するために、changed files リストから guide.md を開きます。
+    グラフで「Document the release checks」を選択します。変更されたファイルの一覧から guide.md を開き、差分を確認します。
 
-    変更されていないファイルをインクルードをオンにし、checklist.md を開いてこのコミットに記録されたバージョンを読み取ります。
+    「{ panels-include-unchanged-files }」をオンにして checklist.md を開き、このコミットに記録されたバージョンを確認します。
 
 app-start-practicing = 練習を開始
 app-close-sample-tab = サンプルタブを閉じる

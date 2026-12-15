@@ -63,19 +63,19 @@ app-resolve-a-merge-conflict = แก้ไขข้อขัดแย้งใ�
 app-the-sample-is-paused-in-a =
     ตัวอย่างหยุดชะงักระหว่างการรวมโค้ด เปิด settings.txt ในรายการไฟล์ที่มีความขัดแย้ง
 
-    เลือกการเปลี่ยนแปลงที่จะเก็บไว้หรือแก้ไขผลลัพธ์โดยตรง หลังจากแก้ไขไฟล์แล้ว ให้เลือก Commit และ Merge ในแผงคอมมิต
+    เลือกการเปลี่ยนแปลงที่จะเก็บไว้หรือแก้ไขผลลัพธ์โดยตรง เมื่อแก้ข้อขัดแย้งแล้ว ให้เลือก “{ panels-commit-and-merge }” ในแผงคอมมิต
 
 app-recover-changes-from-a-stash = กู้คืนการเปลี่ยนแปลงจาก stash
 
 app-expand-stashes-and-select-draft-release =
-    ขยาย Stashes และเลือกการแก้ไขบันทึกการเปิดตัว (Draft release note edits) เพื่อดูการเปลี่ยนแปลงที่บันทึกไว้ เปิดเมนูของมันและเลือก Pop Stash
+    ขยาย “{ panels-stashes-heading }” แล้วเลือก “Draft release note edits” เพื่อดูการเปลี่ยนแปลงที่บันทึกไว้ เปิดเมนูของรายการแล้วเลือก “{ commands-pop-stash }”
 
     สาขาปัจจุบันแก้ไขบรรทัดเดียวกัน แก้ไข notes.txt จากรายการไฟล์ที่มีความขัดแย้ง ตรวจสอบว่าการเปลี่ยนแปลงที่กู้คืนมามีอยู่ก่อนที่จะลบ stash ที่บันทึกไว้
 
 app-select-document-the-release-checks-in =
-    เลือก Document the release checks ในกราฟ เปิด guide.md จากรายการไฟล์ที่เปลี่ยนแปลงเพื่อตรวจสอบ diff
+    เลือก “Document the release checks” ในกราฟ แล้วเปิด guide.md จากรายการไฟล์ที่เปลี่ยนแปลงเพื่อตรวจสอบความแตกต่าง
 
-    เปิดใช้งาน Include ไฟล์ที่ไม่ได้เปลี่ยนแปลงและเปิด checklist.md เพื่ออ่านเวอร์ชันที่บันทึกไว้ในคอมมิตนี้
+    เปิดใช้ “{ panels-include-unchanged-files }” แล้วเปิด checklist.md เพื่ออ่านเวอร์ชันที่บันทึกในคอมมิตนี้
 
 app-start-practicing = เริ่มฝึกฝน
 app-close-sample-tab = ปิดแท็บตัวอย่าง

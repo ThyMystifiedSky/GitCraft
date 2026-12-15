@@ -168,7 +168,7 @@ core-git-pushed-tag =
     }
 
 core-git-fetched-all-remotes = Stáhnuty všechny vzdálené
-core-git-check-out-a-local-branch-before = Podívejte se na místní pobočku před tažením.
+core-git-check-out-a-local-branch-before = Před operací pull přepněte na místní větev.
 core-git-set-an-upstream-branch-before-pulling = Nastavte před tažením větev proti proudu.
 core-git-pulled-fast-forward-only = Vytažené (pouze rychlý posun vpřed)
 core-git-pulled-rebase = Stáhnuto (rebase)
@@ -309,7 +309,7 @@ core-git-stashed-files =
        *[other] Odloženo { $count } souborů
     }
 
-core-git-commit-or-unstage-your-staged-changes = Commitujte nebo odložte vaše připravené změny před aplikací odloženého souboru.
+core-git-commit-or-unstage-your-staged-changes = Před použitím souboru ze stash potvrďte připravené změny nebo je odeberte z indexu.
 core-git-stash-or-commit-the-current-changes = Odložte nebo commitujte aktuální změny do { $path } před aplikací jeho odložené verze.
 core-git-took-from-the-stash = Vytvořeno { $path } z odložení
 core-git-that-change-could-not-be-found = Tuto změnu nebylo možné v revizi najít.

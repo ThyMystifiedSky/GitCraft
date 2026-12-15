@@ -63,19 +63,19 @@ app-resolve-a-merge-conflict = Een samenvoegconflict oplossen
 app-the-sample-is-paused-in-a =
     Het voorbeeld wordt onderbroken in een samenvoeging. Open settings.txt in de lijst met conflicterende bestanden.
 
-    Kies de wijzigingen die u wilt behouden of bewerk het resultaat direct. Nadat u het bestand hebt opgelost, kiest u Commit en Merge in het deelvenster Commit.
+    Kies de wijzigingen die je wilt behouden of bewerk het resultaat direct. Kies na het oplossen van het conflict ‘{ panels-commit-and-merge }’ in het commitpaneel.
 
 app-recover-changes-from-a-stash = Wijzigingen herstellen vanuit een stash
 
 app-expand-stashes-and-select-draft-release =
-    Open het menu en kies Pop Stash (Stapelplaats openen) om de opgeslagen wijziging te zien.
+    Vouw ‘{ panels-stashes-heading }’ uit en selecteer ‘Draft release note edits’ om de opgeslagen wijziging te bekijken. Open het bijbehorende menu en kies ‘{ commands-pop-stash }’.
 
     De huidige branch bewerkt dezelfde regel. Los notes.txt op uit de lijst met conflicterende bestanden. Controleer of de herstelde wijzigingen aanwezig zijn voordat je de opgeslagen stash verwijdert.
 
 app-select-document-the-release-checks-in =
-    Selecteer Document de release checks in de grafiek. Open guide.md vanuit de lijst met gewijzigde bestanden om de diff te bekijken.
+    Selecteer ‘Document the release checks’ in de grafiek. Open guide.md in de lijst met gewijzigde bestanden om het verschil te bekijken.
 
-    Schakel Include unchanged files in en open checklist.md om de versie te lezen die in dit commit is vastgelegd.
+    Schakel ‘{ panels-include-unchanged-files }’ in en open checklist.md om de versie in deze commit te lezen.
 
 app-start-practicing = Begin met oefenen
 app-close-sample-tab = Sluit voorbeeldtabblad
@@ -204,7 +204,7 @@ app-open-tabs = Tabbladen openen
 app-closed-recently = Recent gesloten diensten
 app-profiles-heading = Profielen
 app-manage-profiles = Profielen beheren…
-app-accounts = Rekeningen…
+app-accounts = Accounts…
 app-follow-system = Volg het systeem
 app-dark = Donker
 app-light = Licht

@@ -77,9 +77,9 @@ core-git-is-no-longer-available-refresh-the = { $ref_name } không còn sẵn s�
 core-git-squashed-review-and-commit-the-staged = Squashed { $ref_name }; xem xét và commit các tệp đã chọn để commit
 core-git-merged = Đã hợp nhất { $ref_name }
 core-git-the-checkout-target-is-unavailable-refresh = Mục tiêu checkout không khả dụng. Làm mới kho mã và thử lại.
-core-git-already-checked-out = Đã kiểm tra { $target }
+core-git-already-checked-out = Đã ở { $target }
 core-git-changes-before-checking-out = Thay đổi trước khi checkout { $target }
-core-git-checked-out = Đã kiểm tra { $target }
+core-git-checked-out = Đã chuyển sang { $target }
 
 core-git-local-changes-block-this-checkout =
     Thay đổi cục bộ chặn checkout này.
@@ -100,11 +100,11 @@ core-git-the-local-branch-changed-during-the = Nhánh cục bộ đã thay đổ
 core-git-checked-out-and-fast-forwarded-it = Đã checkout { $local } và fast-forward đến { $remote_branch }
 core-git-fast-forwarded-to = Fast-forward { $local } đến { $remote_branch }
 core-git-undo-fast-forward = Tua tiến { $branch }
-core-git-checked-out-2 = Đã kiểm tra { $local }
+core-git-checked-out-2 = Đã chuyển sang { $local }
 core-git-is-already-up-to-date-with = { $local } đã được cập nhật với { $remote_branch }.
 core-git-is-ahead-of = { $local } đi trước { $remote_branch }.
 core-git-has-diverged-from-merge-or-rebase = { $local } đã phân kỳ so với { $remote_branch }. Merge hoặc rebase để kết hợp chúng.
-core-git-checked-out-3 = Đã kiểm tra { $local }. { $summary }.
+core-git-checked-out-3 = Đã chuyển sang { $local }. { $summary }
 core-git-changed-during-checkout-so-was-not = { $message } { $remote_branch } đã thay đổi trong quá trình checkout, vì vậy { $local } chưa được liên kết với nó. Hãy checkout lại để liên kết.
 core-git-could-not-be-linked-to = { $message } { $local } không thể liên kết với { $remote_branch }: { $detail }
 core-git-linked-to = Liên kết { $local } với { $remote_branch }. { $message }
@@ -134,7 +134,7 @@ core-git-the-pull-request-changed-during-checkout = Yêu cầu hợp nhất đã
 core-git-checked-out-the-pull-requests-source = Đã chuyển đến commit nguồn của yêu cầu hợp nhất
 
 core-git-created-branch-but-could-not-check =
-    Tạo nhánh { $name }, nhưng không thể kiểm tra nó.
+    Đã tạo nhánh { $name } nhưng không thể chuyển sang nhánh đó.
 
     { $message }
 
@@ -168,7 +168,7 @@ core-git-pushed-tag =
     }
 
 core-git-fetched-all-remotes = Đã lấy tất cả các từ xa
-core-git-check-out-a-local-branch-before = Kiểm tra một chi nhánh địa phương trước khi rút tiền.
+core-git-check-out-a-local-branch-before = Hãy chuyển sang một nhánh cục bộ trước khi kéo.
 core-git-set-an-upstream-branch-before-pulling = Thiết lập nhánh upstream trước khi pull.
 core-git-pulled-fast-forward-only = Kéo (chỉ fast-forward)
 core-git-pulled-rebase = Kéo (rebase)

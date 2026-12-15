@@ -63,19 +63,19 @@ app-resolve-a-merge-conflict = حل تضاد ادغام
 app-the-sample-is-paused-in-a =
     نمونه در یک ادغام متوقف شده است. settings.txt را در لیست فایل‌های متنازع در فایل باز کنید.
 
-    تغییراتی را که می‌خواهید نگه دارید یا نتیجه را مستقیماً ویرایش کنید. پس از حل فایل، در پنل کامیت، Commit و Merge را انتخاب کنید.
+    تغییرات دلخواه را انتخاب یا نتیجه را مستقیماً ویرایش کنید. پس از رفع تعارض، در پنل کامیت «{ panels-commit-and-merge }» را انتخاب کنید.
 
 app-recover-changes-from-a-stash = بازیابی تغییرات از استاش
 
 app-expand-stashes-and-select-draft-release =
-    Stashes را باز کنید و ویرایش‌های یادداشت انتشار پیش‌نویس را برای مشاهده تغییر ذخیره شده انتخاب کنید. منوی آن را باز کرده و Pop Stash را انتخاب کنید.
+    بخش «{ panels-stashes-heading }» را باز کنید و برای دیدن تغییر ذخیره‌شده «Draft release note edits» را انتخاب کنید. از منوی آن «{ commands-pop-stash }» را انتخاب کنید.
 
     شاخه فعلی همان خط را ویرایش می‌کند. notes.txt را از لیست فایل‌های متنازع حل کنید. قبل از حذف stash ذخیره شده، بررسی کنید که تغییرات بازیابی شده وجود دارند.
 
 app-select-document-the-release-checks-in =
-    برای مستندسازی بررسی‌های انتشار در نمودار، guide.md را از لیست فایل‌های تغییر یافته باز کنید تا دیف را مرور کنید.
+    در نمودار، «Document the release checks» را انتخاب کنید. برای مرور تفاوت‌ها، guide.md را از فهرست فایل‌های تغییریافته باز کنید.
 
-    Include unchanged files را روشن کرده و checklist.md را باز کنید تا نسخه ثبت شده در این کامیت را بخوانید.
+    «{ panels-include-unchanged-files }» را فعال کنید و checklist.md را باز کنید تا نسخهٔ ثبت‌شده در این کامیت را بخوانید.
 
 app-start-practicing = شروع تمرین
 app-close-sample-tab = بستن زبانۀ نمونه

@@ -200,7 +200,7 @@ prefs-keep-submodules-up-to-date = Giữ submodule được cập nhật
 prefs-that-isnt-a-valid-branch-name = Đó không phải là tên của nhánh hợp lệ.
 prefs-default-branch-name = Tên nhánh mặc định
 prefs-sets-the-default-branch-name-when = Đặt tên nhánh mặc định khi khởi tạo kho mới.
-prefs-delete-orig-files-after-merging = Xoá tập tin ". orig" sau khi sáp nhập
+prefs-delete-orig-files-after-merging = Xóa tệp .orig sau khi hợp nhất
 prefs-git-config-default-core-autocrlf = Cấu hình Git mặc định: core.autocrlf
 prefs-not-set = (không đặt)
 prefs-longpaths = Đường dẫn dài
@@ -269,7 +269,7 @@ prefs-show-commit-tree-in-graph = Hiển thị cây commit trong graph
 prefs-compact-graph-column = Đồ thị cột nén
 prefs-reset-columns-to-default-layout = Đặt lại cột theo bố cục mặc định
 prefs-reset-columns-to-compact-layout = Đặt lại cột về bố cục gọn
-prefs-avatar-lookup-help = Khi bật avatar, GitHub nhận được ID của commit, GitLab nhận được địa chỉ email của tác giả và Gravatar nhận được địa điểm được đánh dấu.
+prefs-avatar-lookup-help = Khi bật ảnh đại diện, GitHub nhận ID commit, GitLab nhận địa chỉ email của tác giả và Gravatar nhận địa chỉ đã băm. Ảnh được lưu trong bộ nhớ đệm cục bộ.
 prefs-display-author-initials-and-generic-remote = Hiển thị tên viết tắt tác giả và biểu tượng từ xa chung thay vì hình tượng
 prefs-show-ghost-branch-tag-when-hovering = Hiển thị nhánh/tag ảo khi di chuột qua hoặc chọn một Commit
 prefs-highlight-associated-rows-when-hovering-over = Tô sáng các hàng liên quan khi di chuột qua một Nhánh
@@ -472,21 +472,14 @@ prefs-file-used-for-ssh-signature-verification = Tập tin dùng để xác th�
 prefs-path-to-allowed-signers-file = Đường dẫn đến tập tin người ký được phép
 prefs-sign-commits-by-default = Ký Commit mặc định
 prefs-sign-tags-by-default = Ký thẻ theo mặc định
-prefs-use-your-chatgpt-claude-or-github = Dùng gói đăng ký ChatGPT, Claude hoặc GitHub Copilot, API được lưu trữ trên máy chủ hoặc máy chủ cục bộ cho các tính năng AI của GitCraft.
-prefs-compatible-server = Máy phục vụ tương thích
 prefs-commit-and-stash-messages-commit-composition = Tin nhắn Commit và stash, cấu thành commit, giải thích thay đổi, bản nháp yêu cầu hợp nhất và giải quyết xung đột đều sử dụng kết nối này.
 prefs-enable-ai = Bật AI
 prefs-provider = Nhà cung cấp
-prefs-requests-go-directly-to-this-connection = Các yêu cầu sẽ đi thẳng đến kết nối này khi bạn nhấn một nút AI. Một kết nối cục bộ giữ mã của bạn trên máy chủ.
 prefs-anthropic-api-claude = API Anthropic (Claude)
 prefs-chatgpt-subscription-codex-cli = Đăng ký ChatGPT (Codex CLI)
 prefs-claude-subscription-claude-code = Đăng ký Claude (Claude Code)
 prefs-github-copilot-subscription-copilot-cli = Đăng ký GitHub Copilot (Copilot CLI)
 prefs-google-gemini = Google (Gemini)
-prefs-local-openai-compatible-api = API tương thích cục bộ/ OpenAI
-prefs-ollama-local-ai = Ollama (AI cục bộ)
-prefs-local-ai-presets = Đặt sẵn AI cục bộ
-prefs-start-your-local-server-select-its = Khởi động máy chủ cục bộ của bạn, chọn cài đặt sẵn tại đây, sau đó fetch các mô hình của nó bên dưới. Cài đặt sẵn sẽ đặt lại các ghi đè mô hình cho máy chủ mới.
 prefs-install-github-copilot-cli-then-sign = Cài đặt GitHub Copilot CLI, sau đó đăng nhập với GitHub hoặc sử dụng lại một tài khoản đăng nhập Copilot CL I đã có. Các yêu cầu AI sử dụng số tiền Copilot của bạn.
 prefs-install-then-run-in-a-terminal = Cài đặt { $program }, sau đó chạy { $command } trong terminal và đăng nhập vào tài khoản { $service } của bạn. Các yêu cầu sử dụng quyền của CLI đó. GitCraft truyền ngữ cảnh cần thiết để helper { $program }.
 prefs-sign-in-with-github = Đăng nhập bằng GitHub
@@ -608,7 +601,7 @@ prefs-base-branches = Nhánh cơ sở
 
 prefs-one-pattern-per-line-gitcraft-compares =
     Một mẫu trên mỗi dòng. GitCraft so sánh nhánh của bạn với nhánh đầu tiên tương ứng (nhánh mặc định của nhánh từ xa khi trống).
-    origin/ main - bao gồm một nhánh duy nhất (main) trên origin
+    origin/main - chỉ bao gồm nhánh main trên origin
     origin/** - bao gồm tất cả các nhánh trên origin
     origin/feature/** - bao gồm các nhánh trên origin bắt đầu với feature/
     !origin/abc - loại trừ một nhánh duy nhất (abc) tại nguồn
@@ -655,7 +648,7 @@ prefs-discard-changes = Bỏ bỏ thay đổi
 prefs-formatter = Bộ định dạng bên ngoài
 prefs-formatter-help = Chọn một chương trình đáng tin cậy. Định dạng bằng công cụ bên ngoài gửi văn bản hiện tại vào đầu vào tiêu chuẩn và xem thử đầu ra tiêu chuẩn.
 prefs-formatter-args = Đối số định dạng
-prefs-formatter-args-help = Dùng dấu ngoặc đơn quanh các đối số với khoảng trống. Bộ định dạng chạy trong thư mục tạm thời không có đối số tập tin từ GitCraft.
+prefs-formatter-args-help = Đặt các đối số có khoảng trắng trong dấu ngoặc kép. Trình định dạng chạy trong thư mục tạm và GitCraft không truyền đối số tệp.
 prefs-vscode-theme = Màu cú pháp VS Code
 prefs-vscode-default = Theo chủ đề GitCraft
 prefs-vscode-help = Chọn một sắc thái màu từ VS Code, VS Code Insiders hoặc VSCodium. Chọn màu sáng hay tối cho cửa sổ để có thể đọc được văn bản.
@@ -664,3 +657,15 @@ prefs-vscode-missing = Không thể tải sắc thái này. GitCraft đang dùng
 prefs-vscode-window = Dùng màu cửa sổ VS Code
 prefs-vscode-window-help = Cũng dùng sắc thái đã chọn cho nền trình biên tập, chọn, thanh bên và các màu cửa sổ khác.
 prefs-vscode-rescan = Sử dụng lại sắc thái đã cài đặt
+
+prefs-ai-provider-setup = Thiết lập { $service }
+prefs-ai-sign-in = Đăng nhập
+prefs-ai-provider-requests = GitCraft gửi yêu cầu đến nhà cung cấp này khi bạn dùng tính năng AI.
+prefs-ai-endpoint = Điểm cuối tương thích với OpenAI
+prefs-ai-endpoint-setup = Thiết lập điểm cuối
+prefs-ai-concurrent-edit = Cài đặt AI đã thay đổi trong cửa sổ khác. GitCraft đã giữ các cài đặt đó. Vui lòng áp dụng lại thay đổi của bạn.
+prefs-ai-server = Máy chủ
+prefs-ai-custom-url = URL tùy chỉnh
+prefs-ai-server-help = Dùng bất kỳ máy chủ tương thích với OpenAI nào hoặc chọn một cấu hình có sẵn. Mỗi tùy chọn lưu URL, khóa và các mô hình riêng.
+prefs-ai-custom-url-help = Nhập địa chỉ máy chủ, địa chỉ cơ sở API /v1 hoặc URL đầy đủ của /chat/completions.
+prefs-ai-preset-url-help = Để trống để dùng { $url } hoặc nhập địa chỉ máy chủ của bạn.

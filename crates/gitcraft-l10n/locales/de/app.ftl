@@ -63,19 +63,19 @@ app-resolve-a-merge-conflict = Lösen eines Zusammenführungskonflikts
 app-the-sample-is-paused-in-a =
     Das Beispiel wird in einem Merge angehalten. Öffnen Sie settings.txt in der Liste der in Konflikt stehenden Dateien.
 
-    Wählen Sie die Änderungen aus, die Sie beibehalten oder das Ergebnis direkt bearbeiten möchten. Nachdem Sie die Datei aufgelöst haben, wählen Sie im Commit-Fenster Commit und Merge aus.
+    Wählen Sie die gewünschten Änderungen aus oder bearbeiten Sie das Ergebnis direkt. Wählen Sie nach der Konfliktlösung im Commit-Bereich „{ panels-commit-and-merge }“.
 
 app-recover-changes-from-a-stash = Änderungen aus einem Stash wiederherstellen
 
 app-expand-stashes-and-select-draft-release =
-    Erweitern Sie Stashes und wählen Sie Draft release note edits, um die gespeicherte Änderung anzuzeigen. Öffnen Sie das Menü und wählen Pop Stash.
+    Klappen Sie „{ panels-stashes-heading }“ auf und wählen Sie „Draft release note edits“, um die gespeicherte Änderung zu sehen. Öffnen Sie das zugehörige Menü und wählen Sie „{ commands-pop-stash }“.
 
     Der aktuelle Zweig bearbeitet die gleiche Zeile. Lösen Sie notes.txt aus der Liste der in Konflikt stehenden Dateien auf. Überprüfen Sie, ob die wiederhergestellten Änderungen vorhanden sind, bevor Sie den gespeicherten Stash entfernen.
 
 app-select-document-the-release-checks-in =
-    Wählen Sie Dokumentation der Release-Checks im Graph. Öffnen Sie guide.md aus der Liste der geänderten Dateien, um den Diff zu überprüfen.
+    Wählen Sie im Graphen „Document the release checks“. Öffnen Sie guide.md in der Liste der geänderten Dateien, um den Diff zu prüfen.
 
-    Aktivieren Sie „Nicht geänderte Dateien einschließen“ und öffnen Sie checklist.md, um die in diesem Commit aufgezeichnete Version zu lesen.
+    Aktivieren Sie „{ panels-include-unchanged-files }“ und öffnen Sie checklist.md, um die in diesem Commit gespeicherte Version zu lesen.
 
 app-start-practicing = Beginnen Sie zu üben
 app-close-sample-tab = Beispiel-Tab schließen

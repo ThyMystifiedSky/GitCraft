@@ -169,7 +169,7 @@ workspaces-bulk-done =
                 [pull]
                     { $total ->
                         [one] Ανελήφθη { $done } από { $total } αποθετήριο
-                       *[other] Ανεβάστηκαν { $done } από { $total } αποθετήρια
+                       *[other] Ελήφθησαν αλλαγές από { $done } από τα { $total } αποθετήρια
                     }
                *[fetch]
                     { $total ->
@@ -182,7 +182,7 @@ workspaces-bulk-done =
                 [pull]
                     { $total ->
                         [one] Ανελήφθησαν { $done } από { $total } αποθετήριο, { $failed } απέτυχαν
-                       *[other] Ανεβάστηκαν { $done } από { $total } αποθετήρια, { $failed } απέτυχαν
+                       *[other] Ελήφθησαν αλλαγές από { $done } από τα { $total } αποθετήρια, { $failed } απέτυχαν
                     }
                *[fetch]
                     { $total ->

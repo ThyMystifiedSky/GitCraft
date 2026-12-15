@@ -35,7 +35,7 @@ repo-files-left =
     }
 
 repo-deleted-in-modified-in = Șters în { $deleted }, modificat în { $modified }.
-repo-this-is-a-binary-file-so = Acesta este un fișier binar, deci liniile sale nu pot fi îmbinate aici. Alegeți ce versiune să păstrați cu Take current sau Take incoming.
+repo-this-is-a-binary-file-so = Acesta este un fișier binar, deci liniile sale nu pot fi îmbinate aici. Alege „Folosește versiunea curentă” sau „Folosește versiunea primită” pentru a indica versiunea de păstrat.
 repo-this-file-has-no-conflict-markers = Acest fișier nu are marcatori de conflicte. Alegeți ce versiune să păstrați sau marcați-o ca rezolvată din lista de fișiere.
 repo-take-all = Ia-le pe toate
 repo-no-lines-on-this-side = (nici o linie pe această parte)
@@ -127,9 +127,9 @@ repo-copy-commit-sha = Copiază commitul SHA
 repo-detached = Detașat { $sha }
 repo-no-remote = Fără remote
 repo-last-fetch-failed = Ultima fetch a eșuat
-repo-auto-fetch-off = Fetch automat
-repo-fetch-pending = Fetch neașteptate
-repo-fetch-overdue = Fetch înseamnă
+repo-auto-fetch-off = Preluare automată dezactivată
+repo-fetch-pending = Preluare în așteptare
+repo-fetch-overdue = Preluare întârziată
 repo-fetched-recently = Fetchat recent
 repo-local-work = Arbore de lucru local
 repo-reviews = Recenzii
@@ -206,7 +206,7 @@ repo-reword = Reword
 repo-squash = Squash
 repo-fixup = Fixup
 repo-edit = Editare
-repo-drop = Picătură
+repo-drop = Elimină commitul
 repo-interactive-cherry-pick = Cherry Pick Interactiv
 repo-interactive-rebase = Rebase interactivă
 

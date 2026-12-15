@@ -167,7 +167,7 @@ dialogs-invalid-utf-8-bytes-are-shown =
 dialogs-preview-ends-here-local-patch-export =
     { "" }
 
-    De lokale patch-export bevat de volledige wijzigingen.
+    Het voorbeeld eindigt hier. De lokale patchexport bevat alle wijzigingen.
 
 dialogs-review-private-patch-upload = Privé patch uploaden beoordelen
 dialogs-upload-patch = Patch uploaden

@@ -230,7 +230,7 @@ diff-discard-lines-confirm =
 
 diff-discard-this-hunk = Ezt a hunkot elhordása?
 diff-discard = Elvetés
-diff-these-changes-are-removed-from-the = Ezek a változások eltávolítva a munkásterében. Visszahozhatod őket a Visszafogás segítségével.
+diff-these-changes-are-removed-from-the = A módosítások törlődnek a munkamappából. A „{ app-undo }” paranccsal visszaállíthatja őket.
 
 diff-fold-line =
     { $action ->
@@ -360,7 +360,7 @@ diff-toml-result =
 
     { $changes }
 
-diff-structure-source-limit = Soha 20000 sorig, legalább 2000 bajt/sor összehasonlítás.
+diff-structure-source-limit = Verziónként legfeljebb 20 000 sor hasonlítható össze, soronként legfeljebb 2 000 bájttal.
 diff-structure-no-blocks = Nem találhatók elnevezett blokkok. Ellenőrizze a szövegkülönbséget.
 diff-structure-order = A nyilatkozatok sorrendje megváltozott.
 diff-structure-other = A felismert blokkokon kívüli szöveg vagy elrendezés megváltozott.

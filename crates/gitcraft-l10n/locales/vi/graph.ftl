@@ -137,13 +137,13 @@ graph-abort-operation =
         [cherry-pick] Hủy Cherry-pick
         [revert] Hủy Revert
         [am] Hủy Import Patch
-       *[other] Tiếp tục Cherry-pick
+       *[other] Hủy Rebase
     }
 
 graph-continue-operation =
     { $operation ->
-        [cherry-pick] Tiếp tục Revert
-        [revert] Tiếp tục Import Patch
+        [cherry-pick] Tiếp tục Cherry-pick
+        [revert] Tiếp tục Revert
         [am] Tiếp tục nhập bản vá
        *[other] Tiếp tục Rebase
     }

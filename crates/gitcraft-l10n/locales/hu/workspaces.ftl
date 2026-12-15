@@ -29,7 +29,7 @@ workspaces-folders-could-not-be-read =
     }
 
 workspaces-filter-discovered-repositories = Szűrje felhasznált tárolókat
-workspaces-select-visible = Válasszon látható színt
+workspaces-select-visible = Látható elemek kijelölése
 workspaces-clear-visible = Tiszta látható
 workspaces-selected-count = { $count } kiválasztott
 workspaces-no-git-working-directories-found = Nem található Git munkakönyvtár.

@@ -63,19 +63,19 @@ app-resolve-a-merge-conflict = Vyřešení konfliktu sloučení
 app-the-sample-is-paused-in-a =
     Záznam je pozastaven v sloučení. Otevřete settings.txt v seznamu konfliktních souborů.
 
-    Vyberte změny k zachování nebo upravte výsledek přímo. Po vyřešení souboru vyberte Commit a Merge v panelu commitu.
+    Vyberte změny, které chcete zachovat, nebo upravte výsledek přímo. Po vyřešení konfliktu vyberte v panelu commitu „{ panels-commit-and-merge }“.
 
 app-recover-changes-from-a-stash = Obnovení změn z odloženého
 
 app-expand-stashes-and-select-draft-release =
-    Rozbalte Stashes a vyberte úpravy poznámek verze Draft release note, abyste viděli uložěnou změnu. Otevřete její menu a vyberte Pop Stash.
+    Rozbalte „{ panels-stashes-heading }“ a výběrem „Draft release note edits“ zobrazte uloženou změnu. V nabídce této položky vyberte „{ commands-pop-stash }“.
 
     Aktuální větev upravuje stejnou řádku. Vyřešte notes.txt ze seznamu konfliktních souborů. Zkontrolujte, zda jsou obnovené změny přítomny, než odstraníte uložený stash.
 
 app-select-document-the-release-checks-in =
-    Vyberte Document the release checks v grafu. Otevřete guide.md ze seznamu změněných souborů pro přehled diffu.
+    V grafu vyberte „Document the release checks“. V seznamu změněných souborů otevřete guide.md a prohlédněte si rozdíly.
 
-    Zapněte Include unchanged files a otevřete checklist.md pro přečtení verze zaznamenané v tomto Commitu.
+    Zapněte „{ panels-include-unchanged-files }“ a otevřete checklist.md ve verzi uložené v tomto commitu.
 
 app-start-practicing = Začít trénovat
 app-close-sample-tab = Zavřít kartu vzorku
@@ -245,7 +245,7 @@ app-stash-with-a-title = Odložit s názvem
 app-stash-and-keep-staged-changes = Odložit změny a ponechat připravené změny
 app-stash-untracked-files-only = Odložit jen nesledované soubory
 app-pop = Obnovit
-app-pop-the-latest-stash = Odložit nejnovější odložení
+app-pop-the-latest-stash = Použít a odstranit poslední stash
 app-terminal = Terminál
 app-toggle-the-terminal-panel-ctrl = Přepnutí panelu terminálu (Ctrl+`)
 app-actions = Akce

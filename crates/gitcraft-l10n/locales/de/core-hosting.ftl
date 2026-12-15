@@ -174,6 +174,6 @@ core-hosting-the-service-created-but-did-not =
 
 core-hosting-that-remote-already-exists-choose-another = Diese Remote-Adresse existiert bereits. Wählen Sie einen anderen Namen oder verwenden Sie die Registerkarte URL.
 core-hosting-the-remote-url-changed-review-it = Die Remote-URL wurde geändert. Überprüfen Sie diese vor dem Push.
-core-hosting-the-branch-was-pushed-but-its = Der Zweig wurde verschoben, aber sein Upstream konnte nicht gespeichert werden: { $message }
+core-hosting-the-branch-was-pushed-but-its = Der Branch wurde gepusht, aber sein Upstream konnte nicht gespeichert werden: { $message }
 core-hosting-the-hosted-repository-was-created-at = Das gehostete Repository wurde bei { $url } erstellt, aber die Einrichtung wurde nicht abgeschlossen. { $error }
 core-hosting-the-local-repository-was-created-publishing = Das lokale Repository wurde erstellt. Die Veröffentlichung wurde nicht abgeschlossen. { $error }

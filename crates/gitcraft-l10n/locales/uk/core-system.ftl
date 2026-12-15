@@ -74,7 +74,7 @@ core-system-could-not-open-a-temporary-rename = Не вдалося відкри
 core-system-there-are-no-unstaged-changes-to = Немає незафіксованих змін для відкидання.
 core-system-the-rename-or-its-working-file = Перейменування або зміна назви робочого файла. Перезавантажте і спробуйте знову.
 core-system-git-kept-the-snapshot-in-stashes = Git зберег знімок у Stashes до невдачі очищення. { $message }
-core-system-there-are-no-untracked-files-to = Немає відстежуваних файлів для відкладання.
+core-system-there-are-no-untracked-files-to = Немає невідстежуваних файлів для збереження у stash.
 core-system-could-not-read-all-untracked-paths = Не вдалося безпечно прочитати всі невідстежені шляхи.
 core-system-an-untracked-file-overlaps-a-staged = Невідстежуваний файл перекриває стадіноване видалення. Спочатку зафіксуйте або віднесіть це видалення.
 core-system-the-displayed-diff-changed-refresh-it = Показаний список відмінностей змінено. Перезавантажте його і знову оберіть зміну.
@@ -107,7 +107,7 @@ core-system-is-not-a-file-in-this = « { $file } » не є файлом у ць
 core-system-could-not-read-this-file-it = Не вдалося прочитати цей файл. Ймовірно, його було пересунуто або вилучено.
 core-system-this-file-is-too-large-to = Цей файл занадто великий для копіювання.
 core-system-this-is-a-binary-file-so = Це двійковий файл, отже його не можна скопіювати як текст.
-core-system-git-version-check-timed-out = Перевірка версії Git завершилася.
+core-system-git-version-check-timed-out = Час очікування перевірки версії Git вичерпано.
 core-system-git-could-not-start-requirement = Для роботи з GitCraft потрібна версія Git 2. 38 або новіша. Не вдалося запустити Git. Перевірте параметри > Експериментальний > Виконуваний файл Git.
 core-system-git-is-too-old = GitCraft потребує Git 2. 38 або новішого. Налаштований виконуваний файл повідомляє про Git { $version }.
 core-system-git-reported-no-version = GitCraft потребує Git 2. 38 або новішого. Налаштований програмний файл не повідомив версію Git.
@@ -169,7 +169,7 @@ core-system-gitflow-branch-required-to-finish-this =
        *[hotfix] Для завершення цієї латки потрібна гілка { $branch }.
     }
 
-core-system-the-target-branch-is-checked-out = Цільова гілка { $branch } вилучена в { $path }.
+core-system-the-target-branch-is-checked-out = Цільову гілку { $branch } уже взято для роботи в { $path }.
 core-system-tag-already-exists-and-does-not = Мітка { $tag } вже існує і не відповідає цій незавершеній операції.
 
 core-system-gitflow-nothing-to-finish =
@@ -201,7 +201,7 @@ core-system-could-not-resolve-repository-folder = Не вдалося розв' 
 core-system-resolve-the-linked-submodule-folder-before = Розв’ язати теку підмодуля, до якого було зроблено посилання, перед оновленням його адреси URL.
 core-system-gitmodules-changed-since-this-review-open = Зміни до .gitmodules з часу цього перегляду. Відкрийте подробиці підмодуля знову.
 core-system-this-revision-uses-git-lfs = Ця версія використовує Git LFS. Встановіть Git LFS, виконайте git lfs install, а потім спробуйте checkout знову.
-core-system-git-lfs-version-check-timed-out = Перевірка версії Git LFS завершилася.
+core-system-git-lfs-version-check-timed-out = Час очікування перевірки версії Git LFS вичерпано.
 core-system-could-not-check-the-target-tree = Не вдалося перевірити дерево призначення на атрибути Git LFS.
 core-system-could-not-read-the-target-trees = Не вдалося прочитати атрибути Git LFS дерева призначення.
 core-system-git-lfs-configuration-check-timed-out = Перевірка конфігурації Git LFS вичерпала час.

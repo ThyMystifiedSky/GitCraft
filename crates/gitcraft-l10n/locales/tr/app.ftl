@@ -63,19 +63,19 @@ app-resolve-a-merge-conflict = Birleştirme çatışmasını çöz
 app-the-sample-is-paused-in-a =
     Örnek bir birleştirmede duraklatıldı. settings.txt dosyasını çakışmalı dosyalar listesinde açın.
 
-    Korumak istediğiniz değişiklikleri seçin veya sonucu doğrudan düzenleyin. Dosyayı çözdükten sonra, commit panelinde Commit ve Merge'i seçin.
+    Saklanacak değişiklikleri seçin veya sonucu doğrudan düzenleyin. Çakışmayı çözdükten sonra commit panelinde “{ panels-commit-and-merge }” seçeneğini belirleyin.
 
 app-recover-changes-from-a-stash = Bir saklamadan değişiklikleri geri yükle
 
 app-expand-stashes-and-select-draft-release =
-    Stash'leri genişletin ve kaydedilen değişikliği görmek için Taslak sürüm notu düzenlemelerini seçin. Menüsünü açın ve Pop Stash'i seçin.
+    “{ panels-stashes-heading }” bölümünü genişletin ve kaydedilen değişikliği görmek için “Draft release note edits” öğesini seçin. Menüsünü açıp “{ commands-pop-stash }” seçeneğini belirleyin.
 
     Mevcut dal aynı satırı düzenliyor. conflicted files listesinden notes.txt dosyasını çözün. Kaydedilen değişikliklerin mevcut olduğundan emin olun, ardından kaydedilmiş stash'i kaldırın.
 
 app-select-document-the-release-checks-in =
-    Grafikte sürüm kontrollerini belgeleyin. Diff'i incelemek için changed files listesinden guide.md dosyasını açın.
+    Grafikte “Document the release checks” öğesini seçin. Farkları incelemek için değiştirilen dosyalar listesinden guide.md dosyasını açın.
 
-    Değişiklikleri dahil et ve checklist.md'yi açarak bu commit'te kaydedilen sürümü oku.
+    “{ panels-include-unchanged-files }” seçeneğini açın ve bu commit’te kaydedilen sürümü okumak için checklist.md dosyasını açın.
 
 app-start-practicing = Pratik yapmaya başla.
 app-close-sample-tab = Örnek sekmesini kapat
@@ -99,7 +99,7 @@ app-save-is-unavailable-while-gitcraft-installs =
 
     GitCraft güncellemesi yüklenirken kaydetme kullanılamaz. Bu değişiklikleri yok sayın veya kurulum bittikten sonra iptal edip tekrar deneyin.
 
-app-discard = Vazgeç
+app-discard = Değişiklikleri at
 app-save = Kaydet
 
 app-age-short =

@@ -38,7 +38,7 @@ workspaces-folders-could-not-be-read =
 
 workspaces-filter-discovered-repositories = Фильтр найденных репозиториев
 workspaces-select-visible = Выбрать видимое
-workspaces-clear-visible = Показать все
+workspaces-clear-visible = Снять выделение с видимых элементов
 workspaces-selected-count = { $count } отобраны
 workspaces-no-git-working-directories-found = Не найдено рабочих каталогов Git.
 workspaces-no-repositories-match-the-filter = Репозитории, соответствующие фильтру, не найдены.

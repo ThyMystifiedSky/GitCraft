@@ -63,19 +63,19 @@ app-resolve-a-merge-conflict = 병합 충돌 해결하기
 app-the-sample-is-paused-in-a =
     샘플이 병합 중 일시 정지됩니다. 충돌 파일 목록에서 settings.txt 를 엽니다.
 
-    결과를 직접 보관하거나 편집하려면 변경 내용을 선택합니다. 파일을 해결한 후 커밋 패널에서 커밋 및 병합 을 선택하십시오.
+    유지할 변경 사항을 선택하거나 결과를 직접 편집하세요. 충돌을 해결한 후 커밋 패널에서 ‘{ panels-commit-and-merge }’을 선택하세요.
 
 app-recover-changes-from-a-stash = 스태시에서 변경 사항 복구
 
 app-expand-stashes-and-select-draft-release =
-    스태시를 확장하고 초안 릴리스 노트 편집을 선택하여 저장된 변경 사항을 확인합니다. 메뉴를 열고 Pop Stash를 선택합니다.
+    ‘{ panels-stashes-heading }’을 펼치고 ‘Draft release note edits’을 선택해 저장된 변경 사항을 확인하세요. 해당 항목의 메뉴에서 ‘{ commands-pop-stash }’을 선택하세요.
 
     현재 브랜치가 동일한 줄을 편집합니다. conflicted 파일 목록에서 notes.txt를 해결합니다. 저장된 스태시를 제거하기 전에 복구된 변경 사항이 있는지 확인합니다.
 
 app-select-document-the-release-checks-in =
-    그래프에서 릴리스 검사를 선택한 문서 를 선택합니다. 변경된 파일 목록에서 guide.md 를 열어 차이점을 검토합니다.
+    그래프에서 ‘Document the release checks’를 선택하세요. 변경된 파일 목록에서 guide.md를 열어 차이를 확인하세요.
 
-    Include unchanged files 를 켜고 checklist.md 를 열어 이 커밋에 기록된 버전을 읽는다.
+    ‘{ panels-include-unchanged-files }’을 켜고 checklist.md를 열어 이 커밋에 기록된 버전을 확인하세요.
 
 app-start-practicing = 연습 시작
 app-close-sample-tab = 샘플 탭 닫기
@@ -97,7 +97,7 @@ app-your-changes-are-lost-if-you =
 app-save-is-unavailable-while-gitcraft-installs =
     { $files }
 
-    GitCraft가 업데이트를 설치하는 동안 저장이 사용할 수 없습니다. 이 변경 사항을 무시하거나 설치가 완료되면 취소하고 다시 시도하십시오.
+    GitCraft 업데이트를 설치하는 동안에는 저장할 수 없습니다. 변경 사항을 버리거나 작업을 취소한 후 설치가 끝나면 다시 시도하세요.
 
 app-discard = 변경 사항 버리기
 app-save = 저장

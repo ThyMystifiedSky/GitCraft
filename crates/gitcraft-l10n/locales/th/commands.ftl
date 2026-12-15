@@ -1,6 +1,6 @@
 commands-select-a-commit-before-creating-a = เลือกคอมมิตก่อนสร้างแท็ก
 commands-git-signs-all-tags = เซ็นรับรองแท็กทั้งหมดของ Git
-commands-git-signs-annotated-tags = แท็กที่ระบุไว้ใน Git
+commands-git-signs-annotated-tags = Git ลงลายเซ็นให้แท็กที่มีคำอธิบายประกอบ
 commands-git-tag-signing-is-off = การลงชื่อ Git tag ปิดอยู่
 commands-gits-default-key = กุญแจปริยายของ Git
 
@@ -179,7 +179,7 @@ commands-remove-worktree-2 = ลบ worktree?
 commands-the-branch-will-be-kept =
     { $intro }
 
-    กิ่วจะถูกเก็บไว้
+    สาขาจะถูกเก็บไว้
 
 commands-also-delete-the-branch = ลบสาขา { $branch } ด้วย
 commands-also-delete-from-the-remote = ลบ { $upstream } จากรีโมทด้วย
@@ -370,7 +370,7 @@ commands-start-a-pull-request-from = เริ่มการร้องขอ 
 commands-the-hosting-service = บริการโฮสติ้ง
 commands-view-pull-request-on = แสดงคำขอดึงข้อมูล #{ $number } จาก { $host }
 commands-copy-link-for-pull-request = คัดลอกลิงก์สำหรับคำขอดึงข้อมูล # { $number }
-commands-explain-branch-changes-preview = แสดงการเปลี่ยนแปลงสาขา (ดูก่อนใช้)
+commands-explain-branch-changes-preview = อธิบายการเปลี่ยนแปลงของสาขาด้วย AI (ตัวอย่าง)
 commands-set-upstream-now-deleted = ตั้งค่า Upstream (ตอนนี้ { $upstream }, ถูกลบ)
 commands-set-upstream-now = ตั้งค่า Upstream (ตอนนี้ { $upstream })
 commands-create-worktree-from = สร้าง worktree จาก { $name }

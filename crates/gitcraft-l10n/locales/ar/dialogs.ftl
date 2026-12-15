@@ -45,7 +45,7 @@ dialogs-cloning = الاستنساخ…
 dialogs-clone-finished = اكتمل الاستنساخ
 
 dialogs-ssh-host-key-changed-verify-the =
-    مفتاح المضيف SSH تغير. تحقق من البصمة الجديدة مع مدير الخادم قبل تحديث ملف SSH known_ hosts الخاص بك.
+    مفتاح المضيف SSH تغير. تحقق من البصمة الجديدة مع مدير الخادم قبل تحديث ملف SSH known_hosts الخاص بك.
     { "" }
 
 dialogs-ssh-could-not-verify-the-host =

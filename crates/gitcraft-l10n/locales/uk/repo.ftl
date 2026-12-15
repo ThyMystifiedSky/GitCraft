@@ -205,9 +205,9 @@ repo-drop-commits-confirm =
        *[other] Ви впевнені, що хочете видалити { $count } комітів?
     }
 
-repo-pick-commits-next-to-each-other = Виберіть коміти поруч один з одним на переглянутій гілці для їх спокушення.
-repo-pick-commits-next-to-each-other-2 = Виберіть коміти поруч один з одним для їх спокушення.
-repo-there-is-no-older-commit-to = Немає старішого коміту для спокушення.
+repo-pick-commits-next-to-each-other = Щоб об’єднати коміти, виберіть сусідні коміти в поточній гілці.
+repo-pick-commits-next-to-each-other-2 = Щоб об’єднати коміти, виберіть сусідні коміти.
+repo-there-is-no-older-commit-to = Немає старішого коміту для об’єднання.
 repo-pick = Вибрати
 repo-reword = Переформулювати
 repo-squash = Сквош
@@ -242,7 +242,7 @@ repo-rebasing-commits-onto-root =
     }
 
 repo-cancel-esc = Скасувати (Esc)
-repo-newest-at-the-top-drag-rows = Найновіші зверху. Перетягуйте рядки або використовуйте Ctrl+↑ ↓ для перепорядкування. Спокушення об'єднує повідомлення, Fixup зберігає попереднє повідомлення, а Edit призупиняє зміни.
+repo-newest-at-the-top-drag-rows = Найновіші коміти вгорі. Перетягуйте рядки або натискайте Ctrl+↑ ↓, щоб змінити порядок. Squash об’єднує повідомлення, Fixup зберігає попереднє повідомлення, а Edit призупиняє процес для редагування.
 repo-skip-checks-that-git-allows-rewording = Пропустити перевірки, що Git дозволяє обійти переписування
 repo-move-down-ctrl = Пересунути вниз (Ctrl+↓)
 repo-move-up-ctrl = Пересунути вгору (Ctrl+↑)

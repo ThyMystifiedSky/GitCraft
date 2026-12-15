@@ -18,7 +18,7 @@ hosting-parent = 부모
 hosting-review-base-change = 검토 기준 변경…
 hosting-close = 닫기
 hosting-the-pull-request-changed-refresh-launchpad = 풀 리퀘스트가 변경되었습니다. Launchpad를 새로고침하고 스택을 다시 검토하세요.
-hosting-change-the-base-of-pull-request = 풀 리퀘스트의 기준을 #{ $number }로 변경하시겠습니까?
+hosting-change-the-base-of-pull-request = 풀 리퀘스트 #{ $number }의 기준 브랜치를 변경하시겠습니까?
 
 hosting-source-current-base-new-base =
     { $title }

@@ -104,15 +104,15 @@ graph-search-match-count =
     { $scope ->
         [loaded]
             { $count ->
-                [one] { $count } načtený soubor
-                [few] { $count } načtené soubory
-               *[other] { $count } načtených souborů
+                [one] { $count } načtená shoda
+                [few] { $count } načtené shody
+               *[other] { $count } načtených shod
             }
        *[all]
             { $count ->
-                [one] { $count } soubor
-                [few] { $count } soubory
-               *[other] { $count } souborů
+                [one] { $count } shoda
+                [few] { $count } shody
+               *[other] { $count } shod
             }
     }
 

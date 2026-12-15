@@ -132,8 +132,8 @@ dialogs-choose-a-patch-to-preview = Επιλογή σύνδεσης για πρ�
 dialogs-private-github-repository = Ιδιωτικό αποθετήριο GitHub
 dialogs-destination-branch = Υποκατάστημα προορισμού
 dialogs-patch-filename = Όνομα αρχείου patch
-dialogs-choose-a-private-repository-that-you = Επιλέξτε ένα ιδιωτικό αποθετήριο που σας ανήκει ή το διαχειρίζεστε. Το επίθεμα θα προστεθεί κάτω από το στον επιλεγμένο κλάδο.
-dialogs-share-a-private-patch = Κοινή χρήση ιδιωτικής σύνδεσης
+dialogs-choose-a-private-repository-that-you = Επιλέξτε ένα ιδιωτικό αποθετήριο που σας ανήκει ή διαχειρίζεστε. Η ενημέρωση κώδικα θα προστεθεί στον φάκελο gitcraft-patches στον επιλεγμένο κλάδο.
+dialogs-share-a-private-patch = Κοινοποίηση ιδιωτικής ενημέρωσης κώδικα
 dialogs-review-patch = Επανεξέταση του μπαλώματος
 dialogs-checking-the-destination-and-preparing-the = Έλεγχος του προορισμού και προετοιμασία του επιθέματος…
 

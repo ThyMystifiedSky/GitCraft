@@ -459,7 +459,7 @@ core-git-git-saved-a-backup-in-stashes =
 
 core-git-discarded-changes-a-backup-is-available = Відкинуті зміни. Резервну копію можна знайти у розділі Дії.
 core-git-discarded-changes-the-backup-was-kept = Зміни відкинуті. Резервна копія збережена у Stashes.
-core-git-return-to-the-original-branch-and = Поверніться на оригінальну гілку та зробіть коміт перед скасуванням або повторенням цієї дії; репозиторій змінився.
+core-git-return-to-the-original-branch-and = Репозиторій змінився. Перш ніж скасувати або повторити цю дію, поверніться до початкової гілки й коміту.
 core-git-stash-or-commit-staged-changes-before = Відкладіть або зафіксуйте зміни в індексі перед скасуванням або повторенням цього fast-forward. Файли в індексі збережені.
 core-git-this-branch-or-its-settings-changed = Ця гілка або її налаштування змінилися після Undo; відмовляємося видаляти її.
 core-git-the-deleted-branch-or-its-settings = Видалена гілка або її налаштування були відтворені зовнішньо. Відмовляємося перезаписувати їх.
@@ -467,7 +467,7 @@ core-git-the-renamed-branch-moved-or-no = Перейменована гілка 
 core-git-this-branch-has-changed-since-the = Ця гілка змінилася з моменту записаної дії; відмовляємося видаляти її нові коміти.
 core-git-return-to-the-created-branch-before = Поверніться на створену гілку перед скасуванням її створення.
 core-git-return-to-the-original-checkout-before = Поверніться до початкового чекаут перед повторним створенням гілки.
-core-git-return-to-the-branch-and-commit = Поверніться на гілку та зробіть коміт, де було виконано цей зброс перед скасуванням або повторенням.
+core-git-return-to-the-branch-and-commit = Перш ніж скасувати або повторити скидання, поверніться до гілки й коміту, де його виконано.
 core-git-stash-or-commit-your-changes-before = Відкладіть або зафіксуйте свої зміни перед скасуванням або повторенням hard reset.
 core-git-the-working-tree-changed-after-undo = Робоче дерево змінилося після Undo. Знову відкиньте цільові файли замість повторення цієї дії.
 core-git-check-out-another-branch-before-undoing = Переключіться на іншу гілку перед скасуванням або повторенням цього fast-forward.

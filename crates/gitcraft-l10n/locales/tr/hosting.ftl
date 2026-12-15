@@ -18,7 +18,7 @@ hosting-parent = Üst
 hosting-review-base-change = İnceleme Tabanı Değişikliği…
 hosting-close = Kapat
 hosting-the-pull-request-changed-refresh-launchpad = Çekme isteği değişti. Launchpad'i yenileyin ve yığınını tekrar inceleyin.
-hosting-change-the-base-of-pull-request = Çekme isteğinin temelini #{ $number } olarak değiştirin?
+hosting-change-the-base-of-pull-request = #{ $number } numaralı çekme isteğinin taban dalı değiştirilsin mi?
 
 hosting-source-current-base-new-base =
     { $title }

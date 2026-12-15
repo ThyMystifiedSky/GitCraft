@@ -116,7 +116,7 @@ diff-collapse-unchanged-lines = Згорнути не змінені рядки
 
 diff-show-hidden-unchanged-lines =
     { $count ->
-        [one] Показати 1 незмінений рядок
+        [one] Показати { $count } незмінений рядок
         [few] Показати { $count } незмінені рядки
         [many] Показати { $count } незмінених рядків
        *[other] Показати { $count } рядків, які не змінено
@@ -168,7 +168,7 @@ diff-no-text-changes-to-show = Не показувати зміни тексту
 
 diff-show-unchanged-lines-above =
     { $count ->
-        [one] Показати ще 1 рядок без змін вище
+        [one] Показати ще { $count } рядок без змін вище
         [few] Показати ще { $count } рядки без змін вище
         [many] Показати ще { $count } рядків без змін вище
        *[other] Показати ще { $count } рядків без змін вище
@@ -176,7 +176,7 @@ diff-show-unchanged-lines-above =
 
 diff-show-unchanged-lines-below =
     { $count ->
-        [one] Показати ще 1 незмінний рядок
+        [one] Показати ще { $count } незмінний рядок
         [few] Показати ще { $count } незмінні рядки
         [many] Показати ще { $count } рядків без змін
        *[other] Показати ще { $count } рядків без змін

@@ -56,7 +56,7 @@ graph-clear-filters = Очистить фильтры
 graph-edit = Правка
 graph-committer-dates-through-utc = Дата запуска { $from }-{ $through } UTC
 graph-committer-date-from-utc = Дата фиксации с { $from } UTC
-graph-committer-date-through-utc = Дата коммитера через { $through } UTC
+graph-committer-date-through-utc = Дата коммитера до { $through } UTC включительно
 graph-filtered-history = Фильтрованная история
 graph-filtered-history-2 = Фильтрованная история · { $detail }
 
@@ -161,7 +161,7 @@ graph-behind-upstream =
 
 graph-ahead-and-behind-upstream = { $ahead } впереди и { $behind } позади местного рефери для { $upstream }.
 graph-merging-into = Объединение { $incoming } в { $current }
-graph-rebasing-onto = Переименование { $incoming } в { $current }
+graph-rebasing-onto = Перенос { $incoming } на базу { $current } (rebase)
 graph-merge-in-progress = Слияние в процессе
 graph-rebase-in-progress = Перебазирование в процессе
 
