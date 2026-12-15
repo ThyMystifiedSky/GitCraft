@@ -367,6 +367,6 @@ diff-structure-other = Texto ou layout fora dos blocos reconhecidos alterados.
 diff-structure-same-blocks = As declarações reconhecidas correspondem. Verifique o texto diff para detalhes.
 
 diff-structure-blocks =
-    Intervalos de linhas anterior (-) e nova (+) para declarações alteradas. Este resumo reconhece blocos nomeados com um colchete de abertura na linha de declaração.
+    Intervalos de linhas anteriores (-) e novos (+) das declarações alteradas. Este resumo reconhece blocos nomeados com uma chave de abertura na linha da declaração.
 
     { $changes }

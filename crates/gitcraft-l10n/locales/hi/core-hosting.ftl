@@ -1,4 +1,4 @@
-core-hosting-use-letters-numbers-hyphens-or-underscores = SSH कुंजी नाम में अक्षर, संख्या, हाइफ़न या डाउनस्ट्रोक का प्रयोग करें.
+core-hosting-use-letters-numbers-hyphens-or-underscores = SSH कुंजी के नाम में अक्षर, अंक, हाइफ़न या अंडरस्कोर का उपयोग करें।
 core-hosting-an-ssh-passphrase-cannot-contain-line = एक SSH पासफ्रेज में लाइन ब्रेक या NUL अक्षर नहीं हो सकते.
 core-hosting-already-exists = { $file } पहले से ही मौजूद है
 core-hosting-could-not-generate-the-ssh-key = SSH कुंजी उत्पन्न नहीं कर सका. { $message }
@@ -147,7 +147,7 @@ core-hosting-inherited-from-the-project = परियोजना से वि
 core-hosting-private = निजी
 core-hosting-internal = आंतरिक
 core-hosting-public = सार्वजनिक
-core-hosting-repository-names-may-contain-letters-numbers = रिपोजिटरी नामों में अक्षर, संख्या, हाइफ़न, डाउनस्ट्रोक तथा अवधि हो सकती है.
+core-hosting-repository-names-may-contain-letters-numbers = रिपॉज़िटरी के नाम में अक्षर, अंक, हाइफ़न, अंडरस्कोर और बिंदु हो सकते हैं।
 core-hosting-this-destination-does-not-support-the = यह गंतव्य चयनित भंडार दृश्यता को समर्थन नहीं देता है.
 core-hosting-this-destination-does-not-support-repository = यह गंतव्य रिपॉज़िटरी विवरण का समर्थन नहीं करता है।
 core-hosting-choose-a-valid-organization = कृपया एक वैध संगठन चुनें.

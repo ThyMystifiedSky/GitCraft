@@ -218,21 +218,21 @@ commands-gitflow-name =
     { $kind ->
         [feature] نام ویژگی
         [release] نسخه انتشار
-       *[hotfix] نسخه باتجیک
+       *[hotfix] نسخهٔ Hotfix
     }
 
 commands-gitflow-start =
     { $kind ->
         [feature] شروع ویژگی
         [release] شروع انتشار
-       *[hotfix] شروع باتجیک
+       *[hotfix] شروع Hotfix
     }
 
 commands-gitflow-finish-named =
     { $kind ->
         [feature] پایان ویژگی· { $name }
         [release] پایان انتشار· { $name }
-       *[hotfix] پایان باتجیک· { $name }
+       *[hotfix] پایان Hotfix · { $name }
     }
 
 commands-delete-branch = حذف شاخه
@@ -381,10 +381,10 @@ commands-remove-worktree-and-delete = درخت کاری را حذف کرده و 
 commands-delete = حذف { $name }
 commands-delete-2 = حذف { $n }؟
 commands-delete-3 = حذف
-commands-the-branch-label-is-removed-you = برچسب شاخه حذف شد. می‌توانید با Undo آن را بازگردانید.
+commands-the-branch-label-is-removed-you = برچسب شاخه حذف شد. می‌توانید با { app-undo } آن را بازگردانید.
 commands-delete-and = حذف { $branch } و { $upstream }…
 commands-delete-and-2 = حذف { $branch } و { $upstream }؟
-commands-the-local-branch-is-removed-undo = شاخه محلی حذف شد (Undo آن را بازگردانده) و { $upstream } روی سرور راه دور برای همه حذف می‌شود.
+commands-the-local-branch-is-removed-undo = شاخه محلی حذف شد ({ app-undo } آن را بازگردانده) و { $upstream } روی سرور راه دور برای همه حذف می‌شود.
 commands-delete-both = حذف هر دو
 commands-delete-from-the-remote = { $branch } رو از کنترل از راه دور حذف کنم؟
 commands-this-removes-the-branch-on-the = این شاخه را برای همه روی سرور راه دور حذف می‌کند.
@@ -664,7 +664,7 @@ commands-open-favorite-repo-6 = باز کردن مخزن مورد علاقه 6
 commands-open-favorite-repo-7 = باز کردن مخزن مورد علاقه 7
 commands-open-favorite-repo-8 = باز کردن مخزن مورد علاقه 8
 commands-open-favorite-repo-9 = باز کردن مخزن مورد علاقه 9
-commands-toggle-command-palette = تغییر رنگ پالت فرمان
+commands-toggle-command-palette = نمایش یا پنهان کردن پالت فرمان‌ها
 commands-toggle-left-panel = فعال/غیرفعال کردن پنل چپ
 commands-toggle-commit-details-panel = فعال/غیرفعال کردن پنل جزئیات کامیت
 commands-in-app-terminal-command-line-console = کنسول خط فرمان پایانه در برنامه
@@ -763,7 +763,7 @@ commands-stage-or-unstage-the-file-in = آماده کردن یا آماده‌ن
 commands-save-file-edits = ذخیره‌ی ویرایشهای پرونده
 commands-custom-shortcuts-need-ctrl-alt-or = میانبرهای سفارشی نیاز به Ctrl، Alt، یا تغییر دهنده پلت فرم (یا یک کلید F) دارند.
 commands-arrow-keys-or-j-k = ↑ / ↓ یا J / K
-commands-home-end-keys = خانه / پایان
+commands-home-end-keys = Home / End
 commands-select-the-first-or-last-graph-row = برگزیدن اولین یا آخرین سطر بارشده نمودار
 commands-clear-the-graph-selection-or-close = پاک کردن گزینش نمودار یا بستن نمای فعال
 commands-commit-from-the-summary-or-description = commit از خلاصه یا توصیف

@@ -106,7 +106,7 @@ repo-copy-commit-sha = คัดลอก commit SHA
 repo-detached = { $sha } ที่แยกตัว
 repo-no-remote = ไม่มีรีโมท
 repo-last-fetch-failed = การดึงข้อมูลครั้งสุดท้ายล้มเหลว
-repo-auto-fetch-off = ดึงข้อมูลอัตโนมัติ
+repo-auto-fetch-off = ปิดการดึงข้อมูลอัตโนมัติ
 repo-fetch-pending = ดึงข้อมูลที่ค้างอยู่
 repo-fetch-overdue = ดึงข้อมูลที่ล่าช้า
 repo-fetched-recently = ดึงข้อมูลล่าสุด
@@ -148,8 +148,8 @@ repo-review-selected-commits = ตรวจสอบ commit ที่เลื�
 
 repo-renaming-changes-commit-ids =
     { $newer ->
-        [0] การเปลี่ยนชื่อเปลี่ยนแปลง ID ของคอมมิตนี้ ตรวจสอบข้อความก่อนบันทึก คุณสามารถยกเลิกได้ด้วย Undo
-       *[other] การเปลี่ยนชื่อเปลี่ยนแปลง ID ของคอมมิตนี้ และ ID ของคอมมิตใหม่กว่า { $newer } รายการ ตรวจสอบข้อความก่อนบันทึก คุณสามารถยกเลิกได้ด้วย Undo
+        [0] การเปลี่ยนชื่อเปลี่ยนแปลง ID ของคอมมิตนี้ ตรวจสอบข้อความก่อนบันทึก คุณสามารถยกเลิกได้ด้วย { app-undo }
+       *[other] การเปลี่ยนชื่อเปลี่ยนแปลง ID ของคอมมิตนี้ และ ID ของคอมมิตใหม่กว่า { $newer } รายการ ตรวจสอบข้อความก่อนบันทึก คุณสามารถยกเลิกได้ด้วย { app-undo }
     }
 
 repo-commit-message-first-line-is-the = ข้อความคอมมิต (บรรทัดแรกคือสรุป)

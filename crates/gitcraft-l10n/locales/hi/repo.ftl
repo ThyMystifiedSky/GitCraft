@@ -211,8 +211,8 @@ repo-cherry-picking-commits-onto =
 
 repo-rebasing-commits-onto =
     { $count ->
-        [one] { $onto } पर { $count } कमिट रीसेटिंग
-       *[other] { $count } कमिट को { $onto } पर रीसेट कर रहा है
+        [one] { $count } कमिट को { $onto } पर रीबेस किया जा रहा है
+       *[other] { $count } कमिट को { $onto } पर रीबेस किया जा रहा है
     }
 
 repo-rebasing-commits-onto-root =
@@ -523,7 +523,7 @@ repo-use-a-folder-that-already-has = एक फ़ोल्डर का उप�
 repo-locate = खोजें…
 repo-unavailable = अनुपलब्ध
 repo-conflicts = विरोधाभास
-repo-clean = साफ़ करें
+repo-clean = कोई बदलाव नहीं
 repo-undo-pick = समाधान पूर्ववत करें
 repo-redo-pick = समाधान पुनः करें
 repo-next-unpicked = अगला हल न हुआ ब्लॉक

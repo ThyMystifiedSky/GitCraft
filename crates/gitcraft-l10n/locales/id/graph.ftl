@@ -117,7 +117,7 @@ graph-ahead-of-upstream = { $count } commits di depan ref lokal untuk { $upstrea
 graph-behind-upstream = { $count } commits di belakang ref lokal untuk { $upstream }.
 graph-ahead-and-behind-upstream = { $ahead } di depan dan { $behind } di belakang ref lokal untuk { $upstream }.
 graph-merging-into = Menggabungkan { $incoming } menjadi { $current }
-graph-rebasing-onto = Mengganti { $incoming } menjadi { $current }
+graph-rebasing-onto = Melakukan rebase { $incoming } ke atas { $current }
 graph-merge-in-progress = Penggabungan sedang berlangsung
 graph-rebase-in-progress = Rebase sedang berlangsung
 

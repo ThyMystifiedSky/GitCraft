@@ -66,13 +66,13 @@ dialogs-initialize-a-repo = Inicjalizuj Repozytorium
 dialogs-initialize-a-repository = Inicjalizuj Repozytorium
 dialogs-create-repository = Utwórz repozytorium
 dialogs-creating = Tworzenie…
-dialogs-remote-name = Nazwa odległości
+dialogs-remote-name = Nazwa zdalnego repozytorium
 dialogs-remote-url = Zdalny adres URL
 dialogs-existing-url = Istniejący adres URL
 dialogs-add-a-remote = Dodaj repozytorium zdalne
 dialogs-choose-a-remote-name-that-is = Wybierz nazwę zdalnego repozytorium, która nie jest używana w tym repozytorium.
 dialogs-check-out-a-local-branch-before = Sprawdź lokalny oddział przed publikacją.
-dialogs-attach-remote = Przyłącz odległość
+dialogs-attach-remote = Podłącz zdalne repozytorium
 
 dialogs-branch-initial-push-will-be-available =
     Gałąź { $reference }
@@ -96,7 +96,7 @@ dialogs-create-and-attach = Utwórz i Dołącz
 dialogs-create-and-push = Utwórz i wyślij
 dialogs-review-hosted-publishing = Przegląd hosted publishing
 dialogs-back = Wróć
-dialogs-connecting-remote = Podłączanie pilota…
+dialogs-connecting-remote = Łączenie ze zdalnym repozytorium…
 dialogs-creating-repository = Tworzenie repozytorium…
 dialogs-retry-connection-and-push = Spróbuj ponownie połączenie i wyślij
 dialogs-repository-created-and-branch-pushed = Repozytorium utworzone i gałąź wypchnięta

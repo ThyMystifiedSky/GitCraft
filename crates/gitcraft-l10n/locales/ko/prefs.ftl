@@ -579,7 +579,7 @@ prefs-git-hooks-are-shell-scripts-that = Git 훅은 커밋 또는 푸시와 같�
 prefs-git-hooks-directory = Git 훅 디렉터리
 prefs-select-a-directory-to-use = 사용할 디렉터리 선택
 prefs-the-directory-that-git-hooks-will = Git hooks 는 이 저장소와 연결된 worktree 들을 위해 사용할 디렉토리이다. 비워 두면 사용하는 경로: .git/hooks.
-prefs-git-lfs-isnt-installed-git-for = Git LFS가 설치되어 있지 않습니다. Windows용 Git은 이것을 포함하고 있습니다.
+prefs-git-lfs-isnt-installed-git-for = Git LFS가 설치되어 있지 않습니다. Windows용 Git에는 포함되어 있습니다. 다른 환경에서는 git-lfs를 설치하세요.
 prefs-git-lfs = Git LFS
 prefs-initialized-for-this-repository = 이 저장소에 대해 초기화됨
 prefs-initialize-lfs = LFS 초기화
@@ -600,7 +600,7 @@ prefs-use-profile-default = 프로필 기본값 사용하기
 prefs-base-branches = 기본 브랜치
 
 prefs-one-pattern-per-line-gitcraft-compares =
-    줄당 하나의 패턴. GitCraft는 브랜치를 먼저 일치하는 브랜쳐(리모트의 기본 브랜처)와 비교한다.
+    한 줄에 패턴 하나씩 입력하세요. GitCraft는 현재 브랜치를 처음 일치하는 브랜치와 비교합니다. 목록이 비어 있을 때만 원격의 기본 브랜치를 사용합니다.
     origin/main - origin에 단일 브랜치(main)를 포함
     origin/** - origin의 모든 브랜치를 포함
     origin/feature/** - feature/로 시작하는 origin의 브랜치를 포함합니다.

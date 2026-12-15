@@ -33,7 +33,7 @@ repo-files-left =
        *[other] { $count } fájl maradt
     }
 
-repo-deleted-in-modified-in = Össökelt a { $deleted }-ben, módosítva a { $modified }-ben.
+repo-deleted-in-modified-in = Törölve itt: { $deleted }, módosítva itt: { $modified }.
 repo-this-is-a-binary-file-so = Ez egy bináris fájl, így a sorai nem egyesíthetõk itt. Válassza ki, melyik verziót kívánja megtartani a Take current vagy a Take incoming.
 repo-this-file-has-no-conflict-markers = A fájlnak nincsenek ütközésjelzői. Válaszd ki, melyik verziót szeretnéd megtartani, vagy jelöld meg megoldva a fájllistából.
 repo-take-all = Vedd el az összeset
@@ -71,7 +71,7 @@ repo-ai-suggestion-is-in-the-output = AI javaslat a kimenetben - ellenőrizze, m
 repo-file-history = Fájl előzmények
 repo-close-esc = Bezárás (Esc)
 repo-apply-gits-blame-ignore-lists-including = Alkalmazza a Git hibáztatási figyelmen kívül hagyását, beleértve a .git-blame-ignore-revs-t is, ha jelen van
-repo-ignore-revisions = Igazolja a reviziókat
+repo-ignore-revisions = Revíziók figyelmen kívül hagyása
 repo-blame = Blame
 repo-history = Előzmények
 repo-could-not-load-file-history = Nem sikerült betölteni a fájl előzményeit: { $error }
@@ -177,9 +177,9 @@ repo-review-selected-commits = Kiválasztott commit-ok áttekintése
 
 repo-renaming-changes-commit-ids =
     { $newer ->
-        [0] A Commit névmezése megváltoztatja ezt a Commit ID-jét. Ellenőrizze a üzenetet a mentés előtt. Meg lehet visszavenni Undo-val.
-        [one] A Commit névmezése megváltoztatja ezt a Commit ID-jét és { $newer } újabb Commit ID-jét. Ellenőrizze a üzenetet a mentés előtt. Meg lehet visszavenni Undo-val.
-       *[other] A Commit névmezése megváltoztatja ezt a Commit ID-jét és { $newer } újabb Commit ID-jét. Ellenőrizze a üzenetet a mentés előtt. Meg lehet visszavenni Undo-val.
+        [0] A Commit névmezése megváltoztatja ezt a Commit ID-jét. Ellenőrizze a üzenetet a mentés előtt. Meg lehet visszavenni { app-undo }-val.
+        [one] A Commit névmezése megváltoztatja ezt a Commit ID-jét és { $newer } újabb Commit ID-jét. Ellenőrizze a üzenetet a mentés előtt. Meg lehet visszavenni { app-undo }-val.
+       *[other] A Commit névmezése megváltoztatja ezt a Commit ID-jét és { $newer } újabb Commit ID-jét. Ellenőrizze a üzenetet a mentés előtt. Meg lehet visszavenni { app-undo }-val.
     }
 
 repo-commit-message-first-line-is-the = Commit üzenet (az első sor a összefoglaló)
@@ -199,7 +199,7 @@ repo-reword = Megfogalmazás
 repo-squash = Squash
 repo-fixup = Javítás
 repo-edit = Szerkesztés
-repo-drop = Csepp
+repo-drop = Commit eltávolítása
 repo-interactive-cherry-pick = Interaktív Cherry Pick
 repo-interactive-rebase = Interaktív Rebase
 
@@ -523,7 +523,7 @@ repo-use-a-folder-that-already-has = Használjon egy mappát, amely már tartalm
 repo-locate = Keresés…
 repo-unavailable = El nem elérhető
 repo-conflicts = Konfliktus
-repo-clean = Tisztítás
+repo-clean = Nincsenek módosítások
 repo-undo-pick = Megoldás visszavágása
 repo-redo-pick = Megoldás újra
 repo-next-unpicked = Következő fel nem oldott blokk

@@ -140,7 +140,7 @@ workspaces-checked = { $age } की जाँच की गई
 workspaces-checking = जाँच करना…
 workspaces-the-repository-is-unavailable = भंडार अनुपलब्ध है.
 workspaces-conflicts = विरोधाभास
-workspaces-clean = साफ़ करें
+workspaces-clean = कोई बदलाव नहीं
 
 workspaces-change-count =
     { $count ->

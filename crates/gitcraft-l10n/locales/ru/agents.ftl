@@ -77,7 +77,7 @@ agents-resume-session = Возобновить сессию
 
 agents-browse-all-sessions =
     { $count ->
-        [one] { $count } сессия
+        [one] Просмотреть сеансы ({ $count })
         [few] Просмотреть все { $count } сессии
         [many] Просмотреть все { $count } сессий
        *[other] Просмотреть все { $count } сессий

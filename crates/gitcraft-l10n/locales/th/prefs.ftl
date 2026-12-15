@@ -126,7 +126,7 @@ prefs-a-personal-access-token-with-the = หมายเลขเข้าใช
 prefs-host-domain = โดเมนของเครื่อง
 prefs-a-personal-access-token-with-the-2 = โทเค็นการเข้าถึงส่วนตัวที่มีสิทธิ์ api และ read_user
 prefs-atlassian-account-email = อีเมลของบัญชี Atlassian
-prefs-enter-your-atlassian-account-email-for = ป้อนอีเมลของบัญชี Atlassian ของคุณสำหรับใช้กับ API ที่มีขอบเขต ทิ้งว่างไว้สำหรับใช้กับเบียร์โตเกียวหรือการล็อกอินผ่านเบราว์เซอร์
+prefs-enter-your-atlassian-account-email-for = สำหรับโทเค็น API ที่กำหนดขอบเขต ให้ป้อนอีเมลบัญชี Atlassian ของคุณ เว้นว่างไว้หากใช้โทเค็น Bearer หรือลงชื่อเข้าใช้ผ่านเบราว์เซอร์
 prefs-use-a-scoped-bitbucket-api-token = ใช้ Bitbucket API token ที่มีขอบเขต (scoped) การสร้างคลังโค้ดต้องมีสิทธิ์อ่าน workspace และสิทธิ์ผู้ดูแลคลังโค้ด การพุชต้องมีสิทธิ์อ่านและเขียนคลังโค้ด
 prefs-an-http-access-token-with-project = โทเค็นการเข้าถึง HTTP ที่มีสิทธิ์ Project (Admin) และ Repositories (Admin)
 prefs-for-pushing-over-https = สำหรับการพุชผ่าน HTTPS
@@ -302,7 +302,7 @@ prefs-tab-size = ขนาดแท็บ
 prefs-end-of-line-character = ตัวอักษรท้ายบรรทัด
 prefs-used-for-new-lines-you-type = ใช้สำหรับบรรทัดใหม่ที่คุณพิมพ์ในเครื่องมือแก้ไขแฟ้ม
 prefs-trim-trailing-whitespace-on-save = ตัดช่องว่างท้ายบรรทัดเมื่อบันทึก
-prefs-removes-spaces-and-tabs-at-line-ends = ลบช่องว่างและแท็บที่ปลายบรรทัดเมื่อคุณบันทึก ยกเว้นในแฟ้ม Markdown โปรเจกต์จะใช้การตั้งค่าของตัวแก้ไขก่อน
+prefs-removes-spaces-and-tabs-at-line-ends = ลบช่องว่างและแท็บท้ายบรรทัดเมื่อบันทึก ยกเว้นไฟล์ Markdown โดยใช้การตั้งค่า EditorConfig ของโครงการก่อน
 prefs-follow-editorconfig-files = ทำตามไฟล์ EditorConfig
 prefs-use-the-indentation-line-endings-and = ใช้การนับช่องว่าง, การจบบรรทัด และกฎการใช้ช่องว่างในแฟ้ม .editorconfig ของโครงการในตัวแก้ไขแฟ้ม
 prefs-show-line-numbers = แสดงหมายเลขบรรทัด
@@ -375,7 +375,7 @@ prefs-selected-git-executable-version-is-lower = รุ่นของ Git ท�
 prefs-openssh-not-detected-interacting-with-ssh = ไม่พบ OpenSSH การโต้ตอบกับ remote SSH โดยไม่ได้ใช้ SSH agent อาจล้มเหลว
 
 prefs-git-executable-details =
-    ตัวประมวลผล Git ที่ GitCraft จะใช้ในการประมวลຜົນคำสั่ง Git
+    ไฟล์ปฏิบัติการ Git ที่ GitCraft จะใช้เรียกคำสั่ง Git
     { $git } · { $path }
     ตรวจพบ OpenSSH รุ่น: { $ssh }
 
@@ -465,7 +465,7 @@ prefs-path-to-signing-key = พาธไปยังกุญแจเซ็น
 prefs-the-private-key-will-be-used = กุญแจส่วนตัวจะถูกใช้ในการเซ็น (หรือเอเจนท์ SSH สำหรับกุญแจสาธารณะ หรือกุญญา::)
 prefs-gpg-ssh-program = โปรแกรม SSH ของ GPG
 prefs-path-to-gpg-ssh-program = พาธไปยังโปรแกรม SSH ของ GPG
-prefs-usually-empty-ssh-keygen = โดยปกติจะว่าง (ssh- keygen)
+prefs-usually-empty-ssh-keygen = โดยปกติเว้นว่างไว้ (ssh-keygen)
 prefs-a-local-gpg-ssh-allowedsignersfile-config = ค่า 'gpg.ssh.allowedSignersFile' ในเครื่องของ repository นี้กำลังแทนที่การตั้งค่านี้ ค่าในเครื่อง: { $value }
 prefs-allowed-signers-file = แฟ้มผู้เซ็นรับรอง
 prefs-file-used-for-ssh-signature-verification = แฟ้มที่ใช้ในการตรวจสอบลายเซ็น SSH หากว่าง มันจะใช้ค่าการปรับแต่ง git ทั่วไป
@@ -648,7 +648,7 @@ prefs-discard-changes = ทิ้งการเปลี่ยนแปลง
 prefs-formatter = ตัวจัดรูปแบบภายนอก
 prefs-formatter-help = เลือกโปรแกรมที่เชื่อถือได้ ใช้เครื่องมือภายนอกในการทำรูปแบบ จะส่งข้อความปัจจุบันไปยังข้อมูลเข้าสแตนดาร์ด และแสดงตัวอย่างผลลัพธ์สแตนดาร์ด
 prefs-formatter-args = อาร์กิวเมนต์ตัวจัดรูปแบบ
-prefs-formatter-args-help = ใช้คำอ้างอิงรอบอารักษ์รกับช่องว่าง เครื่องมือทำรูปแบบจะทำงานในโฟลเดอร์ชั่วคราวโดยไม่มีอารักษะรของแฟ้มจาก GitCraft
+prefs-formatter-args-help = ใส่เครื่องหมายอัญประกาศครอบอาร์กิวเมนต์ที่มีช่องว่าง โปรแกรมจัดรูปแบบทำงานในโฟลเดอร์ชั่วคราวโดย GitCraft ไม่ส่งอาร์กิวเมนต์ไฟล์ให้
 prefs-vscode-theme = สีไวยากรณ์ของ VS Code
 prefs-vscode-default = ติดตามชุดตกแต่ง GitCraft
 prefs-vscode-help = เลือกธีมสีจาก VS Code, VS Code Insiders หรือ VSCodium ให้ตรงกับลักษณะของหน้าต่างของคุณเพื่อให้ข้อความอ่านง่าย

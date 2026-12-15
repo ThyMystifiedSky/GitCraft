@@ -43,8 +43,8 @@ repo-conflict-markers-remain = Οι δείκτες σύγκρουσης παρα
 
 repo-conflicts-left =
     { $count ->
-        [one] ကျန် { $count } συγκρουόμενο
-       *[other] ကျန် { $count } συγκρουόμενα
+        [one] Απομένει { $count } διένεξη
+       *[other] Απομένουν { $count } διενέξεις
     }
 
 repo-edited-by-hand = Επεξεργασία με τη χειρός
@@ -129,7 +129,7 @@ repo-fetch-pending = Περιμένει fetch
 repo-fetch-overdue = Αποσήμαντο fetch
 repo-fetched-recently = Απομακρυσμένο πρόσφατα
 repo-local-work = Τοπική εργασία
-repo-reviews = Ανασκόผลες
+repo-reviews = Αξιολογήσεις
 repo-open-a-repository-to-see-its = Άνοιγμα αποθετηρίου για να δείτε τις εργασίες σας, τα worktrees και την κατάσταση fetch.
 repo-open-a-repository = Άνοιγμα αποθετηρίου
 repo-filter-repositories-or-branches = Φιλτράρισμα αποθετηρίων ή κλάδων
@@ -324,11 +324,11 @@ repo-local-changes-block-checkout = Τοπικές αλλαγές μπλοκάρ
 repo-switch-with-uncommitted-changes = Μετάβαση με μη υποβληθείσες αλλαγές;
 repo-bring-changes = Φέρτε τις αλλαγές
 repo-stash-and-continue = Stash και συνέχισε
-repo-stash-and-switch = Stash και μετα切り
+repo-stash-and-switch = Αποθήκευση σε stash και αλλαγή κλάδου
 repo-commit-first = Commit πρώτα
-repo-discard-and-switch = Απώλεια και μετα切り
+repo-discard-and-switch = Απόρριψη αλλαγών και αλλαγή κλάδου
 repo-discard-changes-and-switch = Απόρριψη αλλαγών και εναλλαγή;
-repo-staged-unstaged-and-untracked-changes-will = Τα έτοιμα, μη προετοιμασμένα και μη παρακολουχούμενα αλλαγές θα απορριφθούν πριν το checkout του { $target }. Το GitCraft διατηρείสำรอง ανάκτησης.
+repo-staged-unstaged-and-untracked-changes-will = Πριν από τη μετάβαση στο { $target } θα απορριφθούν οι αλλαγές εντός και εκτός ευρετηρίου και τα μη παρακολουθούμενα αρχεία. Το GitCraft διατηρεί αντίγραφο ασφαλείας για επαναφορά.
 repo-pull-integrates-changes-from-your-configured = { " " }Το Pull ενσωματώνει αλλαγές από το ρυθμισμένο upstream σας και μπορεί να σας ζητήσει να κάνετε πρώτα stash τις τοπικές επεξεργασίες.
 
 repo-the-remote-branch-has-commits-you =
@@ -356,16 +356,16 @@ repo-open-terminal = Άνοιγμα τερματικού
 repo-local-changes-block-the-pull = Τοπικές αλλαγές μπλοκάρουν το pull
 repo-temporarily-stash-your-tracked-changes-pull = Προσωρινά αποθηκεύστε τις παρακολουχούμενες αλλαγές σας, κάντε Pull και επανεκτελέστε τις. Εάν η επανεκτέλεση προκαλέσει συγκρούσεις, το GitCraft θα εμφανίσει τα αρχεία για επίλυση και θα διατηρήσει το stash. Ελέγξτε στη συνέχεια το staging των αλλαγών σας.
 repo-stash-and-pull = Stash και Pull
-repo-ssh-found-a-different-key-than = Το SSH βρήκε μια διαφορετική κλειδί από αυτήν που αποθηκεύτηκε για αυτόν τονโホสต์. Ζητήστε από τον διαχειριστή του server να επιβεβαιώσει το νέο fingerprint. Μόλις επιβεβαιωθεί, ενημερώστε την καταχώριση τουโホสต์ στο αρχείο known_hosts του SSH σας και δοκιμάστε ξανά την Git εντολή.
-repo-ssh-could-not-verify-the-servers = Το SSH δεν κατάφερε να επαληθεύσει την ταυτότητα του server. Ελέγξτε το αναμενόμενο fingerprint με τονโホสต์ σας ή τον διαχειριστή του server. Δοκιμάστε ξανά την Git εντολή σε ένα terminal και αποδεχτείτε τη κλειδί μόνο αν το εμφανιζόμενο fingerprint ταιριάζει.
+repo-ssh-found-a-different-key-than = Το SSH εντόπισε διαφορετικό κλειδί από το αποθηκευμένο για αυτόν τον διακομιστή. Ζητήστε από τον διαχειριστή να επιβεβαιώσει το νέο αποτύπωμα. Μετά την επιβεβαίωση ενημερώστε την εγγραφή του διακομιστή στο αρχείο known_hosts του SSH και δοκιμάστε ξανά την εντολή Git.
+repo-ssh-could-not-verify-the-servers = Το SSH δεν μπόρεσε να επαληθεύσει την ταυτότητα του διακομιστή. Ελέγξτε το αναμενόμενο αποτύπωμα με τον πάροχο ή τον διαχειριστή του διακομιστή. Εκτελέστε ξανά την εντολή Git σε τερματικό και αποδεχτείτε το κλειδί μόνο αν το αποτύπωμα συμφωνεί.
 
 repo-fingerprint-reported-by-ssh =
     { $instructions }
 
     Fingerprint που αναφέρει το SSH: { $fingerprint }
 
-repo-ssh-host-key-changed = Αλλαγή κλειδιού SSHホスト
-repo-ssh-host-key-needs-verification = Η κλειδί του SSH τουโホสต์ χρειάζεται επαλήθευση
+repo-ssh-host-key-changed = Το κλειδί του διακομιστή SSH άλλαξε
+repo-ssh-host-key-needs-verification = Χρειάζεται επαλήθευση του κλειδιού του διακομιστή SSH
 
 repo-working-in-repositories =
     { $count ->
@@ -523,7 +523,7 @@ repo-use-a-folder-that-already-has = Χρήση ενός φακέλου που �
 repo-locate = Εντοπίστε…
 repo-unavailable = Μη διαθέσιμο
 repo-conflicts = Συγκρούσεις
-repo-clean = Καθαρισμός
+repo-clean = Χωρίς αλλαγές
 repo-undo-pick = Απώλεια Επίλυσης
 repo-redo-pick = Επαναφορά Επίλυσης
 repo-next-unpicked = Επόμενο μη επιλυμένο μπλοκ

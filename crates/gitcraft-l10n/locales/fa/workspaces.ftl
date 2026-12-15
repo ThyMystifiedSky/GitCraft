@@ -140,7 +140,7 @@ workspaces-checked = { $age } چک شد
 workspaces-checking = بررسی…
 workspaces-the-repository-is-unavailable = مخزن در دسترس نیست.
 workspaces-conflicts = تضادها
-workspaces-clean = تمیز کردن
+workspaces-clean = بدون تغییر
 
 workspaces-change-count =
     { $count ->

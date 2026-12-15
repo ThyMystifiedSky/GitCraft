@@ -39,7 +39,7 @@ graph-reset-columns-to-default-layout = Ripristina colonne layout predefinito
 graph-reset-columns-to-compact-layout = Ripristina colonne layout compatto
 graph-customize-this-repository = Personalizza questo repository
 graph-smart-branch-visibility = ✓ Smart Visibilità del ramo
-graph-smart-branch-visibility-2 = Visibilità delle filiali Smart Branch
+graph-smart-branch-visibility-2 = Visibilità intelligente dei rami
 graph-save-current-layout = Salvare il layout corrente…
 graph-use-profile-defaults = Utilizzare i profili predefiniti
 graph-repository-graph-presets = Preset del grafico del repository
@@ -63,7 +63,7 @@ graph-filtered-history-2 = Storia filtrata· { $detail }
 graph-soloing-branches =
     { $count ->
         [one] Soloing { $count } ramo: { $names }
-       *[other] Soloing { $count } filiali: { $names }
+       *[other] Solo { $count } rami visibili: { $names }
     }
 
 graph-stop-soloing = Mostra di nuovo tutti i rami

@@ -31,7 +31,7 @@ ai-create-commits-button =
 ai-create-commits-list =
     { $list }
 
-    Możesz to cofnąć za pomocą Undo.
+    Możesz to cofnąć poleceniem „{ app-undo }”.
 
 ai-create-commits-title =
     { $count ->
@@ -67,10 +67,10 @@ ai-commit-or-stash-your-working-changes = Najpierw zcommituj lub odłóż swoje 
 
 ai-recompose-commits-text =
     { $count ->
-        [one] Najnowszy commit na tej gałęzi jest cofany (jego zmiany pozostają w folderze roboczym) i ponownie łączone w nowe commity z AI. Możesz przejrzeć wynik przed zatwierdzeniem, a Undo przywraca oryginalny commit.
-        [few] { $count } najnowsze commity na tej gałęzi zostały cofnięte (ich zmiany pozostają w folderze roboczym) i ponownie skomponowane w nowe commity z użyciem AI. Możesz przejrzeć wynik przed zatwierdzeniem, a Undo przywraca oryginalne commity.
-        [many] { $count } najnowszych commity na tej gałęzi jest cofanych (ich zmiany pozostają w folderze roboczym) i ponownie łączone w nowe commity z AI. Możesz przejrzeć wynik przed zatwierdzeniem, a Undo przywraca oryginalne commity.
-       *[other] { $count } najnowszych commity na tej gałęzi jest cofanych (ich zmiany pozostają w folderze roboczym) i ponownie łączone w nowe commity z AI. Możesz przejrzeć wynik przed zatwierdzeniem, a Undo przywraca oryginalne commity.
+        [one] Najnowszy commit na tej gałęzi zostanie cofnięty, a jego zmiany pozostaną w folderze roboczym. AI ułoży z nich nowe commity. Wynik możesz sprawdzić przed zatwierdzeniem. Polecenie „{ app-undo }” przywróci pierwotny commit.
+        [few] { $count } najnowsze commity na tej gałęzi zostaną cofnięte, a ich zmiany pozostaną w folderze roboczym. AI ułoży z nich nowe commity. Wynik możesz sprawdzić przed zatwierdzeniem. Polecenie „{ app-undo }” przywróci pierwotne commity.
+        [many] { $count } najnowszych commitów na tej gałęzi zostanie cofniętych, a ich zmiany pozostaną w folderze roboczym. AI ułoży z nich nowe commity. Wynik możesz sprawdzić przed zatwierdzeniem. Polecenie „{ app-undo }” przywróci pierwotne commity.
+       *[other] Liczba najnowszych commitów do cofnięcia na tej gałęzi: { $count }. Zmiany pozostaną w folderze roboczym. AI ułoży z nich nowe commity. Wynik możesz sprawdzić przed zatwierdzeniem. Polecenie „{ app-undo }” przywróci pierwotne commity.
     }
 
 ai-recompose = Zrekomponuj

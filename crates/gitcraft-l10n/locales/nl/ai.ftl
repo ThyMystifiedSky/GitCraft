@@ -63,11 +63,11 @@ ai-commit-or-stash-your-working-changes = Commiteer of stash eerst je werkende w
 
 ai-recompose-commits-text =
     { $count ->
-        [one] De nieuwste commit op deze branch wordt ongedaan gemaakt (de wijzigingen blijven in de werkmap) en opnieuw samengesteld in nieuwe commits met AI. Je kunt het resultaat bekijken voordat het wordt gecommit, en Undo brengt de originele commit terug.
-       *[other] De { $count } nieuwste commits op deze branch worden ongedaan gemaakt (hun wijzigingen blijven in de werkmap) en opnieuw samengesteld in nieuwe commits met AI. Je kunt het resultaat bekijken voordat het wordt gecommit, en Undo brengt de originele commits terug.
+        [one] De nieuwste commit op deze branch wordt ongedaan gemaakt (de wijzigingen blijven in de werkmap) en opnieuw samengesteld in nieuwe commits met AI. Je kunt het resultaat bekijken voordat het wordt gecommit, en { app-undo } brengt de originele commit terug.
+       *[other] De { $count } nieuwste commits op deze branch worden ongedaan gemaakt (hun wijzigingen blijven in de werkmap) en opnieuw samengesteld in nieuwe commits met AI. Je kunt het resultaat bekijken voordat het wordt gecommit, en { app-undo } brengt de originele commits terug.
     }
 
-ai-recompose = Herstellen
+ai-recompose = Opnieuw samenstellen
 
 ai-recompose-commits-title =
     { $count ->

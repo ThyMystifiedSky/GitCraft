@@ -4,7 +4,7 @@ repo-copy-base-version = Temel sürümü kopyala
 repo-the-base-file-is-empty = Temel dosya boş.
 repo-review-this-encoding-before-saving = Bu kodlamayı kaydetmeden önce gözden geçir
 repo-some-original-bytes-could-not-be = Bazı orijinal baytlar dekode edilemedi. Onları korumak için doğru depo kodlamasını seçin. Bu çıkışı UTF-8'e dönüştürmek gösterilen metni saklar ve kodlanamayan baytların yerini alabilir.
-repo-convert-output-to-utf-8 = Çıkış UTF-8'e dönüştürüldü
+repo-convert-output-to-utf-8 = Çıktıyı UTF-8’e dönüştür
 repo-saved-conflict-markers-remain-to-resolve = { $file } kaydedildi; çakışma işaretçileri çözülmelidir
 repo-save-this-file-as-utf-8 = Bu dosya UTF-8 olarak kaydedilir mi?
 repo-the-current-encoding-cannot-preserve-all = Mevcut kodlama tüm karakterleri koruyamaz. Orijinal dosya değişmedi. Bayt sırası işareti ile UTF-8'e dönüştürülür mü?
@@ -301,7 +301,7 @@ repo-the-repository-read-stopped-unexpectedly = Depo okuması beklenmedik şekil
 repo-gitcraft-stopped-receiving-file-change-events = GitCraft sistemden dosya değişikliği olaylarını almayı durdurdu. Yenileyene kadar dışarıda yapılan değişiklikler görünmeyebilir: { $error }
 repo-changes-made-outside-gitcraft-wont-show = GitCraft dışında yapılan değişiklikler, güncellemeden önce görünmeyecek: { $error }
 repo-the-repository-is-no-longer-open = Depo artık açık değil.
-repo-choose-what-to-do-with-your = { $target }'i kontrol etmeden önce, gönderilmemiş değişikliklerinizle ne yapacağınızı seçin.
+repo-choose-what-to-do-with-your = { $target } hedefine geçmeden önce commit edilmemiş değişikliklerinize ne yapılacağını seçin.
 
 repo-bring-changes-carry-compatible-edits-over =
     { "" }
@@ -321,7 +321,7 @@ repo-checkout-discard-details =
     At: onayladıktan sonra tamamlanmamış değişiklikleri temizleyin.
 
 repo-local-changes-block-checkout = Yerel değişiklikler kontrolü engeller
-repo-switch-with-uncommitted-changes = Gönderilmemiş değişikliklerle geçiş yap?
+repo-switch-with-uncommitted-changes = Commit edilmemiş değişikliklerle geçiş yapılsın mı?
 repo-bring-changes = Değişiklikleri getir
 repo-stash-and-continue = Sakla ve devam et
 repo-stash-and-switch = Sakla ve geçiş yap
@@ -470,7 +470,7 @@ repo-enter-a-repository-url-or-path = Komut seçenekleri olmadan depo URL' si ve
 repo-is-not-a-git-repository = { $folder } bir Git deposu değildir
 repo-choose-a-folder-enter-a-remote = Bir klasör seçin, uzak bir adresi girin veya bir depo seçin
 repo-choose-a-repository-to-add = Eklenecek bir depo seç
-repo-no-missing-repository-has-a-saved = Kaydedilmiş bir uzak bağlantısı olmayan bir depo yok. Mevcut bir klasörü bağlamak için Bul… kullanın.
+repo-no-missing-repository-has-a-saved = Bulunamayan depoların hiçbirinde kayıtlı uzak depo yok. Mevcut bir klasörü bağlamak için “Bul…” seçeneğini kullanın.
 repo-every-repository-in-this-workspace-is = Bu çalışma alanındaki her depo zaten bu makinede mevcut
 
 repo-cloning-repositories =

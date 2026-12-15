@@ -3,7 +3,7 @@ repo-common-ancestor = Leluhur Umum
 repo-copy-base-version = Salin versi dasar
 repo-the-base-file-is-empty = Berkas dasar kosong.
 repo-review-this-encoding-before-saving = Tinjau enkoding ini sebelum menyimpan
-repo-some-original-bytes-could-not-be = Beberapa byte asli tidak dapat di dekodi. Pilih enkoding repositori yang benar untuk mempertahankan mereka. Mengkonversi keluaran ini ke UTF-8 menyimpan teks yang ditampilkan dan dapat menggantikan byte yang tidak dapat di enkod.
+repo-some-original-bytes-could-not-be = Beberapa bita asli tidak dapat didekode. Pilih pengodean repositori yang tepat untuk mempertahankannya. Konversi keluaran ini ke UTF-8 menyimpan teks yang ditampilkan dan dapat mengganti bita yang tidak dapat didekode.
 repo-convert-output-to-utf-8 = Konversi keluaran ke UTF-8
 repo-saved-conflict-markers-remain-to-resolve = Diselamatkan { $file }; penanda konflik masih belum terpecahkan
 repo-save-this-file-as-utf-8 = Simpan berkas ini sebagai UTF-8?
@@ -148,8 +148,8 @@ repo-review-selected-commits = Tinjau commit yang dipilih
 
 repo-renaming-changes-commit-ids =
     { $newer ->
-        [0] Mengganti nama mengubah ID commit ini. Lihat pesan sebelum menyimpan. Anda dapat membatalkan ini dengan Undo.
-       *[other] Mengganti nama mengubah ID commit ini dan ID { $newer } commit yang lebih baru. Lihat pesan sebelum menyimpan. Anda dapat membatalkan ini dengan Undo.
+        [0] Mengganti nama mengubah ID commit ini. Lihat pesan sebelum menyimpan. Anda dapat membatalkan ini dengan { app-undo }.
+       *[other] Mengganti nama mengubah ID commit ini dan ID { $newer } commit yang lebih baru. Lihat pesan sebelum menyimpan. Anda dapat membatalkan ini dengan { app-undo }.
     }
 
 repo-commit-message-first-line-is-the = Pesan commit (baris pertama adalah ringkasan)
@@ -171,7 +171,7 @@ repo-rebasing-commits-onto = Re-posting { $count } commit ke { $onto }
 repo-rebasing-commits-onto-root = Rebasing { $count } commit ke awal riwayat
 repo-cancel-esc = Batalkan (Esc)
 repo-newest-at-the-top-drag-rows = Terbaru di atas. Seret baris atau gunakan Ctrl+↑ ↓ untuk mengatur ulang urutan. Squash menggabungkan pesan, Fixup mempertahankan pesan yang lebih awal, dan Edit menjeda untuk perubahan.
-repo-skip-checks-that-git-allows-rewording = Lewati pemeriksaan yang diizinkan Git untuk diubah untuk melewati
+repo-skip-checks-that-git-allows-rewording = Lewati pemeriksaan yang diizinkan Git untuk dilewati saat mengubah pesan commit
 repo-move-down-ctrl = Bergerak ke bawah (Ctrl+↓)
 repo-move-up-ctrl = Pindah ke atas (Ctrl+↑)
 repo-finish-editing-the-message-first = Selesai penyuntingan pesan terlebih dahulu
@@ -238,7 +238,7 @@ repo-the-repository-read-stopped-unexpectedly = Membaca repositori berhenti tanp
 repo-gitcraft-stopped-receiving-file-change-events = GitCraft berhenti menerima peristiwa perubahan berkas dari sistem, sehingga perubahan yang dilakukan di luarnya mungkin tidak terlihat sampai Anda menyegarkan: { $error }
 repo-changes-made-outside-gitcraft-wont-show = Perubahan yang dilakukan di luar GitCraft tidak akan terlihat sampai Anda refresh: { $error }
 repo-the-repository-is-no-longer-open = Repositori tidak lagi terbuka.
-repo-choose-what-to-do-with-your = Pilih apa yang harus dilakukan dengan perubahan yang belum disetujui sebelum memeriksa { $target }.
+repo-choose-what-to-do-with-your = Pilih tindakan untuk perubahan yang belum di-commit sebelum beralih ke { $target }.
 
 repo-bring-changes-carry-compatible-edits-over =
     { "" }
@@ -255,10 +255,10 @@ repo-checkout-stash-and-commit =
 repo-checkout-discard-details =
     { "" }
 
-    Buang: hapus perubahan yang belum disetujui setelah konfirmasi.
+    Buang: hapus perubahan yang belum di-commit setelah konfirmasi.
 
 repo-local-changes-block-checkout = Perubahan lokal menghalangi checkout
-repo-switch-with-uncommitted-changes = Berpindah dengan perubahan yang belum disetujui?
+repo-switch-with-uncommitted-changes = Beralih dengan perubahan yang belum di-commit?
 repo-bring-changes = Bawa perubahan
 repo-stash-and-continue = Stash dan lanjutkan
 repo-stash-and-switch = Stash dan ganti

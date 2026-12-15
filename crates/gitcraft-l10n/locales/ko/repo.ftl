@@ -148,14 +148,14 @@ repo-review-selected-commits = 선택한 커밋 검토
 
 repo-renaming-changes-commit-ids =
     { $newer ->
-        [0] 이름을 바꾸면 커밋 ID가 바뀝니다. 저장하기 전에 메시지를 검토하세요. Undo 를 눌러서 실행 취소할 수 있습니다.
-       *[other] 이름을 바꾸면 이 커밋의 ID와 { $newer }개의 새로운 커밋들의 ID가 바뀝니다. 저장하기 전에 메시지를 검토하세요. Undo 를 눌러서 실행 취소할 수 있습니다.
+        [0] 이름을 바꾸면 커밋 ID가 바뀝니다. 저장하기 전에 메시지를 검토하세요. { app-undo } 를 눌러서 실행 취소할 수 있습니다.
+       *[other] 이름을 바꾸면 이 커밋의 ID와 { $newer }개의 새로운 커밋들의 ID가 바뀝니다. 저장하기 전에 메시지를 검토하세요. { app-undo } 를 눌러서 실행 취소할 수 있습니다.
     }
 
 repo-commit-message-first-line-is-the = 커밋 메시지 (첫 번째 줄은 요약)
 repo-rename-commit = 커밋 이름 바꾸기
 repo-drop-commits-confirm = { $count }개의 커밋을 삭제하시겠습니까?
-repo-pick-commits-next-to-each-other = 체크아웃된 브랜치에서 커밋을 붙여서 커밋 옆에 붙여 넣는다.
+repo-pick-commits-next-to-each-other = 체크아웃한 브랜치에서 서로 인접한 커밋을 선택하여 하나로 합치세요.
 repo-pick-commits-next-to-each-other-2 = 인접한 커밋들을 선택하여 스쿼시합니다.
 repo-there-is-no-older-commit-to = squash할 오래된 커밋이 없습니다.
 repo-pick = 선택
@@ -409,7 +409,7 @@ repo-use-a-folder-that-already-has = 이미 이 저장소가 있는 폴더 사�
 repo-locate = 찾기…
 repo-unavailable = 사용 불가
 repo-conflicts = 충돌
-repo-clean = 깨끗하게
+repo-clean = 변경 사항 없음
 repo-undo-pick = 해결 취소
 repo-redo-pick = 해결 다시 하기
 repo-next-unpicked = 다음 해결되지 않은 블록

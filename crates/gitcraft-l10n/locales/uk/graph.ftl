@@ -1,8 +1,8 @@
 graph-filter-branches-and-tags = Фільтрувати гілки та теги
 graph-no-matching-branches-or-tags = Не знайдено відповідних гілок або тегів.
 graph-check-out = Перемкнутися
-graph-check-out-detached = Перевірити від'єднану
-graph-check-out-2 = Проверьте { $name }
+graph-check-out-detached = Перейти в режим відокремленого HEAD
+graph-check-out-2 = Перейти до { $name }
 graph-preset-name = Ім'я пресету
 graph-save-graph-preset = Зберегти пресет графа
 graph-save-preset = Зберегти пресет

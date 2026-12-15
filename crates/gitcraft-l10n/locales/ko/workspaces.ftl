@@ -89,7 +89,7 @@ workspaces-checked = 검사됨 { $age }
 workspaces-checking = 확인 중…
 workspaces-the-repository-is-unavailable = 저장소를 사용할 수 없습니다.
 workspaces-conflicts = 충돌
-workspaces-clean = 깨끗하게
+workspaces-clean = 변경 사항 없음
 workspaces-change-count = { $count }개의 변경 사항
 workspaces-repository-management = 저장소 관리
 workspaces-no-repositories-to-fetch = 가져올 저장소가 없습니다
@@ -99,7 +99,7 @@ workspaces-wait-for-the-current-repository-operation = 이 선택 사항을 가�
 
 workspaces-bulk-progress =
     { $action ->
-        [pull] 저장소 가져오기 ({ $done }개 중 { $total }개 완료)…
+        [pull] 저장소 풀 진행 중(전체 { $total }개 중 { $done }개 완료)…
        *[fetch] 저장소 ({ $done } / { $total } 완료) 가져오기 중…
     }
 

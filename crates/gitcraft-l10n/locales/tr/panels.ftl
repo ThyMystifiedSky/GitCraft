@@ -294,11 +294,11 @@ panels-effective-git-signing-configuration-for-this =
 panels-reading-git-identity = Git kimliği okunur…
 panels-push-after-committing = Commit ettikten sonra gönder
 panels-co-authors = Ortak Yazarlar:
-panels-adds-a-co-authored-by-line = Her kişi için bir Yardımcı Yazar satırı ekler (birkaçını virgüllerle ayırın)
+panels-adds-a-co-authored-by-line = Her kişi için bir Co-authored-by satırı ekler (birden çok kişiyi virgülle ayırın)
 panels-name-email = Adı <email>, …
 panels-skip-git-hooks = Git hook'larını atla
 panels-add-a-signed-off-by-trailer = Git kimliğinizi kullanarak bir Signed-off-by trailer ekle
-panels-sign-off-dco = Onayla (DCO)
+panels-sign-off-dco = Kaynak beyanı ekle (DCO, Signed-off-by)
 panels-amend-message-only = Yalnızca mesajı düzenle
 panels-staged-unstaged-stay = { $staged } hazırlanmış · { $unstaged } hazırlanmamış kalır
 panels-commit-includes-the-staged-changes-unstaged = Commit, hazırlanmış değişiklikleri içerir. Hazırlanmamış düzenlemeler ve izlenmeyen dosyalar çalışma klasöründe kalır.
@@ -329,8 +329,8 @@ panels-amend-previous-commit-and-push = Önceki Commit'i Değiştir ve Gönder
 
 panels-commit-changes-to-files =
     { $count ->
-        [one] Değişiklikleri { $count } Dosyaya Gönder
-       *[other] { $count } Dosya için Değişiklikleri Gönder
+        [one] { $count } dosyadaki değişiklikleri commit et
+       *[other] { $count } dosyadaki değişiklikleri commit et
     }
 
 panels-commit-changes-to-files-and-push =

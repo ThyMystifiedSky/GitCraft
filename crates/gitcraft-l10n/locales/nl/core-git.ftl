@@ -168,7 +168,7 @@ core-git-pushed-tag =
     }
 
 core-git-fetched-all-remotes = Alle remotes gefetcht
-core-git-check-out-a-local-branch-before = Bekijk een lokale vestiging voordat u trekt.
+core-git-check-out-a-local-branch-before = Check een lokale branch uit voordat je een pull uitvoert.
 core-git-set-an-upstream-branch-before-pulling = Zet een stroomopwaartse tak voordat u trekt.
 core-git-pulled-fast-forward-only = Getrokken (alleen snel vooruit)
 core-git-pulled-rebase = Gepulled (rebase)
@@ -345,7 +345,7 @@ core-git-finished =
        *[hotfix] Afgewerkt hotfix '{ $name }'
     }
 
-core-git-choose-a-commit-on-the-checked = Kies een commit op de geselecteerde branch om op te lossen.
+core-git-choose-a-commit-on-the-checked = Kies een commit op de uitgecheckte branch voor de fixup.
 core-git-finish-the-current-git-operation-before = Voltooi de huidige Git-bewerking voordat je een fixup-commit maakt.
 core-git-fixup-commit = correctiecommit
 core-git-created-fixup-commit-from-staged-changes = Fixup commit gemaakt van klaargezette wijzigingen

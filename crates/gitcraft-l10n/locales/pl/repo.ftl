@@ -187,11 +187,11 @@ repo-review-selected-commits = Przejrzyj wybrane commity
 
 repo-renaming-changes-commit-ids =
     { $newer ->
-        [0] Zmiana nazwy zmienia ID tego commita. Przejrzyj wiadomość przed zapisaniem. Możesz to cofnąć za pomocą Undo.
-        [one] Zmiana nazwy zmienia ID tego commita i ID { $newer } nowszego commita. Przejrzyj wiadomość przed zapisaniem. Możesz to cofnąć za pomocą Undo.
-        [few] Zmiana nazwy zmienia ID tego Commitu oraz ID { $newer } nowszych Commitów. Przejrzyj wiadomość przed zapisaniem. Możesz to cofnąć za pomocą Undo.
-        [many] Zmiana nazwy zmienia ID tego Commitu oraz ID { $newer } nowszych Commitów. Przejrzyj wiadomość przed zapisaniem. Możesz to cofnąć za pomocą Undo.
-       *[other] Zmiana nazwy zmienia ID tego Commitu oraz ID { $newer } nowszych Commitów. Przejrzyj wiadomość przed zapisaniem. Możesz to cofnąć za pomocą Undo.
+        [0] Zmiana nazwy zmienia ID tego commita. Przejrzyj wiadomość przed zapisaniem. Możesz to cofnąć za pomocą { app-undo }.
+        [one] Zmiana nazwy zmienia ID tego commita i ID { $newer } nowszego commita. Przejrzyj wiadomość przed zapisaniem. Możesz to cofnąć za pomocą { app-undo }.
+        [few] Zmiana nazwy zmienia ID tego Commitu oraz ID { $newer } nowszych Commitów. Przejrzyj wiadomość przed zapisaniem. Możesz to cofnąć za pomocą { app-undo }.
+        [many] Zmiana nazwy zmienia ID tego Commitu oraz ID { $newer } nowszych Commitów. Przejrzyj wiadomość przed zapisaniem. Możesz to cofnąć za pomocą { app-undo }.
+       *[other] Zmiana nazwy zmienia ID tego Commitu oraz ID { $newer } nowszych Commitów. Przejrzyj wiadomość przed zapisaniem. Możesz to cofnąć za pomocą { app-undo }.
     }
 
 repo-commit-message-first-line-is-the = Wiadomość Commitu (pierwszy wiersz to podsumowanie)
@@ -325,7 +325,7 @@ repo-the-repository-read-stopped-unexpectedly = Odczyt repozytorium zatrzymał s
 repo-gitcraft-stopped-receiving-file-change-events = GitCraft przestał odbierać zdarzenia zmiany pliku z systemu, więc zmiany dokonane poza nim mogą nie być widoczne do czasu odświeżenia: { $error }
 repo-changes-made-outside-gitcraft-wont-show = Zmiany dokonane poza GitCraft nie będą widoczne do czasu odświeżenia: { $error }
 repo-the-repository-is-no-longer-open = Repozytorium nie jest już otwarte.
-repo-choose-what-to-do-with-your = Wybierz co zrobić z niezatwierdzonymi zmianami przed pobraniem { $target }.
+repo-choose-what-to-do-with-your = Wybierz, co zrobić z niezatwierdzonymi zmianami przed przełączeniem na { $target }.
 
 repo-bring-changes-carry-compatible-edits-over =
     { "" }
@@ -567,7 +567,7 @@ repo-use-a-folder-that-already-has = Użyj folderu, który już zawiera to repoz
 repo-locate = Znajdź…
 repo-unavailable = Niedostępny
 repo-conflicts = Konflikty
-repo-clean = Wyczyść
+repo-clean = Bez zmian
 repo-undo-pick = Cofnij rozwiązanie
 repo-redo-pick = Ponów rozwiązanie
 repo-next-unpicked = Następny nierozwiązany blok

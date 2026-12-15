@@ -175,7 +175,7 @@ hosting-created = Criado em #{ $number }: { $title }
 hosting-check-out-pull-request = Confira a solicitação de pull #{ $number }?
 
 hosting-gitcraft-will-check-out-the-pull =
-    O GitCraft irá verificar o commit do código fonte do pull request no modo HEAD separado em:
+    O GitCraft fará checkout do commit de origem do pull request no modo HEAD destacado em:
     { $path }
 
 hosting-check-out = Fazer checkout

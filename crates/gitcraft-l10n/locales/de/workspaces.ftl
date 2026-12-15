@@ -140,7 +140,7 @@ workspaces-checked = { $age } geprüft
 workspaces-checking = Überprüfen…
 workspaces-the-repository-is-unavailable = Das Repository ist nicht verfügbar.
 workspaces-conflicts = Konflikt
-workspaces-clean = Bereinigen
+workspaces-clean = Keine Änderungen
 
 workspaces-change-count =
     { $count ->

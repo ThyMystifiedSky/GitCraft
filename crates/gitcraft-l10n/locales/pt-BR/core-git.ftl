@@ -441,7 +441,7 @@ core-git-git-saved-a-backup-in-stashes =
 
 core-git-discarded-changes-a-backup-is-available = Alterações descartadas. Um backup está disponível em Ações.
 core-git-discarded-changes-the-backup-was-kept = Alterações descartadas. O backup foi mantido em Stashes.
-core-git-return-to-the-original-branch-and = Retorne ao branch original e faça o commit antes de desfazer ou refazer esta ação; o repositório foi alterado.
+core-git-return-to-the-original-branch-and = O repositório mudou. Volte à branch e ao commit originais antes de desfazer ou refazer esta ação.
 core-git-stash-or-commit-staged-changes-before = Faça stash ou commit das alterações preparadas antes de desfazer ou refazer este fast-forward. As alterações preparadas foram mantidas.
 core-git-this-branch-or-its-settings-changed = Este branch ou suas configurações foram alteradas após o Undo; recusando-se a excluí-lo.
 core-git-the-deleted-branch-or-its-settings = O branch excluído ou suas configurações foram recriados externamente. Recusa de sobrescrevê-los.
@@ -449,7 +449,7 @@ core-git-the-renamed-branch-moved-or-no = O branch renomeado foi movido ou não 
 core-git-this-branch-has-changed-since-the = Este branch mudou desde a ação registrada; recusando-se a excluir seus novos commits.
 core-git-return-to-the-created-branch-before = Retorne ao branch criado antes de desfazer sua criação.
 core-git-return-to-the-original-checkout-before = Retorne ao checkout original antes de refazer a criação do branch.
-core-git-return-to-the-branch-and-commit = Retorne ao branch e faça o commit onde esse reset foi realizado antes de desfazer ou refazer.
+core-git-return-to-the-branch-and-commit = Volte à branch e ao commit em que o reset foi feito antes de desfazê-lo ou refazê-lo.
 core-git-stash-or-commit-your-changes-before = Stash ou commite suas alterações antes de desfazer ou refazer um hard reset.
 core-git-the-working-tree-changed-after-undo = A árvore de trabalho mudou após Desfazer. Descartar os arquivos pretendidos novamente em vez de refazer esta ação.
 core-git-check-out-another-branch-before-undoing = Faça checkout de outro branch antes de desfazer ou refazer este avanço rápido.

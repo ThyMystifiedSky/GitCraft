@@ -18,14 +18,14 @@ dialogs-how-many-commits-to-clone-from = Πόσες υποβολές να κλω
 dialogs-commits-older-than-this-date-will = Commit παλαιότεροι από αυτήν την ημερομηνία δεν θα κλιμακωθούν.
 dialogs-branch-to-clone = Κλάδος προς κλωνοποίηση
 dialogs-default-branch = Προεπιλεγμένος κλάδος
-dialogs-the-default-branch-is-usually-main = Ο προεπιλεγμένος κλάδος είναι συνήθως ο κύριος ή ο κύριος, αλλά μπορούμε να καθορίσουμε έναν διαφορετικό.
+dialogs-the-default-branch-is-usually-main = Ο προεπιλεγμένος κλάδος είναι συνήθως main ή master, αλλά μπορείτε να καθορίσετε άλλον.
 dialogs-any-additional-flags-for-git-clone = Οποιοί επιπλέον διακοποι για git clone, εισάγονται ακριβώς όπως στη γραμμή εντολών.
 dialogs-custom-flags = Προσαρμοσμένες σημαίες
 dialogs-blobless-clone = Clone χωρίς blobs
 dialogs-fetch-file-contents-as-git-needs = Φέρετε το περιεχόμενο των αρχείων που χρειάζεται το Git.
 dialogs-sparse-checkout = Sparse Checkout
 dialogs-one-path-per-line-only-these = Μία διαδρομή ανά γραμμή. Μόνο αυτές οι διαδρομές αναλαμβάνονται. Με καμία, μόνο τα αρχεία στον ανώτερο φάκελο.
-dialogs-paths-to-include = Πο徑များ για συμπερίληψη
+dialogs-paths-to-include = Διαδρομές προς συμπερίληψη
 
 dialogs-sparse-paths-example =
     π.χ.
@@ -45,11 +45,11 @@ dialogs-cloning = Κλόνοντας…
 dialogs-clone-finished = Κλόνοντας ολοκληρώθηκε
 
 dialogs-ssh-host-key-changed-verify-the =
-    Αλλαγή κλειδιού SSH τουホστα. Επαληθεύστε το νέο αποτύπωμα με τον διαχειριστή του server πριν ενημερώσετε το αρχείο known_hosts SSH σας.
+    Το κλειδί του διακομιστή SSH άλλαξε. Επαληθεύστε το νέο αποτύπωμα με τον διαχειριστή πριν ενημερώσετε το αρχείο known_hosts του SSH.
     { "" }
 
 dialogs-ssh-could-not-verify-the-host =
-    Το SSH δεν κατάφερε να επαληθεύσει τονホสต์. Επαναλάβετε στο terminal και αποδεχτείτε το κλειδί του μόνο αφού επιβεβαιώσετε το αποτύπωμα με τον διαχειριστή του server.
+    Το SSH δεν μπόρεσε να επαληθεύσει τον διακομιστή. Δοκιμάστε ξανά στο τερματικό και αποδεχτείτε το κλειδί μόνο αφού επιβεβαιώσετε το αποτύπωμα με τον διαχειριστή του διακομιστή.
     { "" }
 
 dialogs-select = Επιλογή…
@@ -190,12 +190,12 @@ dialogs-affected-files = Τα επηρεαζόμενα αρχεία
 dialogs-patch-contents = Περιεχόμενα του επιθέματος
 dialogs-patch-excerpt-first-24-kib = Αποσπάσμα patch · πρώτα 24 KiB
 dialogs-recheck = Επαναεvérισμα
-dialogs-ssh-verify-host = Επαλήθευση κλειδιού SSHホストу
+dialogs-ssh-verify-host = Επαλήθευση κλειδιού διακομιστή SSH
 dialogs-git-username = Όνομα χρήστη Git
 dialogs-git-password = Κωδικός πρόσβασης ή access token του Git
 dialogs-ssh-server-response = Αυθεντικοποίηση διακομιστή SSH
 dialogs-ssh-remote-answer = Η απάντησή σας αποστέλλεται στον SSH server. Ποτέ μην εισάγετε passphrase κλειδιού.
 dialogs-ssh-check-fingerprint = Συγκρίνετε το αποτύπωμα με μια αξιόπιστη πηγή πριν αποθηκεύσετε αυτό το κλειδί κεντρικού υπολογιστή.
 dialogs-check-request = Απαντήστε μόνο εάν ξεκινήσατε αυτήν τη λειτουργία και αναγνωρίζετε τον προορισμό.
-dialogs-ssh-trust = Αξιοπιστία ホストу
+dialogs-ssh-trust = Εμπιστοσύνη στον διακομιστή
 dialogs-send-response = Συνέχεια

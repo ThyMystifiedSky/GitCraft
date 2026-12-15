@@ -120,7 +120,7 @@ workspaces-refresh-status = Aktualizovat stav
 workspaces-fetch-all = Stáhnout vše
 workspaces-fetch-all-repositories = Stáhnout všechny repozitáře
 workspaces-pull-all = Vytáhni všechno
-workspaces-pull-all-repositories = Stáhnout všechny repozitáře
+workspaces-pull-all-repositories = Provést pull ve všech repozitářích
 workspaces-location = Umístění
 workspaces-repository = Repozitář
 workspaces-resize-column = Změna velikosti { $title } sloupce
@@ -149,7 +149,7 @@ workspaces-checked = Zkontrolováno { $age }
 workspaces-checking = Kontrola…
 workspaces-the-repository-is-unavailable = Repozitář není dostupný.
 workspaces-conflicts = Konflikty
-workspaces-clean = Vyčistit
+workspaces-clean = Beze změn
 
 workspaces-change-count =
     { $count ->

@@ -177,9 +177,9 @@ repo-review-selected-commits = Ausgewählte Commits überprüfen
 
 repo-renaming-changes-commit-ids =
     { $newer ->
-        [0] Umbenennung ändert die ID dieses Commits. Überprüfen Sie die Nachricht vor dem Speichern. Sie können dies mit Undo rückgängig machen.
-        [one] Umbenennung ändert die ID dieses Commits und die IDs von { $newer } neueren Commits. Überprüfen Sie die Nachricht vor dem Speichern. Sie können dies mit Undo rückgängig machen.
-       *[other] Umbenennung ändert die ID dieses Commits und die IDs von { $newer } neueren Commits. Überprüfen Sie die Nachricht vor dem Speichern. Sie können dies mit Undo rückgängig machen.
+        [0] Umbenennung ändert die ID dieses Commits. Überprüfen Sie die Nachricht vor dem Speichern. Sie können dies mit { app-undo } rückgängig machen.
+        [one] Umbenennung ändert die ID dieses Commits und die IDs von { $newer } neueren Commits. Überprüfen Sie die Nachricht vor dem Speichern. Sie können dies mit { app-undo } rückgängig machen.
+       *[other] Umbenennung ändert die ID dieses Commits und die IDs von { $newer } neueren Commits. Überprüfen Sie die Nachricht vor dem Speichern. Sie können dies mit { app-undo } rückgängig machen.
     }
 
 repo-commit-message-first-line-is-the = Commit-Nachricht (erste Zeile ist die Zusammenfassung)
@@ -223,7 +223,7 @@ repo-rebasing-commits-onto-root =
 
 repo-cancel-esc = Abbrechen (Esc)
 repo-newest-at-the-top-drag-rows = Neueste oben. Zeilen ziehen oder Strg+↑ ↓ zum Neuordnen. Squash kombiniert Nachrichten, Fixup behält die frühere Nachricht, und Edit pausiert für Änderungen.
-repo-skip-checks-that-git-allows-rewording = Überspringen Sie die Prüfung, ob Git Umformulierungen umgehen kann
+repo-skip-checks-that-git-allows-rewording = Prüfungen überspringen, die Git beim Ändern der Commit-Nachricht umgehen lässt
 repo-move-down-ctrl = Nach unten bewegen (Ctrl+↓)
 repo-move-up-ctrl = Nach oben verschieben (Ctrl+↑)
 repo-finish-editing-the-message-first = Beenden Sie zuerst die Bearbeitung der Nachricht
@@ -500,7 +500,7 @@ repo-cloned-of-total-with-errors =
 repo-has-a-different-origin = { $folder } hat einen anderen Ursprung ({ $remote })
 repo-linked = Verknüpft { $name }
 repo-not-cloned = Nicht geklont
-repo-folder-not-found = Seite nicht gefunden
+repo-folder-not-found = Ordner nicht gefunden
 repo-checking = Überprüfen…
 
 repo-double-click-to-open =
@@ -523,7 +523,7 @@ repo-use-a-folder-that-already-has = Verwenden Sie einen Ordner, der dieses Repo
 repo-locate = Auffinden…
 repo-unavailable = Nicht verfügbar
 repo-conflicts = Konflikt
-repo-clean = Bereinigen
+repo-clean = Keine Änderungen
 repo-undo-pick = Auflösung rückgängig machen
 repo-redo-pick = Wiederherstellung der Auflösung
 repo-next-unpicked = Nächster ungelöster Block

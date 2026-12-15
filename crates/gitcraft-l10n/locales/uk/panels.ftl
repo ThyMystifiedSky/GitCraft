@@ -138,7 +138,7 @@ panels-keep-staged-changes = Зберегти зміни в індексі
 panels-untracked-files-only = Лише невідстежувані файли
 panels-include-staged-unstaged-and-untracked-files = Включити файли в індексі, файли поза індексом та невідстежені файли.
 panels-new-untracked-files-stay-in-the = Нові невідстежені файли залишаються у робочій папці.
-panels-stash-changes-and-new-files-while = Відкласти зміни та нові файли, зберігаючи зафіксовані зміни на місці.
+panels-stash-changes-and-new-files-while = Зберегти зміни й нові файли в stash, залишивши підготовлені зміни на місці.
 panels-leave-tracked-edits-and-the-index = Залишити відстежені зміни і індекс на місці.
 
 panels-a-file-with-staged-and-unstaged =
@@ -243,7 +243,7 @@ panels-conflicts-in-progress = Конфлікти в процесі
 
 panels-file-conflicts-were-found =
     { $count ->
-        [one] Виявлено конфлікт файлів
+        [one] Виявлено { $count } файл із конфліктами
         [few] Знайдено { $count } конфлікти файлів
         [many] Знайдено { $count } конфліктів файлів
        *[other] Знайдено { $count } конфліктів файлів
@@ -304,11 +304,11 @@ panels-effective-git-signing-configuration-for-this =
 panels-reading-git-identity = Читання профіль Git…
 panels-push-after-committing = Надіслати після коміту
 panels-co-authors = Співавтори:
-panels-adds-a-co-authored-by-line = Додає рядок Співавтор для кожної людини (відокремте декілька комами)
+panels-adds-a-co-authored-by-line = Додає рядок Co-authored-by для кожного співавтора (розділяйте імена комами)
 panels-name-email = Назва <email>, …
 panels-skip-git-hooks = Пропустити гачки Git
-panels-add-a-signed-off-by-trailer = Додати трейлер підписаний за допомогою вашого профілю Git
-panels-sign-off-dco = Підписати (DCO)
+panels-add-a-signed-off-by-trailer = Додати рядок Signed-off-by з вашими даними Git
+panels-sign-off-dco = Додати підтвердження походження (DCO, Signed-off-by)
 panels-amend-message-only = Тільки змінити повідомлення
 panels-staged-unstaged-stay = { $staged } в індексі · { $unstaged } поза індексом залишається
 panels-commit-includes-the-staged-changes-unstaged = Коміт включає файли в індексі. Зміни поза індексом та невідстежені файли залишаються у робочій папці.
@@ -406,7 +406,7 @@ panels-combined-changes = Об'єднані зміни
 panels-viewing-diff-between-2-commits = Перегляд diff між 2 комітами
 panels-close-comparison-esc = Закрити порівняння (Esc)
 panels-from = Від
-panels-to = Два
+panels-to = До
 panels-working-directory = Робочий каталог
 panels-copy = Копія { $sha }
 panels-the-upstream-is-a-local-branch = Вихідна гілка є локальною.

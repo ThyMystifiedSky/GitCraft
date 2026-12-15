@@ -1,5 +1,5 @@
 agents-choose-a-coding-agent-in-preferences = Wählen Sie einen Codierungsagent in Voreinstellungen > Externe Tools.
-agents-this-session-has-an-invalid-resume = Diese Sitzung hat eine ungültige Lebenslauf-ID.
+agents-this-session-has-an-invalid-resume = Die ID zum Fortsetzen dieser Sitzung ist ungültig.
 agents-choose-powershell-in-terminal-preferences-to = Wählen Sie PowerShell in den Terminaleinstellungen aus, um diesen ausführbaren Pfad zu verwenden.
 agents-no-saved-sessions = Keine gespeicherten Sitzungen
 agents-recent-saved-activity = Jüngste Aktivitäten

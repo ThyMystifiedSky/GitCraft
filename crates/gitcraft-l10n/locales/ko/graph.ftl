@@ -17,8 +17,8 @@ graph-column-width =
         [message] 커밋 설명 열 너비
         [author] 작성자 열 너비
         [date] 커밋 날짜/시간 열 너비
-        [sha] 열 너비
-       *[changes] 열 너비를 변경합니다
+        [sha] SHA 열 너비
+       *[changes] 변경 사항 열 너비
     }
 
 graph-drag-or-use-the-left-and = 드래그하거나 왼쪽 및 오른쪽 화살표 키를 사용하여 크기를 조절합니다. 이중 클릭하거나 delete 키를 눌러 재설정합니다.
@@ -65,7 +65,7 @@ graph-first-bad-commit = 첫 번째 잘못된 커밋 { $sha }
 graph-bisect-in-progress-marked-testing = 진행 중인 절단 · { $count } 표시됨 · 테스트 중 { $sha }
 graph-reset-bisect = 이진 탐색 종료
 graph-no-commits-yet-make-the-first = 아직 커밋이 없습니다 — 오른쪽에 첫번째를 만들어 보세요.
-graph-wip-hint = / wip 로 읽어들여서 읽어 들여서
+graph-wip-hint = // WIP
 graph-could-not-load-history-retry = 과거 기록을 불러올 수 없습니다. 다시 시도하십시오.
 graph-load-more-commits = 더 많은 커밋 읽어오기
 graph-loading-more-commits = 더 많은 커밋 로드 중…

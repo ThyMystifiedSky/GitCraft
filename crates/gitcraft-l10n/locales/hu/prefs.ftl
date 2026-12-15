@@ -410,7 +410,7 @@ prefs-asked-git-to-forget-credentials =
        *[other] Megkérte a Git-et, hogy felejtse el a hitelesítő adatokat { $count } állomáshoz.
     }
 
-prefs-profiles-store-preferences-and-git-author = A profilok tárolják a beállításokat és a Git szerzői azonosítókat. A Tároló és a munkafák Git beállításai 우선ú a globális Git konfiguráció felett.
+prefs-profiles-store-preferences-and-git-author = A profilok a beállításokat és a Git-szerzők adatait tárolják. A tároló és a munkafa Git-beállításai elsőbbséget élveznek a globális Git-beállításokkal szemben.
 prefs-my-profiles = A profiljaim
 prefs-keep-my-gitconfig-updated-with-my = A .gitconfig fájl frissítése a GitCraft-profilom beállításai alapján
 prefs-when-enabled-switching-to-a-profile = Ha engedélyezve van, a profilra való váltás frissíti a nevet és az e-mail címet a globális Git-konfigurációban.A profil, amelyre váltasz, vezérli, hogy fut-e a szinkronizálás.
@@ -460,7 +460,7 @@ prefs-gpg-program = GPG-program
 prefs-path-to-gpg = A gpg elérési útja
 
 prefs-this-is-usually-gpg-or-gpg2 =
-    Ez általában a "gpg" vagy a "gpk2" a használt verziótól függően.
+    A használt verziótól függően ez általában „gpg” vagy „gpg2”.
     Az elérési utat közvetlenül is megkeresheti.
 
 prefs-a-key-is-required-for-gpg = A GPG aláíráshoz kulcs szükséges.
@@ -642,7 +642,7 @@ prefs-empty-shows-the-issues-assigned-to = Az Üres az Önhöz rendelt problém�
 prefs-project = Projekt
 prefs-project-key = A projekt kulcsa
 prefs-keep-only-some-folders-of-a = A nagy adattárakból csak néhány mappát tartsunk a munkamappánkban.
-prefs-on = { $patterns }. oldal
+prefs-on = Bekapcsolva: { $patterns }
 prefs-off = Ki
 prefs-folders = Mappák
 prefs-choose-folders = Mentesek kiválasztása…

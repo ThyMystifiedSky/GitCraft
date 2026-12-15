@@ -276,7 +276,7 @@ core-git-the-staged-files-changed-while-recompose = A staged fájlok változtak,
 core-git-the-proposed-commits-no-longer-cover = A javasolt Commit-ek nem fedik le a fájlokat a újraépítéshez.
 core-git-partially-composed-commits = Részben összeállított commit-ok
 core-git-commit-of-completed-commits-remain-and = Commit { $number } / { $total }: { $message }. A befejezett commit-ek maradnak és vissza lehet venni.
-core-git-the-recomposed-tree-differs-from-the = Az újraépített fát eltér a ಮೂಲtől.
+core-git-the-recomposed-tree-differs-from-the = Az újra összeállított fa eltér az eredetitől
 
 core-git-composed-commits =
     { $count ->
@@ -447,8 +447,8 @@ core-git-this-branch-or-its-settings-changed = Ez az ág vagy beállítása vál
 core-git-the-deleted-branch-or-its-settings = A törölt ág vagy annak beállításai külsőleg újra létrejöttek. Nem hajlandó felülírni őket.
 core-git-the-renamed-branch-moved-or-no = A átnevezett ág elmoved vagy nem létezik.
 core-git-this-branch-has-changed-since-the = Ez az ág megváltozott a rögzített művelet óta; nem hajlandó törölni az új commiteket.
-core-git-return-to-the-created-branch-before = Visszaálljon az létrehozott ágról, mielőtt visszafogja a létrehozását.
-core-git-return-to-the-original-checkout-before = Visszaáll a ಮೂಲ checkout-ra a ág létrehozásának megismétlésével.
+core-git-return-to-the-created-branch-before = Az ág létrehozásának visszavonása előtt váltson vissza a létrehozott ágra.
+core-git-return-to-the-original-checkout-before = Az ág létrehozásának megismétlése előtt váltson vissza az eredeti munkapéldány-állapotra.
 core-git-return-to-the-branch-and-commit = A visszaállítás visszavonása vagy megismétlése előtt térjen vissza arra az ágra és ahhoz a commithoz, ahol a visszaállítást végezte.
 core-git-stash-or-commit-your-changes-before = Stasholj vagy commiteld a változtatásaidat az undo vagy a hard reset előtt.
 core-git-the-working-tree-changed-after-undo = A Visszavonás után a munkafa megváltozott. A művelet újbóli végrehajtása helyett ismét eldobja a kívánt fájlokat.
@@ -469,6 +469,6 @@ core-git-redo-failed = Újrafolyamítás kudarcban: { $message }
 core-git-cannot-safely-verify-a-non-utf = Nem lehet biztonságosan ellenőrizni a nem UTF-8 fájlnevet az Ismétléshez.
 core-git-saved-tag-target-invalid = A mentett címke célja érvénytelen. A címke nem változott.
 core-git-persistent-undo-unavailable = Nem sikerült betölteni a perzisztens visszavonást a { $path }: { $error }-nél. A meglévő fájlok megmaradnak. Javítsa ki a tárolást, és indítsa újra a GitCraftot az előzmények mentése előtt.
-core-git-show-whitespace-changes-to-change-parts = Töltsd fel az összes whitespace változást a stage, discard, stash vagy revert részét ezen a diff-ben.
+core-git-show-whitespace-changes-to-change-parts = A különbség egy részének előkészítéséhez, elvetéséhez, stashbe helyezéséhez vagy visszaállításához jelenítse meg az összes üres karaktert érintő módosítást.
 core-git-select-paths-first = Válasszon ki legalább egy fájlt.
 core-git-resolution-saved-not-staged = Mentettem { $file }-t a munkafákba, de a GitCraft nem tudta stage-elni a megoldást. Ellenőrizd a munkanömet és az indexet. { $message }

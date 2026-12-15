@@ -182,10 +182,10 @@ repo-review-selected-commits = Revizuirea commit-urilor selectate
 
 repo-renaming-changes-commit-ids =
     { $newer ->
-        [0] Renumitirea modifică ID-ul acestui Commit. Revizuiește mesajul înainte de salvare. Poți anula acest lucru cu Undo.
-        [one] Renumirea schimbă ID-ul acestui Commit și ID-urile a { $newer } commit mai nou. Revizuiește mesajul înainte de salvare. Poți anula cu Undo.
-        [few] Renumirea schimbă ID-ul acestui Commit și ID-urile a { $newer } commits mai nou. Revizuiește mesajul înainte de salvare. Poți anula cu Undo.
-       *[other] Renumirea schimbă ID-ul acestui Commit și ID-urile a { $newer } de commits mai nou. Revizuiește mesajul înainte de salvare. Poți anula cu Undo.
+        [0] Renumitirea modifică ID-ul acestui Commit. Revizuiește mesajul înainte de salvare. Poți anula acest lucru cu { app-undo }.
+        [one] Renumirea schimbă ID-ul acestui Commit și ID-urile a { $newer } commit mai nou. Revizuiește mesajul înainte de salvare. Poți anula cu { app-undo }.
+        [few] Renumirea schimbă ID-ul acestui Commit și ID-urile a { $newer } commits mai nou. Revizuiește mesajul înainte de salvare. Poți anula cu { app-undo }.
+       *[other] Renumirea schimbă ID-ul acestui Commit și ID-urile a { $newer } de commits mai nou. Revizuiește mesajul înainte de salvare. Poți anula cu { app-undo }.
     }
 
 repo-commit-message-first-line-is-the = Mesaj de commit (prima linie este rezumatul)
@@ -198,7 +198,7 @@ repo-drop-commits-confirm =
        *[other] Sigur vrei să renunți la { $count } de commit-uri?
     }
 
-repo-pick-commits-next-to-each-other = Alege commit-urile unul lângă celălalt pe ramura checked-out pentru a le tăia.
+repo-pick-commits-next-to-each-other = Alege commituri alăturate din ramura activă pentru a le combina într-un singur commit.
 repo-pick-commits-next-to-each-other-2 = Alege commit-uri adiacente pentru a le squash.
 repo-there-is-no-older-commit-to = Nu există nici un commit mai vechi în care să se facă squash.
 repo-pick = Alege
@@ -522,7 +522,7 @@ repo-cloned-of-total-with-errors =
 repo-has-a-different-origin = { $folder } are o altă origine ({ $remote })
 repo-linked = { $name } legat
 repo-not-cloned = Nu este clonat
-repo-folder-not-found = Pagina nu a fost găsită
+repo-folder-not-found = Folderul nu a fost găsit
 repo-checking = Verificare…
 
 repo-double-click-to-open =
@@ -547,7 +547,7 @@ repo-unavailable = Indisponibil
 repo-conflicts = Conflicte
 repo-clean = Curat
 repo-undo-pick = Anulează Rezoluție
-repo-redo-pick = Refă Indiferență
+repo-redo-pick = Refă rezolvarea conflictului
 repo-next-unpicked = Următorul bloc nerezolvat
 repo-search-output = Găsește în Output
 repo-confirm-output-link = Deschideți acest link din ieșirea de conflict în browserul dvs.?

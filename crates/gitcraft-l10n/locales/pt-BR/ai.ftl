@@ -63,8 +63,8 @@ ai-commit-or-stash-your-working-changes = Faça o commit ou stash das suas alter
 
 ai-recompose-commits-text =
     { $count ->
-        [one] O commit mais recente neste branch é desfeito (as alterações permanecem na pasta de trabalho) e composto novamente em novos commits com AI. Você pode rever o resultado antes de ser confirmado, e Undo traz o commit original de volta.
-       *[other] Os { $count } commits mais recentes neste branch são desfeitos (as alterações permanecem na pasta de trabalho) e compostos novamente em novos commits com AI. Você pode rever o resultado antes de ser confirmado, e Undo traz os commits originais de volta.
+        [one] O commit mais recente neste branch é desfeito (as alterações permanecem na pasta de trabalho) e composto novamente em novos commits com AI. Você pode rever o resultado antes de ser confirmado, e { app-undo } traz o commit original de volta.
+       *[other] Os { $count } commits mais recentes neste branch são desfeitos (as alterações permanecem na pasta de trabalho) e compostos novamente em novos commits com AI. Você pode rever o resultado antes de ser confirmado, e { app-undo } traz os commits originais de volta.
     }
 
 ai-recompose = Recompor

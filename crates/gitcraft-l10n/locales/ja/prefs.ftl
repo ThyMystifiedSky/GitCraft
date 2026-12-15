@@ -232,7 +232,7 @@ prefs-ssh-public-key = SSH 公開鍵
 prefs-generate-new-private-public-key = 新しい公開鍵を生成
 prefs-this-will-create-new-keys-and = これは新しい鍵を作成し、GitCraft をそれらを使用するように設定します。統合の下で公開鍵をサービスに追加します。
 prefs-generate = 生成
-prefs-select-this-to-have-git-use = Git が HTTPS を介してリポジトリにアクセスする際に、Git 設定のクレジットカードマネージャを使用するには、これを選択してください。
+prefs-select-this-to-have-git-use = HTTPS でリポジトリにアクセスする際に Git 設定の資格情報マネージャーを使用するには、この項目を選択します。
 prefs-use-default-git-credential-manager = デフォルトの Git クレジット情報マネージャを使う
 prefs-keys-on-this-computer = このコンピュータのキー
 prefs-copy-public-key = 公開鍵をコピー
@@ -553,7 +553,7 @@ prefs-saved-api-key-removed = 保存された API キーを削除しました
 prefs-saved-to-the-system-credential-store = システム認証情報ストアに保存されます。
 prefs-live-status-hooks = ライブステータスフック
 prefs-adds-gitcrafts-hooks-to-claude-codes = GitCraft のフックを Claude Code の設定に追加します。エージェントビューはセッションが実行中か、待っているか、または終了したかを表示し、権限要求を許可または拒否できます。他のフックは残ります。
-prefs-makes-gitcraft-codexs-notify-program-so = GitCraft Codex の通知プログラムを作成します。それによってエージェントビューにセッションが待っているときを表示します。Codex が既に他の通知 프로グラムを実行している場合は変更されません。
+prefs-makes-gitcraft-codexs-notify-program-so = GitCraft を Codex の通知プログラムに設定し、セッションが応答を待っているときにエージェントビューに表示します。Codex が既に別の通知プログラムを使用している場合、設定は変更されません。
 prefs-not-set-up = 設定されていません
 prefs-reporting-to-gitcraft = GitCraftへのレポート
 prefs-remove = 取り除く
@@ -600,7 +600,7 @@ prefs-use-profile-default = プロファイルのデフォルトを使う
 prefs-base-branches = 基部ブランチ
 
 prefs-one-pattern-per-line-gitcraft-compares =
-    GitCraftは、ブランチと一致する最初のブランチ（空の場合、リモートのデフォルトブランチ）を比較します。
+    パターンは 1 行に 1 つずつ入力します。GitCraft は最初に一致するブランチと現在のブランチを比較します。リストが空の場合はリモートの既定のブランチを使用します。
     origin/main - originに単一のブランチ（main）を含める
     origin/** - originのすべてのブランチを含める
     origin/feature/** - feature/で始まるoriginのブランチを含める

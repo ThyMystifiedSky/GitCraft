@@ -364,7 +364,7 @@ commands-open-the-pull-request-form-with = Відкрити форму запи�
 commands-branch-actions-2 = Дії гілки…
 commands-checkout-2 = Перемкнутися на { $name }
 commands-open-worktree-for = Відкрити worktree для { $name }
-commands-squash-merge-into = Об' єднати { $branch } в { $into }
+commands-squash-merge-into = Об’єднати зміни з { $branch } в один коміт у { $into } (squash)
 commands-interactive-rebase-onto = Інтерактивне перебазування { $branch } на { $onto }
 commands-push-3 = Надіслати { $name }
 commands-compare-with-upstream-2 = Порівняти з початковим кодом · { $upstream }
@@ -383,10 +383,10 @@ commands-remove-worktree-and-delete = Видалити робоче дерево
 commands-delete = Вилучити { $name }
 commands-delete-2 = Вилучити { $n }?
 commands-delete-3 = Видалити
-commands-the-branch-label-is-removed-you = Мітка гілки видалена. Ви можете скасувати це за допомогою Undo.
+commands-the-branch-label-is-removed-you = Мітка гілки видалена. Ви можете скасувати це за допомогою { app-undo }.
 commands-delete-and = Вилучити { $branch } і { $upstream }…
 commands-delete-and-2 = Вилучити { $branch } і { $upstream }?
-commands-the-local-branch-is-removed-undo = Локальна гілка видаляється (Undo відновлює її), а { $upstream } видаляється на віддаленому сервері для всіх.
+commands-the-local-branch-is-removed-undo = Локальна гілка видаляється ({ app-undo } відновлює її), а { $upstream } видаляється на віддаленому сервері для всіх.
 commands-delete-both = Вилучити обидва
 commands-delete-from-the-remote = Вилучити { $branch } з віддаленого?
 commands-this-removes-the-branch-on-the = Це видаляє гілку на віддаленому сервері для всіх.
@@ -481,8 +481,8 @@ commands-recompose-commits-with-ai =
     { $count ->
         [one] Recompose { $count } коміт звідси з AI
         [few] Recompose { $count } коміти звідси з AI
-        [many] Створити { $count } комітів звідси з використанням ШІ
-       *[other] Створити { $count } комітів звідси з використанням ШІ
+        [many] Перекомпонувати { $count } комітів звідси за допомогою ШІ
+       *[other] Перекомпонувати { $count } комітів звідси за допомогою ШІ
     }
 
 commands-squash-into-the-commit-below = Скомбінувати у коміт нижче
@@ -789,7 +789,7 @@ commands-stage-or-unstage-the-file-in = Додати або видалити ф�
 commands-save-file-edits = Зберегти зміни до файла
 commands-custom-shortcuts-need-ctrl-alt-or = Для використання нетипових скорочень потрібні клавіші Ctrl, Alt або модифікатор платформи (або клавіша F).
 commands-arrow-keys-or-j-k = ↑ / ↓ або J / K
-commands-home-end-keys = Домашня / Кінець
+commands-home-end-keys = Home / End
 commands-select-the-first-or-last-graph-row = Виберіть перший або останній завантажений рядок графіка
 commands-clear-the-graph-selection-or-close = Спорожнити вибране графом або закрити активний перегляд
 commands-commit-from-the-summary-or-description = Створити коміт із резюме або опису

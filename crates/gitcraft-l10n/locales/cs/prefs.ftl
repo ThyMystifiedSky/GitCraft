@@ -141,7 +141,7 @@ prefs-host-domain = Hostitelská doména
 prefs-a-personal-access-token-with-the-2 = Osobní přístupový token s rozsahy api a read_user.
 prefs-atlassian-account-email = E-mail účtu Atlassian
 prefs-enter-your-atlassian-account-email-for = Zadejte e-mailovou adresu svého účtu Atlassian pro token API s rozsahem, pro token na nosiči nebo přihlášení do prohlížeče ponechte pole prázdné.
-prefs-use-a-scoped-bitbucket-api-token = Použijte token Bitbucket API s rozsahem. Vytváření repozitářů vyžaduje přístup k pracovnímu prostoru pro čtení a přístup správce k repozitáři.
+prefs-use-a-scoped-bitbucket-api-token = Použijte token API Bitbucket s vymezeným rozsahem. Vytváření repozitářů vyžaduje právo číst pracovní prostor a spravovat repozitář. Push vyžaduje práva ke čtení i zápisu do repozitáře.
 prefs-an-http-access-token-with-project = Token přístupu HTTP s oprávněními Project (Admin) a Repositories (Admin).
 prefs-for-pushing-over-https = pro odesílání přes HTTPS
 prefs-username = Uživatelské jméno
@@ -581,7 +581,7 @@ prefs-saved-api-key-removed = Uložený API klíč odstraněn
 prefs-saved-to-the-system-credential-store = Uloženo do úložiště systémových přihlašovacích údajů
 prefs-live-status-hooks = Live status háčky
 prefs-adds-gitcrafts-hooks-to-claude-codes = Přidá GitCraft háčky do nastavení Claude Code, takže zobrazení Agents ukazuje, zda je relace spuštěna, čeká na vás nebo je hotovo, a umožňuje vám povolit nebo odmítnout jeho žádosti o oprávnění.
-prefs-makes-gitcraft-codexs-notify-program-so = Spustí program upozornění GitCraft Codex, takže zobrazení Agentů ukazuje, kdy čeká na vás nějaká sekce. Nevyžaduje změnu, pokud Codex již spouští jiný program upozornění.
+prefs-makes-gitcraft-codexs-notify-program-so = Nastaví GitCraft jako oznamovací program pro Codex, aby zobrazení agentů ukazovalo, kdy na vás relace čeká. Pokud Codex již používá jiný oznamovací program, nastavení se nezmění.
 prefs-not-set-up = Není nastaveno
 prefs-reporting-to-gitcraft = Hlášení do GitCraftu
 prefs-remove = Odebrat
@@ -628,7 +628,7 @@ prefs-use-profile-default = Použít výchozí profil
 prefs-base-branches = Základní větve
 
 prefs-one-pattern-per-line-gitcraft-compares =
-    GitCraft porovnává vaši větev s první větví, která odpovídá (výchozí větev vzdáleného počítače, pokud je prázdná).
+    Zadejte jeden vzor na řádek. GitCraft porovná vaši větev s první odpovídající větví. Je-li seznam prázdný, použije výchozí větev vzdáleného repozitáře.
     origin/main - zahrnuje jednu větev (main) na originu
     origin/** - zahrnuje všechny větve na originu
     origin/feature/** - zahrnuje větve na originu, které začínají na feature/

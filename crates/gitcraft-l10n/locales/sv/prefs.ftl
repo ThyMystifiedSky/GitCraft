@@ -113,7 +113,7 @@ prefs-none = Ingen
 prefs-default-utf-8 = Standard (UTF-8)
 prefs-western-windows-1252 = Västeuropeisk (Windows 1252)
 prefs-western-iso-8859-1 = Västeuropeisk (ISO 8859-1)
-prefs-central-european-iso-8859-2 = Central 유럽 (ISO 8859-2)
+prefs-central-european-iso-8859-2 = Centraleuropeisk (ISO 8859-2)
 prefs-cyrillic-windows-1251 = Kyrilliska (Windows 1251)
 prefs-cyrillic-koi8-r = Kyrilliska (KOI8-R)
 prefs-japanese-shift-jis = Japanska (Shift JIS)
@@ -139,7 +139,7 @@ prefs-host-domain = Värddomän
 prefs-a-personal-access-token-with-the-2 = En personlig åtkomsttoken med api- och read_user-omfattningar.
 prefs-atlassian-account-email = E-postadress till Atlassian-konto
 prefs-enter-your-atlassian-account-email-for = Ange e-postadressen till ditt Atlassian-konto för en API-token med omfattning, eller lämna fältet tomt för en bärartoken eller webbläsarinloggning.
-prefs-use-a-scoped-bitbucket-api-token = Använd en Bitbucket API-token med omfattning. För att skapa lagringsplatser krävs läsbehörighet för arbetsytan och administratörsbehörighet.
+prefs-use-a-scoped-bitbucket-api-token = Använd en Bitbucket API-token med avgränsade behörigheter. För att skapa ett arkiv krävs läsåtkomst till arbetsytan och administratörsbehörighet för arkivet. Push kräver läs- och skrivåtkomst till arkivet.
 prefs-an-http-access-token-with-project = En HTTP-åtkomsttoken med behörigheter för Project (Admin) och Repositories (Admin).
 prefs-for-pushing-over-https = för push via HTTPS
 prefs-username = Användarnamn
@@ -147,7 +147,7 @@ prefs-a-personal-access-token-with-code = En personlig åtkomsttoken med kod (l�
 prefs-azure-organization = Azure-organisation
 prefs-a-collection-personal-access-token-with = En personlig åtkomsttoken för samlingen med kod- och projektbehörigheter.
 prefs-collection-url = URL för samling
-prefs-a-personal-access-token-with-repository = En personlig åtkomsttoken med behörigheter för förvar, utgåva, användare och organisation för de åtgärder du behöver.
+prefs-a-personal-access-token-with-repository = En personlig åtkomsttoken med de behörigheter för arkiv, ärenden, användare och organisationer som åtgärderna kräver.
 prefs-used-for-git-over-https = Används för Git över HTTPS.
 prefs-enter-your-instances-public-https-url = Ange instansens offentliga HTTPS-URL, inklusive dess port eller sökväg om den har en.
 prefs-instance-url = URL för instans
@@ -624,7 +624,7 @@ prefs-use-profile-default = Använd profilstandard
 prefs-base-branches = Basgrenar
 
 prefs-one-pattern-per-line-gitcraft-compares =
-    GitCraft jämför din gren med den första grenen som matchar (fjärrserverns standardgren när den är tom).
+    Ange ett mönster per rad. GitCraft jämför din gren med den första grenen som matchar (fjärrserverns standardgren när den är tom).
     origin/main - inkludera en enda gren (main) på origin
     origin/** - inkluderar alla grenar på ursprung
     origin/feature/** - inkluderar grenar på origin som börjar med feature/

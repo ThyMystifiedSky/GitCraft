@@ -24,7 +24,7 @@ dialogs-custom-flags = Aangepaste vlaggen op maat
 dialogs-blobless-clone = Blobless klonen
 dialogs-fetch-file-contents-as-git-needs = Haal bestandsinhoud op als Git ze nodig heeft.
 dialogs-sparse-checkout = Sparse Checkout
-dialogs-one-path-per-line-only-these = Eén pad per regel. Alleen deze paden worden uitgevinkt; zonder, alleen de bestanden in de hoofdmap.
+dialogs-one-path-per-line-only-these = Eén pad per regel. Alleen deze paden worden uitgecheckt. Bij een lege lijst worden alleen bestanden in de bovenste map uitgecheckt.
 dialogs-paths-to-include = Paden opnemen
 
 dialogs-sparse-paths-example =
@@ -71,7 +71,7 @@ dialogs-remote-url = URL van remote
 dialogs-existing-url = Bestaande URL
 dialogs-add-a-remote = Een afstandsbediening toevoegen
 dialogs-choose-a-remote-name-that-is = Kies een remote naam die niet wordt gebruikt in deze Repository.
-dialogs-check-out-a-local-branch-before = Bekijk een lokale vestiging voordat u publiceert.
+dialogs-check-out-a-local-branch-before = Check een lokale branch uit voordat je publiceert.
 dialogs-attach-remote = Remote vastmaken
 
 dialogs-branch-initial-push-will-be-available =

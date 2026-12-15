@@ -140,7 +140,7 @@ workspaces-checked = Ellenőrzött { $age }
 workspaces-checking = Ellenőrzés…
 workspaces-the-repository-is-unavailable = A tároló elérhetősége nincs.
 workspaces-conflicts = Konfliktus
-workspaces-clean = Tisztítás
+workspaces-clean = Nincsenek módosítások
 
 workspaces-change-count =
     { $count ->
@@ -196,7 +196,7 @@ workspaces-all-repositories = Minden tároló
 workspaces-all-operations = Minden művelet
 workspaces-any-result = Bármely eredmény
 workspaces-copy-summary = Összefoglaló másolása
-workspaces-copy-the-time-operation-and-result = Másolja ki az időpontot, a műveletet és a eredményt minden megfelelő bejegyzéshez. A parancsok, a kimenatok és a tárolóutak kihirdethetők.
+workspaces-copy-the-time-operation-and-result = Minden egyező bejegyzés idejének, műveletének és eredményének másolása a parancsok, kimenetek és tárolóútvonalak nélkül.
 
 workspaces-entries-shown =
     { $count ->

@@ -7,7 +7,7 @@ core-ai-your-compatible-ai-server = Ο συμβατός διακομιστής �
 core-ai-settings = Προτιμήσεις > AI
 core-ai-choose-a-supported-provider-in-preferences = Επιλέξτε έναν υποστηριζόμενο πάροχο στο { core-ai-settings }.
 core-ai-set-the-api-endpoint-url-in = Ρυθμίστε την URL του API endpoint σε { core-ai-settings }.
-core-ai-enter-a-complete-http-or-https = Εισαγάγετε ένα πλήρες τελικό σημείο ή στο { core-ai-settings }.
+core-ai-enter-a-complete-http-or-https = Στην ενότητα «{ core-ai-settings }» εισαγάγετε την πλήρη διεύθυνση του τελικού σημείου με http:// ή https://.
 core-ai-use-an-http-or-https-endpoint = Χρησιμοποιήστε ένα endpoint HTTP ή HTTPS χωρίς λεπτομέρειες σύνδεσης ή #fragment. Αποθηκεύστε την κλειδί API ξεχωριστά.
 core-ai-set-a-default-model-in-preferences = Ορίστε ένα προεπιλεγμένο μοντέλο στο { core-ai-settings } ή μια παράκαμψη μοντέλου για αυτήν τη δυνατότητα.
 core-ai-expected-a-json-object = Αναμενόταν αντικείμενο JSON
@@ -16,7 +16,7 @@ core-ai-unexpected-field = Απροσδόκητο πεδίο '{ $name }'
 core-ai-expected-an-array = Αναμενόταν πίνακας
 core-ai-expected-text = Αναμενόμενο κείμενο
 core-ai-expected-true-or-false = Αναμενόμενο αληθές ή ψευδές
-core-ai-returned-an-invalid-json-answer-try = Το { $name } επέστρεψε μη έγκυρο JSON. Δοκιμάστε άλλο μοντέλο ήโหมด απάντησης στο { core-ai-settings }.
+core-ai-returned-an-invalid-json-answer-try = Το { $name } επέστρεψε μη έγκυρη απάντηση JSON. Δοκιμάστε άλλο μοντέλο ή τρόπο απόκρισης στην ενότητα «{ core-ai-settings }».
 core-ai-returned-an-incomplete-answer-try-another = Το { $name } επέστρεψε μια ελλιπή απάντηση ({ $error }). Δοκιμάστε ένα άλλο μοντέλο.
 core-ai-ai-features-are-turned-off-preferences = Οι λειτουργίες AI είναι απενεργοποιημένες ({ core-ai-settings }).
 core-ai-add-your-api-key-in-preferences = Προσθέστε την κλειδί API του { $name } στο { core-ai-settings }.
@@ -39,7 +39,7 @@ core-ai-there-are-no-changes-to-describe = Δεν υπάρχουν αλλαγέ�
 core-ai-provider-default = Προεπιλογή παρόχου
 
 core-ai-provider-model-instructions-first-request =
-    Πроваέδρος· { $name }
+    Πάροχος: { $name }
     Μοντέλο · { $model }
 
     Οδηγίες
@@ -62,7 +62,7 @@ core-ai-sign-in-with-github-in-preferences = Συνδεθείτε με το GitH
 core-ai-choose-an-absolute-config-folder-in = Επιλέξτε ένα απόλυτο φάκελο διαμόρφωσης στο { core-ai-settings }.
 core-ai-choose-an-absolute-executable-path-in = Επιλέξτε μια απόλυτη διαδρομή εκτελέσιμου αρχείου στο { core-ai-settings }.
 core-ai-node-js-is-needed-to-run = Για αυτή την εγκατάσταση npm απαιτείται το Node.js. Εγκαταστήστε το ή επιλέξτε το αυτόνομο εκτελέσιμο αρχείο του CLI.
-core-ai-choose-the-exe-file-in-preferences = Επιλέξτε το αρχείο { $name } .στο { core-ai-settings }.
+core-ai-choose-the-exe-file-in-preferences = Επιλέξτε το αρχείο .exe του { $name } στην ενότητα «{ core-ai-settings }».
 core-ai-gitcraft-could-not-write-the-response = Το GitCraft δεν κατάφερε να γράψει το σχήμα της απάντησης.
 core-ai-update-github-copilot-cli-to-use = Ενημερώστε το GitHub Copilot CLI για χρήση του με το GitCraft.
 core-ai-could-not-prepare-a-temporary-folder = Δεν έγινε προετοιμασία προσωρινών φακέλων για σύνδεση Copilot.
@@ -97,7 +97,7 @@ core-ai-the-ai-process-did-not-receive = Η διεργασία τεχνητής 
 core-ai-could-not-read-the-ai-response = Δεν ήταν δυνατή η ανάγνωση της απόκρισης τεχνητής νοημοσύνης.
 core-ai-the-ai-process-returned-too-much = Η διαδικασία επέστρεψε πάρα πολύ έξοδο.
 core-ai-could-not-read-the-selected-changes = Δεν ήταν δυνατή η ανάγνωση των επιλεγμένων αλλαγών για το περιβάλλον τεχνητής νοημοσύνης.
-core-ai-the-ai-file-preview-expired-review = Η προεπισκόπηση αρχείων της AI έหมดηκε. Επανεξετάστε τα αρχεία πριν στείλετε.
+core-ai-the-ai-file-preview-expired-review = Η προεπισκόπηση αρχείων AI έληξε. Ελέγξτε ξανά τα αρχεία πριν από την αποστολή.
 core-ai-invalid-ai-endpoint-url = Παράδειγμα URL AI endpoint.
 core-ai-could-not-locate-the-model-list = Δεν ήταν δυνατός ο εντοπισμός της λίστας μοντέλων για αυτό το τελικό σημείο.
 core-ai-save-your-api-key-first-then = Αποθηκεύστε πρώτα την κλειδί API του { $name }, μετά κάντε fetch μοντέλων.

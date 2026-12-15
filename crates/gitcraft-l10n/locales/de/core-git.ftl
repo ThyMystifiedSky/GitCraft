@@ -94,7 +94,7 @@ core-git-the-local-branch-changed-during-checkout = Der lokale Branch hat sich w
 core-git-the-local-branch-is-checked-out =
     { $error }
 
-    Der lokale Branch { $local } ist ausgewählt.
+    Der lokale Branch { $local } wurde ausgecheckt.
 
 core-git-the-local-branch-changed-during-the = Der lokale Zweig hat sich während des Fast-Forward geändert. Aktualisieren Sie und überprüfen Sie seinen aktuellen Status.
 core-git-checked-out-and-fast-forwarded-it = { $local } ausgecheckt und schnell weitergeleitet zu { $remote_branch }

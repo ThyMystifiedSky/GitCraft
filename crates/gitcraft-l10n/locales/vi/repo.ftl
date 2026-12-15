@@ -5,7 +5,7 @@ repo-the-base-file-is-empty = Tệp cơ sở trống.
 repo-review-this-encoding-before-saving = Xem lại mã hóa này trước khi lưu
 repo-some-original-bytes-could-not-be = Một số byte gốc không thể giải mã. Chọn mã hóa kho mã chính xác để bảo toàn chúng. Chuyển đổi đầu ra này sang UTF-8 sẽ lưu văn bản hiển thị và có thể thay thế các byte không giải mã được.
 repo-convert-output-to-utf-8 = Chuyển đổi đầu ra sang UTF-8
-repo-saved-conflict-markers-remain-to-resolve = Saved { $file }; conflict markers remain to be resolved
+repo-saved-conflict-markers-remain-to-resolve = Đã lưu { $file }. Vẫn còn dấu xung đột cần xử lý.
 repo-save-this-file-as-utf-8 = Lưu tệp này dưới dạng UTF-8?
 repo-the-current-encoding-cannot-preserve-all = Mã hóa hiện tại không thể bảo toàn tất cả các ký tự. Tệp gốc không thay đổi. Chuyển đổi nó sang UTF-8 với dấu thứ tự byte?
 repo-save-as-utf-8 = Lưu dưới dạng UTF-8
@@ -148,8 +148,8 @@ repo-review-selected-commits = Xem các Commit đã chọn
 
 repo-renaming-changes-commit-ids =
     { $newer ->
-        [0] Đổi tên thay đổi ID của Commit này. Xem lại thông báo trước khi lưu. Bạn có thể hoàn tác bằng Undo.
-       *[other] Đổi tên thay đổi ID của Commit này và ID của { $newer } Commit mới hơn. Xem lại thông báo trước khi lưu. Bạn có thể hoàn tác bằng Undo.
+        [0] Đổi tên thay đổi ID của Commit này. Xem lại thông báo trước khi lưu. Bạn có thể hoàn tác bằng { app-undo }.
+       *[other] Đổi tên thay đổi ID của Commit này và ID của { $newer } Commit mới hơn. Xem lại thông báo trước khi lưu. Bạn có thể hoàn tác bằng { app-undo }.
     }
 
 repo-commit-message-first-line-is-the = Thông báo Commit (dòng đầu là tóm tắt)
@@ -171,7 +171,7 @@ repo-rebasing-commits-onto = Đang chuyển { $count } commit sang { $onto }
 repo-rebasing-commits-onto-root = Rebase { $count } Commit lên đầu lịch sử
 repo-cancel-esc = Hủy (Esc)
 repo-newest-at-the-top-drag-rows = Mới nhất ở trên cùng. Kéo các hàng hoặc sử dụng Ctrl+↑ ↓ để sắp xếp lại. Squash kết hợp các thông báo, Fixup giữ lại thông báo trước đó, và Edit tạm dừng để chỉnh sửa.
-repo-skip-checks-that-git-allows-rewording = Bỏ qua kiểm tra rằng Git cho phép tái viết để bỏ qua
+repo-skip-checks-that-git-allows-rewording = Bỏ qua các bước kiểm tra mà Git cho phép bỏ qua khi sửa thông điệp commit
 repo-move-down-ctrl = Di chuyển xuống (Ctrl+↓)
 repo-move-up-ctrl = Di chuyển lên (Ctrl+↑)
 repo-finish-editing-the-message-first = Hoàn tất chỉnh sửa thông báo trước
@@ -362,7 +362,7 @@ repo-choose-where-to-clone-the-missing = Chọn nơi để clone các kho mã b�
 repo-removed-the-repository-from-the-workspace = Xóa kho mã khỏi không gian làm việc
 repo-choose-where-to-clone-the-repository = Chọn nơi để clone kho mã
 repo-choose-the-repository-folder = Chọn thư mục kho
-repo-export-workspace = Xuất cây làm việc
+repo-export-workspace = Xuất không gian làm việc
 repo-gitcraft-workspace = Không gian làm việc GitCraft
 repo-could-not-write-the-workspace = Không thể ghi vào không gian làm việc: { $error }
 repo-exported-the-workspace-to = Xuất không gian làm việc ra { $file }

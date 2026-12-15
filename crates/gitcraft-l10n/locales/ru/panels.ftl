@@ -106,7 +106,7 @@ panels-the-upstream-branch-no-longer-exists = Удаленная ветка { $u
 panels-checked-out = Выбрано
 panels-double-click-to-open-its-worktree = Дважды щелкните, чтобы открыть его рабочее дерево
 panels-double-click-to-check-out-and = Двойной щелчок для извлечения и быстрого продвижения вперед локального ответвления, если оно отстает
-panels-double-click-to-checkout = Двойной щелчок, чтобы оформить заказ
+panels-double-click-to-checkout = Дважды щёлкните для переключения
 
 panels-hide-all =
     { $what ->
@@ -243,7 +243,7 @@ panels-conflicts-in-progress = Конфликты в процессе
 
 panels-file-conflicts-were-found =
     { $count ->
-        [one] Был обнаружен конфликт файлов
+        [one] Обнаружен { $count } файл с конфликтами
         [few] { $count } конфликта файлов обнаружены
         [many] { $count } конфликтов файлов обнаружено
        *[other] { $count } конфликтов файлов обнаружено
@@ -304,11 +304,11 @@ panels-effective-git-signing-configuration-for-this =
 panels-reading-git-identity = Просмотр Git-идентификатора…
 panels-push-after-committing = Отправить после коммита
 panels-co-authors = Соавторы:
-panels-adds-a-co-authored-by-line = Добавление строки Соавтор для каждого человека (разделите несколько запятыми)
+panels-adds-a-co-authored-by-line = Добавляет строку Co-authored-by для каждого соавтора (разделяйте имена запятыми)
 panels-name-email = Имя <email>, …
 panels-skip-git-hooks = Пропустить Git-чхук
 panels-add-a-signed-off-by-trailer = Добавить трейлер Signed-off-by с использованием вашего удостоверения Git
-panels-sign-off-dco = Подписать (DCO)
+panels-sign-off-dco = Добавить подтверждение происхождения (DCO, Signed-off-by)
 panels-amend-message-only = Только сообщение изменения
 panels-staged-unstaged-stay = { $staged } в индексе · { $unstaged } вне индекса остаются
 panels-commit-includes-the-staged-changes-unstaged = Коммит включает измененные файлы в индексе. Изменения вне индекса и неотслеживаемые файлы остаются в рабочей папке.
@@ -406,7 +406,7 @@ panels-combined-changes = Объединенные изменения
 panels-viewing-diff-between-2-commits = Просмотр diff между 2 коммитами
 panels-close-comparison-esc = Точное сравнение (Esc)
 panels-from = От
-panels-to = Два
+panels-to = До
 panels-working-directory = Рабочий каталог
 panels-copy = Копия { $sha }
 panels-the-upstream-is-a-local-branch = Вверх по течению является местным филиалом.

@@ -29,7 +29,7 @@ ai-create-commits-button =
 ai-create-commits-list =
     { $list }
 
-    आप इसे Undo से अनडू कर सकते हैं।
+    आप इसे { app-undo } से अनडू कर सकते हैं।
 
 ai-create-commits-title =
     { $count ->

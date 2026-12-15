@@ -29,13 +29,13 @@ panels-customize-sidebar-sections = Personalizza le sezioni della sidebar
 panels-filter-ctrl-alt-f = Filtro (Ctrl + Alt + f)
 panels-clean-up-local-branches = Ripulire i rami locali
 panels-local-heading = Locale
-panels-add-a-remote = Aggiungere un telecomando
+panels-add-a-remote = Aggiungi un remoto
 panels-remote-heading = Remoto
 panels-fetch = Fetch { $remote }
-panels-remote-details-for = Dettagli del telecomando per { $remote }
-panels-open-remote = Aprire il telecomando: { $remote }
+panels-remote-details-for = Dettagli del remoto per { $remote }
+panels-open-remote = Aprire il remoto: { $remote }
 panels-hide-all-remote-branches = Nascondi tutti i { $remote } rami
-panels-show-all-remote-branches = Mostra tutti i { $remote } filiali
+panels-show-all-remote-branches = Mostra tutti i rami di { $remote }
 panels-remove = Rimuovi { $remote }
 panels-add-a-new-worktree = Aggiungi un nuovo worktree
 panels-worktrees-heading = Alberi di lavoro
@@ -79,7 +79,7 @@ panels-checking-for-conflicts = Verifica conflitti…
 panels-conflict-prevention-is-off-for-this = La prevenzione dei conflitti è disattivata per questo repository.
 panels-merge-target = Obiettivo di Unisci { $target }
 panels-last-checked = Ultimo controllo  { $time }
-panels-no-conflicts-in-the-committed-changes = Nessun conflitto nelle modifiche effettuate.
+panels-no-conflicts-in-the-committed-changes = Nessun conflitto nelle modifiche già registrate con un commit.
 panels-potential-conflicts-in-committed-changes-pick = Potenziali conflitti nelle modifiche effettuate. Scegli un file per confrontare entrambi i suggerimenti.
 panels-compare = Confronta
 panels-compare-with = Confronta { $file } con { $target }
@@ -111,14 +111,14 @@ panels-double-click-to-checkout = Doppio clic per il checkout
 panels-hide-all =
     { $what ->
         [local] Nascondi tutti i rami locali
-        [remote] Nascondi tutti i telecomandi
+        [remote] Nascondi tutti i remoti
        *[tag] Nascondi tutti i tag
     }
 
 panels-show-all =
     { $what ->
-        [local] Mostra tutte le filiali locali
-        [remote] Mostra tutti i telecomandi
+        [local] Mostra tutti i rami locali
+        [remote] Mostra tutti i remoti
        *[tag] Mostra tutti i tag
     }
 
@@ -294,11 +294,11 @@ panels-effective-git-signing-configuration-for-this =
 panels-reading-git-identity = Lettura dell'identità Git…
 panels-push-after-committing = Push dopo il commit
 panels-co-authors = Coautori:
-panels-adds-a-co-authored-by-line = Aggiunge una riga Co-autore per ogni persona (separare più con virgole)
+panels-adds-a-co-authored-by-line = Aggiunge una riga Co-authored-by per ogni persona (separa più nomi con virgole)
 panels-name-email = Nome <email>, …
 panels-skip-git-hooks = Saltare gli hooks Git
 panels-add-a-signed-off-by-trailer = Aggiungere un trailer Signed-off-by usando la tua identità Git
-panels-sign-off-dco = Conferma (DCO)
+panels-sign-off-dco = Aggiungi attestazione di origine (DCO, Signed-off-by)
 panels-amend-message-only = Modifica solo il messaggio
 panels-staged-unstaged-stay = { $staged } in indice · { $unstaged } fuori indice rimangono
 panels-commit-includes-the-staged-changes-unstaged = Il Commit include le modifiche in indice. Le modifiche fuori indice e i file non tracciati rimangono nella cartella di lavoro.

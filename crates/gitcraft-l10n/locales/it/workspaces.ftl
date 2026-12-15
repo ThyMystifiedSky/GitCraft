@@ -30,7 +30,7 @@ workspaces-folders-could-not-be-read =
 
 workspaces-filter-discovered-repositories = Filtrare i repository scoperti
 workspaces-select-visible = Seleziona visibile
-workspaces-clear-visible = Chiaro visibile
+workspaces-clear-visible = Deseleziona gli elementi visibili
 workspaces-selected-count = { $count } selezionati
 workspaces-no-git-working-directories-found = Nessuna directory di lavoro Git trovata.
 workspaces-no-repositories-match-the-filter = Nessun repository corrisponde al filtro.
@@ -66,7 +66,7 @@ workspaces-enter-the-age-in-whole-days = Immettere l'età in giorni interi.
 workspaces-eligible-branches-shown =
     { $total ->
         [one] { $shown } di { $total } filiale idonea
-       *[other] { $shown } di { $total } filiali idonee
+       *[other] { $shown } di { $total } rami idonei
     }
 
 workspaces-select-all-branches = Seleziona tutti i rami
@@ -136,7 +136,7 @@ workspaces-fetch-repository = Recupera aggiornamenti dal repository
 workspaces-open-in-file-manager = Apri in File Manager
 workspaces-pull-repository = Esegui pull del repository
 workspaces-remove-repository = Rimuovi repository
-workspaces-checked = Controllato { $age } volte
+workspaces-checked = Verificato alle { $age }
 workspaces-checking = Controllo…
 workspaces-the-repository-is-unavailable = Il Repository non è disponibile.
 workspaces-conflicts = Conflitti

@@ -29,7 +29,7 @@ ai-create-commits-button =
 ai-create-commits-list =
     { $list }
 
-    Meg lehet törölni ezt az adatot az Undo segítségével.
+    A commitok létrehozását a „{ app-undo }” paranccsal visszavonhatja.
 
 ai-create-commits-title =
     { $count ->
@@ -63,7 +63,7 @@ ai-commit-or-stash-your-working-changes = Commiteld vagy stasheld először a mu
 
 ai-recompose-commits-text =
     { $count ->
-        [one] A legújabb commit ezen az ágon vissza lesz vonva (a változások a munkakönyvtárban maradnak), és újra össze lesz állítva új commitekbe az AI-val, az eredményt megtekintheted, mielőtt befejeznéd, és az Undo visszahozza az eredeti commitet.
+        [one] A legújabb commit ezen az ágon vissza lesz vonva (a változások a munkakönyvtárban maradnak), és újra össze lesz állítva új commitekbe az AI-val, az eredményt megtekintheted, mielőtt befejeznéd, és az { app-undo } visszahozza az eredeti commitet.
        *[other] A { $count } legújabb commit ezen az ágon vissza lesz vonva (a változtatások a munkakönyvtárban maradnak), és újra össze lesz állítva új commit-okká az AI-val, az eredményt megtekintheted, mielőtt befejeznéd, és a Visszavonás visszahozza az eredeti commit-okat.
     }
 

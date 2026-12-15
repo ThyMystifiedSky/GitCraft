@@ -440,7 +440,7 @@ commands-cherry-pick-commits =
 
 commands-checkout-branch = Branch wechseln
 commands-checkout-this-commit-detached-head = Checkout dieses Commit (detached HEAD)
-commands-this-commit = Diesen Commit ändern
+commands-this-commit = diesem Commit
 commands-create-worktree-from-2 = Worktree erstellen aus
 commands-create-annotated-tag-here = Annotiertes Tag hier erstellen
 commands-copy-commit-message = Commit-Nachricht kopieren
@@ -763,7 +763,7 @@ commands-stage-or-unstage-the-file-in = Datei im Diff zu Stage oder Unstage
 commands-save-file-edits = Dateibearbeitungen speichern
 commands-custom-shortcuts-need-ctrl-alt-or = Benutzerdefinierte Shortcuts benötigen Ctrl, Alt oder den Plattform-Modifikator (oder eine F-Taste).
 commands-arrow-keys-or-j-k = ↑ / ↓ oder J / K
-commands-home-end-keys = Home / Ende
+commands-home-end-keys = Home / End
 commands-select-the-first-or-last-graph-row = Die erste oder letzte geladene Diagrammzeile auswählen
 commands-clear-the-graph-selection-or-close = Löschen der Diagrammauswahl oder Schließen der aktiven Ansicht
 commands-commit-from-the-summary-or-description = Commit aus der Zusammenfassung oder Beschreibung

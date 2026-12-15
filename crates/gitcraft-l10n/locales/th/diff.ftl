@@ -164,7 +164,7 @@ diff-apply-the-inverse-of-this-hunk = ใช้การเปลี่ยนแ
 diff-discard-lines-confirm = ลบ { $count } บรรทัด?
 diff-discard-this-hunk = ลบส่วนนี้?
 diff-discard = ละทิ้งการเปลี่ยนแปลง
-diff-these-changes-are-removed-from-the = การเปลี่ยนแปลงเหล่านี้ถูกลบออกจากโฟลเดอร์ working คุณสามารถนำกลับมาได้ด้วย Undo
+diff-these-changes-are-removed-from-the = การเปลี่ยนแปลงเหล่านี้จะถูกลบออกจากโฟลเดอร์ทำงาน คุณกู้คืนได้ด้วยคำสั่ง «{ app-undo }»
 
 diff-fold-line =
     { $action ->

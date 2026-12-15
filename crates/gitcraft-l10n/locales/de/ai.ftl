@@ -63,8 +63,8 @@ ai-commit-or-stash-your-working-changes = Commit oder stash deine Arbeitsänderu
 
 ai-recompose-commits-text =
     { $count ->
-        [one] Der neueste Commit auf diesem Branch wird rückgängig gemacht (die Änderungen bleiben im Arbeitsordner) und mit AI wieder in neue Commits zusammengesetzt. Du kannst das Ergebnis vor dem Commit überprüfen, und Undo bringt den ursprünglichen Commit zurück.
-       *[other] Die { $count } neuesten Commits auf diesem Branch werden rückgängig gemacht (ihre Änderungen bleiben im Arbeitsordner) und mit AI wieder in neue Commits zusammengesetzt. Du kannst das Ergebnis vor dem Commit überprüfen, und Undo bringt die ursprünglichen Commits zurück.
+        [one] Der neueste Commit auf diesem Branch wird rückgängig gemacht (die Änderungen bleiben im Arbeitsordner) und mit AI wieder in neue Commits zusammengesetzt. Du kannst das Ergebnis vor dem Commit überprüfen, und { app-undo } bringt den ursprünglichen Commit zurück.
+       *[other] Die { $count } neuesten Commits auf diesem Branch werden rückgängig gemacht (ihre Änderungen bleiben im Arbeitsordner) und mit AI wieder in neue Commits zusammengesetzt. Du kannst das Ergebnis vor dem Commit überprüfen, und { app-undo } bringt die ursprünglichen Commits zurück.
     }
 
 ai-recompose = Neu zusammensetzen

@@ -101,7 +101,7 @@ hosting-wants-to-merge = хоче об' єднати
 hosting-into-target-branch = у
 hosting-updated = · оновлено
 hosting-draft = Чернетка
-hosting-check-out-this-pull-request-s = Переглянути точний вихідний коміт цього запиту на злиття в режимі detached HEAD.
+hosting-check-out-this-pull-request-s = Перейти саме до вихідного коміту цього запиту на злиття в режимі відокремленого HEAD
 hosting-checkout = Перемкнутися на { $source }
 hosting-merge-pull-request = Злити запит на злиття
 hosting-server-default-strategy = типова стратегія сервера
@@ -172,10 +172,10 @@ hosting-write-with-ai = Запис з AI
 hosting-create-pull-request = Створити запит на злиття
 hosting-creating-pull-request = Створення запиту на злиття…
 hosting-created = Створено # { $number }: { $title }
-hosting-check-out-pull-request = Перевірити запит на витягання #{ $number }?
+hosting-check-out-pull-request = Перейти до запиту на злиття №{ $number }?
 
 hosting-gitcraft-will-check-out-the-pull =
-    GitCraft перевірить вихідний коміт запиту на злиття в режимі detached HEAD у:
+    GitCraft перейде до вихідного коміту запиту на злиття в режимі відокремленого HEAD у:
     { $path }
 
 hosting-check-out = Перемкнутися

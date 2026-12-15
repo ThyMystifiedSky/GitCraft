@@ -94,7 +94,7 @@ core-git-the-local-branch-changed-during-checkout = Локальная ветк�
 core-git-the-local-branch-is-checked-out =
     { $error }
 
-    Местный филиал { $local } выключен.
+    Выполнено переключение на локальную ветку { $local }.
 
 core-git-the-local-branch-changed-during-the = Локальная ветка изменилась во время быстрого прохождения вперед. Обновить и просмотреть ее текущее состояние.
 core-git-checked-out-and-fast-forwarded-it = Проверенная { $local } была переведена в { $remote_branch } с помощью fast-forward.

@@ -155,7 +155,7 @@ panels-discard-summary =
     Nicht vorgemerkt  { $unstaged }
     Unversioniert  { $untracked }{ $overlap }
 
-    Verwenden Sie Undo oder die Backup-Entsorgung in Aktionen, um die Dateien wiederherzustellen.
+    Verwenden Sie „{ app-undo }“ oder die Sicherung der verworfenen Änderungen unter „Aktionen“, um die Dateien wiederherzustellen.
 
 panels-resolve-the-files-to-keep-the = Löse die Dateien, um die wieder angewendeten Änderungen zu behalten.
 panels-stash-pop-stopped-on-conflicts = Stash Pop auf Konflikte gestoppt
@@ -294,11 +294,11 @@ panels-effective-git-signing-configuration-for-this =
 panels-reading-git-identity = Git Identität lesen…
 panels-push-after-committing = Push nach dem Commit
 panels-co-authors = Co-Autoren:
-panels-adds-a-co-authored-by-line = Fügt eine Zeile "Mitautor" für jede Person hinzu (trennen Sie mehrere durch Kommas)
+panels-adds-a-co-authored-by-line = Fügt pro Person eine Co-authored-by-Zeile hinzu (mehrere Personen durch Kommas trennen)
 panels-name-email = Name <email>,…
 panels-skip-git-hooks = Git-Hooks überspringen
 panels-add-a-signed-off-by-trailer = Fügen Sie einen Signed-off-by-Trailer mit Ihrer Git-Identität hinzu
-panels-sign-off-dco = Abmelden (DCO)
+panels-sign-off-dco = Bestätigung hinzufügen (DCO, Signed-off-by)
 panels-amend-message-only = Nur Nachricht ändern
 panels-staged-unstaged-stay = { $staged } vorgemerkt · { $unstaged } nicht vorgemerkt bleiben
 panels-commit-includes-the-staged-changes-unstaged = Commit beinhaltet die vorgemerkten Änderungen. Nicht vorgemerkte Änderungen und nicht verfolgte Dateien bleiben im Arbeitsordner.

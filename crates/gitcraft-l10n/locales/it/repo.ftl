@@ -122,7 +122,7 @@ repo-no-previous-revision = Nessuna revisione precedente
 repo-view-originating-commit = Visualizza il commit originante
 repo-copy-commit-sha = Copia commit SHA
 repo-detached = { $sha } staccato
-repo-no-remote = Nessun telecomando
+repo-no-remote = Nessun remoto
 repo-last-fetch-failed = Ultimo fetch fallito
 repo-auto-fetch-off = Auto-fetch disattivato
 repo-fetch-pending = Fetch in sospeso
@@ -177,9 +177,9 @@ repo-review-selected-commits = Rivedere i commit selezionati
 
 repo-renaming-changes-commit-ids =
     { $newer ->
-        [0] Rinomina modifica l'ID di questo Commit. Rivedi il messaggio prima di salvare. Puoi annullare con Undo.
-        [one] Rinomina l'ID di questo Commit e gli ID di { $newer } Commit più recente. Rivedi il messaggio prima di salvare. Puoi annullare con Undo.
-       *[other] Rinomina l'ID di questo Commit e gli ID di { $newer } Commit più recenti. Rivedi il messaggio prima di salvare. Puoi annullare con Undo.
+        [0] Rinomina modifica l'ID di questo Commit. Rivedi il messaggio prima di salvare. Puoi annullare con { app-undo }.
+        [one] Rinomina l'ID di questo Commit e gli ID di { $newer } Commit più recente. Rivedi il messaggio prima di salvare. Puoi annullare con { app-undo }.
+       *[other] Rinomina l'ID di questo Commit e gli ID di { $newer } Commit più recenti. Rivedi il messaggio prima di salvare. Puoi annullare con { app-undo }.
     }
 
 repo-commit-message-first-line-is-the = Messaggio di commit (la prima riga è il riepilogo)
@@ -339,13 +339,13 @@ repo-the-remote-branch-has-commits-you =
 repo-push-rejected = Push rifiutato
 repo-fetch-remote = Fetch Remoto
 repo-force-push = Forza push
-repo-no-remote-to-push-to = Nessun telecomando da spingere
+repo-no-remote-to-push-to = Nessun remoto per il push
 repo-this-repository-has-no-remote-to = Questo Repository non ha un remoto a cui fare Push. Vuoi aggiungerne uno? Collega un URL esistente o crea un Repository su un account hosting collegato.
 repo-add-remote = Aggiungi remoto
 repo-update-push-destination = Aggiorna push destination
 repo-the-remote-or-push-destination-needs = La destinazione remota o di push necessita di una nuova revisione. Fetch dei remote, verifica della destinazione e dei suoi ultimi commit, poi riprova Push per rivedere lo stato nuovo. Pull può guidarti attraverso lo stashing temporaneo delle modifiche locali se bloccano l'integrazione.
 repo-fetch-remotes = Fetch Remoti
-repo-remote-rejected-the-push = Il telecomando ha rifiutato la spinta
+repo-remote-rejected-the-push = Il remoto ha rifiutato il push
 
 repo-review-the-servers-reason-and-use =
     Rivedere il motivo del server e utilizzare una destinazione consentita o risolvere il requisito indicato prima di riprovare.
@@ -430,7 +430,7 @@ repo-workspace-status-count =
             }
         [changes] { $count } con modifiche
         [behind] { $count } dietro
-       *[missing] { $count } persone scomparse
+       *[missing] { $count } repository mancanti
     }
 
 repo-read-branch-and-working-copy-status = Leggere di nuovo lo stato del ramo e della copia di lavoro

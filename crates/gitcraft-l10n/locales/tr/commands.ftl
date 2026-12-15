@@ -384,7 +384,7 @@ commands-delete-3 = Sil
 commands-the-branch-label-is-removed-you = Dalı etiketi kaldırıldı. Bunu Geri Al tuşuna basarak geri alabilirsiniz.
 commands-delete-and = { $branch } ve { $upstream }'yi sil.…
 commands-delete-and-2 = { $branch } ve { $upstream }'yi siler misin?
-commands-the-local-branch-is-removed-undo = Yerel dal kaldırılır (Undo onu geri getirir) ve { $upstream } uzak sunucuda herkes için silinir.
+commands-the-local-branch-is-removed-undo = Yerel dal kaldırılır ({ app-undo } onu geri getirir) ve { $upstream } uzak sunucuda herkes için silinir.
 commands-delete-both = Her ikisini de sil
 commands-delete-from-the-remote = { $branch }'i uzaktan kumandadan silmek mi?
 commands-this-removes-the-branch-on-the = Bu, uzak sunucudaki dalları herkes için kaldırır.
@@ -493,9 +493,9 @@ commands-restore-this-file = Bu dosyayı Geri Yükle?
 commands-unstage = Hazırlıktan çıkar
 commands-stage = Hazırla
 commands-stash-file = Dosyayı sakla
-commands-discard-changes = Değişiklikleri atla
-commands-discard-unstaged-changes-to-the-rename = { $file }daki hazırlanmamış değişiklikleri atla? Yeniden adlandırma hazırlanmış kalacaktır. Bunu geri alabilirsiniz.
-commands-discard-all-changes-to-you-can = { $file }'daki tüm değişiklikleri yok say? Bunu geri alabilirsiniz.
+commands-discard-changes = Değişiklikleri at
+commands-discard-unstaged-changes-to-the-rename = { $file } dosyasındaki hazırlanmamış değişiklikler atılsın mı? Yeniden adlandırma hazırlanmış olarak kalacak. Bu işlem geri alınabilir.
+commands-discard-all-changes-to-you-can = { $file } dosyasındaki tüm değişiklikler atılsın mı? Bu işlem geri alınabilir.
 commands-discard = Vazgeç
 commands-discard-changes-2 = Değişiklikleri At?
 commands-ignore-this-file = Bu dosyayı görmezden gel
@@ -543,8 +543,8 @@ commands-discard-changes-to-files =
 
 commands-discard-all-changes-to-files =
     { $count ->
-        [one] { $count } dosyadaki tüm değişiklikleri yok say? Bunu geri alabilirsiniz.
-       *[other] { $count } dosyadaki tüm değişiklikleri yok say? Bunu geri alabilirsiniz.
+        [one] { $count } dosyadaki tüm değişiklikler atılsın mı? Bu işlem geri alınabilir.
+       *[other] { $count } dosyadaki tüm değişiklikler atılsın mı? Bu işlem geri alınabilir.
     }
 
 commands-delete-files =
@@ -763,7 +763,7 @@ commands-stage-or-unstage-the-file-in = Farktaki dosyayı hazırlayın veya haz�
 commands-save-file-edits = Dosya düzenlemelerini kaydet
 commands-custom-shortcuts-need-ctrl-alt-or = Özel kısayolların Ctrl, Alt veya platform değiştirici (veya F tuşu) gerektirir.
 commands-arrow-keys-or-j-k = ↑ / ↓ veya J / K
-commands-home-end-keys = Ana Dizin / Son
+commands-home-end-keys = Home / End
 commands-select-the-first-or-last-graph-row = İlk veya son yüklenen grafik satırını seç
 commands-clear-the-graph-selection-or-close = Grafik seçimini sil veya aktif görüntüyü kapa
 commands-commit-from-the-summary-or-description = Özet veya açıklamadan commit yap

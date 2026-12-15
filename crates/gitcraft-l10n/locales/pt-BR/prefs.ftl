@@ -400,7 +400,7 @@ prefs-tab-sign-ins-cleared = Os logins HTTPS temporários foram removidos de tod
 prefs-gitcraft-couldnt-check-your-configured-credentia = O GitCraft não conseguiu verificar seu repositório de credenciais configurado. Você ainda pode pedir ao Git para esquecer as credenciais para esses serviços.
 prefs-checking-for-saved-https-credentials = Verificando credenciais HTTPS salvas…
 prefs-forget-all-usernames-and-passwords = Esqueça todos os nomes de usuário e senhas
-prefs-forget-all = Forget AllTradução
+prefs-forget-all = Esquecer tudo
 prefs-forgetting = Esquecendo…
 prefs-git-could-not-process-the-credential = O Git não conseguiu processar a solicitação de remoção de credenciais.
 

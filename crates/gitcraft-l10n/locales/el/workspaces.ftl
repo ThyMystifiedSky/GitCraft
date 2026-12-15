@@ -140,7 +140,7 @@ workspaces-checked = Έλεγχο { $age }
 workspaces-checking = Επαλήθευση…
 workspaces-the-repository-is-unavailable = Το αποθετήριο είναι μη διαθέσιμο.
 workspaces-conflicts = Συγκρούσεις
-workspaces-clean = Καθαρισμός
+workspaces-clean = Χωρίς αλλαγές
 
 workspaces-change-count =
     { $count ->
@@ -241,7 +241,7 @@ workspaces-import = Εισαγωγή
 workspaces-editor-workspace-file = Αρχείο χώρου εργασίας του προγράμματος επεξεργασίας…
 workspaces-gitcraft-workspace-file = Αρχείο χώρου εργασίας GitCraft…
 workspaces-all-workspaces = ← Όλοι οι χώροι εργασίας
-workspaces-choose-a-code-workspace-file = Επιλέξτε ένα αρχείο .κώδικα-χώρου εργασίας
+workspaces-choose-a-code-workspace-file = Επιλέξτε αρχείο .code-workspace
 workspaces-editor-workspace = Χώρος εργασίας προγράμματος επεξεργασίας
 workspaces-created-the-workspace = Δημιουργήθηκε ο χώρος εργασίας { $name }
 workspaces-search-workspaces = Αναζήτηση χώρων εργασίας

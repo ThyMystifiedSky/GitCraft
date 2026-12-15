@@ -121,7 +121,7 @@ repo-view-previous-revision = Visualizar revisão anterior
 repo-no-previous-revision = Nenhuma revisão anterior
 repo-view-originating-commit = Ver commit originário
 repo-copy-commit-sha = Copiar commit SHA
-repo-detached = Casa isolada { $sha }
+repo-detached = HEAD destacado em { $sha }
 repo-no-remote = Sem remoto
 repo-last-fetch-failed = Último fetch falhou
 repo-auto-fetch-off = Auto- fetch off
@@ -223,7 +223,7 @@ repo-rebasing-commits-onto-root =
 
 repo-cancel-esc = Cancelar (Esc)
 repo-newest-at-the-top-drag-rows = Arraste as linhas ou use Ctrl+↑ ↓ para reordenar. Squash combina as mensagens, Fixup mantém a mensagem anterior e Edit faz pausas para alterações.
-repo-skip-checks-that-git-allows-rewording = Skip verifica que o Git permite que a reformulação seja ignorada
+repo-skip-checks-that-git-allows-rewording = Pular as verificações que o Git permite ignorar ao alterar a mensagem do commit
 repo-move-down-ctrl = Mover para baixo (Ctrl+↓)
 repo-move-up-ctrl = Mover para cima (Ctrl+↑)
 repo-finish-editing-the-message-first = Terminar de editar a mensagem primeiro
@@ -500,7 +500,7 @@ repo-cloned-of-total-with-errors =
 repo-has-a-different-origin = { $folder } tem uma origem diferente ({ $remote })
 repo-linked = Ligado { $name }
 repo-not-cloned = Não clonado
-repo-folder-not-found = Página não encontrada
+repo-folder-not-found = Pasta não encontrada
 repo-checking = Verificação…
 
 repo-double-click-to-open =

@@ -1,6 +1,6 @@
 commands-select-a-commit-before-creating-a = Επιλέξτε ένα commit πριν δημιουργήσετε ένα tag.
 commands-git-signs-all-tags = Git υπογράφει όλα τα tags
-commands-git-signs-annotated-tags = Git υπογράφει ετικέτες με註άμενη υπογραφή
+commands-git-signs-annotated-tags = Το Git υπογράφει τις ετικέτες με σχολιασμό
 commands-git-tag-signing-is-off = Η υπογραφή Git tag είναι απενεργοποιημένη
 commands-gits-default-key = Το προεπιλεγμένο κλειδί του Git
 
@@ -23,12 +23,12 @@ commands-path-configured-url-recorded-in-parent =
     Δομή { $file }
     Διαμορφωμένο URL { $url }
 
-    Καταບັນທืด στο parent HEAD { $recorded }
+    Καταγεγραμμένο στο HEAD του γονικού αποθετηρίου: { $recorded }
     Στοχάριστο στο προηγούμενο index { $staged }
     Έλεγχο { $checked_out }
     { $status }
 
-commands-submodule-details = Λεπτομέρειες υπο-μο듈
+commands-submodule-details = Λεπτομέρειες υπομονάδας
 commands-leave-empty-to-inspect-only = Αφήστε κενό για να επιθεωρήσετε μόνο
 commands-new-remote-url = Νέα απομακρυσμένη διεύθυνση URL
 commands-close = Κλείσιμο
@@ -64,7 +64,7 @@ commands-branch-name = Όνομα κλάδου
 commands-create-annotated-tag = Δημιουργία σχολιασμένης ετικέτας
 commands-create-tag-2 = Δημιουργία tag
 commands-reading-the-target-commit-and-tag = Διάβασμα των ρυθμίσεων υπογραφής του στόχου commit και tag.…
-commands-annotation-message = Μήνυμα註άμεσης
+commands-annotation-message = Μήνυμα σχολιασμού
 commands-annotation-message-optional = Μήνυμα σχολιασμού (προαιρετικό)
 commands-tag-name = Όνομα tag
 commands-enter-an-annotation-message = Εισαγάγετε ένα μήνυμα σχολιασμού.
@@ -307,7 +307,7 @@ commands-compare-two-versions-of-a-series = Σύγκρινε δύο εκδόσε
 commands-no-commits-to-compare = Δεν υπάρχουν commits για σύγκριση.
 commands-compare-commit-ranges-2 = Σύγκριση εύρους υποβολών: { $before } → { $after }
 commands-search-the-last-200-entries = Αναζήτηση στις τελευταίες 200 καταχωρήσεις
-commands-pattern-for-example-psd-or-assets = Μοτίβο (για παράδειγμα *.ή στοιχεία/**)
+commands-pattern-for-example-psd-or-assets = Μοτίβο (για παράδειγμα *.psd ή assets/**)
 commands-track = Παρακολούθηση
 commands-track-with-git-lfs = Παρακολούθηση με Git LFS
 commands-checking-the-local-cache = Έλεγχος της τοπικής προσωρινής μνήμης…
@@ -331,7 +331,7 @@ commands-has-no-git-lfs-batch-endpoint =
 commands-before-clearing-the-cache-git-lfs =
     { $estimate }
 
-    Πριν καθαρίσετε την προσωρινή αποθήκευση, το Git LFS ελέγχει ότι κάθε υποψήφιο είναιสำรอง σε { $remote }. Εάν η επαλήθευση αποτύχει, η καθαρισμός σταματά.
+    Πριν από την εκκαθάριση της προσωρινής μνήμης, το Git LFS επαληθεύει ότι υπάρχει αντίγραφο κάθε υποψήφιου αντικειμένου στο { $remote }. Αν αποτύχει η επαλήθευση, η εκκαθάριση σταματά.
 
 commands-review-git-lfs-cache-cleanup-2 = Εξέταση καθαρισμού προσωρινής αποθήκευσης Git LFS
 commands-verify-and-prune = Επαλήθευση και κοπή
@@ -419,8 +419,8 @@ commands-revert-merge-against-parent = Αναίρεση των αλλαγών τ
 commands-cherry-pick = Cherry Pick
 commands-revert = Revert
 commands-bisect = Bisect
-commands-mark-this-commit-good = Ε標ση αυτού του commit ως καλό
-commands-mark-this-commit-bad = Ε標ση αυτού του commit ως κακό
+commands-mark-this-commit-good = Σήμανση αυτού του commit ως καλού
+commands-mark-this-commit-bad = Σήμανση αυτού του commit ως ελαττωματικού
 commands-skip-this-commit = Παράλειψη αυτού του commit
 commands-start-bisect-here-bad = Ξεκινήστε διχοτόμηση εδώ (κακό)
 commands-known-good-commit-branch-or-tag = Commit, branch ή tag που είναι γνωστό ότι είναι σωστός
@@ -494,10 +494,10 @@ commands-unstage = Αναίρεση προετοιμασίας
 commands-stage = Προετοιμασία
 commands-stash-file = Stash αρχείου
 commands-discard-changes = Απώλεια αλλαγών
-commands-discard-unstaged-changes-to-the-rename = Απορρίψτε τα μη προετοιμασμένα αρχεία του { $file }? Η ανατομή θα παραμείνει ετοιμασμένη. Μπορείτε να την ανατρέψετε.
+commands-discard-unstaged-changes-to-the-rename = Να απορριφθούν οι αλλαγές στο { $file } που δεν έχουν προστεθεί στο ευρετήριο; Η μετονομασία θα παραμείνει στο ευρετήριο. Μπορείτε να αναιρέσετε την ενέργεια.
 commands-discard-all-changes-to-you-can = Να απορριφθούν όλες οι αλλαγές στο { $file }; Μπορείτε να το αναιρέσετε.
 commands-discard = Απόρριψη
-commands-discard-changes-2 = Αποκτώντας αλλαγές;
+commands-discard-changes-2 = Απόρριψη αλλαγών;
 commands-ignore-this-file = Παράβλεψη αυτού του αρχείου
 commands-ignore-all-files-in = Παράβλεψη όλων των αρχείων στο "{ $folder }"
 commands-ignore-all-files-with-extension = Παράβλεψη όλων των αρχείων με επέκταση { $extension }
@@ -577,7 +577,7 @@ commands-pull = Pull
 commands-push = Push
 commands-create-branch = Δημιουργία κλάδου
 commands-checkout = Μετάβαση
-commands-switch-branch = Υποκατάστημα διακόπτη ρεύματος
+commands-switch-branch = αλλαγή κλάδου
 commands-branch-actions = Ενέργειες υποκαταστήματος
 commands-merge-rebase-fast-forward-compare-branches = merge rebase fast forward σύγκριση κλάδων drag drop
 commands-create-tag = Δημιουργία Tag
@@ -763,7 +763,7 @@ commands-stage-or-unstage-the-file-in = Προετοιμάστε ή αποπρο
 commands-save-file-edits = Αποθήκευση επεξεργασιών αρχείων
 commands-custom-shortcuts-need-ctrl-alt-or = Οι προσαρμοσμένες συντομεύσεις απαιτούν Ctrl, Alt ή τον τροχόνα της πλατφόρμας (ή ένα πλήκτρο F).
 commands-arrow-keys-or-j-k = ↑ / ↓ ή J / K
-commands-home-end-keys = Αρχική σελίδα / Τέλος
+commands-home-end-keys = Home / End
 commands-select-the-first-or-last-graph-row = Επιλογή της πρώτης ή της τελευταίας γραμμής γραφήματος που έχει φορτωθεί
 commands-clear-the-graph-selection-or-close = Απαλοιφή της επιλογής γραφήματος ή κλείσιμο της ενεργής προβολής
 commands-commit-from-the-summary-or-description = Commit από τη σύνοψη ή την περιγραφή

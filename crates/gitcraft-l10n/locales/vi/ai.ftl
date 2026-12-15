@@ -25,7 +25,7 @@ ai-create-commits-button = Tạo { $count } Commit
 ai-create-commits-list =
     { $list }
 
-    Bạn có thể hủy bỏ bằng Undo.
+    Bạn có thể hủy bỏ bằng { app-undo }.
 
 ai-create-commits-title = Tạo { $count } commits?
 ai-the-request-returned-no-error-details = Yêu cầu không trả về chi tiết lỗi. Thử lại hoặc kiểm tra kết nối trong { core-ai-settings }.
@@ -51,7 +51,7 @@ ai-what-changes = { $branch } thay đổi gì?
 ai-explaining = Giải thích { $branch }…
 ai-no-branch-to-compare-with = Không có nhánh để so sánh
 ai-commit-or-stash-your-working-changes = Commit hoặc stash các thay đổi đang làm việc của bạn trước, để chỉ những commit này được tái tạo lại.
-ai-recompose-commits-text = { $count } commit mới nhất trên nhánh này đã bị hủy (thay đổi vẫn còn trong thư mục làm việc) và được tổng hợp lại thành các commit mới với AI. Bạn có thể xem lại kết quả trước khi commit, và Undo sẽ đưa các commit gốc trở lại.
+ai-recompose-commits-text = { $count } commit mới nhất trên nhánh này đã bị hủy (thay đổi vẫn còn trong thư mục làm việc) và được tổng hợp lại thành các commit mới với AI. Bạn có thể xem lại kết quả trước khi commit, và { app-undo } sẽ đưa các commit gốc trở lại.
 ai-recompose = Tái cấu trúc
 ai-recompose-commits-title = Tái tạo { $count } commit bằng AI?
 ai-explain-working-changes = Giải thích những thay đổi đang làm việc

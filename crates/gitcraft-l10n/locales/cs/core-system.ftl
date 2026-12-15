@@ -4,7 +4,7 @@ core-system-this-discard-backup-is-no-longer = Tato záložní kopie je již ned
 core-system-could-not-read-the-files-in = Nelze načíst soubory v tomto záloze obnovy.
 core-system-there-are-no-files-in-this = V této obnovené záloze nejsou žádné soubory.
 core-system-the-files-have-changed-since-the = Soubory se od obnovení změnily. Tyto změny uložte před obnovením této zálohy.
-core-system-an-untracked-file-would-be-overwritten = Nepřipravený soubor by byl přepsán. Přesuňte ho před obnovou této záložní kopie.
+core-system-an-untracked-file-would-be-overwritten = Došlo by k přepsání nesledovaného souboru. Před obnovením této zálohy jej přesuňte.
 
 core-system-could-not-reset-the-working-files =
     { $message }

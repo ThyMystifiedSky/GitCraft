@@ -70,7 +70,7 @@ graph-stop-soloing = Σταμάτα να κάνεις σόλο
 graph-first-bad-commit = Πρώτο κακό Commit { $sha }
 graph-bisect-in-progress-marked-testing = Bisect σε εξέλιξη · { $count } επισημισμένα · δοκιμάζοντας { $sha }
 graph-reset-bisect = Τερματισμός διχοτόμησης
-graph-no-commits-yet-make-the-first = ยัง δεν υπάρχουν commits — κάντε το πρώτο δεξιά.
+graph-no-commits-yet-make-the-first = Δεν υπάρχουν ακόμα commit. Δημιουργήστε το πρώτο στα δεξιά.
 graph-wip-hint = // WIP
 graph-could-not-load-history-retry = Δεν ήταν δυνατή η φόρτωση του ιστορικού.
 graph-load-more-commits = Φόρτωση περισσότερων commits
@@ -81,8 +81,8 @@ graph-remote-branch = Απομακρυσμένο υποκατάστημα: { $na
 
 graph-worktree-uncommitted-changes =
     { $count ->
-        [one] { $count } μη αποθηκευμένη αλλαγή στο worktree στο { $path }. Κάντε κλικ για να την ανοίξετε.
-       *[other] { $count } μη αποθηκευμένες αλλαγές στο worktree στο { $path }. Κάντε κλικ για να την ανοίξετε.
+        [one] { $count } αλλαγή χωρίς commit στο δέντρο εργασίας στη διαδρομή { $path }. Κάντε κλικ για άνοιγμα.
+       *[other] { $count } αλλαγές χωρίς commit στο δέντρο εργασίας στη διαδρομή { $path }. Κάντε κλικ για άνοιγμα.
     }
 
 graph-file-count =

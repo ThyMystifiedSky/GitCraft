@@ -165,7 +165,7 @@ prefs-press-the-link-to-authorise-gitcraft = Naciśnij link, aby autoryzować Gi
 prefs-https-host = Host HTTPS
 prefs-api-key = Klucz API
 prefs-effective = Effective· { $value }
-prefs-disabled = Niepełnosprawni
+prefs-disabled = Wyłączone
 prefs-enabled = Włączone
 prefs-fast-forward-if-possible = Przesuń do przodu, jeśli to możliwe
 prefs-fast-forward-only = Tylko szybki przewijanie do przodu
@@ -223,7 +223,7 @@ prefs-longpaths = Długie ścieżki
 prefs-sets-core-longpaths-in-your-global = Ustawia core.longpaths w globalnej konfiguracji Git. Domyślnie system Windows obsługuje tylko ścieżki plików krótsze niż 260 znaków. Włącz obsługę dłuższych ścieżek plików.
 prefs-use-in-app-terminal-instead = Użyj zamiast tego terminala w aplikacji
 prefs-use-the-built-in-terminal-for = Użyj wbudowanego terminala do otwierania zewnętrznego terminala (Alt+T). Przycisk Terminal na pasku narzędzi zawsze otwiera panel terminala.
-prefs-remember-tabs = Pamiętaj o tabulatorach
+prefs-remember-tabs = Zapamiętaj karty
 prefs-initial-commits-in-graph = Początkowe commity w grafie
 prefs-minimum-500-higher-values-use-more = Minimum 500. Wyższe wartości zużywają więcej pamięci i mogą spowolnić otwieranie dużego repozytorium. Dzięki ładowaniu na żądanie, graf ładuje starsze commity, gdy przewijasz.
 prefs-lazy-load-commits-in-graph = Ładowanie commity na żądanie w grafie
@@ -632,7 +632,7 @@ prefs-use-profile-default = Użyj profilu domyślnego
 prefs-base-branches = Gałąź bazowe
 
 prefs-one-pattern-per-line-gitcraft-compares =
-    GitCraft porównuje twoją gałąź z pierwszą gałęzią, która pasuje (domyślną gałęzia zdalnego komputera, gdy jest pusta).
+    Wpisz jeden wzorzec w każdym wierszu. GitCraft porównuje bieżącą gałąź z pierwszą pasującą gałęzią. Gdy lista jest pusta, używa domyślnej gałęzi zdalnego repozytorium.
     origin/main - zawiera pojedynczą gałąź (main) na origin
     origin/** - uwzględnia wszystkie gałęzie na origin
     origin/feature/** - uwzględnia gałęzie na origin, które zaczynają się od feature/

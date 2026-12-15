@@ -49,7 +49,7 @@ core-ai-provider-model-instructions-first-request =
     { $prompt }
 
 core-ai-the-ai-returned-an-empty-commit = Az AI üres commit összefoglalót adott vissza. Próbálja újra vagy válasszon más modellt { core-ai-settings }-ből.
-core-ai-there-are-no-changes-to-stash = Nincs változás a stash-ban.
+core-ai-there-are-no-changes-to-stash = Nincsenek stashbe helyezhető módosítások.
 core-ai-there-are-no-changes-to-tracked = Nincsenek magyarázatra szoruló változások a nyomon követett fájlokban.
 core-ai-has-no-changes-compared-with = A { $branch } nincs változása a { $base }-hez képest.
 core-ai-there-are-no-changes-to-compose = Nincsenek változások, amelyeket véglegesítésekbe kellene összeállítani.
@@ -100,7 +100,7 @@ core-ai-could-not-read-the-selected-changes = Nem sikerült beolvasni a kijelöl
 core-ai-the-ai-file-preview-expired-review = Az AI-fájl előnézete lejárt. Ellenőrizze újra a fájlokat, mielőtt elküldi őket.
 core-ai-invalid-ai-endpoint-url = Érvénytelen AI végpont URL.
 core-ai-could-not-locate-the-model-list = Nem található meg a modelllista ezen a végpontra.
-core-ai-save-your-api-key-first-then = Mentse el 먼저 a { $name } API kulcsát, majd futtassa fetch a modelleket.
+core-ai-save-your-api-key-first-then = Αποθηκεύστε πρώτα το κλειδί API για το { $name } και μετά ανακτήστε τα μοντέλα.
 core-ai-redirected-the-model-request-set-the = { $name } átirányította a modell kérést. Állítsa be a végpontot a végső címre.
 core-ai-rejected-access-to-the-model-list = { $name } A modelllistához való hozzáférés megtagadva. Ellenőrizze a mentett API-kulcsot.
 core-ai-does-not-expose-a-model-list = A { $name }-es verzió nem teszi közzé a modelllistát ezen a végponton, de a modellazonosítót manuálisan is megadhatja.

@@ -144,7 +144,7 @@ repo-open-a-git-repository = Открыть хранилище Git
 repo-merge-in-progress = Слияние в процессе
 repo-rebase-in-progress = Перебазирование в процессе
 repo-cherry-pick-in-progress = Cherry-pick в процессе
-repo-revert-in-progress = Отмена отката в процессе
+repo-revert-in-progress = Выполняется отмена коммита (revert)
 repo-git-operation-in-progress = Операция Git в процессе
 repo-repository-unavailable = Хранилище недоступно
 repo-repository-unavailable-showing-last-known-detail = Хранилище недоступно. Показаны последние известные детали.
@@ -243,7 +243,7 @@ repo-rebasing-commits-onto-root =
 
 repo-cancel-esc = Отмена (Esc)
 repo-newest-at-the-top-drag-rows = Новые вверху. Перетащите строки или используйте Ctrl+↑ ↓ для изменения порядка. Squash объединяет сообщения, Fixup сохраняет предыдущее сообщение, а Edit останавливает изменения.
-repo-skip-checks-that-git-allows-rewording = Пропускает проверки, позволяющие Git обходить переформулировку
+repo-skip-checks-that-git-allows-rewording = Пропустить проверки, которые Git разрешает обходить при изменении сообщения коммита
 repo-move-down-ctrl = Сдвиг вниз (Ctrl+↓)
 repo-move-up-ctrl = Сдвиг вверх (Ctrl+↑)
 repo-finish-editing-the-message-first = Сначала закончить редактирование сообщения

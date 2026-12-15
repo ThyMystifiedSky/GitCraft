@@ -215,7 +215,7 @@ hosting-loaded-results-shown =
        *[other] { $shown } z { $total } načtených výsledků
     }
 
-hosting-connect-a-hosting-or-issue-tracking = Připojte účet k सर्व serveru nebo sledování problémů, abyste viděli své žádosti o sloučení a problémy zde.
+hosting-connect-a-hosting-or-issue-tracking = Připojte účet hostitelské služby nebo systému pro sledování úkolů a zobrazte zde své pull requesty a úkoly.
 hosting-open-accounts = Otevřené účty
 hosting-retrying = Pokus o opakování…
 hosting-retry-2 = Opakovat { $service }

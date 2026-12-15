@@ -30,7 +30,7 @@ ai-create-commits-button =
 ai-create-commits-list =
     { $list }
 
-    Puteți anula acest lucru cu Undo.
+    Puteți anula acest lucru cu { app-undo }.
 
 ai-create-commits-title =
     { $count ->
@@ -65,9 +65,9 @@ ai-commit-or-stash-your-working-changes = Commiteți sau stash-ați modificăril
 
 ai-recompose-commits-text =
     { $count ->
-        [one] Cel mai nou commit de pe această ramură este anulat (modificările sale rămân în folderul de lucru) și compus din nou în noi commit-uri cu AI. Poți revizui rezultatul înainte de a fi confirmat, iar Undo aduce înapoi confirmarea originală.
-        [few] Cele mai noi { $count } commit-uri de pe această ramură sunt anulate (modificările lor rămân în folderul de lucru) și compuse din nou în noi commit-uri cu AI. Poți revizui rezultatul înainte de a fi confirmat, iar Undo aduce înapoi commit-urile originale.
-       *[other] Cele mai noi { $count } de commit-uri de pe această ramură sunt anulate (modificările lor rămân în folderul de lucru) și compuse din nou în noi commit-uri cu AI. Poți revizui rezultatul înainte de a fi confirmat, iar Undo aduce înapoi commit-urile originale.
+        [one] Cel mai nou commit de pe această ramură este anulat (modificările sale rămân în folderul de lucru) și compus din nou în noi commit-uri cu AI. Poți revizui rezultatul înainte de a fi confirmat, iar { app-undo } aduce înapoi confirmarea originală.
+        [few] Cele mai noi { $count } commit-uri de pe această ramură sunt anulate (modificările lor rămân în folderul de lucru) și compuse din nou în noi commit-uri cu AI. Poți revizui rezultatul înainte de a fi confirmat, iar { app-undo } aduce înapoi commit-urile originale.
+       *[other] Cele mai noi { $count } de commit-uri de pe această ramură sunt anulate (modificările lor rămân în folderul de lucru) și compuse din nou în noi commit-uri cu AI. Poți revizui rezultatul înainte de a fi confirmat, iar { app-undo } aduce înapoi commit-urile originale.
     }
 
 ai-recompose = Recompune

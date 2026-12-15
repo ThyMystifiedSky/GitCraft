@@ -1,8 +1,8 @@
 graph-filter-branches-and-tags = Filtrera grenar och taggar
 graph-no-matching-branches-or-tags = Inga matchande grenar eller taggar.
 graph-check-out = Checka ut
-graph-check-out-detached = Kolla in Fristående
-graph-check-out-2 = Kolla in { $name }
+graph-check-out-detached = Checka ut med frikopplad HEAD
+graph-check-out-2 = Checka ut { $name }
 graph-preset-name = Förinställt namn
 graph-save-graph-preset = Spara grafförinställning
 graph-save-preset = Spara förinställning

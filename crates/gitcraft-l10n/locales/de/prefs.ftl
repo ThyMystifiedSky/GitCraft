@@ -624,7 +624,7 @@ prefs-use-profile-default = Profil-Standard verwenden
 prefs-base-branches = Basiszweige
 
 prefs-one-pattern-per-line-gitcraft-compares =
-    GitCraft vergleicht deinen Branch mit dem ersten Branch, der übereinstimmt (der Standard-Branch des Remote-Servers, wenn er leer ist).
+    Geben Sie ein Muster pro Zeile ein. GitCraft vergleicht Ihren Branch mit dem ersten passenden Branch. Bei leerer Liste wird der Standard-Branch des Remotes verwendet.
     origin/main - Einen einzelnen Zweig (main) auf origin einschließen
     origin/** - alle Zweige auf origin einschließen
     origin/feature/** - Zweige auf origin, die mit feature/ beginnen, einschließen

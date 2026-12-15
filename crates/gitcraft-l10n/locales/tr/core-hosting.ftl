@@ -1,4 +1,4 @@
-core-hosting-use-letters-numbers-hyphens-or-underscores = SSH anahtarı adı için harfler, rakamlar, bağıntı veya alt çizgiler kullanın.
+core-hosting-use-letters-numbers-hyphens-or-underscores = SSH anahtarı adında harf, rakam, kısa çizgi veya alt çizgi kullanın.
 core-hosting-an-ssh-passphrase-cannot-contain-line = Bir SSH şifre cümlesi satır kesimleri veya NUL karakterleri içeremez.
 core-hosting-already-exists = { $file } zaten var
 core-hosting-could-not-generate-the-ssh-key = SSH anahtarı oluşturulamadı. { $message }
@@ -147,7 +147,7 @@ core-hosting-inherited-from-the-project = Projeden miras alındı
 core-hosting-private = Özel
 core-hosting-internal = Dahili
 core-hosting-public = Genel
-core-hosting-repository-names-may-contain-letters-numbers = Depo adları harfler, rakamlar, bağıntı, alt çizgiler ve noktalar içerebilir.
+core-hosting-repository-names-may-contain-letters-numbers = Depo adları harf, rakam, kısa çizgi, alt çizgi ve nokta içerebilir.
 core-hosting-this-destination-does-not-support-the = Bu hedef seçilen depo görüntülemesini desteklemiyor.
 core-hosting-this-destination-does-not-support-repository = Bu hedef depo tanımlarını desteklemiyor.
 core-hosting-choose-a-valid-organization = Lütfen geçerli bir kuruluşu seçin.

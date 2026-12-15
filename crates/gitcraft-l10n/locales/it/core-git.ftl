@@ -158,7 +158,7 @@ core-git-renamed-to = Rinominato { $old } a { $new }
 core-git-created-tag = Creato tag { $name }
 core-git-deleted-tag = Tag cancellato { $name }
 core-git-choose-a-valid-tag-name = Scegli un nome di tag valido.
-core-git-the-selected-remote-no-longer-exists = Il telecomando selezionato non esiste più.
+core-git-the-selected-remote-no-longer-exists = Il remoto selezionato non esiste più.
 core-git-local-tag-no-longer-exists = Il tag locale { $name } non esiste più.
 
 core-git-pushed-tag =
@@ -223,7 +223,7 @@ core-git-bisect-updated = Bisect aggiornato
 core-git-repository-maintenance-completed = Manutenzione del repository completata
 core-git-commit-graph-updated = Commit graph aggiornato
 core-git-choose-a-supported-maintenance-task = Scegliere un'attività di manutenzione supportata.
-core-git-choose-an-existing-remote = Scegli un telecomando esistente.
+core-git-choose-an-existing-remote = Scegli un remoto esistente.
 core-git-this-fetch-option-is-no-longer = Questa opzione fetch non è più disponibile per il remoto selezionato.
 core-git-fetched-repository-history = Cronologia del repository recuperato
 core-git-fetched = Fetch da { $remote } completato: { $changes }
@@ -233,7 +233,7 @@ core-git-fetched-branch-changes =
         [updated]
             { $count ->
                 [one] { $count } ramo aggiornato
-               *[other] { $count } filiali aggiornate
+               *[other] { $count } rami aggiornati
             }
         [added]
             { $count ->
@@ -250,7 +250,7 @@ core-git-fetched-branch-changes =
 core-git-fetched-remote-branches-already-up-to = Fetchato { $remote }: rami remoti già aggiornati
 core-git-fetched-2 = Fetchato { $remote }
 core-git-remote-updated = Remote aggiornato
-core-git-removed-remote = Rimozione del telecomando { $name }
+core-git-removed-remote = Rimosso il remoto { $name }
 core-git-worktree-created-at = Worktree creato a { $path }
 core-git-worktree-locked = Worktree bloccato
 core-git-worktree-unlocked = Worktree sbloccato

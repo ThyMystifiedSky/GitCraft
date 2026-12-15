@@ -154,7 +154,7 @@ panels-discard-summary =
     ยังไม่ได้เตรียม  { $unstaged }
     ไม่ได้ติดตาม  { $untracked }{ $overlap }
 
-    ใช้ Undo หรือ discard backup ใน Actions เพื่อกู้คืนไฟล์
+    ใช้คำสั่ง «{ app-undo }» หรือสำเนาสำรองของการเปลี่ยนแปลงที่ทิ้งใน «{ app-actions }» เพื่อกู้คืนไฟล์
 
 panels-resolve-the-files-to-keep-the = แก้ไขแฟ้มเพื่อเก็บการเปลี่ยนแปลงที่ใช้แล้ว
 panels-stash-pop-stopped-on-conflicts = stash pop หยุดที่ conflict
@@ -210,7 +210,7 @@ panels-stashed-local-changes = เก็บการเปลี่ยนแป�
 panels-current-changes = การเปลี่ยนแปลงปัจจุบัน
 panels-stashed-changes = การเปลี่ยนแปลงที่เก็บไว้ชั่วคราว
 panels-discard-all-changes-2 = ละทิ้งการเปลี่ยนแปลงทั้งหมด
-panels-file-changes-on-branch = เปลี่ยนแฟ้มเมื่อวันที่ { $count }
+panels-file-changes-on-branch = การเปลี่ยนแปลงไฟล์ { $count } รายการในสาขา
 panels-compose-commits-with-ai = เขียนคอมมิทด้วย AI
 panels-conflicts-in-progress = มี conflict กำลังดำเนินการ
 panels-file-conflicts-were-found = พบข้อขัดแย้งของแฟ้ม { $count } รายการ
@@ -269,11 +269,11 @@ panels-effective-git-signing-configuration-for-this =
 panels-reading-git-identity = กำลังอ่านตัวตนของ Git…
 panels-push-after-committing = พุชหลังคอมมิต
 panels-co-authors = ผู้ร่วมเขียน:
-panels-adds-a-co-authored-by-line = เพิ่มบรรทัด ผู้ร่วมเขียน สำหรับแต่ละคน (แยกด้วยตัวคั่น)
+panels-adds-a-co-authored-by-line = เพิ่มบรรทัด Co-authored-by สำหรับแต่ละคน (คั่นหลายชื่อด้วยจุลภาค)
 panels-name-email = ชื่อ <อีเมล์>, …
 panels-skip-git-hooks = ข้ามฮุกของ Git
-panels-add-a-signed-off-by-trailer = เพิ่มตัวอย่างที่เซ็นรับรองโดยใช้ตัวตนของคุณใน Git
-panels-sign-off-dco = อนุมัติ (DCO)
+panels-add-a-signed-off-by-trailer = เพิ่มบรรทัด Signed-off-by โดยใช้ข้อมูลประจำตัว Git ของคุณ
+panels-sign-off-dco = เพิ่มคำรับรองแหล่งที่มา (DCO, Signed-off-by)
 panels-amend-message-only = แก้ไขจดหมายเท่านั้น
 panels-staged-unstaged-stay = { $staged } เตรียมแล้ว · { $unstaged } ยังไม่ได้เตรียมอยู่
 panels-commit-includes-the-staged-changes-unstaged = คอมมิตรวมการเปลี่ยนแปลงที่เตรียมไว้ การแก้ไขที่ยังไม่ได้เตรียมและไฟล์ที่ยังไม่ได้ติดตามจะยังคงอยู่ในโฟลเดอร์ทำงาน

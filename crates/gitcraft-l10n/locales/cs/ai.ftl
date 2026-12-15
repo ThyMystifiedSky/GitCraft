@@ -65,9 +65,9 @@ ai-commit-or-stash-your-working-changes = Nejdříve commitujte nebo odložte va
 
 ai-recompose-commits-text =
     { $count ->
-        [one] Nejnovější revize na této větvi je vrácena zpět (její změny zůstanou v pracovním adresáři) a znovu sestavována do nových revizí pomocí AI. Výsledek si můžete prohlédnout předtím, než je zapsán, a Undo přinese původní revizi zpět.
-        [few] Nejnovější { $count } revize na této větvi jsou vráceny zpět (jejich změny zůstávají v pracovním adresáři) a znovu sestavovány do nových revizí pomocí AI. Výsledek si můžete prohlédnout předtím, než je zapsán. Undo vrátí původní revize zpět.
-       *[other] { $count } nejnovějších revizí na této větvi je vráceno zpět (jejich změny zůstávají v pracovním adresáři) a znovu sestavováno do nových revizí pomocí AI. Výsledek si můžete prohlédnout předtím, než je zapsán. Undo vrátí původní revize zpět.
+        [one] Nejnovější revize na této větvi je vrácena zpět (její změny zůstanou v pracovním adresáři) a znovu sestavována do nových revizí pomocí AI. Výsledek si můžete prohlédnout předtím, než je zapsán, a { app-undo } přinese původní revizi zpět.
+        [few] Nejnovější { $count } revize na této větvi jsou vráceny zpět (jejich změny zůstávají v pracovním adresáři) a znovu sestavovány do nových revizí pomocí AI. Výsledek si můžete prohlédnout předtím, než je zapsán. { app-undo } vrátí původní revize zpět.
+       *[other] { $count } nejnovějších revizí na této větvi je vráceno zpět (jejich změny zůstávají v pracovním adresáři) a znovu sestavováno do nových revizí pomocí AI. Výsledek si můžete prohlédnout předtím, než je zapsán. { app-undo } vrátí původní revize zpět.
     }
 
 ai-recompose = Rekomponovat

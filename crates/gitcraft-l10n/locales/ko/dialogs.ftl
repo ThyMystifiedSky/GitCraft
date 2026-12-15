@@ -194,6 +194,6 @@ dialogs-git-password = Git 암호 또는 액세스 토큰
 dialogs-ssh-server-response = SSH 서버 인증
 dialogs-ssh-remote-answer = 답변은 SSH 서버로 전송됩니다. 여기에 개인 키 암호를 절대 입력하지 마십시오.
 dialogs-ssh-check-fingerprint = 이 호스트 키를 저장하기 전에 신뢰할 수 있는 소스와 지문을 비교하십시오.
-dialogs-check-request = 이 작업을 시작하고 대상 브랜치를 인식하는 경우에만 응답하십시오.
+dialogs-check-request = 직접 이 작업을 시작했고 대상을 알고 있는 경우에만 응답하세요.
 dialogs-ssh-trust = 호스트 신뢰
 dialogs-send-response = 계속

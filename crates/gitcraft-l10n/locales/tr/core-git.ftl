@@ -294,7 +294,7 @@ core-git-stash-the-selected-rename-by-itself = Seçilen yeniden adlandırmayı s
 core-git-discard-the-selected-rename-by-itself = Seçilen yeniden adlandırmayı tek başına yok sayın.
 core-git-stashed-rename-to = Yeniden adlandırmayı { $destination } olarak sakla
 core-git-stashed-1-file = 1 dosya saklandı
-core-git-cannot-stash-changes-one-of-the = Değişiklikleri saklayamazsınız - saklanacak dosyaların hiçbiri değişiklik içermiyor.
+core-git-cannot-stash-changes-one-of-the = Değişiklikler stash’e alınamıyor. Dosyalardan birinde stash’e alınacak değişiklik yok.
 
 core-git-stashed-files =
     { $count ->

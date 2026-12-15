@@ -54,7 +54,7 @@ prefs-could-not-remove-credentials-for-integration =
        *[other] Не удалось удалить учетные данные для { $count } интеграций. Попробуйте еще раз.
     }
 
-prefs-signed-out-of-every-integration = Подписан из каждой интеграции
+prefs-signed-out-of-every-integration = Выполнен выход из всех интеграций
 prefs-filter-notifications = Уведомления фильтров
 prefs-notification-options = Параметры уведомления
 prefs-mark-all-as-read = Отметить все как прочитанные

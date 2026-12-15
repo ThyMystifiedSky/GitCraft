@@ -97,7 +97,7 @@ app-your-changes-are-lost-if-you =
 app-save-is-unavailable-while-gitcraft-installs =
     { $files }
 
-    GitCraft güncellemesi yüklenirken kaydetme kullanılamaz. Bu değişiklikleri yok sayın veya kurulum bittikten sonra iptal edip tekrar deneyin.
+    GitCraft güncellemesi yüklenirken kaydedemezsiniz. Bu değişiklikleri atın veya iptal edip yükleme tamamlandıktan sonra yeniden deneyin.
 
 app-discard = Değişiklikleri at
 app-save = Kaydet

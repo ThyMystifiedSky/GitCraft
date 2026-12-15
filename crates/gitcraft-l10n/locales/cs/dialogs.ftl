@@ -84,10 +84,10 @@ dialogs-local-branch-commit-destination-branch =
     Cílová pobočka { $reference }
 
 dialogs-service-destination-repository-visibility-local =
-    Service { $service }
-    Destination { $destination }
-    Repository { $name }
-    Visibility { $visibility }
+    Služba { $service }
+    Cíl { $destination }
+    Repozitář { $name }
+    Viditelnost { $visibility }
     Místní vzdálený název { $remote }
 
     { $branch }

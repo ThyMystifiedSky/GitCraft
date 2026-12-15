@@ -121,7 +121,7 @@ repo-view-previous-revision = Vorige revisie bekijken
 repo-no-previous-revision = Geen vorige revisie
 repo-view-originating-commit = Bekijk originele commit
 repo-copy-commit-sha = Kopieer commit SHA
-repo-detached = Vrijstaand huis { $sha }
+repo-detached = Losgekoppelde HEAD op { $sha }
 repo-no-remote = Geen afstandsbediening
 repo-last-fetch-failed = Laatste fetch mislukt
 repo-auto-fetch-off = Auto-fetch uit
@@ -500,7 +500,7 @@ repo-cloned-of-total-with-errors =
 repo-has-a-different-origin = { $folder } heeft een andere oorsprong ({ $remote })
 repo-linked = Gelinkt { $name }
 repo-not-cloned = Niet gekloond
-repo-folder-not-found = Pagina niet gevonden
+repo-folder-not-found = Map niet gevonden
 repo-checking = Controleren…
 
 repo-double-click-to-open =

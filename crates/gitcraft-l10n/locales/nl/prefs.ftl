@@ -228,7 +228,7 @@ prefs-show-all-commits-in-graph = Toon alle commits in grafiek
 prefs-the-activity-log-keeps-gits-full = Het activiteiten log houdt Git's volledige output (standaard output en fouten) voor elk commando bij.
 prefs-use-extended-logging-in-activity-log = Uitgebreide logboekregistratie gebruiken in het activiteitenlogboek
 prefs-enable-proactive-conflict-detection-with-target = Schakel proactieve conflictdetectie in met de doelbranch.
-prefs-unchecking-this-will-disable-proactive-conflict = Je kunt een individuele repository uitschakelen via Repository-Specifieke Voorkeuren > Conflict Preventie, of je kunt de optie voor het uitschakelen van de proactieve conflict detectie voor alle repositories uitschakelen.
+prefs-unchecking-this-will-disable-proactive-conflict = Als je deze optie uitschakelt, wordt proactieve conflictdetectie voor alle repositories uitgeschakeld. Voor één repository kan dit via Repositoryspecifieke voorkeuren > Conflictpreventie.
 prefs-automatically-download-gitcraft-updates = Automatisch GitCraft-updates downloaden
 prefs-checks-github-releases-and-installs-on = Controleert GitHub Releases en installeert op herstart.
 prefs-default-folder = Standaardmap
@@ -624,7 +624,7 @@ prefs-use-profile-default = Profiel standaard gebruiken
 prefs-base-branches = Basisbranches
 
 prefs-one-pattern-per-line-gitcraft-compares =
-    GitCraft vergelijkt je branch met de eerste branch die overeenkomt (de standaard branch van de remote als deze leeg is).
+    Voer één patroon per regel in. GitCraft vergelijkt je branch met de eerste branch die overeenkomt (de standaard branch van de remote als deze leeg is).
     origin/main - een enkele branch (main) op origine opnemen
     origin/** - alle branches op origin opnemen
     origin/feature/** - omvat branches op origin die beginnen met feature/

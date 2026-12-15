@@ -506,6 +506,12 @@ fn translations_preserve_literal_names_and_tool_placeholders() {
             ("dialogs-ssh-host-key-changed-verify-the", "known_hosts"),
             ("repo-ssh-found-a-different-key-than", "known_hosts"),
             ("dialogs-choose-a-private-repository-that-you", "gitcraft-patches"),
+            ("commands-pattern-for-example-psd-or-assets", "*.psd"),
+            ("commands-pattern-for-example-psd-or-assets", "assets/**"),
+            ("core-ai-enter-a-complete-http-or-https", "http://"),
+            ("core-ai-enter-a-complete-http-or-https", "https://"),
+            ("prefs-used-when-a-remotes-address-starts", "~/.ssh/config"),
+            ("prefs-a-local-gpg-ssh-allowedsignersfile-config", "gpg.ssh.allowedSignersFile"),
             ("prefs-delete-orig-files-after-merging", ".orig"),
             ("repo-removed-orig-backup-files", ".orig"),
             ("prefs-arguments-file-is-the-file-repo", "$FILE"),
@@ -526,11 +532,17 @@ fn translations_preserve_literal_names_and_tool_placeholders() {
 }
 
 #[test]
-fn folded_line_counts_do_not_assume_one_means_exactly_one() {
+fn plural_forms_do_not_assume_one_means_exactly_one() {
     let mut args = fluent_bundle::FluentArgs::new();
     args.set("count", 21);
     for language in [Language::Russian, Language::Ukrainian] {
-        for id in ["diff-show-hidden-unchanged-lines", "diff-show-unchanged-lines-above", "diff-show-unchanged-lines-below"] {
+        for id in [
+            "diff-show-hidden-unchanged-lines",
+            "diff-show-unchanged-lines-above",
+            "diff-show-unchanged-lines-below",
+            "panels-file-conflicts-were-found",
+            "ai-recompose-commits-text",
+        ] {
             let label = super::format_in(super::catalog(language), id, &args);
             assert!(label.contains("21"), "{language:?} {id}: {label}");
         }

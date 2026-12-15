@@ -140,7 +140,7 @@ workspaces-checked = Kontrollerade { $age }
 workspaces-checking = Kontrollerar…
 workspaces-the-repository-is-unavailable = Arkivet är otillgängligt.
 workspaces-conflicts = Konflikter
-workspaces-clean = Rensa
+workspaces-clean = Inga ändringar
 
 workspaces-change-count =
     { $count ->

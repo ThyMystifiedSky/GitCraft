@@ -39,7 +39,7 @@ repo-this-is-a-binary-file-so = Jedná se o binární soubor, takže jeho řádk
 repo-this-file-has-no-conflict-markers = Tento soubor nemá žádné značky konfliktů. Vyberte verzi, kterou chcete zachovat, nebo ji označte jako vyřešenou ze seznamu souborů.
 repo-take-all = Vezmi si všechno
 repo-no-lines-on-this-side = (žádné řádky na této straně)
-repo-take-this-line = Vezmit soubor
+repo-take-this-line = Převzít tento řádek
 repo-conflict-markers-remain = Značky konfliktu zůstávají
 
 repo-conflicts-left =
@@ -182,14 +182,14 @@ repo-review-selected-commits = Prozkoumat vybrané commity
 
 repo-renaming-changes-commit-ids =
     { $newer ->
-        [0] Přesměrování mění ID tohoto Commitu. Pro kontrolu zprávy před uložení. Můžete to zrušit pomocí Undo.
-        [one] Přesměrování mění ID tohoto Commitu a ID { $newer } novějšího Commitu. Pro kontrolu zprávy před uložení. Můžete to zrušit pomocí Undo.
-        [few] Přesměrování mění ID tohoto Commitu a ID { $newer } novějších Commitů. Pro kontrolu zprávy před uložení. Můžete to zrušit pomocí Undo.
-       *[other] Přesměrování mění ID tohoto Commitu a ID { $newer } novějších Commitů. Pro kontrolu zprávy před uložení. Můžete to zrušit pomocí Undo.
+        [0] Přesměrování mění ID tohoto Commitu. Pro kontrolu zprávy před uložení. Můžete to zrušit pomocí { app-undo }.
+        [one] Přesměrování mění ID tohoto Commitu a ID { $newer } novějšího Commitu. Pro kontrolu zprávy před uložení. Můžete to zrušit pomocí { app-undo }.
+        [few] Přesměrování mění ID tohoto Commitu a ID { $newer } novějších Commitů. Pro kontrolu zprávy před uložení. Můžete to zrušit pomocí { app-undo }.
+       *[other] Přesměrování mění ID tohoto Commitu a ID { $newer } novějších Commitů. Pro kontrolu zprávy před uložení. Můžete to zrušit pomocí { app-undo }.
     }
 
 repo-commit-message-first-line-is-the = Zpráva o odevzdání (první řádek je shrnutí)
-repo-rename-commit = Přesměrovat commit
+repo-rename-commit = Přejmenovat commit
 
 repo-drop-commits-confirm =
     { $count ->
@@ -337,7 +337,7 @@ repo-switch-with-uncommitted-changes = Přepnout s neodevzdanými změnami?
 repo-bring-changes = Přinést změny
 repo-stash-and-continue = Odložit a pokračovat
 repo-stash-and-switch = Odložit a přepnout
-repo-commit-first = Commitovat先
+repo-commit-first = Nejprve vytvořte commit
 repo-discard-and-switch = Odstranit a přepnout
 repo-discard-changes-and-switch = Zahodit změny a přepnout?
 repo-staged-unstaged-and-untracked-changes-will = Před přepnutím na { $target } budou zahozeny připravené i nepřipravené změny a nesledované soubory. GitCraft uchová zálohu pro obnovení.
@@ -545,7 +545,7 @@ repo-use-a-folder-that-already-has = Použijte složku, která již tento repozi
 repo-locate = Najít…
 repo-unavailable = Nedostupné
 repo-conflicts = Konflikty
-repo-clean = Vyčistit
+repo-clean = Beze změn
 repo-undo-pick = Zrušit řešení
 repo-redo-pick = Opakovat řešení
 repo-next-unpicked = Další nevyřešený blok

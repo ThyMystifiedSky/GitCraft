@@ -59,7 +59,7 @@ ai-explaining-the-commit = Förklara incheckning…
 ai-what-changes = Vad { $branch } förändrar
 ai-explaining = Förklara { $branch }…
 ai-no-branch-to-compare-with = Ingen gren att jämföra med
-ai-commit-or-stash-your-working-changes = Bekräfta eller stash dina arbetsändringar först, så att endast dessa bekräftelser är omkomponerade.
+ai-commit-or-stash-your-working-changes = Gör först en commit av dina lokala ändringar eller lägg dem i en stash så att bara dessa commits sätts samman på nytt.
 
 ai-recompose-commits-text =
     { $count ->

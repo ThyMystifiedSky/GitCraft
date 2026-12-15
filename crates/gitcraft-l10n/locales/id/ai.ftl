@@ -25,7 +25,7 @@ ai-create-commits-button = Buat { $count } commit
 ai-create-commits-list =
     { $list }
 
-    Anda dapat membatalkan ini dengan Undo.
+    Anda dapat membatalkan ini dengan { app-undo }.
 
 ai-create-commits-title = Buat { $count } commit?
 ai-the-request-returned-no-error-details = Permintaan tidak mengembalikan detail kesalahan. Coba lagi atau uji koneksi di { core-ai-settings }.
@@ -51,7 +51,7 @@ ai-what-changes = Apa yang berubah { $branch }
 ai-explaining = Menjelaskan { $branch }…
 ai-no-branch-to-compare-with = Tidak ada cabang untuk dibandingkan dengan
 ai-commit-or-stash-your-working-changes = Commit atau stash perubahan kerja Anda terlebih dahulu, sehingga hanya commit ini yang akan disusun ulang.
-ai-recompose-commits-text = { $count } commit terbaru pada cabang ini dibalik (perubahannya tetap di folder kerja) dan disusun kembali menjadi commit baru dengan AI. Anda dapat mereview hasil sebelum di commit, dan Undo membawa commit asli kembali.
+ai-recompose-commits-text = { $count } commit terbaru pada cabang ini dibalik (perubahannya tetap di folder kerja) dan disusun kembali menjadi commit baru dengan AI. Anda dapat mereview hasil sebelum di commit, dan { app-undo } membawa commit asli kembali.
 ai-recompose = Komposisi Ulang
 ai-recompose-commits-title = Menyatukan kembali { $count } commit dengan AI?
 ai-explain-working-changes = Jelaskan perubahan yang sedang dikerjakan

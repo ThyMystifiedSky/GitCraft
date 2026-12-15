@@ -100,7 +100,7 @@ hosting-draft-pull-requests-cannot-be-merged = لا يمكن دمج طلبات �
 hosting-wants-to-merge = تريد أن تدمج
 hosting-into-target-branch = إلى
 hosting-updated = · مُحدَّث
-hosting-draft = مشروع
+hosting-draft = مسودة
 hosting-check-out-this-pull-request-s = استعرض إيداع المصدر الدقيق لطلب السحب هذا في وضع HEAD منفصل.
 hosting-checkout = التبديل إلى { $source }
 hosting-merge-pull-request = دمج طلب السحب
@@ -259,7 +259,7 @@ hosting-load-more-results = تحميل المزيد من النتائج
 hosting-could-not-load-all-launchpad-results = { $service } لم يتمكن من تحميل جميع نتائج Launchpad.
 hosting-connect-an-integration = ربط تكامل
 hosting-select-an-integration = انتقِ تكاملاً
-hosting-is-in-draft = { $repository }# { $number } في شكل مشروع
+hosting-is-in-draft = ‏{ $repository }#{ $number } في حالة مسودة
 hosting-no-pull-requests = لا توجد طلبات سحب
 hosting-reviewed-file = تم المراجعة
 

@@ -200,7 +200,7 @@ workspaces-copy-the-time-operation-and-result = Her eşleşen giriş için zaman
 
 workspaces-entries-shown =
     { $count ->
-        [one] { $shown }'den { $count }'i
+        [one] Toplam { $count } kayıttan { $shown } tanesi gösteriliyor
        *[other] { $count } girdiden { $shown }.
     }
 

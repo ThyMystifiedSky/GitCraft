@@ -178,7 +178,7 @@ diff-stage-lines =
        *[other] Προετοιμάστε { $count } Γραμμές
     }
 
-diff-discard-hunk = Αποκτήσεις Hunk
+diff-discard-hunk = Απόρριψη τμήματος αλλαγών
 
 diff-discard-lines =
     { $count ->
@@ -212,12 +212,12 @@ diff-copy-lines =
     }
 
 diff-copy-hunk = Αντιγραφή Hunk
-diff-revert-hunk-in-working-tree = Αποκืนτε Hunk στο Working Tree
+diff-revert-hunk-in-working-tree = Αναίρεση αλλαγών του τμήματος στο δέντρο εργασίας
 
 diff-revert-lines-in-working-tree =
     { $count ->
-        [one] Αποκืนτε { $count } Γραμμή στο Working Tree
-       *[other] Αποκืนτε { $count } Γραμμές στο Working Tree
+        [one] Αναίρεση αλλαγών σε { $count } γραμμή στο δέντρο εργασίας
+       *[other] Αναίρεση αλλαγών σε { $count } γραμμές στο δέντρο εργασίας
     }
 
 diff-apply-the-inverse-of-this-hunk = Εφαρμόστε το αντίστροφο αυτού του κομματιού στον κατάλογο εργασίας σας
@@ -228,7 +228,7 @@ diff-discard-lines-confirm =
        *[other] Απορρίψτε { $count } γραμμές;
     }
 
-diff-discard-this-hunk = Αποκτήσεις αυτό το hunk;
+diff-discard-this-hunk = Να απορριφθεί αυτό το τμήμα αλλαγών;
 diff-discard = Απόρριψη
 diff-these-changes-are-removed-from-the = Αυτές οι αλλαγές καταργούνται από το φάκελο εργασίας και μπορείτε να τις επαναφέρετε με την Αναίρεση.
 
@@ -334,10 +334,10 @@ diff-character-marks = Επισήμανση αλλαγμένων χαρακτή�
 diff-recovery-found = Το GitCraft βρήκε ένα μη αποθηκευμένο προσχέδιο για αυτό το αρχείο. Η επαναφορά του αφήνει το αρχείο στον δίσκο αμετάβλητο.
 diff-recovery-restore = Επαναφορά Προσχεδίου
 diff-recovery-remove = Διαγραφή αποθηκευμένου πρόχειρου
-diff-recovery-unavailable = Τοสำรอง (draft backup) δεν είναι διαθέσιμο. Μια άλλη παράθυρο μπορεί να επεξεργάζεται αυτό το αρχείο, ή τοสำรอง δεν κατάφερε να γράφεται.
+diff-recovery-unavailable = Το αντίγραφο ασφαλείας του προσχεδίου δεν είναι διαθέσιμο. Ίσως γίνεται επεξεργασία του αρχείου σε άλλο παράθυρο ή η εγγραφή του αντιγράφου απέτυχε.
 diff-recovery-conflict = Το αρχείο στον δίσκο έχει αλλάξει. Αντιγράψτε το παρακάτω κείμενο πριν κλείσετε αυτό το προσχέδιο. Το GitCraft θα διατηρήσει την έκδοση του δίσκου.
 diff-recovery-loading = Έλεγχος για μη αποθηκευμένο προσχέδιο…
-diff-recovery-cleanup = Το GitCraft δεν κατάφερε να αφαιρέσει τοสำรอง. Ανοίξτε ξανά το αρχείο για να ελέγξετε το αποθηκευμένο προσχέδιο ή δοκιμάστε να το διαγράψετε ξανά.
+diff-recovery-cleanup = Το GitCraft δεν μπόρεσε να διαγράψει το αντίγραφο ασφαλείας. Ανοίξτε ξανά το αρχείο για να ελέγξετε το αποθηκευμένο προσχέδιο ή δοκιμάστε ξανά τη διαγραφή.
 diff-recovery-retry = Επανάληψη δοκιμής πρόχειρου αντιγράφου ασφαλείας
 diff-structure-title = Δομικές αλλαγές το { $file }
 diff-structure-limit = Συγκρίνετε αρχεία έως 1 ανά έκδοση.

@@ -1,7 +1,7 @@
 graph-filter-branches-and-tags = Filtrowanie gałęzi i tagów
 graph-no-matching-branches-or-tags = Brak pasujących gałęzi lub tagów.
 graph-check-out = Przełącz
-graph-check-out-detached = Sprawdź się Detached
+graph-check-out-detached = Przełącz w trybie odłączonego HEAD
 graph-check-out-2 = Sprawdź { $name }
 graph-preset-name = Nazwa ustawienia
 graph-save-graph-preset = Zapisz preset wykresu

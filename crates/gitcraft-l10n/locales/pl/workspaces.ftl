@@ -158,7 +158,7 @@ workspaces-checked = Sprawdzono { $age }
 workspaces-checking = Sprawdzanie…
 workspaces-the-repository-is-unavailable = Repozytorium jest niedostępne.
 workspaces-conflicts = Konflikty
-workspaces-clean = Wyczyść
+workspaces-clean = Bez zmian
 
 workspaces-change-count =
     { $count ->

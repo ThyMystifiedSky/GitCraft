@@ -274,8 +274,8 @@ app-the-update-could-not-be-downloaded = Impossibile scaricare l'aggiornamento: 
 app-could-not-save-preferences-before-restarting = Impossibile salvare le preferenze prima del riavvio: { $error }
 app-the-update-could-not-be-installed = Impossibile installare l'aggiornamento: { $error }
 app-isnt-on-a-website-gitcraft-can = { $remote } non è su un sito web a cui GitCraft può collegarsi.
-app-on-remote = { $link } sul telecomando: { $remote }
-app-on-remote-2 = Sul telecomando: { $remote }
+app-on-remote = { $link } sul remoto: { $remote }
+app-on-remote-2 = Sul remoto: { $remote }
 
 app-month-name =
     { $month ->
