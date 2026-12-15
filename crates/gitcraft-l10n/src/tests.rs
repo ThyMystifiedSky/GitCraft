@@ -524,7 +524,10 @@ fn translations_preserve_literal_names_and_tool_placeholders() {
                 let mut lines = source.lines();
                 if let Some(first) = lines.find(|line| line.starts_with(&prefix)) {
                     let mut value = std::iter::once(first).chain(lines.take_while(|line| line.starts_with(' ')));
-                    assert!(value.any(|line| line.contains(literal)), "{language}: {id} must contain {literal}");
+                    assert!(
+                        value.any(|line| line.match_indices(literal).any(|(offset, _)| !line[..offset].ends_with('\\'))),
+                        "{language}: {id} must contain unescaped {literal}"
+                    );
                 }
             }
         }

@@ -65,9 +65,9 @@ ai-commit-or-stash-your-working-changes = Commiteți sau stash-ați modificăril
 
 ai-recompose-commits-text =
     { $count ->
-        [one] Cel mai nou commit de pe această ramură este anulat (modificările sale rămân în folderul de lucru) și compus din nou în noi commit-uri cu AI. Poți revizui rezultatul înainte de a fi confirmat, iar { app-undo } aduce înapoi confirmarea originală.
-        [few] Cele mai noi { $count } commit-uri de pe această ramură sunt anulate (modificările lor rămân în folderul de lucru) și compuse din nou în noi commit-uri cu AI. Poți revizui rezultatul înainte de a fi confirmat, iar { app-undo } aduce înapoi commit-urile originale.
-       *[other] Cele mai noi { $count } de commit-uri de pe această ramură sunt anulate (modificările lor rămân în folderul de lucru) și compuse din nou în noi commit-uri cu AI. Poți revizui rezultatul înainte de a fi confirmat, iar { app-undo } aduce înapoi commit-urile originale.
+        [one] Ultimul commit de pe această ramură va fi anulat. Modificările rămân în folderul de lucru, iar AI le va reorganiza în commituri noi. Poți verifica rezultatul înainte de a le crea. După creare, folosește „{ app-undo }” o dată pentru a anula noile commituri și încă o dată pentru a restabili commitul original.
+        [few] Cele mai recente { $count } commituri de pe această ramură vor fi anulate. Modificările rămân în folderul de lucru, iar AI le va reorganiza în commituri noi. Poți verifica rezultatul înainte de a le crea. După creare, folosește „{ app-undo }” o dată pentru a anula noile commituri și încă o dată pentru a restabili commiturile originale.
+       *[other] Cele mai recente { $count } de commituri de pe această ramură vor fi anulate. Modificările rămân în folderul de lucru, iar AI le va reorganiza în commituri noi. Poți verifica rezultatul înainte de a le crea. După creare, folosește „{ app-undo }” o dată pentru a anula noile commituri și încă o dată pentru a restabili commiturile originale.
     }
 
 ai-recompose = Recompune

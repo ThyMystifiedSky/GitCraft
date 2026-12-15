@@ -25,7 +25,7 @@ repo-show-base = Zobrazit základnu
 repo-inspect-the-common-ancestor-from-gits = Zkontrolujte společného předka z indexu konfliktů Git
 repo-no-base-added-on-both-sides = Bez základny · Přidáno na obou stranách
 repo-no-base-version = Žádná základní verze
-repo-base-preview-unavailable-for-binary-conflicts = Předzγραφή základní verze není dostupná pro binární konflikty
+repo-base-preview-unavailable-for-binary-conflicts = U konfliktů binárních souborů není náhled základní verze k dispozici.
 
 repo-files-left =
     { $count ->

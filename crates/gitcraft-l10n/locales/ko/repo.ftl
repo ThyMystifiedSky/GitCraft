@@ -149,7 +149,7 @@ repo-review-selected-commits = 선택한 커밋 검토
 repo-renaming-changes-commit-ids =
     { $newer ->
         [0] 이름을 바꾸면 커밋 ID가 바뀝니다. 저장하기 전에 메시지를 검토하세요. { app-undo } 를 눌러서 실행 취소할 수 있습니다.
-       *[other] 이름을 바꾸면 이 커밋의 ID와 { $newer }개의 새로운 커밋들의 ID가 바뀝니다. 저장하기 전에 메시지를 검토하세요. { app-undo } 를 눌러서 실행 취소할 수 있습니다.
+       *[other] 메시지를 바꾸면 이 커밋의 ID와 이 커밋보다 나중에 생성된 커밋 { $newer }개의 ID가 변경됩니다. 저장하기 전에 메시지를 검토하세요. ‘{ app-undo }’로 되돌릴 수 있습니다.
     }
 
 repo-commit-message-first-line-is-the = 커밋 메시지 (첫 번째 줄은 요약)

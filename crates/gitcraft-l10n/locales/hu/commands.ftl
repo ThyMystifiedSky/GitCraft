@@ -742,7 +742,7 @@ commands-same-scope-conflict = Azonos hatókörű konfliktus
 commands-context-overlap = Kontextus átfedés
 commands-available-throughout-gitcraft-including-its-text = Elérhető az egész GitCraft, beleértve a szövegmezőket.
 commands-available-throughout-gitcraft-when-a-text = Elérhető az egész GitCraft, ha egy szövegmező nincs fókuszban.
-commands-requires-an-open-repository-editor-shortcuts = Απαιτεί ανοιχτό αποθετήριο. Οι συντομεύσεις του επεξεργαστή έχουν προτεραιότητα όταν το αντίστοιχο πλαίσιο χειρίζεται το πλήκτρο.
+commands-requires-an-open-repository-editor-shortcuts = Nyitott tároló szükséges. Ha a billentyűt a szerkesztő panelje kezeli, a szerkesztő gyorsbillentyűi élveznek elsőbbséget.
 commands-controls-the-built-in-terminal-for = Vezérli az aktív tároló beépített terminálját.
 
 commands-also-assigned-to =

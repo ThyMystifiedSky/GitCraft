@@ -178,8 +178,8 @@ repo-review-selected-commits = Rivedere i commit selezionati
 repo-renaming-changes-commit-ids =
     { $newer ->
         [0] Rinomina modifica l'ID di questo Commit. Rivedi il messaggio prima di salvare. Puoi annullare con { app-undo }.
-        [one] Rinomina l'ID di questo Commit e gli ID di { $newer } Commit più recente. Rivedi il messaggio prima di salvare. Puoi annullare con { app-undo }.
-       *[other] Rinomina l'ID di questo Commit e gli ID di { $newer } Commit più recenti. Rivedi il messaggio prima di salvare. Puoi annullare con { app-undo }.
+        [one] La modifica del messaggio cambia l’ID di questo commit e di { $newer } commit successivo. Controlla il messaggio prima di salvarlo. Puoi annullare l’operazione con «{ app-undo }».
+       *[other] La modifica del messaggio cambia l’ID di questo commit e di { $newer } commit successivi. Controlla il messaggio prima di salvarlo. Puoi annullare l’operazione con «{ app-undo }».
     }
 
 repo-commit-message-first-line-is-the = Messaggio di commit (la prima riga è il riepilogo)
