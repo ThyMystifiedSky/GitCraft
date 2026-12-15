@@ -1921,7 +1921,8 @@ impl App {
         let pending = r.ui.search_advance.take();
         let (forward, budget) = if let Some(forward) = jump {
             (forward, SEARCH_PAGE_BUDGET)
-        } else if let Some(advance) = pending {
+        } else {
+            let advance = pending?;
             if r.loading || r.page_loading {
                 r.ui.search_advance = Some(advance);
                 return None;
@@ -1930,8 +1931,6 @@ impl App {
                 return None;
             }
             (true, advance.remaining)
-        } else {
-            return None;
         };
         if let Some(next) = search_match(matches, current, forward, v.data.has_more) {
             r.ui.select(Selection::Commit(v.data.commits[next].sha.clone()));

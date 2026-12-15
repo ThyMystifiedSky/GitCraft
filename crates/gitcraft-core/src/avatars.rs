@@ -235,6 +235,8 @@ fn redirect_allowed(from: &url::Url, to: &url::Url) -> bool {
 }
 
 fn client(redirects: bool) -> Result<reqwest::Client, String> {
+    // The crate is built on rustls' ring provider; the deprecated alias is still that provider.
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let policy = reqwest::redirect::Policy::custom(move |a| {
         if redirects && a.previous().len() <= 3 && a.previous().last().is_some_and(|from| redirect_allowed(from, a.url())) {
