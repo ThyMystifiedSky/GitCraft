@@ -11,7 +11,7 @@ use gitcraft_core::ai_context::{self, PreviewKind};
 use serde_json::{Value, json};
 use std::path::Path;
 
-pub(super) const CONNECTION_FIELDS: [&str; 7] = ["endpoint", "originalEndpointHash", "cliPath", "cliConfigDir", "defaultModel", "responseFormat", "models"];
+pub(super) const CONNECTION_FIELDS: [&str; 6] = ["endpoint", "cliPath", "cliConfigDir", "defaultModel", "responseFormat", "models"];
 
 /// What an AI request produced, and where it goes.
 pub enum AiOutput {
@@ -75,7 +75,7 @@ impl App {
         }
         if saved["provider"] == "custom"
             && saved["endpoint"] == ""
-            && let Some(id @ ("lm_studio" | "llama_cpp")) = saved["activePreset"].as_str()
+            && let Some(id @ ("lm_studio" | "llama_cpp")) = saved["connections"]["activePreset"].as_str()
             && let Some(connection) = saved["connections"][id].as_object()
         {
             let id = id.to_owned();
@@ -86,10 +86,26 @@ impl App {
             }
             saved["provider"] = json!(id);
         }
+        // Older selectors only keep known fields in each provider's record,
+        // but preserve sibling entries in connections across a round trip.
+        let provider = saved["provider"].as_str().unwrap_or("anthropic");
+        if let Some(hash) = saved["connections"]["endpointHashes"][provider].as_str() {
+            saved["originalEndpointHash"] = json!(hash);
+        }
         saved
     }
 
     pub(super) fn set_ai_settings(&mut self, mut saved: Value) {
+        if let Some(hash) = saved.as_object_mut().and_then(|obj| obj.remove("originalEndpointHash")).filter(Value::is_string) {
+            let provider = saved["provider"].as_str().unwrap_or("anthropic").to_owned();
+            if !saved["connections"].is_object() {
+                saved["connections"] = json!({});
+            }
+            if !saved["connections"]["endpointHashes"].is_object() {
+                saved["connections"]["endpointHashes"] = json!({});
+            }
+            saved["connections"]["endpointHashes"][&provider] = hash;
+        }
         if let Some(id @ ("lm_studio" | "llama_cpp")) = saved["provider"].as_str() {
             let id = id.to_owned();
             let mut current = json!({});
@@ -105,13 +121,11 @@ impl App {
                 saved["connections"]["customBeforePreset"] = saved["connections"]["custom"].clone();
             }
             saved["connections"][&id] = current;
-            saved["activePreset"] = json!(id);
+            saved["connections"]["activePreset"] = json!(id);
             saved["provider"] = json!("custom");
-        } else if let Some(obj) = saved.as_object_mut() {
-            obj.remove("activePreset");
-            if let Some(connections) = obj.get_mut("connections").and_then(Value::as_object_mut) {
-                connections.remove("customBeforePreset");
-            }
+        } else if let Some(connections) = saved.get_mut("connections").and_then(Value::as_object_mut) {
+            connections.remove("activePreset");
+            connections.remove("customBeforePreset");
         }
         self.settings.set("ai", saved);
     }

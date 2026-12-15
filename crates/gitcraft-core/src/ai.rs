@@ -93,7 +93,9 @@ pub fn endpoint_preset(provider: &str) -> Option<&'static EndpointPreset> {
 impl AiConfig {
     pub fn endpoint_hash(&self) -> String {
         use sha2::{Digest, Sha256};
-        let digest = Sha256::digest(self.endpoint.trim().as_bytes());
+        // Use the same normalized route as requests, including proxy queries.
+        let route = api_url(self).unwrap_or_else(|_| self.endpoint.trim().to_owned());
+        let digest = Sha256::digest(route.as_bytes());
         digest.iter().map(|b| format!("{b:02x}")).collect()
     }
 
@@ -903,6 +905,10 @@ mod connection_tests {
         c.endpoint = "https://second.test/v1".into();
         let second = c.credential_name();
         assert_ne!(second, first);
+        for equivalent in ["https://second.test/v1/", "https://second.test/v1/chat/completions", "https://second.test"] {
+            c.endpoint = equivalent.into();
+            assert_eq!(c.credential_name(), second);
+        }
         c.endpoint = "https://third.test/v1".into();
         assert_ne!(c.credential_name(), second);
         c.endpoint = "https://first.test/v1".into();

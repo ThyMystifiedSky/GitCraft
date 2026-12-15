@@ -1977,6 +1977,9 @@ impl App {
                     tr!("prefs-ai-preset-url-help", url = server.base)
                 };
                 row(ui, tr!("prefs-api-endpoint-url"), &help, None, None, true, |ui| self.text(ui, pui, a("endpoint"), placeholder, true));
+            } else {
+                let help = if provider == "anthropic" { tr!("prefs-optional-api-base-or-full-messages") } else { tr!("prefs-enter-a-server-address-a-v1") };
+                row(ui, tr!("prefs-api-endpoint-url"), help, None, None, false, |ui| self.text(ui, pui, a("endpoint"), tr!("prefs-provider-default"), true));
             }
             let key_page = match provider.as_str() {
                 "anthropic" => Some("https://console.anthropic.com/settings/keys"),
@@ -1985,6 +1988,7 @@ impl App {
                 _ => None,
             };
             let help = if optional { tr!("prefs-leave-empty-for-a-local-server") } else { tr!("prefs-your-api-key-stays-in-the") };
+            let mut key_edit = None;
             row(ui, if optional { tr!("prefs-api-key-optional") } else { tr!("prefs-provider-api-key") }, help, None, None, false, |ui| {
                 let buf = pui.buffers.entry("ai_key".into()).or_default();
                 let w = ui.available_width() - 190.0;
@@ -1992,12 +1996,17 @@ impl App {
                 field(ui, buf, if optional { tr!("prefs-optional-key") } else { tr!("prefs-paste-key") }, w, TextVisibility::Masked, FontId::proportional(13.0), "ai_key");
                 let ready = provider != "custom" || !self.ai_config().endpoint.trim().is_empty();
                 if pbutton(ui, tr!("prefs-save"), Kind::Default, ready && !buf.trim().is_empty() && !saving) {
-                    self.save_ai_key(buf.trim().to_owned());
+                    key_edit = Some(buf.trim().to_owned());
                 }
                 if pbutton(ui, tr!("prefs-remove-key"), Kind::Default, !saving) {
-                    self.save_ai_key(String::new());
+                    key_edit = Some(String::new());
                 }
             });
+            if let Some(value) = key_edit {
+                // Commit the URL before resolving the key for either operation.
+                self.save_pending(pui);
+                self.save_ai_key(value);
+            }
             if let Some(page) = key_page {
                 ui.horizontal(|ui| {
                     ui.add_space(controls_indent(ui.available_width()));
@@ -2006,10 +2015,6 @@ impl App {
                     }
                 });
                 ui.add_space(8.0);
-            }
-            if !optional {
-                let help = if provider == "anthropic" { tr!("prefs-optional-api-base-or-full-messages") } else { tr!("prefs-enter-a-server-address-a-v1") };
-                row(ui, tr!("prefs-api-endpoint-url"), help, None, None, false, |ui| self.text(ui, pui, a("endpoint"), tr!("prefs-provider-default"), true));
             }
         }
         // Models.
@@ -2208,6 +2213,8 @@ impl App {
         }
         let last = endpoint_preset(provider).or_else(|| endpoint_preset(&old));
         ai["lastEndpoint"] = json!(last.map_or(previous_endpoint, |server| server.id));
+        // The binding for the incoming provider is read from connections.
+        ai.as_object_mut().unwrap().remove("originalEndpointHash");
         ai["provider"] = json!(provider);
         ai["connections"] = connections;
         self.set_ai_settings(ai);
@@ -2774,6 +2781,32 @@ mod tests {
     }
 
     #[test]
+    fn legacy_round_trip_keeps_the_active_preset_and_edited_url_binding() {
+        let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut app = App::new(&cc, Default::default(), crate::settings::Store::in_memory());
+        let mut prefs = PrefsUi::default();
+        app.settings.set("ai", json!({"provider":"custom","endpoint":"https://first.test"}));
+        app.set_pref(&Target::Ai("endpoint".into()), json!("https://second.test"));
+        let key = app.ai_config().credential_name();
+        assert_ne!(key, "custom-ai-key");
+        let mut legacy = app.settings.get::<Value>("ai").unwrap();
+        legacy["connections"]["custom"] = json!({"endpoint":"https://second.test"});
+        legacy.as_object_mut().unwrap().remove("originalEndpointHash");
+        app.settings.set("ai", legacy);
+        assert_eq!(app.ai_config().credential_name(), key);
+        app.choose_provider(&mut prefs, "lm_studio");
+        let mut legacy = app.settings.get::<Value>("ai").unwrap();
+        legacy["connections"]["custom"] = json!({"endpoint":"","defaultModel":""});
+        legacy.as_object_mut().unwrap().remove("activePreset");
+        app.settings.set("ai", legacy);
+        assert_eq!(app.ai_config().provider, "lm_studio");
+        app.choose_provider(&mut prefs, "codex");
+        app.choose_provider(&mut prefs, "custom");
+        assert_eq!(app.ai_config().endpoint, "https://second.test");
+        assert_eq!(app.ai_config().credential_name(), key);
+    }
+
+    #[test]
     fn older_versions_can_edit_custom_without_overwriting_newer_presets() {
         let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
         let mut app = App::new(&cc, Default::default(), crate::settings::Store::in_memory());
@@ -2806,6 +2839,7 @@ mod tests {
         app.bind_ai_edits(&mut prefs, &app.ai_config());
         assert_eq!(prefs.buffers["ai_key"], "unsaved");
         assert_eq!(app.ai_config().endpoint, "https://example.test/v1");
+        assert_ne!(app.ai_config().credential_name(), "custom-ai-key");
     }
 
     #[test]
