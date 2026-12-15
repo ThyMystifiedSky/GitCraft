@@ -1,0 +1,89 @@
+ai-your-draft-changed-while-this-was =
+    { "" }
+
+    Під час створення цього чернетки ваш чернетковий текст змінився.
+
+ai-generated-commit-message = Сгенероване повідомлення про коміт
+ai-use-generated-message = Використовувати сформовані повідомлення
+ai-the-ai-size-limit-was-reached = Досягнуто обмеження розміру AI. GitCraft підготував резюме зі змінених файлів.
+
+ai-your-stash-title-changed-while-this =
+    { $text }
+
+    Назва вашого stash змінилася під час його генерації.
+
+ai-generated-stash-title = Сгенерований заголовок stash
+ai-use-generated-title = Використовувати згенерований заголовок
+
+ai-generated-using-your-selected-ai-connection =
+    { $text }
+
+    Створено за допомогою вашого вибраного з’ єднання з штучним інтелектом. Перегляньте результат перед використанням.
+
+ai-create-commits-button =
+    { $count ->
+        [one] Створити { $count } Коміт
+        [few] Створити { $count } Коміти
+        [many] Створити { $count } Комітів
+       *[other] Створити { $count } Комітів
+    }
+
+ai-create-commits-list =
+    { $list }
+
+    Ви можете скасувати це за допомогою Undo.
+
+ai-create-commits-title =
+    { $count ->
+        [one] Створити { $count } коміт?
+        [few] Створити { $count } коміти?
+        [many] Створити { $count } комітів?
+       *[other] Створити { $count } комітів?
+    }
+
+ai-the-request-returned-no-error-details = Запит не повернув жодних відомостей про помилку. Спробуйте ще раз або перевірте з’ єднання у { core-ai-settings }.
+ai-could-not-generate-a-commit-message = Не вдалося згенерувати повідомлення про коміт. { $error }
+ai-checking-which-files-to-share = Перевірка, які файли слід поділити…
+ai-send-and-continue = Надіслати і продовжити
+ai-send-these-untracked-files-to-ai = Надіслати ці невідстежені файли до ШІ?
+ai-writing-a-commit-message = Написання повідомлення про коміт…
+ai-naming-the-stash = Назвати stash…
+ai-grouping-your-changes-into-commits = Групування ваших змін у коміти…
+ai-review-commit-ai-context = Перегляд контексту коміту AI
+ai-close = Закрити
+ai-preset-name = Ім'я пресету
+ai-instructions = Інструкції
+ai-ai-instruction-preset = Налаштування інструкції AI
+ai-save-preset = Зберегти пресет
+ai-an-instruction-preset-already-has-that = Звичайна інструкція вже має таку назву для цієї можливості.
+ai-delete-preset = Видалити Налаштування
+ai-explain-again = Пояснити ще раз
+ai-explain = Пояснення: { $summary }
+ai-explaining-the-commit = Пояснити коміт…
+ai-what-changes = Що змінює { $branch }
+ai-explaining = Пояснити { $branch }…
+ai-no-branch-to-compare-with = Немає гілки для порівняння
+ai-commit-or-stash-your-working-changes = Спочатку зафіксуйте або відкладіть свої робочі зміни, щоб лише ці коміти були рекомпоновані.
+
+ai-recompose-commits-text =
+    { $count ->
+        [one] Найновіший коміт на цій гілці скасовується (його зміни залишаються у робочій папці) і знову формуються в нові коміти з допомогою ШІ. Ви можете переглянути результат перед комітом, а Undo повертає оригінальний коміт.
+        [few] { $count } найновіші коміти на цій гілці скасовується (їхні зміни залишаються у робочій папці) і знову формуються в нові коміти з допомогою ШІ. Ви можете переглянути результат перед комітом, а Undo повертає оригінальні коміти.
+        [many] { $count } найновіших комітів на цій гілці скасовується (їхні зміни залишаються у робочій папці) і знову формуються в нові коміти з допомогою ШІ. Ви можете переглянути результат перед комітом, а Undo повертає оригінальні коміти.
+       *[other] { $count } новіших комітів на цій гілці скасовані (їхні зміни залишаються у робочій папці) та знову скомпоновані в нові коміти за допомогою AI. Ви можете переглянути результат перед комітом, а Undo повертає оригінальні коміти.
+    }
+
+ai-recompose = Перекомпонувати
+
+ai-recompose-commits-title =
+    { $count ->
+        [one] Рекомпонувати { $count } коміт з AI?
+        [few] Рекомпонувати { $count } коміти з AI?
+        [many] Рекомпонувати { $count } комітів з AI?
+       *[other] Рекомпонувати { $count } комітів з AI?
+    }
+
+ai-explain-working-changes = Пояснити зміни, що виконуються
+ai-explaining-the-working-changes = Пояснення робочих змін…
+ai-merging-both-sides = Об' єднання з обох сторін…
+ai-writing-the-pull-request = Створення запиту на злиття…
