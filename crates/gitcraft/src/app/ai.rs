@@ -61,24 +61,22 @@ impl App {
         self.ai_config().enabled
     }
 
-    /// Older releases only know Custom and Ollama. Keep Custom's URL and
-    /// credential identity together on disk and overlay newer presets here.
+    /// Older releases see an unconfigured Custom connection. Never silently
+    /// redirect a request to a previously saved server on downgrade. An explicit
+    /// Custom URL entered by an older release takes precedence on return.
     pub(super) fn ai_settings(&self) -> Value {
         let mut saved = self.settings.get::<Value>("ai").filter(Value::is_object).unwrap_or_else(|| json!({}));
         if saved["provider"] == "custom"
+            && saved["endpoint"] == ""
             && let Some(id @ ("lm_studio" | "llama_cpp")) = saved["activePreset"].as_str()
             && let Some(connection) = saved["connections"][id].as_object()
         {
             let id = id.to_owned();
             let connection = connection.clone();
-            // Retain changes made to Custom by a previous release.
-            let mut custom = json!({});
             let defaults = serde_json::to_value(AiConfig::default()).unwrap_or_default();
             for field in CONNECTION_FIELDS {
-                custom[field] = saved.get(field).unwrap_or(&defaults[field]).clone();
                 saved[field] = connection.get(field).unwrap_or(&defaults[field]).clone();
             }
-            saved["connections"]["custom"] = custom;
             saved["provider"] = json!(id);
         }
         saved
@@ -91,11 +89,10 @@ impl App {
             if !saved["connections"].is_object() {
                 saved["connections"] = json!({});
             }
-            let fallback = saved["connections"]["custom"].clone();
             let defaults = serde_json::to_value(AiConfig::default()).unwrap_or_default();
             for field in CONNECTION_FIELDS {
                 current[field] = saved.get(field).unwrap_or(&defaults[field]).clone();
-                saved[field] = fallback.get(field).unwrap_or(&defaults[field]).clone();
+                saved[field] = defaults[field].clone();
             }
             saved["connections"][&id] = current;
             saved["activePreset"] = json!(id);

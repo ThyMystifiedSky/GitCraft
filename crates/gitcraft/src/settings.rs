@@ -376,6 +376,22 @@ impl Store {
         result
     }
 
+    /// Flush a pending endpoint before queuing a key change. The worker checks
+    /// this same snapshot again under the settings lock before making the edit.
+    pub(crate) fn prepare_ai_key_change(&mut self) -> Result<(PathBuf, Value), String> {
+        // The default provider can save a key before any AI preference exists.
+        let expected = self.value("ai").cloned().unwrap_or_else(|| serde_json::json!({}));
+        if self.value("ai").is_none() {
+            self.set("ai", &expected);
+        }
+        self.flush_within(Some(Duration::from_millis(50)))?;
+        if self.value("ai") != Some(&expected) {
+            return Err(tr!("prefs-ai-concurrent-edit").into());
+        }
+        let path = self.path.clone().ok_or_else(|| tr!("prefs-ai-concurrent-edit").to_owned())?;
+        Ok((path, expected))
+    }
+
     /// Write what has not been written yet (before quitting or restarting), waiting a few
     /// seconds at most for another window's lock.
     pub fn flush(&mut self) -> Result<(), String> {
@@ -445,6 +461,30 @@ fn object(value: &mut Value) -> &mut Map<String, Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn first_ai_key_change_can_use_the_default_provider() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open_at(dir.path().join("settings.json"));
+        let (path, snapshot) = store.prepare_ai_key_change().unwrap();
+        gitcraft_core::settings_file::with_current_ai(&path, &snapshot, || Ok(())).unwrap();
+    }
+
+    #[test]
+    fn stale_key_edits_are_rejected_before_queueing_and_before_execution() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let mut first = Store::open_at(path.clone());
+        let mut second = Store::open_at(path.clone());
+        first.set("ai", serde_json::json!({"provider":"custom","endpoint":"https://first.test"}));
+        let (file, snapshot) = first.prepare_ai_key_change().unwrap();
+        gitcraft_core::settings_file::with_current_ai(&file, &snapshot, || Ok(())).unwrap();
+        second.set("ai", serde_json::json!({"provider":"custom","endpoint":"https://stale.test"}));
+        assert!(second.prepare_ai_key_change().is_err());
+        second.set("ai", serde_json::json!({"provider":"custom","endpoint":"https://second.test"}));
+        second.flush().unwrap();
+        assert!(gitcraft_core::settings_file::with_current_ai(&file, &snapshot, || panic!("stale edit")).is_err());
+    }
 
     #[test]
     fn stale_ai_changes_do_not_replace_another_windows_connections() {

@@ -17,6 +17,20 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
+/// Serialize the final comparison and credential operation with other windows'
+/// settings writes. Never invoke the callback if a newer AI snapshot won.
+pub fn with_current_ai(path: &Path, expected: &Value, apply: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+    let deadline = Some(Instant::now() + Duration::from_secs(3));
+    let _guard = access_within(deadline)?;
+    let lock = open_lock(path).map_err(|error| error.to_string())?;
+    file_lock_within(&lock, deadline)?;
+    let saved = read_optional(path).map_err(|e| e.to_string())?.as_deref().and_then(parse);
+    if saved.as_ref().and_then(|doc| doc.get("settings")).and_then(|s| s.get("ai")) != Some(expected) {
+        return Err(tr!("prefs-ai-concurrent-edit").into());
+    }
+    apply()
+}
+
 pub fn load(path: &Path) -> Result<Value, String> {
     load_within(path, None)
 }

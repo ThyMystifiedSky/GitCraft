@@ -333,7 +333,7 @@ impl App {
                         v => v.to_string(),
                     };
                     if v != now {
-                        self.set_pref(&t, Value::String(v));
+                        self.commit_text(pui, &t, v);
                     }
                 }
                 Pending::Number(min, max) => {
@@ -911,13 +911,17 @@ impl App {
             pui.buffers.remove(&id);
             pui.pending.remove(&id);
             if v != current {
-                if matches!(&t, Target::Ai(k) if k == "endpoint")
-                    && let Some((_, endpoint)) = &mut pui.ai_connection {
-                    endpoint.clone_from(&v);
-                }
-                self.set_pref(&t, Value::String(v));
+                self.commit_text(pui, &t, v);
             }
         }
+    }
+
+    fn commit_text(&mut self, pui: &mut PrefsUi, target: &Target, value: String) {
+        if matches!(target, Target::Ai(k) if k == "endpoint")
+            && let Some((_, endpoint)) = &mut pui.ai_connection {
+            endpoint.clone_from(&value);
+        }
+        self.set_pref(target, Value::String(value));
     }
 
     fn area(&mut self, ui: &mut Ui, pui: &mut PrefsUi, t: Target, placeholder: &str, rows: usize, mono: bool) {
@@ -2209,9 +2213,20 @@ impl App {
     }
 
     fn save_ai_key(&mut self, provider: &str, value: String) {
-        let name = gitcraft_core::ai::key_name(provider).to_owned();
+        let (path, expected) = match self.settings.prepare_ai_key_change() {
+            Ok(snapshot) => snapshot,
+            Err(e) => {
+                self.toast(false, e);
+                return;
+            }
+        };
+        let name = gitcraft_core::ai::key_name(provider);
         let removed = value.is_empty();
-        self.prefs_task("key", move || gitcraft_core::hosting::save_secret_manually(&name, value.trim()), move |app, ()| {
+        self.prefs_task("key", move || {
+            gitcraft_core::settings_file::with_current_ai(&path, &expected, || {
+                gitcraft_core::hosting::save_secret_manually(name, value.trim())
+            })
+        }, move |app, ()| {
             app.toast(true, if removed { tr!("prefs-saved-api-key-removed") } else { tr!("prefs-saved-to-the-system-credential-store") });
             if let Some(p) = app.prefs.as_mut() {
                 p.models = None;
@@ -2714,7 +2729,8 @@ mod tests {
         app.set_pref(&Target::Ai("defaultModel".into()), json!("studio"));
         let disk = app.settings.value("ai").unwrap();
         assert_eq!(disk["provider"], "custom");
-        assert_eq!(disk["endpoint"], "https://example.test/v1");
+        assert_eq!(disk["endpoint"], "");
+        assert_eq!(disk["connections"]["custom"]["endpoint"], "https://example.test/v1");
         assert_eq!(disk["connections"]["lm_studio"]["defaultModel"], "studio");
         let field = format!("{:?}", Target::Ai("endpoint".into()));
         prefs.buffers.insert(field.clone(), "old-url".into());
@@ -2742,9 +2758,27 @@ mod tests {
         assert_eq!(raw["endpoint"], "");
         raw["endpoint"] = json!("https://custom.example.test/v1");
         app.settings.set("ai", raw);
-        assert_eq!(app.ai_config().endpoint, "http://localhost:8181");
-        app.choose_provider(&mut prefs, "custom");
+        assert_eq!(app.ai_config().provider, "custom");
         assert_eq!(app.ai_config().endpoint, "https://custom.example.test/v1");
+        app.choose_provider(&mut prefs, "llama_cpp");
+        assert_eq!(app.ai_config().endpoint, "http://localhost:8181");
+    }
+
+    #[test]
+    fn saving_a_local_endpoint_on_navigation_keeps_the_key_draft() {
+        let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut app = App::new(&cc, Default::default(), crate::settings::Store::in_memory());
+        let mut prefs = PrefsUi::default();
+        app.choose_provider(&mut prefs, "custom");
+        let target = Target::Ai("endpoint".into());
+        let id = format!("{target:?}");
+        prefs.pending.insert(id.clone(), (target, Pending::Text));
+        prefs.buffers.insert(id, "https://example.test/v1".into());
+        prefs.buffers.insert("ai_key".into(), "unsaved".into());
+        app.save_pending(&mut prefs);
+        app.bind_ai_edits(&mut prefs, &app.ai_config());
+        assert_eq!(prefs.buffers["ai_key"], "unsaved");
+        assert_eq!(app.ai_config().endpoint, "https://example.test/v1");
     }
 
     #[test]
