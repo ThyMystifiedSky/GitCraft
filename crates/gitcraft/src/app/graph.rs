@@ -767,16 +767,16 @@ impl App {
         let head_idx = r.index.get(&v.data.head_sha).copied();
         let head_lane = head_idx.and_then(|i| v.graph.rows.get(i)).map_or(0, |row| row.col as usize);
         let lanes = WipLanes::new(wip, self.pinned_ref(&path).is_some(), head_lane, head_idx, commits.len());
+        let stash_of: HashMap<&str, &gitcraft_core::git::Stash> = v.data.stashes.iter().map(|s| (s.sha.as_str(), s)).collect();
         let q = r.ui.search.trim().to_lowercase();
         let matches: Vec<usize> = if q.is_empty() {
             Vec::new()
         } else {
-            commits.iter().enumerate().filter(|(_, c)| c.summary.to_lowercase().contains(&q) || c.author.to_lowercase().contains(&q) || c.sha.starts_with(&q) || c.body.to_lowercase().contains(&q)).map(|(i, _)| i).collect()
+            commits.iter().enumerate().filter(|(_, c)| matches_commit(c, stash_of.get(c.sha.as_str()).copied(), &q)).map(|(i, _)| i).collect()
         };
         let match_set: HashSet<usize> = matches.iter().copied().collect();
         // Stash rows: drawn as a dashed box joined to the commit they were made on by a dashed
         // line, with the stash's menu. (lane, stash row, commit row) for each.
-        let stash_of: HashMap<&str, &gitcraft_core::git::Stash> = v.data.stashes.iter().map(|s| (s.sha.as_str(), s)).collect();
         let stash_lines: Vec<(u16, usize, usize)> = commits
             .iter()
             .enumerate()
@@ -1958,6 +1958,31 @@ impl App {
             _ => {}
         }
     }
+}
+
+fn matches_commit(commit: &gitcraft_core::git::Commit, stash: Option<&gitcraft_core::git::Stash>, query: &str) -> bool {
+    commit.summary.to_lowercase().contains(query)
+        || commit.author.to_lowercase().contains(query)
+        || commit.sha.starts_with(query)
+        || commit.body.to_lowercase().contains(query)
+        || stash.is_some_and(|s| s.display_message().to_lowercase().contains(query))
+}
+
+#[cfg(test)]
+#[test]
+fn commit_search_includes_the_renamed_stash_and_original_metadata() {
+    let commit = gitcraft_core::git::Commit {
+        sha: "abc123".into(), parents: vec![], author: "Alice".into(), email: String::new(),
+        time: 0, summary: "Earlier draft".into(), body: "Details".into(),
+    };
+    let stash = gitcraft_core::git::Stash {
+        index: 0, sha: commit.sha.clone(), message: "On main: Review deployment".into(),
+        base: String::new(), author: String::new(), email: String::new(), time: 0,
+    };
+    for query in ["review deployment", "earlier", "details", "alice", "abc"] {
+        assert!(matches_commit(&commit, Some(&stash), query));
+    }
+    assert!(!matches_commit(&commit, None, "deployment"));
 }
 
 #[cfg(test)]
