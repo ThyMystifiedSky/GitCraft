@@ -41,6 +41,12 @@ pub(super) struct WorkspaceUi {
     reads: Arc<Mutex<RepositoryReads>>,
 }
 
+impl WorkspaceUi {
+    fn refresh(&self) {
+        self.reads.lock().unwrap_or_else(|error| error.into_inner()).refresh();
+    }
+}
+
 /// The hosting repositories being chosen for a workspace.
 pub(super) struct HostedPicker {
     workspace: String,
@@ -204,21 +210,33 @@ impl App {
         });
     }
 
+    /// Make every workspace dashboard read its repositories again, e.g. when its tab is opened.
+    pub(super) fn refresh_workspace_views(&mut self) {
+        for state in self.workspace_ui.values() {
+            state.refresh();
+        }
+    }
+
     /// Show this workspace in the Workspaces tab and make it the current one.
     pub(super) fn select_workspace(&mut self, id: &str) {
         if self.workspace_record(id).is_none() {
             return;
         }
         self.open_workspaces_tab();
+        if self.workspaces_page.selected.as_deref() != Some(id) {
+            self.workspaces_page.editing = None;
+        }
         self.workspaces_page.selected = Some(id.to_owned());
         self.settings.set("activeWorkspace", id);
     }
 
-    /// The selected workspace's repositories, drawn in the Workspaces tab.
-    pub(super) fn workspace_detail(&mut self, ui: &mut Ui, id: &str) {
+    /// The selected workspace's repositories, drawn in the Workspaces tab. Returns whether
+    /// the person clicked Edit workspace.
+    pub(super) fn workspace_detail(&mut self, ui: &mut Ui, id: &str) -> bool {
         let mut state = self.workspace_ui.remove(id).unwrap_or_default();
-        self.workspace_body(ui, id, &mut state);
+        let edit = self.workspace_body(ui, id, &mut state);
         self.workspace_ui.insert(id.to_owned(), state);
+        edit
     }
 
     /// List the repositories of the connected hosting accounts, to add them without cloning.
@@ -447,12 +465,12 @@ impl App {
         false
     }
 
-    fn workspace_body(&mut self, ui: &mut Ui, id: &str, state: &mut WorkspaceUi) {
+    fn workspace_body(&mut self, ui: &mut Ui, id: &str, state: &mut WorkspaceUi) -> bool {
         let c = p();
         let Some(record) = self.workspace_record(id) else {
             ui.add_space(24.0);
             ui.label(RichText::new(tr!("repo-this-workspace-no-longer-exists")).size(13.0).color(c.fg3));
-            return;
+            return false;
         };
         let repos = workspace::repos(&record);
         let visible_paths: Vec<String> = repos.iter().filter(|repo| repo.is_local()).map(|repo| repo.path.clone()).collect();
@@ -479,6 +497,7 @@ impl App {
         }
         let cloneable = repos.iter().filter(|repo| !repo.is_local() && !repo.remote.is_empty()).count();
         let mut export = false;
+        let mut edit = false;
         let mut add = false;
         let mut clone_missing = false;
         let mut open_all = false;
@@ -518,6 +537,9 @@ impl App {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if widgets::button(ui, Kind::Default, Some(Icon::Upload), tr!("repo-export"), 28.0, true).tip(tr!("repo-save-this-workspace-as-a-file")).clicked() {
                     export = true;
+                }
+                if widgets::button(ui, Kind::Default, Some(Icon::Pencil), tr!("workspaces-edit-workspace"), 28.0, true).tip(tr!("workspaces-edit-the-workspace-name-and")).clicked() {
+                    edit = true;
                 }
                 if widgets::button(ui, Kind::Primary, Some(Icon::Plus), tr!("repo-add-repositories"), 28.0, true).tip(tr!("repo-add-a-folder-a-remote-url")).clicked() {
                     add = true;
@@ -642,6 +664,7 @@ impl App {
             let remotes = repos.iter().map(|repo| (repo.path.clone(), repo.remote.clone())).collect();
             self.run_all(paths, pull, state.reads.clone(), remotes);
         }
+        edit
     }
 
     pub(super) fn pick_workspace_export(&mut self, id: &str) {
@@ -1126,7 +1149,7 @@ mod tests {
         let render = |app: &mut App| ctx.run_ui(egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 900.0))),
             ..Default::default()
-        }, |ui| app.workspace_detail(ui, "a"));
+        }, |ui| { app.workspace_detail(ui, "a"); });
         render(&mut app).textures_delta.clear();
         let mut output = render(&mut app);
         let texts: Vec<_> = output.shapes.iter().filter_map(|shape| match &shape.shape {
@@ -1443,6 +1466,30 @@ mod tests {
         app.workspace_link("a", "https://example.test/team/api", "/dev/api", true);
         let workspaces: Vec<serde_json::Value> = app.settings.get("workspaces").unwrap();
         assert_eq!(workspace::repos(&workspaces[0])[0].path, "/dev/api");
+    }
+
+    #[test]
+    fn opening_or_reopening_the_workspaces_tab_refreshes_repository_status() {
+        let ctx = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut app = App::new(&ctx, StartOptions::default(), crate::settings::Store::in_memory());
+        app.workspace_ui.insert("a".into(), WorkspaceUi::default());
+        let reads = app.workspace_ui["a"].reads.clone();
+        app.open_workspaces_tab();
+        assert_eq!(reads.lock().unwrap().generation, 1);
+        let tab = app.active_tab().unwrap().id;
+        app.close_tab(tab);
+        app.open_workspaces_tab();
+        assert_eq!(reads.lock().unwrap().generation, 2);
+        let tab = app.active_tab().unwrap().id;
+        app.new_tab();
+        app.activate(tab);
+        assert_eq!(reads.lock().unwrap().generation, 3);
+        // Closing the active tab onto Workspaces also refreshes its repositories.
+        let start = app.tabs.iter().find(|other| other.id != tab && other.kind == TabKind::Start).unwrap().id;
+        app.activate(start);
+        app.close_tab(start);
+        assert_eq!(app.active, tab);
+        assert_eq!(reads.lock().unwrap().generation, 4);
     }
 
     #[test]

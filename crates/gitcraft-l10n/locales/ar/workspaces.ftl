@@ -326,6 +326,10 @@ workspaces-repository-count-missing =
 
 workspaces-delete-workspace = حذف مساحة العمل
 workspaces-export-workspace = تصدير مساحة العمل
+workspaces-edit-workspace = تحرير مساحة العمل
+workspaces-edit-the-workspace-name-and = تغيير اسم مساحة العمل ولونها
+workspaces-save-changes = حفظ التغييرات
+workspaces-updated-the-workspace = تم تحديث مساحة العمل { $name }
 workspaces-this-workspace = هذا الحيز العمل
 workspaces-delete-the-workspace = هل تحذف مساحة العمل { $name }؟
 workspaces-its-repositories-stay-on-disk-only = تبقى مستودعاتها على القرص، ويتم إزالة مساحة العمل فقط.

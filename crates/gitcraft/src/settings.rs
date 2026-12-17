@@ -254,6 +254,15 @@ impl Store {
         self.profiles().iter().position(|p| p.get("id") == active).unwrap_or(0)
     }
 
+    /// The id of the profile whose settings are active.
+    pub(crate) fn profile_id(&self) -> String {
+        let active = self.doc.get("activeProfile");
+        if let Some(id) = self.profiles().iter().find(|profile| profile.get("id") == active).and_then(|profile| profile["id"].as_str()) {
+            return id.to_owned();
+        }
+        self.profiles().first().and_then(|profile| profile["id"].as_str()).unwrap_or("default").to_owned()
+    }
+
     /// The name and icon number of the profile in use.
     pub fn active_profile(&self) -> (String, usize) {
         let profile = self.profiles().get(self.active_profile_index());

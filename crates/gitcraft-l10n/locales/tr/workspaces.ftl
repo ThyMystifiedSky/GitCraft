@@ -262,6 +262,10 @@ workspaces-repository-count-missing =
 
 workspaces-delete-workspace = İş alanını sil
 workspaces-export-workspace = İş alanını ihraç et
+workspaces-edit-workspace = Çalışma alanını düzenle
+workspaces-edit-the-workspace-name-and = Çalışma alanının adını ve rengini değiştir
+workspaces-save-changes = Değişiklikleri Kaydet
+workspaces-updated-the-workspace = { $name } çalışma alanı güncellendi
 workspaces-this-workspace = bu çalışma alanı
 workspaces-delete-the-workspace = { $name } çalışma alanını silmek ister misin?
 workspaces-its-repositories-stay-on-disk-only = Depolama alanları diskte kalır. Sadece çalışma alanı silinir.

@@ -262,6 +262,10 @@ workspaces-repository-count-missing =
 
 workspaces-delete-workspace = Werkruimte verwijderen
 workspaces-export-workspace = Werkruimte exporteren
+workspaces-edit-workspace = Werkruimte bewerken
+workspaces-edit-the-workspace-name-and = Naam en kleur van werkruimte wijzigen
+workspaces-save-changes = Wijzigingen opslaan
+workspaces-updated-the-workspace = De { $name } werkruimte bijgewerkt
 workspaces-this-workspace = Deze werkruimte
 workspaces-delete-the-workspace = De { $name } werkruimte verwijderen?
 workspaces-its-repositories-stay-on-disk-only = De repositories blijven op de schijf staan, alleen de werkruimte wordt verwijderd.

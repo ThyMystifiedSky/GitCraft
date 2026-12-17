@@ -174,6 +174,7 @@ impl App {
         self.settings.set_root("profiles", profiles);
         self.settings.set_root("activeProfile", target.get("id").cloned().unwrap_or_default());
         self.settings.replace_settings(next);
+        self.workspaces_page.editing = None;
         self.launchpad.reset_view();
         self.reset_launchpad();
         let theme = self.settings.theme();
@@ -679,7 +680,7 @@ mod tests {
         let render = |app: &mut App| ctx.run_ui(egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(930.0, 669.0))),
             ..Default::default()
-        }, |ui| app.workspace_detail(ui, "alpha"));
+        }, |ui| { app.workspace_detail(ui, "alpha"); });
         render(&mut app).textures_delta.clear();
         let mut output = render(&mut app);
         let texts: Vec<_> = output.shapes.iter().filter_map(|shape| match &shape.shape {

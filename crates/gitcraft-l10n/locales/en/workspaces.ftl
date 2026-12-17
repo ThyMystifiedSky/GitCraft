@@ -264,6 +264,10 @@ workspaces-repository-count-missing =
     }
 workspaces-delete-workspace = Delete workspace
 workspaces-export-workspace = Export workspace
+workspaces-edit-workspace = Edit workspace
+workspaces-edit-the-workspace-name-and = Change the workspace name and colour
+workspaces-save-changes = Save changes
+workspaces-updated-the-workspace = Updated the { $name } workspace
 workspaces-this-workspace = this workspace
 workspaces-delete-the-workspace = Delete the { $name } workspace?
 workspaces-its-repositories-stay-on-disk-only = Its repositories stay on disk. Only the workspace is removed.

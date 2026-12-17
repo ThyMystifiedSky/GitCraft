@@ -15,6 +15,7 @@ pub(super) struct PageUi {
     query: String,
     pub(super) selected: Option<String>,
     pub(super) creating: Option<Creating>,
+    pub(super) editing: Option<Editing>,
     pub(super) delete: Option<String>,
 }
 
@@ -24,16 +25,52 @@ pub(super) struct Creating {
     selected: HashSet<String>,
 }
 
+pub(super) struct Editing {
+    id: String,
+    profile: String,
+    name: String,
+    original_name: String,
+    color: usize,
+    original_color: usize,
+}
+
+impl Editing {
+    fn from_record(record: &serde_json::Value, profile: String) -> Option<Self> {
+        let id = record["id"].as_str()?.to_owned();
+        let name = record["name"].as_str().unwrap_or(tr!("workspaces-workspace")).to_owned();
+        let color = record["color"].as_u64()
+            .map(|index| index as usize % super::widgets::LANE_COLORS.len())
+            .unwrap_or_else(|| {
+                let current = color_of(record);
+                (0..super::widgets::LANE_COLORS.len())
+                    .find(|index| super::widgets::lane_color(*index) == current)
+                    .unwrap_or(0)
+            });
+        Some(Editing {
+            id,
+            profile,
+            original_name: name.trim().to_owned(),
+            name,
+            color,
+            original_color: color,
+        })
+    }
+}
+
 #[derive(Default)]
 struct Actions {
     new: bool,
     import_editor: bool,
     import_gitcraft: bool,
+    refresh: bool,
     select: Option<String>,
+    edit: Option<String>,
     export: Option<String>,
     remove: Option<String>,
     create: bool,
     cancel_create: bool,
+    save_edit: bool,
+    cancel_edit: bool,
     confirm_delete: bool,
     cancel_delete: bool,
 }
@@ -68,6 +105,7 @@ pub(super) fn unique_workspace_id(list: &[serde_json::Value]) -> String {
 
 impl App {
     pub(super) fn open_workspaces_tab(&mut self) {
+        self.refresh_workspace_views();
         if let Some(tab) = self.tabs.iter().find(|tab| tab.kind == TabKind::Workspaces) {
             self.active = tab.id;
             return;
@@ -106,6 +144,30 @@ impl App {
         let mut list: Vec<serde_json::Value> = self.settings.get("workspaces").unwrap_or_default();
         if let Some(record) = list.iter_mut().find(|record| record["id"].as_str() == Some(id)) {
             record["color"] = serde_json::json!(index);
+            self.settings.set("workspaces", list);
+        }
+    }
+
+    /// Change a workspace's edited name and/or colour, keeping its repositories.
+    pub(super) fn update_workspace_details(&mut self, id: &str, name: Option<&str>, color: Option<usize>) {
+        let name = match name {
+            Some(name) => {
+                let name = name.trim();
+                if name.is_empty() {
+                    return;
+                }
+                Some(name)
+            }
+            None => None,
+        };
+        let mut list: Vec<serde_json::Value> = self.settings.get("workspaces").unwrap_or_default();
+        if let Some(record) = list.iter_mut().find(|record| record["id"].as_str() == Some(id)) {
+            if let Some(name) = name {
+                record["name"] = serde_json::json!(name);
+            }
+            if let Some(color) = color {
+                record["color"] = serde_json::json!(color);
+            }
             self.settings.set("workspaces", list);
         }
     }
@@ -162,6 +224,12 @@ impl App {
         if state.selected.as_ref().is_some_and(|id| !workspaces.iter().any(|record| record["id"].as_str() == Some(id.as_str()))) {
             state.selected = None;
         }
+        let profile = self.settings.profile_id();
+        if state.editing.as_ref().is_some_and(|form| {
+            form.profile != profile || !workspaces.iter().any(|record| record["id"].as_str() == Some(form.id.as_str()))
+        }) {
+            state.editing = None;
+        }
         let mut actions = Actions::default();
 
         ui.add_space(2.0);
@@ -190,11 +258,12 @@ impl App {
         ui.add_space(10.0);
 
         let narrow = ui.available_width() < 780.0;
-        let has_detail = state.creating.is_some() || state.delete.is_some() || state.selected.is_some();
+        let has_detail = state.creating.is_some() || state.editing.is_some() || state.delete.is_some() || state.selected.is_some();
         if narrow && has_detail {
             if widgets::link(ui, tr!("workspaces-all-workspaces"), 12.0).clicked() {
                 state.selected = None;
                 state.creating = None;
+                state.editing = None;
                 state.delete = None;
             }
             ui.add_space(6.0);
@@ -226,18 +295,54 @@ impl App {
         if actions.import_gitcraft {
             self.pick_workspace_import();
         }
+        if actions.refresh {
+            self.refresh_workspace_views();
+        }
         if let Some(id) = actions.select {
             state.selected = Some(id.clone());
+            state.creating = None;
+            state.editing = None;
+            state.delete = None;
+            self.settings.set("activeWorkspace", &id);
+        }
+        if let Some(id) = actions.edit
+            && let Some(form) = workspaces.iter()
+                .find(|record| record["id"].as_str() == Some(id.as_str()))
+                .and_then(|record| Editing::from_record(record, profile.clone()))
+        {
+            state.selected = Some(id.clone());
+            state.editing = Some(form);
             state.creating = None;
             state.delete = None;
             self.settings.set("activeWorkspace", &id);
         }
         if actions.new {
             state.creating = Some(self.new_workspace_form());
+            state.editing = None;
             state.delete = None;
         }
         if actions.cancel_create {
             state.creating = None;
+        }
+        if actions.cancel_edit {
+            state.editing = None;
+        }
+        if actions.save_edit && let Some(form) = state.editing.as_ref() {
+            let name = form.name.trim().to_owned();
+            if !name.is_empty() {
+                if form.profile != self.settings.profile_id() {
+                    state.editing = None;
+                } else {
+                    let id = form.id.clone();
+                    let name_change = (name != form.original_name).then(|| name.clone());
+                    let color_change = (form.color != form.original_color).then_some(form.color);
+                    state.editing = None;
+                    if name_change.is_some() || color_change.is_some() {
+                        self.update_workspace_details(&id, name_change.as_deref(), color_change);
+                        self.toast(true, tr!("workspaces-updated-the-workspace", name = name));
+                    }
+                }
+            }
         }
         if let Some(id) = actions.export {
             self.pick_workspace_export(&id);
@@ -245,6 +350,7 @@ impl App {
         if let Some(id) = actions.remove {
             state.delete = Some(id);
             state.creating = None;
+            state.editing = None;
         }
         if actions.cancel_delete {
             state.delete = None;
@@ -276,9 +382,15 @@ impl App {
 
     fn workspaces_list_pane(&mut self, ui: &mut Ui, state: &mut PageUi, workspaces: &[serde_json::Value], actions: &mut Actions) {
         let c = p();
-        let width = (ui.available_width() - 4.0).max(80.0);
+        let width = (ui.available_width() - 40.0).max(80.0);
         ui.horizontal(|ui| {
             widgets::field(ui, &mut state.query, tr!("workspaces-search-workspaces"), width, 28.0, 12.5);
+            if widgets::button_labeled(ui, Kind::Default, Some(Icon::RotateCcw), "", tr!("repo-refresh"), 28.0, true)
+                .tip(tr!("repo-read-branch-and-working-copy-status"))
+                .clicked()
+            {
+                actions.refresh = true;
+            }
         });
         ui.add_space(6.0);
         let needle = state.query.trim().to_lowercase();
@@ -314,7 +426,7 @@ impl App {
                 }
                 let glyph = Rect::from_center_size(pos2(rect.left() + 18.0, rect.center().y), vec2(14.0, 14.0));
                 icons::paint(ui, glyph, Icon::Layers, 14.0, color_of(record));
-                let room = (rect.width() - 72.0).max(60.0);
+                let room = (rect.width() - 96.0).max(60.0);
                 let name_galley = widgets::fit(ui, name, super::fonts::semibold(12.5), c.fg, room);
                 ui.painter().galley(pos2(rect.left() + 34.0, rect.center().y - 8.0 - name_galley.size().y / 2.0), name_galley, c.fg);
                 let detail = if missing > 0 { tr!("workspaces-repository-count-missing", count = repos.len(), missing = missing) } else { tr!("workspaces-repository-count", count = repos.len()) };
@@ -322,15 +434,19 @@ impl App {
                 ui.painter().galley(pos2(rect.left() + 34.0, rect.center().y + 8.0 - detail_galley.size().y / 2.0), detail_galley, if missing > 0 { WARN } else { c.fg3 });
                 if hovered || selected {
                     let mut right = rect.right() - 8.0;
-                    for (icon, tip, what) in [(Icon::Trash2, tr!("workspaces-delete-workspace"), 1_u8), (Icon::Upload, tr!("workspaces-export-workspace"), 0)] {
+                    for (icon, tip, what) in [
+                        (Icon::Trash2, tr!("workspaces-delete-workspace"), 2_u8),
+                        (Icon::Upload, tr!("workspaces-export-workspace"), 1),
+                        (Icon::Pencil, tr!("workspaces-edit-workspace"), 0),
+                    ] {
                         let area = Rect::from_center_size(pos2(right - 11.0, rect.center().y), vec2(24.0, 24.0));
                         let hit = ui.interact(area, ui.scope_id().with(("workspace_list_action", id, what)), Sense::click()).tip(tip);
                         icons::paint(ui, area, icon, 13.0, if hit.hovered() { c.white(1.0) } else { c.fg2 });
                         if hit.clicked() {
-                            if what == 0 {
-                                actions.export = Some(id.to_owned());
-                            } else {
-                                actions.remove = Some(id.to_owned());
+                            match what {
+                                0 => actions.edit = Some(id.to_owned()),
+                                1 => actions.export = Some(id.to_owned()),
+                                _ => actions.remove = Some(id.to_owned()),
                             }
                         }
                         right -= 24.0;
@@ -346,6 +462,10 @@ impl App {
 
     fn workspaces_detail_pane(&mut self, ui: &mut Ui, state: &mut PageUi, workspaces: &[serde_json::Value], actions: &mut Actions) {
         let c = p();
+        if let Some(form) = &mut state.editing {
+            self.workspace_edit_form(ui, form, actions);
+            return;
+        }
         if let Some(form) = &mut state.creating {
             self.workspace_create_form(ui, form, actions);
             return;
@@ -376,7 +496,53 @@ impl App {
             ui.label(RichText::new(tr!("workspaces-select-a-workspace-to-see-its")).size(12.5).color(c.fg3));
             return;
         };
-        self.workspace_detail(ui, &id);
+        if self.workspace_detail(ui, &id)
+            && let Some(form) = workspaces.iter()
+                .find(|record| record["id"].as_str() == Some(id.as_str()))
+                .and_then(|record| Editing::from_record(record, self.settings.profile_id()))
+        {
+            state.editing = Some(form);
+        }
+    }
+
+    fn workspace_edit_form(&mut self, ui: &mut Ui, form: &mut Editing, actions: &mut Actions) {
+        let c = p();
+        egui::Frame::new().fill(c.white(0.03)).stroke(Stroke::new(1.0, c.white(0.08)))
+            .corner_radius(CornerRadius::same(6)).inner_margin(14).show(ui, |ui| {
+                ui.set_width(ui.available_width().min(620.0));
+                ui.label(RichText::new(tr!("workspaces-edit-workspace")).size(14.0).color(c.fg));
+                ui.add_space(6.0);
+                widgets::field(ui, &mut form.name, tr!("workspaces-workspace-name"), ui.available_width().min(380.0), 28.0, 12.5);
+                ui.add_space(8.0);
+                ui.label(RichText::new(tr!("repo-workspace-colour")).size(11.5).color(c.fg2));
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    let (preview, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
+                    icons::paint(ui, preview, Icon::Layers, 16.0, super::widgets::lane_color(form.color));
+                    ui.add_space(2.0);
+                    for index in 0..super::widgets::LANE_COLORS.len() {
+                        let color = super::widgets::lane_color(index);
+                        let (rect, hit) = ui.allocate_exact_size(vec2(24.0, 24.0), Sense::click());
+                        let hit = hit.tip(tr!("repo-colour", number = index + 1));
+                        ui.painter().circle_filled(rect.center(), 7.0, color);
+                        if form.color == index {
+                            ui.painter().circle_stroke(rect.center(), 9.5, Stroke::new(1.5, c.white(0.9)));
+                        }
+                        if hit.clicked() {
+                            form.color = index;
+                        }
+                    }
+                });
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    if widgets::button(ui, Kind::Primary, None, tr!("workspaces-save-changes"), 28.0, !form.name.trim().is_empty()).clicked() {
+                        actions.save_edit = true;
+                    }
+                    if widgets::button(ui, Kind::Default, None, tr!("workspaces-cancel"), 28.0, true).clicked() {
+                        actions.cancel_edit = true;
+                    }
+                });
+            });
     }
 
     fn workspace_create_form(&mut self, ui: &mut Ui, form: &mut Creating, actions: &mut Actions) {
@@ -470,6 +636,68 @@ mod tests {
         app.set_workspace_color("a", 4);
         let workspaces: Vec<serde_json::Value> = app.settings.get("workspaces").unwrap();
         assert_eq!(color_of(&workspaces[0]), super::super::widgets::lane_color(4));
+    }
+
+    #[test]
+    fn editing_a_workspace_changes_its_name_and_colour_only() {
+        let ctx = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut app = App::new(&ctx, StartOptions::default(), crate::settings::Store::in_memory());
+        app.settings.set("workspaces", serde_json::json!([
+            {"id": "a", "name": "Alpha", "repos": ["/alpha"], "color": 0},
+            {"id": "b", "name": "Beta", "repos": ["/beta"], "color": 1},
+        ]));
+        app.update_workspace_details("a", Some("  Renamed  "), Some(6));
+        let workspaces: Vec<serde_json::Value> = app.settings.get("workspaces").unwrap();
+        assert_eq!(workspaces[0]["name"], "Renamed");
+        assert_eq!(color_of(&workspaces[0]), super::super::widgets::lane_color(6));
+        assert_eq!(workspace::paths(&workspaces[0]), ["/alpha"]);
+        assert_eq!(workspaces[1]["name"], "Beta");
+        // An empty name is refused and leaves the workspace as it was.
+        app.update_workspace_details("a", Some("   "), Some(2));
+        let workspaces: Vec<serde_json::Value> = app.settings.get("workspaces").unwrap();
+        assert_eq!(workspaces[0]["name"], "Renamed");
+        assert_eq!(color_of(&workspaces[0]), super::super::widgets::lane_color(6));
+    }
+
+    #[test]
+    fn selecting_another_workspace_or_switching_profile_closes_the_edit_form() {
+        let ctx_egui = egui::Context::default();
+        let ctx = eframe::CreationContext::_new_kittest(ctx_egui.clone());
+        let mut app = App::new(&ctx, StartOptions::default(), crate::settings::Store::in_memory());
+        app.settings.set("workspaces", serde_json::json!([
+            {"id": "a", "name": "Alpha", "repos": [], "color": 0},
+            {"id": "b", "name": "Beta", "repos": [], "color": 1},
+        ]));
+        app.workspaces_page.selected = Some("a".into());
+        let alpha = app.workspace_record("a").unwrap();
+        app.workspaces_page.editing = Editing::from_record(&alpha, app.settings.profile_id());
+        app.select_workspace("a");
+        assert!(app.workspaces_page.editing.is_some());
+        app.select_workspace("b");
+        assert!(app.workspaces_page.editing.is_none());
+        app.settings.set("workspaces", serde_json::json!([{"id": "a", "name": "Alpha", "repos": [], "color": 0}]));
+        let alpha = app.workspace_record("a").unwrap();
+        app.workspaces_page.editing = Editing::from_record(&alpha, app.settings.profile_id());
+        app.settings.set("keepGitconfigUpdated", false);
+        app.settings.set_root("profiles", serde_json::json!([
+            {"id": "p1", "name": "One", "icon": 0, "settings": {"keepGitconfigUpdated": false}},
+            {"id": "p2", "name": "Two", "icon": 1, "settings": {"keepGitconfigUpdated": false}},
+        ]));
+        app.settings.set_root("activeProfile", "p1");
+        app.switch_profile(1);
+        assert!(app.workspaces_page.editing.is_none());
+        // Another window switching to a copied profile also closes the draft on reload.
+        app.settings.set_root("activeProfile", "p1");
+        app.settings.set("workspaces", serde_json::json!([{"id": "a", "name": "Alpha", "repos": [], "color": 0}]));
+        let alpha = app.workspace_record("a").unwrap();
+        app.workspaces_page.editing = Editing::from_record(&alpha, "p1".into());
+        app.settings.set_root("activeProfile", "p2");
+        let mut output = ctx_egui.run_ui(egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 700.0))),
+            ..Default::default()
+        }, |ui| app.workspaces_page(ui));
+        output.textures_delta.clear();
+        assert!(app.workspaces_page.editing.is_none());
     }
 
     #[test]
@@ -595,5 +823,16 @@ mod tests {
         assert!(selected.iter().any(|text| text == "alpha"));
         assert!(selected.iter().any(|text| text == "beta"));
         assert!(selected.iter().any(|text| text == "Add repositories"));
+        assert!(selected.iter().any(|text| text == "Edit workspace"));
+
+        let record = app.workspace_record("a").unwrap();
+        app.workspaces_page.editing = Editing::from_record(&record, app.settings.profile_id());
+        render(&mut app).textures_delta.clear();
+        let mut output = render(&mut app);
+        let editing = texts(&output);
+        output.textures_delta.clear();
+        assert!(editing.iter().any(|text| text == "Edit workspace"));
+        assert!(editing.iter().any(|text| text == "Save changes"));
+        assert!(editing.iter().any(|text| text == "Workspace colour"));
     }
 }

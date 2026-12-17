@@ -262,6 +262,10 @@ workspaces-repository-count-missing =
 
 workspaces-delete-workspace = Ta bort arbetsyta
 workspaces-export-workspace = Exportera arbetsytan
+workspaces-edit-workspace = Redigera arbetsyta
+workspaces-edit-the-workspace-name-and = Ändra arbetsytans namn och färg
+workspaces-save-changes = Spara ändringar
+workspaces-updated-the-workspace = Uppdaterade { $name }-arbetsytan
 workspaces-this-workspace = den här arbetsytan
 workspaces-delete-the-workspace = Ta bort { $name }-arbetsytan?
 workspaces-its-repositories-stay-on-disk-only = Dess arkiv förblir på disken. Endast arbetsytan tas bort.

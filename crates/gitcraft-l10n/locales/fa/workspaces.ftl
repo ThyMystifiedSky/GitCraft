@@ -262,6 +262,10 @@ workspaces-repository-count-missing =
 
 workspaces-delete-workspace = حذف فضای کار
 workspaces-export-workspace = صادرات فضای کار
+workspaces-edit-workspace = ویرایش فضای کاری
+workspaces-edit-the-workspace-name-and = تغییر نام و رنگ فضای کاری
+workspaces-save-changes = ذخیرۀ تغییرات
+workspaces-updated-the-workspace = فضای کاری { $name } به‌روز شد
 workspaces-this-workspace = این فضای کاری
 workspaces-delete-the-workspace = فضای کاری { $name } را حذف کنید؟
 workspaces-its-repositories-stay-on-disk-only = مخازن در دیسک باقی می‌مانند. فقط فضای کاری حذف می‌شود.
