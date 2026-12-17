@@ -141,20 +141,16 @@ impl App {
     }
 
     pub(super) fn set_workspace_color(&mut self, id: &str, index: usize) {
-        let mut list: Vec<serde_json::Value> = self.settings.get("workspaces").unwrap_or_default();
-        if let Some(record) = list.iter_mut().find(|record| record["id"].as_str() == Some(id)) {
-            record["color"] = serde_json::json!(index);
-            self.settings.set("workspaces", list);
-        }
+        self.update_workspace_details(id, None, Some(index));
     }
 
     /// Change a workspace's edited name and/or colour, keeping its repositories.
-    pub(super) fn update_workspace_details(&mut self, id: &str, name: Option<&str>, color: Option<usize>) {
+    pub(super) fn update_workspace_details(&mut self, id: &str, name: Option<&str>, color: Option<usize>) -> bool {
         let name = match name {
             Some(name) => {
                 let name = name.trim();
                 if name.is_empty() {
-                    return;
+                    return false;
                 }
                 Some(name)
             }
@@ -168,8 +164,14 @@ impl App {
             if let Some(color) = color {
                 record["color"] = serde_json::json!(color);
             }
-            self.settings.set("workspaces", list);
+            match self.settings.save_workspace_details(serde_json::Value::Array(list)) {
+                Ok(()) => return true,
+                Err(error) => self.toast(false, tr!("app-could-not-save-preferences", error = error)),
+            }
+        } else {
+            self.toast(false, tr!("workspaces-concurrent-edit"));
         }
+        false
     }
 
     fn new_workspace_form(&self) -> Creating {
@@ -337,8 +339,9 @@ impl App {
                     let name_change = (name != form.original_name).then(|| name.clone());
                     let color_change = (form.color != form.original_color).then_some(form.color);
                     state.editing = None;
-                    if name_change.is_some() || color_change.is_some() {
-                        self.update_workspace_details(&id, name_change.as_deref(), color_change);
+                    if (name_change.is_some() || color_change.is_some())
+                        && self.update_workspace_details(&id, name_change.as_deref(), color_change)
+                    {
                         self.toast(true, tr!("workspaces-updated-the-workspace", name = name));
                     }
                 }
@@ -636,6 +639,39 @@ mod tests {
         app.set_workspace_color("a", 4);
         let workspaces: Vec<serde_json::Value> = app.settings.get("workspaces").unwrap();
         assert_eq!(color_of(&workspaces[0]), super::super::widgets::lane_color(4));
+    }
+
+    #[test]
+    fn workspace_edit_cannot_overwrite_a_newer_list_or_another_profile() {
+        use crate::settings::Store;
+        use serde_json::json;
+
+        let ctx = eframe::CreationContext::_new_kittest(egui::Context::default());
+        for scenario in ["membership", "deletion", "switch"] {
+            let dir = tempfile::tempdir().unwrap();
+            let file = dir.path().join("settings.json");
+            let mut writer = Store::open_at(file.clone());
+            writer.set_root("profiles", json!([{"id":"a"}, {"id":"b"}]));
+            writer.set_root("activeProfile", "a");
+            let original = json!([{"id":"shared", "name":"Alpha", "repos":["/one"]}]);
+            writer.set("workspaces", &original);
+            writer.flush().unwrap();
+            let mut editor = App::new(&ctx, StartOptions::default(), Store::open_at(file.clone()));
+            let latest = match scenario {
+                "deletion" => json!([]),
+                "switch" => {
+                    writer.set_root("activeProfile", "b");
+                    original.clone()
+                }
+                _ => json!([{"id":"shared", "name":"Alpha", "repos":["/one", "/two"]}]),
+            };
+            writer.set("workspaces", &latest);
+            writer.flush().unwrap();
+            assert!(!editor.update_workspace_details("shared", Some("Renamed"), Some(3)));
+            editor.settings.flush().unwrap();
+            let reopened = Store::open_at(file);
+            assert_eq!(reopened.value("workspaces"), Some(&latest), "{scenario}");
+        }
     }
 
     #[test]

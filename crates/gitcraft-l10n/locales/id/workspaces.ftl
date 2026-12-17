@@ -187,6 +187,7 @@ workspaces-export-workspace = Ekspor ruang kerja
 workspaces-edit-workspace = Edit ruang kerja
 workspaces-edit-the-workspace-name-and = Ubah nama dan warna ruang kerja
 workspaces-save-changes = Simpan Perubahan
+workspaces-concurrent-edit = Profil atau daftar ruang kerja berubah di jendela lain. Periksa ruang kerja saat ini dan coba lagi.
 workspaces-updated-the-workspace = Memperbarui ruang kerja { $name }
 workspaces-this-workspace = ruang kerja ini
 workspaces-delete-the-workspace = Hapus ruang kerja { $name }?

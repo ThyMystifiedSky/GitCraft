@@ -245,6 +245,7 @@ workspaces-export-workspace = Exportar espacio de trabajo
 workspaces-edit-workspace = Editar espacio de trabajo
 workspaces-edit-the-workspace-name-and = Cambiar el nombre y el color del espacio de trabajo
 workspaces-save-changes = Guardar cambios
+workspaces-concurrent-edit = El perfil o la lista de espacios de trabajo cambió en otra ventana. Revisa el espacio de trabajo actual e inténtalo de nuevo.
 workspaces-updated-the-workspace = Se actualizó el espacio de trabajo { $name }
 workspaces-this-workspace = este espacio de trabajo
 workspaces-delete-the-workspace = ¿Eliminar el espacio de trabajo { $name }?

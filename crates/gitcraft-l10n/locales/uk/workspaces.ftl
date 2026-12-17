@@ -299,6 +299,7 @@ workspaces-export-workspace = Експортувати робочий прост
 workspaces-edit-workspace = Редагувати робочий простір
 workspaces-edit-the-workspace-name-and = Змінити назву й колір робочого простору
 workspaces-save-changes = Зберегти зміни
+workspaces-concurrent-edit = В іншому вікні змінився профіль або список робочих просторів. Перевірте поточний робочий простір і повторіть спробу.
 workspaces-updated-the-workspace = Оновлено робочий простір { $name }
 workspaces-this-workspace = цей робочий простір
 workspaces-delete-the-workspace = Вилучити робочий простір { $name }?

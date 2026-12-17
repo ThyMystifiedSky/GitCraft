@@ -1,1 +1,1 @@
-Edit an existing workspace's name and colour from the Workspaces tab, using the new Edit button on each workspace or in its dashboard.
+Edit an existing workspace's name and colour from the Workspaces tab, using the new Edit button on each workspace or in its dashboard. If another window changes the profile or workspace list, GitCraft asks you to retry the edit.

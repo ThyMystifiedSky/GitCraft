@@ -187,6 +187,7 @@ workspaces-export-workspace = ワークスペースをエクスポート
 workspaces-edit-workspace = ワークスペースを編集
 workspaces-edit-the-workspace-name-and = ワークスペースの名前と色を変更
 workspaces-save-changes = 変更を保存
+workspaces-concurrent-edit = 別のウィンドウでプロファイルまたはワークスペースの一覧が変更されました。現在のワークスペースを確認して、もう一度お試しください。
 workspaces-updated-the-workspace = { $name } ワークスペースを更新しました
 workspaces-this-workspace = この作業スペースは
 workspaces-delete-the-workspace = { $name } ワークスペースを削除しますか？

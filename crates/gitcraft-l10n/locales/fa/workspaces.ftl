@@ -265,6 +265,7 @@ workspaces-export-workspace = صادرات فضای کار
 workspaces-edit-workspace = ویرایش فضای کاری
 workspaces-edit-the-workspace-name-and = تغییر نام و رنگ فضای کاری
 workspaces-save-changes = ذخیرۀ تغییرات
+workspaces-concurrent-edit = نمایه یا فهرست فضاهای کاری در پنجره‌ای دیگر تغییر کرده است. فضای کاری فعلی را بررسی کنید و دوباره تلاش کنید.
 workspaces-updated-the-workspace = فضای کاری { $name } به‌روز شد
 workspaces-this-workspace = این فضای کاری
 workspaces-delete-the-workspace = فضای کاری { $name } را حذف کنید؟

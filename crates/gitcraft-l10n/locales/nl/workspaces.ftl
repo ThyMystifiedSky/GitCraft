@@ -265,6 +265,7 @@ workspaces-export-workspace = Werkruimte exporteren
 workspaces-edit-workspace = Werkruimte bewerken
 workspaces-edit-the-workspace-name-and = Naam en kleur van werkruimte wijzigen
 workspaces-save-changes = Wijzigingen opslaan
+workspaces-concurrent-edit = Het profiel of de lijst met werkruimten is in een ander venster gewijzigd. Controleer de huidige werkruimte en probeer het opnieuw.
 workspaces-updated-the-workspace = De { $name } werkruimte bijgewerkt
 workspaces-this-workspace = Deze werkruimte
 workspaces-delete-the-workspace = De { $name } werkruimte verwijderen?

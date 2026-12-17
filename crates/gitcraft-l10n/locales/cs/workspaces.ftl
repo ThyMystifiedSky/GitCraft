@@ -282,6 +282,7 @@ workspaces-export-workspace = Export pracovního prostoru
 workspaces-edit-workspace = Upravit pracovní prostor
 workspaces-edit-the-workspace-name-and = Změnit název a barvu pracovního prostoru
 workspaces-save-changes = Uložit změny
+workspaces-concurrent-edit = V jiném okně se změnil profil nebo seznam pracovních prostorů. Zkontrolujte aktuální pracovní prostor a zkuste to znovu.
 workspaces-updated-the-workspace = Pracovní prostor { $name } byl aktualizován
 workspaces-this-workspace = Zobrazit tento pracovní prostor
 workspaces-delete-the-workspace = Smazat pracovní prostor { $name }?

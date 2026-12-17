@@ -265,6 +265,7 @@ workspaces-export-workspace = Arbeitsbereich exportieren
 workspaces-edit-workspace = Arbeitsbereich bearbeiten
 workspaces-edit-the-workspace-name-and = Name und Farbe des Arbeitsbereichs ändern
 workspaces-save-changes = Änderungen speichern
+workspaces-concurrent-edit = Das Profil oder die Liste der Arbeitsbereiche wurde in einem anderen Fenster geändert. Prüfe den aktuellen Arbeitsbereich und versuche es erneut.
 workspaces-updated-the-workspace = Der { $name }-Arbeitsbereich wurde aktualisiert
 workspaces-this-workspace = Diesen Arbeitsbereich verwalten
 workspaces-delete-the-workspace = Löschen Sie den { $name }-Arbeitsbereich?

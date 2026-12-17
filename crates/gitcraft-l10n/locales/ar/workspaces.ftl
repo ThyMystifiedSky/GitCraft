@@ -329,6 +329,7 @@ workspaces-export-workspace = تصدير مساحة العمل
 workspaces-edit-workspace = تحرير مساحة العمل
 workspaces-edit-the-workspace-name-and = تغيير اسم مساحة العمل ولونها
 workspaces-save-changes = حفظ التغييرات
+workspaces-concurrent-edit = تغيّر الملف الشخصي أو قائمة مساحات العمل في نافذة أخرى. تحقّق من مساحة العمل الحالية وحاول مجددًا.
 workspaces-updated-the-workspace = تم تحديث مساحة العمل { $name }
 workspaces-this-workspace = هذا الحيز العمل
 workspaces-delete-the-workspace = هل تحذف مساحة العمل { $name }؟

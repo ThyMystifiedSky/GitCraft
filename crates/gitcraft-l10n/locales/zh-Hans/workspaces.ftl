@@ -189,6 +189,7 @@ workspaces-export-workspace = 导出工作区
 workspaces-edit-workspace = 编辑工作区
 workspaces-edit-the-workspace-name-and = 更改工作区名称和颜色
 workspaces-save-changes = 保存更改
+workspaces-concurrent-edit = 另一个窗口中的个人资料或工作区列表已更改。请检查当前工作区后重试。
 workspaces-updated-the-workspace = 已更新工作区 { $name }
 workspaces-this-workspace = 此工作区
 workspaces-delete-the-workspace = 删除工作区 { $name }？

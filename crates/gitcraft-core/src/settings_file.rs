@@ -17,6 +17,13 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
+/// Match the profile picker even for documents predating explicit profiles.
+pub fn workspace_profile(doc: &Value) -> &str {
+    let profiles = doc["profiles"].as_array().map_or(&[][..], Vec::as_slice);
+    profiles.iter().find(|p| p.get("id") == doc.get("activeProfile"))
+        .or_else(|| profiles.first()).and_then(|p| p["id"].as_str()).unwrap_or("default")
+}
+
 /// Serialize the final comparison and credential operation with other windows'
 /// settings writes. Never invoke the callback if a newer AI snapshot won.
 pub fn with_current_ai(path: &Path, expected: &Value, apply: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
@@ -205,6 +212,8 @@ pub struct Changes {
     pub review_marks: std::collections::BTreeMap<String, std::collections::BTreeMap<String, Option<u64>>>,
     pub settings: std::collections::BTreeMap<String, Option<Value>>,
     pub entries: std::collections::BTreeMap<String, std::collections::BTreeMap<String, Option<Value>>>,
+    /// Guard the entire standalone workspace edit against a profile or list change.
+    pub workspace_base: Option<(String, Value)>,
     pub sections: std::collections::BTreeMap<String, Option<Value>>,
 }
 
@@ -217,6 +226,11 @@ impl Changes {
     pub fn apply(&self, doc: &mut Value) {
         if !doc.is_object() {
             *doc = Value::Object(serde_json::Map::new());
+        }
+        if self.workspace_base.as_ref().is_some_and(|(profile, list)| {
+            workspace_profile(doc) != profile || &doc["settings"]["workspaces"] != list
+        }) {
+            return;
         }
         let root = doc.as_object_mut().expect("just made an object");
         for (key, value) in &self.sections {

@@ -187,6 +187,7 @@ workspaces-export-workspace = ส่งออกพื้นที่ทำง�
 workspaces-edit-workspace = แก้ไขพื้นที่ทำงาน
 workspaces-edit-the-workspace-name-and = เปลี่ยนชื่อและสีของพื้นที่ทำงาน
 workspaces-save-changes = บันทึกการเปลี่ยนแปลง
+workspaces-concurrent-edit = โปรไฟล์หรือรายการพื้นที่ทำงานเปลี่ยนไปในหน้าต่างอื่น ตรวจสอบพื้นที่ทำงานปัจจุบันแล้วลองอีกครั้ง
 workspaces-updated-the-workspace = อัปเดตพื้นที่ทำงาน { $name }
 workspaces-this-workspace = พื้นที่ทำงานนี้
 workspaces-delete-the-workspace = ลบพื้นที่ทำงาน { $name } ?

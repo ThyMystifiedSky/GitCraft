@@ -265,6 +265,7 @@ workspaces-export-workspace = İş alanını ihraç et
 workspaces-edit-workspace = Çalışma alanını düzenle
 workspaces-edit-the-workspace-name-and = Çalışma alanının adını ve rengini değiştir
 workspaces-save-changes = Değişiklikleri Kaydet
+workspaces-concurrent-edit = Başka bir pencerede profil veya çalışma alanı listesi değişti. Geçerli çalışma alanını kontrol edip tekrar deneyin.
 workspaces-updated-the-workspace = { $name } çalışma alanı güncellendi
 workspaces-this-workspace = bu çalışma alanı
 workspaces-delete-the-workspace = { $name } çalışma alanını silmek ister misin?

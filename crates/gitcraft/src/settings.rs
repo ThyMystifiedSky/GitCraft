@@ -256,11 +256,30 @@ impl Store {
 
     /// The id of the profile whose settings are active.
     pub(crate) fn profile_id(&self) -> String {
-        let active = self.doc.get("activeProfile");
-        if let Some(id) = self.profiles().iter().find(|profile| profile.get("id") == active).and_then(|profile| profile["id"].as_str()) {
-            return id.to_owned();
+        gitcraft_core::settings_file::workspace_profile(&self.doc).to_owned()
+    }
+
+    /// Commit a detail edit immediately. Never leave a rejected list in the
+    /// deferred queue where a later profile switch could carry it along.
+    pub(crate) fn save_workspace_details(&mut self, list: Value) -> Result<(), String> {
+        let Some(path) = self.path.clone() else {
+            self.set("workspaces", list);
+            return Ok(());
+        };
+        let profile = self.profile_id();
+        let mut edit = Changes {
+            workspace_base: Some((profile.clone(), self.doc["settings"]["workspaces"].clone())),
+            ..Changes::default()
+        };
+        edit.settings.insert("workspaces".into(), Some(list.clone()));
+        let wait = Some(Duration::from_millis(50));
+        self.flush_within(wait)?;
+        let merged = gitcraft_core::settings_file::save_changes_within(&path, &edit, wait)?;
+        self.adopt_saved_document(merged);
+        if self.profile_id() != profile || self.value("workspaces") != Some(&list) {
+            return Err(tr!("workspaces-concurrent-edit").into());
         }
-        self.profiles().first().and_then(|profile| profile["id"].as_str()).unwrap_or("default").to_owned()
+        Ok(())
     }
 
     /// The name and icon number of the profile in use.
@@ -401,6 +420,21 @@ impl Store {
         Ok((path, expected))
     }
 
+    fn adopt_saved_document(&mut self, mut merged: Value) {
+        self.seen = self.path.as_deref().and_then(modified);
+        self.reload_pending = false;
+        // A backup restored under this save is reported once, not kept in the document.
+        if let Some(warning) = merged.as_object_mut().and_then(|root| root.remove("recoveryWarning")).and_then(|w| w.as_str().map(str::to_owned)) {
+            self.warning.get_or_insert(warning);
+        }
+        // What other windows saved meanwhile is now part of this copy too.
+        if merged != self.doc {
+            self.doc = merged;
+            self.revision += 1;
+            self.reloaded = true;
+        }
+    }
+
     /// Write what has not been written yet (before quitting or restarting), waiting a few
     /// seconds at most for another window's lock.
     pub fn flush(&mut self) -> Result<(), String> {
@@ -429,19 +463,7 @@ impl Store {
                 self.changes = Changes::default();
                 self.due = None;
                 self.retry = None;
-                self.seen = modified(&path);
-                self.reload_pending = false;
-                // A backup restored under this save is reported once, not kept in the document.
-                let mut merged = merged;
-                if let Some(warning) = merged.as_object_mut().and_then(|root| root.remove("recoveryWarning")).and_then(|w| w.as_str().map(str::to_owned)) {
-                    self.warning.get_or_insert(warning);
-                }
-                // What other windows saved meanwhile is now part of this copy too.
-                if merged != self.doc {
-                    self.doc = merged;
-                    self.revision += 1;
-                    self.reloaded = true;
-                }
+                self.adopt_saved_document(merged);
                 Ok(())
             }
             Err(e) => {

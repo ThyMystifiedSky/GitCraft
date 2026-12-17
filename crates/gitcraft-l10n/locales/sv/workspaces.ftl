@@ -265,6 +265,7 @@ workspaces-export-workspace = Exportera arbetsytan
 workspaces-edit-workspace = Redigera arbetsyta
 workspaces-edit-the-workspace-name-and = Ändra arbetsytans namn och färg
 workspaces-save-changes = Spara ändringar
+workspaces-concurrent-edit = Profilen eller listan över arbetsytor ändrades i ett annat fönster. Kontrollera den aktuella arbetsytan och försök igen.
 workspaces-updated-the-workspace = Uppdaterade { $name }-arbetsytan
 workspaces-this-workspace = den här arbetsytan
 workspaces-delete-the-workspace = Ta bort { $name }-arbetsytan?

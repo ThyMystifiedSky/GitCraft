@@ -187,6 +187,7 @@ workspaces-export-workspace = 작업 영역 내보내기
 workspaces-edit-workspace = 작업 공간 편집
 workspaces-edit-the-workspace-name-and = 작업 공간의 이름과 색상 변경
 workspaces-save-changes = 변경 사항 저장
+workspaces-concurrent-edit = 다른 창에서 프로필이나 작업 영역 목록이 변경되었습니다. 현재 작업 영역을 확인하고 다시 시도하세요.
 workspaces-updated-the-workspace = { $name } 작업 공간을 업데이트했습니다
 workspaces-this-workspace = 이 작업 공간
 workspaces-delete-the-workspace = { $name } 작업 공간을 삭제하시겠습니까?

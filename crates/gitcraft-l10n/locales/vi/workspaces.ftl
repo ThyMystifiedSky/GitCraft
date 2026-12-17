@@ -187,6 +187,7 @@ workspaces-export-workspace = Xuất không gian làm việc
 workspaces-edit-workspace = Chỉnh sửa không gian làm việc
 workspaces-edit-the-workspace-name-and = Đổi tên và màu của không gian làm việc
 workspaces-save-changes = Lưu thay đổi
+workspaces-concurrent-edit = Hồ sơ hoặc danh sách không gian làm việc đã thay đổi trong cửa sổ khác. Hãy kiểm tra không gian làm việc hiện tại và thử lại.
 workspaces-updated-the-workspace = Đã cập nhật không gian làm việc { $name }
 workspaces-this-workspace = không gian làm việc này
 workspaces-delete-the-workspace = Xoá không gian làm việc { $name }?

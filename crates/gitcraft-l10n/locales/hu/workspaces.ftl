@@ -265,6 +265,7 @@ workspaces-export-workspace = Munkaterület exportálása
 workspaces-edit-workspace = Munkaterület szerkesztése
 workspaces-edit-the-workspace-name-and = A munkaterület nevének és színének módosítása
 workspaces-save-changes = A változtatások mentése
+workspaces-concurrent-edit = Egy másik ablakban megváltozott a profil vagy a munkaterületek listája. Ellenőrizze az aktuális munkaterületet, majd próbálja újra.
 workspaces-updated-the-workspace = Frissítette a { $name }-es munkaterületet
 workspaces-this-workspace = E munkaterület megtekintése
 workspaces-delete-the-workspace = Törölni a { $name }-es munkaterületet?
