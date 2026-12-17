@@ -223,22 +223,41 @@ impl Store {
         self.touch();
     }
 
-    pub(crate) fn review_profile(&self) -> &str {
-        self.doc.get("activeProfile").and_then(Value::as_str).unwrap_or("default")
+    pub(crate) fn active_profile_id(&self) -> &str {
+        // Another window can delete the stored profile. Follow the same fallback as the profile picker.
+        self.profiles().get(self.active_profile_index()).and_then(|profile| profile.get("id")?.as_str()).unwrap_or("default")
+    }
+
+    pub(crate) fn sidebar_expansion(&self, path: &str) -> Option<&Map<String, Value>> {
+        self.doc.get("sidebarExpansion")?.get(self.active_profile_id())?.get(path)?.as_object()
+    }
+
+    // Apply just this edit to the live document. Keep the same edit for the
+    // merge with other windows when we save, even if the profile changes.
+    fn record_profile_edit(&mut self, insert: impl FnOnce(&mut Changes) + Clone) {
+        let mut change = Changes::default();
+        insert.clone()(&mut change);
+        change.apply(&mut self.doc);
+        insert(&mut self.changes);
+        self.touch();
+    }
+
+    pub(crate) fn set_sidebar_expansion(&mut self, profile: String, path: String, key: String, expanded: Option<bool>) {
+        self.record_profile_edit(move |change| {
+            change.sidebar.insert((profile, path, key), expanded);
+        });
     }
 
     pub(crate) fn reviewed_files(&self) -> Option<&Map<String, Value>> {
-        self.doc.get("reviewedFiles")?.get(self.review_profile())?.as_object()
+        self.doc.get("reviewedFiles")?.get(self.active_profile_id())?.as_object()
     }
 
     pub(crate) fn set_reviewed(&mut self, profile: String, id: String, checked: bool) {
         let timestamp = checked.then(|| SystemTime::now().duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default().as_millis() as u64);
-        let mut change = Changes::default();
-        change.review_marks.entry(profile.clone()).or_default().insert(id.clone(), timestamp);
-        change.apply(&mut self.doc);
-        self.changes.review_marks.entry(profile).or_default().insert(id, timestamp);
-        self.touch();
+        self.record_profile_edit(move |change| {
+            change.review_marks.entry(profile).or_default().insert(id, timestamp);
+        });
     }
 
     fn profiles(&self) -> &[Value] {

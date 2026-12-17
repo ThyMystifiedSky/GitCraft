@@ -1301,7 +1301,7 @@ impl App {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn hosted_section(&self, show_issues: bool, ui: &mut Ui, tab: u64, r: &RepoTab, open: &mut HashMap<String, bool>, filter: &str, later: &mut Vec<Later>) {
+    pub(crate) fn hosted_section(&self, show_issues: bool, ui: &mut Ui, tab: u64, r: &RepoTab, open: bool, filter: &str, later: &mut Vec<Later>) -> bool {
         let c = p();
         let h = self.hosted.get(&tab);
         if h.and_then(|h| h.remote.as_ref()).is_none() {
@@ -1323,7 +1323,6 @@ impl App {
             "gitea" => "Gitea",
             _ => "GitHub",
         };
-        let is_open = |k: &str, open: &HashMap<String, bool>| !filter.is_empty() || open.get(k).copied().unwrap_or(false);
         let empty = List::default();
         let prs = h.map_or(&empty, |h| &h.prs);
         let issues = h.map_or(&empty, |h| &h.issues);
@@ -1340,6 +1339,7 @@ impl App {
                 super::left::section_note(ui, e);
             }
         };
+        let clicked;
         if !show_issues {
             let title = if provider == "gitlab" { tr!("hosting-merge-requests-heading") } else { tr!("hosting-pull-requests-heading") };
             let mut action = |ui: &mut Ui| {
@@ -1349,12 +1349,8 @@ impl App {
                 let _ = ui;
             };
             let pr_action = (on && head.is_some()).then_some((Icon::Plus, tr!("hosting-start-a-pull-request")));
-            let (clicked, _) = super::left::section_head(ui, title, Icon::GitPullRequest, Some(prs.items.len()), is_open("prs", open), pr_action, &mut action);
-            if clicked {
-                let now = is_open("prs", open);
-                open.insert("prs".into(), !now);
-            }
-            if is_open("prs", open) {
+            clicked = super::left::section_head(ui, title, Icon::GitPullRequest, Some(prs.items.len()), open, pr_action, &mut action).0;
+            if open {
                 if on && !prs.started {
                     later.push(Box::new(move |app| app.want_prs(tab, false)));
                 }
@@ -1409,12 +1405,8 @@ impl App {
                 }
             }
         } else {
-            let (clicked, _) = super::left::section_head(ui, tr!("hosting-issues-heading"), Icon::CircleDot, Some(issues.items.len()), is_open("issues", open), None, &mut |_| {});
-            if clicked {
-                let now = is_open("issues", open);
-                open.insert("issues".into(), !now);
-            }
-            if is_open("issues", open) {
+            clicked = super::left::section_head(ui, tr!("hosting-issues-heading"), Icon::CircleDot, Some(issues.items.len()), open, None, &mut |_| {}).0;
+            if open {
                 if on && !issues.started {
                     later.push(Box::new(move |app| app.want_issues(tab, false)));
                 }
@@ -1454,6 +1446,7 @@ impl App {
                 }
             }
         }
+        clicked
     }
 
     pub(crate) fn open_pr(&mut self, tab: u64, number: u64) {
@@ -1999,7 +1992,7 @@ impl App {
                         if checked { reviewed.insert(pu.review_file.clone()); } else { reviewed.remove(&pu.review_file); }
                         if !comparison.is_empty() && let Some(digest) = selected.and_then(|file| file["patch_digest"].as_str()) {
                             let key = hosting::review_progress_id(comparison, &pu.review_file, digest);
-                            let profile = self.settings.review_profile().to_owned();
+                            let profile = self.settings.active_profile_id().to_owned();
                             later.push(Box::new(move |app| app.settings.set_reviewed(profile, key, checked)));
                         }
                     }

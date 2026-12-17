@@ -157,24 +157,49 @@ pub fn save(path: &Path, settings: &Value) -> Result<(), String> {
 
 pub const MAX_REVIEW_MARKS: usize = 2_000;
 
-/// Review marks live outside settings snapshots, grouped by stable profile ID.
-/// Merge individual changes and apply the limit to the result under the save lock.
-fn merge_review_marks(root: &mut serde_json::Map<String, Value>, changes: &Changes) {
-    if changes.review_marks.is_empty() && !changes.sections.contains_key("profiles") {
+fn child_map<'a>(parent: &'a mut serde_json::Map<String, Value>, key: &str) -> &'a mut serde_json::Map<String, Value> {
+    let entry = parent.entry(key).or_insert_with(|| serde_json::json!({}));
+    if !entry.is_object() { *entry = serde_json::json!({}); }
+    entry.as_object_mut().unwrap()
+}
+
+/// Merge individual changes by profile ID under the save lock. A different
+/// window may have switched profiles since the user clicked.
+fn merge_profile_state(root: &mut serde_json::Map<String, Value>, changes: &Changes) {
+    let profiles_changed = changes.sections.contains_key("profiles");
+    if changes.review_marks.is_empty() && changes.sidebar.is_empty() && !profiles_changed {
         return;
     }
     let available: std::collections::HashSet<String> = root.get("profiles").and_then(Value::as_array)
         .into_iter().flatten().filter_map(|profile| profile["id"].as_str().map(str::to_owned)).collect();
-    let entry = root.entry("reviewedFiles").or_insert_with(|| serde_json::json!({}));
-    if !entry.is_object() { *entry = serde_json::json!({}); }
-    let profiles = entry.as_object_mut().unwrap();
     let valid = |id: &str| if available.is_empty() { id == "default" } else { available.contains(id) };
+
+    if !changes.sidebar.is_empty() || profiles_changed {
+        let profiles = child_map(root, "sidebarExpansion");
+        profiles.retain(|id, _| valid(id));
+        for ((profile, path, key), expanded) in &changes.sidebar {
+            if !valid(profile) { continue; }
+            let repos = child_map(profiles, profile);
+            let entries = child_map(repos, path);
+            if let Some(open) = expanded {
+                entries.insert(key.clone(), Value::Bool(*open));
+            } else {
+                entries.remove(key);
+            }
+            if entries.is_empty() { repos.remove(path); }
+            if repos.is_empty() { profiles.remove(profile); }
+        }
+        if profiles.is_empty() { root.remove("sidebarExpansion"); }
+    }
+
+    if changes.review_marks.is_empty() && !profiles_changed {
+        return;
+    }
+    let profiles = child_map(root, "reviewedFiles");
     profiles.retain(|id, _| valid(id));
     for (profile, edits) in &changes.review_marks {
         if !valid(profile) { continue; }
-        let value = profiles.entry(profile.clone()).or_insert_with(|| serde_json::json!({}));
-        if !value.is_object() { *value = serde_json::json!({}); }
-        let marks = value.as_object_mut().unwrap();
+        let marks = child_map(profiles, profile);
         for (id, timestamp) in edits {
             if let Some(time) = timestamp {
                 marks.insert(id.clone(), Value::from(*time));
@@ -202,6 +227,8 @@ pub struct Changes {
     /// Compare the original AI snapshot under the file lock. Its connection
     /// settings must move together, even when other preferences can merge.
     pub ai_base: Option<Value>,
+    /// Per (profile, repository, row). None clears an override.
+    pub sidebar: std::collections::BTreeMap<(String, String, String), Option<bool>>,
     pub review_marks: std::collections::BTreeMap<String, std::collections::BTreeMap<String, Option<u64>>>,
     pub settings: std::collections::BTreeMap<String, Option<Value>>,
     pub entries: std::collections::BTreeMap<String, std::collections::BTreeMap<String, Option<Value>>>,
@@ -210,7 +237,7 @@ pub struct Changes {
 
 impl Changes {
     pub fn is_empty(&self) -> bool {
-        self.review_marks.is_empty() && self.settings.is_empty() && self.entries.is_empty() && self.sections.is_empty()
+        self.sidebar.is_empty() && self.review_marks.is_empty() && self.settings.is_empty() && self.entries.is_empty() && self.sections.is_empty()
     }
 
     /// `doc` with these changes made: sections first, then the preferences on top.
@@ -225,7 +252,7 @@ impl Changes {
                 None => root.remove(key),
             };
         }
-        merge_review_marks(root, self);
+        merge_profile_state(root, self);
         if self.settings.is_empty() && self.entries.is_empty() {
             return;
         }
