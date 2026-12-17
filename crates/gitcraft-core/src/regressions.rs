@@ -1689,8 +1689,9 @@ fn remote_checkout_preserves_nested_branch_under_slash_remote() {
     let other = tempfile::tempdir().unwrap();
     let linked = other.path().join("linked");
     run(&["worktree", "add", "-q", linked.to_str().unwrap(), "feature/ui"]);
-    // Another configured remote is also a prefix of the selected tracking ref.
-    run(&["remote", "add", "team", "."]);
+    // Simulate an existing overlapping configuration. Newer Git versions reject
+    // creating this layout with "remote add", but still read it from config.
+    run(&["config", "remote.team.url", "."]);
     let existing = engine.checkout_worktree(dir, &checkout()).unwrap();
     assert_eq!(Path::new(&existing).canonicalize().unwrap(), linked.canonicalize().unwrap());
 }
