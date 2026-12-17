@@ -217,6 +217,34 @@ impl App {
         Creating { name: String::new(), candidates, selected: HashSet::new() }
     }
 
+    /// Confirm the write before reporting success. If another window changed
+    /// only other records, replay this one operation once on its newer list.
+    pub(super) fn commit_workspace_record(&mut self, id: &str, list: Vec<serde_json::Value>) -> bool {
+        let profile = self.settings.profile_id();
+        let original = self.workspace_record(id);
+        let replacement = list.iter().find(|r| r["id"].as_str() == Some(id)).cloned();
+        let before = self.settings.revision;
+        let Err(mut error) = self.settings.save_workspace_details(serde_json::Value::Array(list)) else { return true };
+        if self.settings.revision != before && profile == self.settings.profile_id()
+            && self.workspace_record(id) == original
+        {
+            let mut latest: Vec<serde_json::Value> = self.settings.get("workspaces").unwrap_or_default();
+            let index = latest.iter().position(|r| r["id"].as_str() == Some(id));
+            match (index, replacement) {
+                (Some(i), Some(record)) => latest[i] = record,
+                (None, Some(record)) => latest.push(record),
+                (Some(i), None) => { latest.remove(i); }
+                (None, None) => return true,
+            }
+            match self.settings.save_workspace_details(serde_json::Value::Array(latest)) {
+                Ok(()) => return true,
+                Err(e) => error = e,
+            }
+        }
+        self.toast(false, tr!("app-could-not-save-preferences", error = error));
+        false
+    }
+
     /// Create a workspace from a name and local folders, returning its id.
     pub(super) fn create_workspace(&mut self, name: &str, paths: Vec<String>) -> Option<String> {
         let name = name.trim();
@@ -238,19 +266,19 @@ impl App {
         let mut record = workspace::record(&id, name, &repos);
         record["color"] = serde_json::json!(color);
         list.push(record);
-        self.settings.set("workspaces", list);
-        Some(id)
+        self.commit_workspace_record(&id, list).then_some(id)
     }
 
-    fn delete_workspace(&mut self, id: &str) {
+    fn delete_workspace(&mut self, id: &str) -> bool {
         let mut list: Vec<serde_json::Value> = self.settings.get("workspaces").unwrap_or_default();
         list.retain(|record| record["id"].as_str() != Some(id));
-        self.settings.set("workspaces", list);
+        if !self.commit_workspace_record(id, list) { return false; }
         if self.settings.value("activeWorkspace").and_then(|value| value.as_str()) == Some(id) {
             self.settings.set("activeWorkspace", serde_json::Value::Null);
         }
         self.workspace_ui.remove(id);
         self.toast(true, tr!("workspaces-deleted-the-workspace"));
+        true
     }
 
     fn workspaces_body(&mut self, ui: &mut Ui, state: &mut PageUi) {
@@ -384,12 +412,13 @@ impl App {
                     self.select_workspace(&id);
                     state.selected = Some(id.clone());
                     self.toast(true, tr!("workspaces-created-the-workspace", name = name));
+                } else {
+                    state.creating = Some(form);
                 }
             }
         if actions.confirm_delete && let Some(id) = state.delete.take() {
             let selected = state.selected.as_deref() == Some(id.as_str());
-            self.delete_workspace(&id);
-            if selected {
+            if self.delete_workspace(&id) && selected {
                 state.selected = workspaces.iter()
                     .filter_map(|record| record["id"].as_str())
                     .find(|other| *other != id)
@@ -657,6 +686,28 @@ mod tests {
         app.set_workspace_color("a", 4);
         let workspaces: Vec<serde_json::Value> = app.settings.get("workspaces").unwrap();
         assert_eq!(color_of(&workspaces[0]), super::super::widgets::lane_color(4));
+    }
+
+    #[test]
+    fn workspace_operations_replay_only_when_their_record_is_unchanged() {
+        use crate::settings::Store;
+        use serde_json::json;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut other = Store::open_at(file.clone());
+        other.set("workspaces", json!([{"id":"a","name":"A"},{"id":"b","name":"B"}]));
+        other.flush().unwrap();
+        let mut app = App::new(&cc, StartOptions::default(), Store::open_at(file.clone()));
+        other.set("workspaces", json!([{"id":"a","name":"New"},{"id":"b","name":"B"}]));
+        other.flush().unwrap();
+        assert!(app.delete_workspace("b"));
+        let mut disk = Store::open_at(file.clone());
+        assert_eq!(disk.value("workspaces").unwrap(), &json!([{"id":"a","name":"New"}]));
+        disk.set("workspaces", json!([{"id":"a","name":"Newer"}]));
+        disk.flush().unwrap();
+        assert!(!app.delete_workspace("a"));
+        assert_eq!(Store::open_at(file).value("workspaces").unwrap()[0]["name"], "Newer");
     }
 
     #[test]

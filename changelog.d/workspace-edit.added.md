@@ -1,1 +1,2 @@
 Edit an existing workspace's name and colour from the Workspaces tab, using the new Edit button on each workspace or in its dashboard. If another window changes the profile or workspace list, GitCraft asks you to retry the edit. Failed saves keep the draft available for retry.
+Workspace imports, deletions and repository links now confirm the save before reporting success. Unrelated edits in another window are preserved.

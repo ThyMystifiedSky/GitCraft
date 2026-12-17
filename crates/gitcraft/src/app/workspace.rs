@@ -151,9 +151,12 @@ impl App {
         list.into_iter().find(|record| record["id"].as_str() == Some(id))
     }
 
-    fn update_workspace(&mut self, id: &str, then: impl FnOnce(&mut Vec<WorkspaceRepo>)) {
+    fn update_workspace(&mut self, id: &str, then: impl FnOnce(&mut Vec<WorkspaceRepo>)) -> bool {
         let mut list: Vec<serde_json::Value> = self.settings.get("workspaces").unwrap_or_default();
-        let Some(record) = list.iter_mut().find(|record| record["id"].as_str() == Some(id)) else { return };
+        let Some(record) = list.iter_mut().find(|record| record["id"].as_str() == Some(id)) else {
+            self.toast(false, tr!("workspaces-concurrent-edit"));
+            return false;
+        };
         let name = record["name"].as_str().unwrap_or(tr!("repo-workspace")).to_owned();
         let color = record.get("color").cloned().filter(|value| !value.is_null());
         let mut repos = workspace::repos(record);
@@ -162,20 +165,23 @@ impl App {
         if let Some(color) = color {
             record["color"] = color;
         }
-        self.settings.set("workspaces", list);
+        if !self.commit_workspace_record(id, list) { return false; }
         *self.workspace_revision.entry(id.to_owned()).or_default() += 1;
         self.workspace_members_changed(id);
+        true
     }
 
     /// Link a workspace entry to a folder. A clone result does not replace a newer Locate choice.
-    fn workspace_link(&mut self, id: &str, identity: &str, path: &str, overwrite: bool) {
+    fn workspace_link(&mut self, id: &str, identity: &str, path: &str, overwrite: bool) -> bool {
+        let mut linked = false;
         self.update_workspace(id, |repos| {
             if let Some(repo) = repos.iter_mut().find(|repo| repo_matches(repo, identity))
                 && (overwrite || repo.path.is_empty() || !repo.is_local())
             {
                 repo.path = path.to_owned();
+                linked = true;
             }
-        });
+        }) && linked
     }
 
     fn workspace_remove(&mut self, id: &str, identity: &str) {
@@ -188,7 +194,7 @@ impl App {
         });
     }
 
-    pub(super) fn workspace_add(&mut self, id: &str, added: Vec<WorkspaceRepo>) {
+    pub(super) fn workspace_add(&mut self, id: &str, added: Vec<WorkspaceRepo>) -> bool {
         self.update_workspace(id, |repos| {
             for repo in added {
                 let known = repos.iter_mut().find(|known| {
@@ -207,7 +213,7 @@ impl App {
                     None => repos.push(repo),
                 }
             }
-        });
+        })
     }
 
     /// Make every workspace dashboard read its repositories again, e.g. when its tab is opened.
@@ -454,7 +460,7 @@ impl App {
             let count = repos.len();
             let remotes: Vec<String> = repos.iter().map(|repo| repo.remote.clone()).filter(|remote| !remote.is_empty()).collect();
             let clone_now = clone_after && !remotes.is_empty();
-            self.workspace_add(&workspace, repos);
+            if !self.workspace_add(&workspace, repos) { return false; }
             self.select_workspace(&workspace);
             self.toast(true, tr!("repo-added-repositories-to-workspace", count = count));
             if clone_now {
@@ -733,7 +739,7 @@ impl App {
         let mut record = workspace::record(&id, &name, &repos);
         record["color"] = serde_json::json!(super::workspaces::next_color_index(&list));
         list.push(record);
-        self.settings.set("workspaces", list);
+        if !self.commit_workspace_record(&id, list) { return; }
         self.toast(true, tr!("repo-imported-repositories-into", count = count, name = name));
         self.workspaces_page.creating = None;
         self.workspaces_page.delete = None;
@@ -793,8 +799,7 @@ impl App {
             if added.is_empty() {
                 return app.toast(false, tr!("repo-choose-a-folder-enter-a-remote"));
             }
-            app.workspace_add(&id, added);
-            app.select_workspace(&id);
+            if app.workspace_add(&id, added) { app.select_workspace(&id); }
         }).checked(move |values| {
             let empty = values.text("url").trim().is_empty() && values.text("folder").trim().is_empty()
                 && !(0..checked).any(|index| values.flag(&format!("repo{index}")));
@@ -874,7 +879,11 @@ impl App {
             return;
         }
         for (identity, path) in cloned {
-            self.workspace_link(id, identity, path, false);
+            if !self.workspace_link(id, identity, path, false) {
+                let locations = cloned.iter().map(|(_, path)| path.as_str()).collect::<Vec<_>>().join(", ");
+                self.toast(false, tr!("repo-cloned-but-workspace-changed", count = count, total = total, locations = locations));
+                return;
+            }
         }
         if errors.is_empty() {
             self.toast(true, tr!("repo-cloned-of-total", count = count, total = total));
@@ -906,8 +915,9 @@ impl App {
                 if !saved.remote.is_empty() && !workspace::same_remote(&saved.remote, &found.remote) {
                     return app.toast(false, tr!("repo-has-a-different-origin", folder = root, remote = found.remote));
                 }
-                app.workspace_link(&id, &identity, &root, true);
-                app.toast(true, tr!("repo-linked", name = found.name));
+                if app.workspace_link(&id, &identity, &root, true) {
+                    app.toast(true, tr!("repo-linked", name = found.name));
+                }
             }))
         });
     }
