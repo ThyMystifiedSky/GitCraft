@@ -146,6 +146,14 @@ impl Store {
             if key == "profiles" && self.changes.profiles_base.is_none() {
                 self.changes.profiles_base = Some(root.get(key).and_then(Value::as_array).cloned().unwrap_or_default());
             }
+            // The first explicit profile inherits preferences entered while
+            // the picker still showed the implicit default.
+            if key == "profiles" && self.changes.profiles_base.as_ref().is_some_and(Vec::is_empty)
+                && self.changes.preference_profile.as_deref() == Some("default")
+                && let Some(id) = value.as_array().and_then(|list| list.first()).and_then(|p| p["id"].as_str())
+            {
+                self.changes.preference_profile = Some(id.to_owned());
+            }
             root.insert(key.to_owned(), value.clone());
             self.changes.sections.insert(key.to_owned(), Some(value));
             self.touch();
@@ -308,6 +316,9 @@ impl Store {
     }
 
     fn touch(&mut self) {
+        if self.changes.preference_profile.is_none() && (!self.changes.settings.is_empty() || !self.changes.entries.is_empty()) {
+            self.changes.preference_profile = Some(self.active_profile_id().to_owned());
+        }
         // A stream of small changes, such as a drag, must not delay what is already waiting to be
         // written: a pending commit draft would otherwise wait for the drag to end.
         let due = Instant::now() + SAVE_AFTER;
@@ -320,10 +331,33 @@ impl Store {
         self.doc.get("settings").cloned().unwrap_or_else(|| Value::Object(Map::new()))
     }
 
+    pub(crate) fn commit_profile_switch(&mut self, profiles: Vec<Value>, id: Value, settings: Value,
+        install: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+        let expected = self.doc.clone();
+        self.flush_within(Some(Duration::from_millis(50)))?;
+        if self.doc != expected {
+            return Err(tr!("prefs-profile-changed-retry").into());
+        }
+        let mut next = expected.clone();
+        next["profiles"] = Value::Array(profiles);
+        next["activeProfile"] = id;
+        next["settings"] = settings;
+        if let Some(path) = &self.path {
+            self.seen = None;
+            self.reload_pending = true;
+            gitcraft_core::settings_file::commit_profile_switch(path, &expected, &next, install)?;
+        }
+        self.doc = next;
+        self.revision += 1;
+        Ok(())
+    }
+
+    #[cfg(test)]
     /// Replace all preferences (a profile switch): the whole object is written as it is.
     pub fn replace_settings(&mut self, value: Value) {
         object(&mut self.doc).insert("settings".into(), value.clone());
         self.changes.ai_base = None;
+        self.changes.preference_profile = None;
         self.changes.settings.clear();
         self.changes.entries.clear();
         self.changes.sections.insert("settings".into(), Some(value));
@@ -434,6 +468,11 @@ impl Store {
         };
         match gitcraft_core::settings_file::save_changes_within(&path, &self.changes, wait) {
             Ok(merged) => {
+                if let Some(owner) = &self.changes.preference_profile
+                    && merged.get("activeProfile").and_then(Value::as_str).is_some_and(|id| id != owner)
+                {
+                    self.warning = Some(tr!("prefs-profile-changed-retry").into());
+                }
                 if let Some(Some(expected)) = self.changes.settings.get("ai")
                     && merged.get("settings").and_then(|settings| settings.get("ai")) != Some(expected)
                 {

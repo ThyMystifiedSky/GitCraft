@@ -58,6 +58,7 @@ impl App {
             return;
         }
         self.synced = self.settings.revision;
+        self.invalidate_stale_issues();
         let s = &self.settings;
         let encodings: serde_json::Map<String, serde_json::Value> = s
             .get::<serde_json::Map<String, serde_json::Value>>("repoPrefs")
@@ -162,18 +163,20 @@ impl App {
         next["recents"] = current.get("recents").cloned().unwrap_or_else(|| serde_json::json!([]));
         // A profile that never saved the choice goes by the one on screen now, not by a default of "on".
         let keep = next.get("keepGitconfigUpdated").and_then(|v| v.as_bool()).or_else(|| current.get("keepGitconfigUpdated").and_then(|v| v.as_bool())).unwrap_or(true);
-        if keep {
+        let install = || {
+            if !keep { return Ok(()); }
             let (name, email) = (target["gitName"].as_str().unwrap_or("").to_owned(), target["gitEmail"].as_str().unwrap_or("").to_owned());
             let dir = std::path::Path::new(".");
             if let Err(e) = gitcraft_core::accounts::set(dir, "global", "user.name", &name).and_then(|_| gitcraft_core::accounts::set(dir, "global", "user.email", &email)) {
                 let _ = gitcraft_core::accounts::set(dir, "global", "user.name", identity.get("user.name").map_or("", |s| s.as_str()));
                 let _ = gitcraft_core::accounts::set(dir, "global", "user.email", identity.get("user.email").map_or("", |s| s.as_str()));
-                return self.toast(false, tr!("prefs-could-not-switch-profile", error = e));
+                return Err(e);
             }
+            Ok(())
+        };
+        if let Err(e) = self.settings.commit_profile_switch(profiles, target["id"].clone(), next, install) {
+            return self.toast(false, tr!("prefs-could-not-switch-profile", error = e));
         }
-        self.settings.set_root("profiles", profiles);
-        self.settings.set_root("activeProfile", target.get("id").cloned().unwrap_or_default());
-        self.settings.replace_settings(next);
         self.launchpad.reset_view();
         self.reset_launchpad();
         let theme = self.settings.theme();

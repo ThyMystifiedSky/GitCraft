@@ -31,6 +31,28 @@ pub fn with_current_ai(path: &Path, expected: &Value, apply: impl FnOnce() -> Re
     apply()
 }
 
+/// Verify the switch against the same document the picker displayed. No
+/// other GitCraft writer can retire the target between validation and the
+/// identity handoff. A failed identity update restores the previous file.
+pub fn commit_profile_switch(path: &Path, expected: &Value, next: &Value, install: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+    let deadline = Some(Instant::now() + Duration::from_millis(50));
+    let _guard = access_within(deadline)?;
+    let lock = open_lock(path).map_err(|e| e.to_string())?;
+    file_lock_within(&lock, deadline)?;
+    let bytes = fs::read(path).map_err(|e| e.to_string())?;
+    if parse(&bytes).as_ref() != Some(expected) {
+        return Err(tr!("prefs-profile-changed-retry").into());
+    }
+    let update = serde_json::to_vec_pretty(next).map_err(|e| e.to_string())?;
+    write_atomic(&path.with_extension("json.bak"), &bytes).map_err(|e| e.to_string())?;
+    write_atomic(path, &update).map_err(|e| e.to_string())?;
+    if let Err(error) = install() {
+        write_atomic(path, &bytes).map_err(|e| format!("{error} ({e})"))?;
+        return Err(error);
+    }
+    Ok(())
+}
+
 pub fn load(path: &Path) -> Result<Value, String> {
     load_within(path, None)
 }
@@ -224,7 +246,10 @@ fn merge_profile_state(root: &mut serde_json::Map<String, Value>, changes: &Chan
 fn merge_profiles(root: &mut serde_json::Map<String, Value>, base: &[Value], edited: &[Value]) {
     let mut latest = root.get("profiles").and_then(Value::as_array).cloned().unwrap_or_default();
     let contains = |list: &[Value], id: &Value| list.iter().any(|p| p["id"] == *id);
-    latest.retain(|p| !contains(base, &p["id"]) || contains(edited, &p["id"]));
+    // A stale deletion must not silently change the global Git author.
+    let synced = root.get("settings").and_then(|s| s.get("keepGitconfigUpdated")).and_then(Value::as_bool).unwrap_or(true);
+    latest.retain(|p| !contains(base, &p["id"]) || contains(edited, &p["id"])
+        || (synced && root.get("activeProfile") == p.get("id")));
     for profile in edited {
         let id = &profile["id"];
         if let Some(before) = base.iter().find(|p| p["id"] == *id) {
@@ -272,6 +297,7 @@ pub struct Changes {
     pub ai_base: Option<Value>,
     /// Snapshot before the first unsaved profile edit in this window.
     pub profiles_base: Option<Vec<Value>>,
+    pub preference_profile: Option<String>,
     /// Per (profile, repository, row). None clears an override.
     pub sidebar: std::collections::BTreeMap<(String, String, String), Option<bool>>,
     pub review_marks: std::collections::BTreeMap<String, std::collections::BTreeMap<String, Option<u64>>>,
@@ -303,12 +329,17 @@ impl Changes {
         }
         merge_profile_state(root, self);
         self.apply_preferences(root);
-        if self.sections.contains_key("profiles") {
+        if ["profiles", "activeProfile", "settings"].iter().any(|key| self.sections.contains_key(*key)) {
             restore_missing_profile(root);
         }
     }
 
     fn apply_preferences(&self, root: &mut serde_json::Map<String, Value>) {
+        if let Some(owner) = &self.preference_profile {
+            let active = root.get("activeProfile").and_then(Value::as_str)
+                .or_else(|| root.get("profiles")?.as_array()?.first()?.get("id")?.as_str()).unwrap_or("default");
+            if owner != active { return; }
+        }
         if self.settings.is_empty() && self.entries.is_empty() {
             return;
         }

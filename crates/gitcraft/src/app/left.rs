@@ -1402,6 +1402,7 @@ mod tests {
         // Edits made before the deletion reaches this window still belong to Second.
         toggle_sidebar(&mut first, "/a", "remote");
         first.settings.set_reviewed(first.settings.active_profile_id().into(), "old".into(), true);
+        first.settings.set("integrations", serde_json::json!({"tracker":"late"}));
         second.settings.flush().unwrap();
         first.settings.flush().unwrap();
 
@@ -1424,6 +1425,47 @@ mod tests {
         check(&reopened.settings);
         reopened.settings.flush().unwrap();
         check(&Store::open_at(file));
+    }
+
+    #[test]
+    fn failed_identity_install_restores_the_profile_document() {
+        use crate::settings::Store;
+        use serde_json::json;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        let mut store = Store::open_at(file.clone());
+        store.set_root("profiles", json!([{"id":"a"}, {"id":"b"}]));
+        store.set_root("activeProfile", "a");
+        store.flush().unwrap();
+        let profiles = store.get_root("profiles").unwrap();
+        assert!(store.commit_profile_switch(profiles, json!("b"), json!({}), || Err("test".into())).is_err());
+        assert_eq!(store.active_profile_id(), "a");
+        assert_eq!(Store::open_at(file).active_profile_id(), "a");
+    }
+
+    #[test]
+    fn stale_profile_switch_never_installs_a_deleted_git_author() {
+        use crate::settings::Store;
+        use serde_json::json;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        let mut writer = Store::open_at(file.clone());
+        writer.set_root("profiles", json!([{"id":"a"}, {"id":"b"}]));
+        writer.set_root("activeProfile", "a");
+        writer.flush().unwrap();
+        let mut stale = Store::open_at(file.clone());
+        writer.set_root("profiles", json!([{"id":"a"}]));
+        writer.flush().unwrap();
+        let profiles = stale.get_root("profiles").unwrap();
+        let result = stale.commit_profile_switch(profiles, json!("b"), json!({}), || panic!("stale author"));
+        assert!(result.is_err());
+        // Older writers could queue just the active id and settings.
+        stale.set_root("activeProfile", "b");
+        stale.replace_settings(json!({"integrations":{"tracker":"deleted"}}));
+        stale.flush().unwrap();
+        let saved = Store::open_at(file);
+        assert_eq!(saved.get_root::<String>("activeProfile").as_deref(), Some("a"));
+        assert!(saved.value("integrations").is_none());
     }
 
     #[test]

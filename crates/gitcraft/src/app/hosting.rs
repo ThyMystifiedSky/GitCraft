@@ -33,6 +33,15 @@ pub struct List {
     pub request: u64,
 }
 
+#[derive(PartialEq)]
+struct IssueSource {
+    profile: String,
+    path: String,
+    tracker: Option<Value>,
+    gitlab: String,
+    integrations: Option<Value>,
+}
+
 /// What the hosting service holds for one repository tab.
 #[derive(Default)]
 pub struct Hosted {
@@ -40,6 +49,7 @@ pub struct Hosted {
     pub prs: List,
     pub filter: String,
     pub issues: List,
+    issue_source: Option<IssueSource>,
     pub pr: HashMap<u64, Loaded<Value>>,
     pub comments: HashMap<String, List>,
     pub checks: HashMap<String, Loaded<Vec<Value>>>,
@@ -1264,14 +1274,43 @@ impl App {
         });
     }
 
+    fn issue_source(&self, tab: u64) -> Option<IssueSource> {
+        let path = self.repo(tab)?.path.clone();
+        Some(IssueSource {
+            profile: self.settings.active_profile_id().to_owned(),
+            tracker: self.repo_pref(&path, "tracker"),
+            path,
+            gitlab: self.gitlab(),
+            integrations: self.settings.get("integrations"),
+        })
+    }
+
+    pub(super) fn invalidate_stale_issues(&mut self) {
+        let stale: Vec<_> = self.hosted.iter().filter_map(|(&tab, h)| {
+            (h.issue_source.is_some() && h.issue_source != self.issue_source(tab)).then_some(tab)
+        }).collect();
+        for tab in stale {
+            let h = self.hosted_mut(tab);
+            h.issues = List::default();
+            h.issue_source = None;
+        }
+    }
+
     fn want_issues(&mut self, tab: u64, more: bool) {
-        let Some(path) = self.repo(tab).map(|r| r.path.clone()) else { return };
-        let gitlab = self.gitlab();
-        let tracker: Option<gitcraft_core::hosting::Tracker> = self.repo_pref(&path, "tracker").and_then(|v| serde_json::from_value(v).ok());
+        let Some(source) = self.issue_source(tab) else { return };
+        let path = source.path.clone();
+        let gitlab = source.gitlab.clone();
+        let tracker: Option<gitcraft_core::hosting::Tracker> = source.tracker.clone().and_then(|v| serde_json::from_value(v).ok());
         let h = self.hosted_mut(tab);
+        if h.issue_source.as_ref() != Some(&source) {
+            h.issues = List::default();
+            h.issue_source = Some(source);
+        }
         if h.issues.loading || (h.issues.started && !more) {
             return;
         }
+        let request = super::unique_id();
+        h.issues.request = request;
         h.issues.loading = true;
         h.issues.started = true;
         let cursor = if more { h.issues.cursor.clone() } else { None };
@@ -1281,7 +1320,9 @@ impl App {
                 None => gitcraft_core::hosting::issues(&gitcraft_core::session::remote_of(&path, &gitlab)?),
             });
             super::Msg::Apply(Box::new(move |app: &mut App| {
-                let h = app.hosted_mut(tab);
+                let source = app.issue_source(tab);
+                let Some(h) = app.hosted.get_mut(&tab) else { return };
+                if h.issues.request != request || h.issue_source != source { return; }
                 h.issues.loading = false;
                 match r {
                     Ok(page) => {
@@ -3477,6 +3518,24 @@ mod review_tests {
             assert!(visible.contains(&label), "missing {label}");
         }
         assert!(!visible.iter().any(|label| label.contains("Connect a hosting")));
+    }
+
+    #[test]
+    fn tracker_change_discards_loaded_issues_and_outstanding_requests() {
+        let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut app = App::new(&cc, crate::app::StartOptions::default(), crate::settings::Store::in_memory());
+        app.repos.insert(10, crate::app::repo::RepoTab::new("/repo"));
+        let source = app.issue_source(10).unwrap();
+        let h = app.hosted_mut(10);
+        h.issue_source = Some(source);
+        h.issues.items.push(serde_json::json!({"title":"old"}));
+        h.issues.started = true;
+        h.issues.request = 42;
+        app.settings.set("repoPrefs", serde_json::json!({"/repo":{"tracker":{"kind":"jira"}}}));
+        app.invalidate_stale_issues();
+        let list = &app.hosted[&10].issues;
+        assert!(list.items.is_empty() && !list.started);
+        assert_ne!(list.request, 42);
     }
 
     #[test]
