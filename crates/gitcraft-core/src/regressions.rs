@@ -3476,6 +3476,17 @@ mod patch_edges {
         assert_eq!(git::run(d,&["show",":new file"]).stdout,"one\n");
     }
     #[test]
+    fn partial_stage_uses_indexed_attributes() {
+        let repo = fixture("patch-attributes");
+        let d = repo.path();
+        std::fs::write(d.join(".gitattributes"),"*.txt text eol=lf\n").unwrap();
+        assert!(git::run(d,&["add",".gitattributes"]).ok);
+        std::fs::remove_file(d.join(".gitattributes")).unwrap();
+        std::fs::write(d.join("new.txt"),b"one\r\ntwo\r\n").unwrap();
+        apply_part(d,"new.txt",true,Stage,0,Some(&[1])).unwrap();
+        assert_eq!(git::run_utf8(d,&["show",":new.txt"]).unwrap(),"two\n");
+    }
+    #[test]
     fn unstage_hunk_keeps_the_rename() {
         let repo = fixture("patch-rename");
         let d = repo.path();

@@ -499,6 +499,15 @@ fn apply_part_with(dir: &Path, file: &str, untracked: bool, op: PatchOp, hunk: u
         // index until a selected patch is successfully staged.
         let folder = tempfile::tempdir().map_err(|e| e.to_string())?;
         let index = folder.path().join("index");
+        // Attributes can come from a staged .gitattributes missing from
+        // the working tree. Preserve that fallback, including linked worktrees.
+        let active = git::run(dir, &["rev-parse", "--path-format=absolute", "--git-path", "index"]);
+        if !active.ok { return Err(active.message()); }
+        match std::fs::copy(active.stdout.trim_end_matches(['\r','\n']), &index) {
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.to_string()),
+        }
         let index = index.to_str().ok_or(tr!("core-system-the-temporary-index-path-is-not"))?;
         let env = [("GIT_INDEX_FILE", index)];
         let added = git::run_env(dir, &["--literal-pathspecs", "add", "-N", "--", file], &env);
