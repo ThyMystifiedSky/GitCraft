@@ -1327,7 +1327,7 @@ impl App {
                     r.ui.select(repo::Selection::Wip);
                 }
                 // Keep submodules up to date: after a pull, checkout or squash merge, by the repository's choice or the global one.
-                if result.ok && matches!(*action, Action::Pull { .. } | Action::Checkout { .. } | Action::CheckoutRemote { .. } | Action::Merge { .. } | Action::MergeSquash { .. } | Action::Rebase { .. }) {
+                if result.ok && matches!(*action, Action::Pull { .. } | Action::StashAndPull { .. } | Action::Checkout { .. } | Action::CheckoutRemote { .. } | Action::Merge { .. } | Action::MergeSquash { .. } | Action::Rebase { .. }) {
                     self.update_submodules_after(tab);
                 }
                 if let Action::Stash { message } | Action::StashTracked { message } |

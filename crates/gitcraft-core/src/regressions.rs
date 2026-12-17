@@ -2869,6 +2869,94 @@ fn fetching_and_pulling_apply_only_the_requested_changes() {
 }
 
 #[test]
+fn stash_and_pull_keeps_colliding_untracked_files_in_the_saved_stash() {
+    for mode in ["ff", "ffonly", "rebase"] {
+        let remote = fixture("gitcraft-pull-collision-remote-");
+        let local = tempfile::tempdir().unwrap();
+        let dir = local.path();
+        let url = url::Url::from_file_path(remote.path()).unwrap();
+        assert!(git::run(dir, &["clone", "-c", "core.autocrlf=false", url.as_str(), "."]).ok);
+        assert!(git::run(dir, &["config", "user.name", "Test"]).ok);
+        assert!(git::run(dir, &["config", "user.email", "test@example.com"]).ok);
+        let old_head = head(dir);
+        std::fs::write(remote.path().join("collision.txt"), "upstream\n").unwrap();
+        assert!(git::run(remote.path(), &["add", "collision.txt"]).ok);
+        assert!(git::run(remote.path(), &["commit", "-qm", "incoming"]).ok);
+        std::fs::write(dir.join("collision.txt"), "untracked local version\n").unwrap();
+
+        let engine = Engine::default();
+        let path = dir.to_str().unwrap();
+        let blocked = engine.perform(path, Action::Pull { mode: mode.into(), autostash: Some(true) });
+        assert!(!blocked.ok && blocked.message.contains("untracked working tree files would be overwritten"), "{}", blocked.message);
+        assert_eq!(head(dir), old_head);
+
+        std::fs::write(dir.join("file.txt"), "local tracked edit\n").unwrap();
+        let outcome = engine.perform_for_desktop(path, Action::StashAndPull { mode: mode.into() });
+        let crate::actions::DesktopActionResult::Performed(result) = outcome else { panic!("Expected a retained stash without unmerged files") };
+        assert!(!result.ok && result.message.contains("collision.txt"), "{mode}: {}", result.message);
+        assert_eq!(head(dir), head(remote.path()));
+        assert_eq!(std::fs::read_to_string(dir.join("collision.txt")).unwrap(), "upstream\n");
+        assert_eq!(std::fs::read_to_string(dir.join("file.txt")).unwrap(), "base\n");
+        assert!(!git::status(dir).conflicted);
+
+        let activity = engine.log_entries().into_iter().filter_map(|entry| entry.pull).last().unwrap();
+        let stash = activity.stash.unwrap();
+        assert_eq!(activity.head, head(dir));
+        assert_eq!(stash, git::run(dir, &["rev-parse", "refs/stash"]).stdout.trim());
+        assert_eq!(git::run(dir, &["show", &format!("{stash}^3:collision.txt")]).stdout, "untracked local version\n");
+        assert_eq!(git::run(dir, &["show", &format!("{stash}:file.txt")]).stdout, "local tracked edit\n");
+    }
+}
+
+#[test]
+fn stash_and_pull_reapplies_untracked_files_and_staging_after_a_clean_integration_or_failed_fetch() {
+    let remote = fixture("gitcraft-pull-restore-remote-");
+    for fail_fetch in [false, true] {
+        let local = tempfile::tempdir().unwrap();
+        let dir = local.path();
+        let git = |args: &[&str]| {
+            let out = git::run(dir, args);
+            assert!(out.ok, "{}", out.message());
+            out.stdout.trim().to_owned()
+        };
+        let url = url::Url::from_file_path(remote.path()).unwrap();
+        git(&["clone", "-c", "core.autocrlf=false", url.as_str(), "."]);
+        git(&["config", "user.name", "Test"]);
+        git(&["config", "user.email", "test@example.com"]);
+        let old_head = head(dir);
+        let incoming = if fail_fetch { "never-fetched.txt" } else { "incoming.txt" };
+        std::fs::write(remote.path().join(incoming), "upstream\n").unwrap();
+        assert!(git::run(remote.path(), &["add", incoming]).ok);
+        assert!(git::run(remote.path(), &["commit", "-qm", "incoming"]).ok);
+        if fail_fetch {
+            let missing = url::Url::from_file_path(dir.join("missing-remote")).unwrap();
+            git(&["remote", "set-url", "origin", missing.as_str()]);
+        }
+
+        std::fs::write(dir.join("previous.txt"), "older stash\n").unwrap();
+        git(&["stash", "push", "--include-untracked", "-m", "previous"]);
+        let previous = git(&["rev-parse", "refs/stash"]);
+        std::fs::write(dir.join("file.txt"), "staged version\n").unwrap();
+        git(&["add", "file.txt"]);
+        std::fs::write(dir.join("file.txt"), "working version\n").unwrap();
+        std::fs::write(dir.join("scratch.txt"), "untracked\n").unwrap();
+
+        let engine = Engine::default();
+        let result = engine.perform(dir.to_str().unwrap(), Action::StashAndPull { mode: "ffonly".into() });
+        assert_eq!(result.ok, !fail_fetch, "{}", result.message);
+        let expected = if fail_fetch { old_head } else { head(remote.path()) };
+        assert_eq!(head(dir), expected);
+        assert_eq!(git(&["show", ":file.txt"]), "staged version");
+        assert_eq!(std::fs::read_to_string(dir.join("file.txt")).unwrap(), "working version\n");
+        assert_eq!(std::fs::read_to_string(dir.join("scratch.txt")).unwrap(), "untracked\n");
+        assert_eq!(git(&["rev-parse", "stash@{1}"]), previous);
+        let activity = engine.log_entries().into_iter().find(|entry| entry.pull.is_some()).unwrap();
+        assert_eq!(activity.ok, !fail_fetch);
+        assert_eq!(activity.pull.unwrap().stash.as_deref(), Some(git(&["rev-parse", "refs/stash"]).as_str()));
+    }
+}
+
+#[test]
 fn pull_rebase_autostash_restores_dirty_tracked_changes() {
     let remote = fixture("gitcraft-pull-autostash-remote-");
     let local = tempfile::tempdir().unwrap();

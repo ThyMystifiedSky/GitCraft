@@ -441,6 +441,16 @@ core-git-reapply-git-hit-conflicts-look-in = Reapply · Git hit conflicts. Look 
 core-git-reapply-git-restored-the-local-changes = Reapply · Git restored the local changes.
 core-git-reapply-git-did-not-report-a = Reapply · Git did not report a completed restore.
 core-git-pull = Pull · { $branch }
+core-git-pull-could-not-verify-the-stash = Could not verify the stash Git created. Review Stashes before trying to pull again.
+core-git-pull-stashed-checkout-changed = The checked-out branch or commit changed before the pull. Your local changes are saved in Stashes.
+core-git-pull-could-not-reapply-stash-safely = The branch or working changes changed during the pull, or a Git operation still needs attention.
+core-git-pull-local-changes-kept-in-stash =
+    Your local changes are saved in Stashes. Use Review Stash in Activity Log to open them.
+
+    { $detail }
+core-git-pull-stashed-local-and-untracked = Stash · Saved local changes, including untracked files.
+core-git-pull-reapplied-local-and-kept-backup = Reapply · Restored the local changes and kept a copy in Stashes.
+core-git-pull-reapply-left-stash = Reapply · Kept the saved changes in Stashes for review.
 core-git-commit-or-unstage-your-staged-changes-2 = Commit or unstage your staged changes before restoring this stashed rename.
 core-git-stash-path-collision = Move or rename { $file } before restoring this stash. Its untracked file would overwrite an existing path.
 core-git-discard-needs-history = Discard requires an initial commit so GitCraft can back up your files. Create a commit first.

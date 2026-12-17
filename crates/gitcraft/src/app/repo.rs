@@ -638,7 +638,7 @@ impl RepoTab {
     }
 
     fn queue_action(&mut self, action: Action, quiet: bool, busy: bool, dialog_token: Option<u64>) -> bool {
-        if busy && matches!(&action, Action::Fetch | Action::FetchRemote { .. } | Action::FetchHistory { .. } | Action::Pull { .. }) {
+        if busy && matches!(&action, Action::Fetch | Action::FetchRemote { .. } | Action::FetchHistory { .. } | Action::Pull { .. } | Action::StashAndPull { .. }) {
             return false;
         }
         self.queue.push_back((action, quiet, dialog_token));
@@ -791,6 +791,7 @@ fn action_caption(action: &Action) -> &'static str {
         Action::SetUpstream { .. } => tr!("repo-set-upstream"),
         Action::Fetch | Action::FetchRemote { .. } | Action::FetchHistory { .. } => tr!("repo-fetch-2"),
         Action::Pull { .. } | Action::PullBranch { .. } => tr!("repo-pull"),
+        Action::StashAndPull { .. } => tr!("repo-stash-and-pull"),
         Action::Push { .. } | Action::PushBranch { .. } | Action::ForcePushBranch { .. } | Action::PushTag { .. } => tr!("repo-push"),
         Action::Merge { .. } | Action::MergeSquash { .. } => tr!("repo-merge"),
         Action::AbortMerge { .. } => tr!("repo-abort-merge"),
@@ -817,7 +818,7 @@ fn busy_label(a: &Action) -> &'static str {
         Action::Patch { .. } => tr!("repo-updating"),
         Action::Fetch => tr!("repo-fetching"),
         Action::FetchHistory { .. } => tr!("repo-fetching-history"),
-        Action::Pull { .. } => tr!("repo-pulling"),
+        Action::Pull { .. } | Action::StashAndPull { .. } => tr!("repo-pulling"),
         Action::Push { .. } | Action::PushBranch { .. } | Action::ForcePushBranch { .. } => tr!("repo-pushing"),
         Action::PushTag { .. } => tr!("repo-pushing-tag"),
         Action::DeleteRemoteTag { .. } => tr!("repo-deleting-remote-tag"),
@@ -836,7 +837,7 @@ fn busy_label(a: &Action) -> &'static str {
 fn spin_for(a: &Action) -> Option<&'static str> {
     match a {
         Action::Fetch | Action::FetchRemote { .. } | Action::FetchHistory { .. } => Some("fetch"),
-        Action::Pull { .. } => Some("pull"),
+        Action::Pull { .. } | Action::StashAndPull { .. } => Some("pull"),
         Action::Push { .. } => Some("push"),
         Action::Stash { .. } | Action::StashTracked { .. } | Action::StashKeepIndex { .. } | Action::StashUntracked { .. } => Some("stash"),
         Action::StashPop { .. } => Some("pop"),
@@ -869,6 +870,8 @@ pub fn ssh_host_key_problem(message: &str) -> Option<bool> {
 fn pull_blocked_by_local_changes(message: &str) -> bool {
     message.lines().any(|line| matches!(line.trim(),
         "error: Your local changes to the following files would be overwritten by merge:"
+        | "error: The following untracked working tree files would be overwritten by merge:"
+        | "error: The following untracked working tree files would be overwritten by checkout:"
         | "error: cannot pull with rebase: You have unstaged changes."
         | "error: cannot pull with rebase: Your index contains uncommitted changes."
     ))
@@ -879,7 +882,7 @@ fn widgets_kind_primary() -> super::widgets::Kind {
 }
 
 fn network(a: &Action) -> bool {
-    matches!(a, Action::Fetch | Action::Pull { .. } | Action::PullBranch { .. } | Action::Push { .. } | Action::PushBranch { .. } | Action::ForcePushBranch { .. } | Action::PushTag { .. } | Action::DeleteRemoteTag { .. } | Action::DeleteBranchAndRemote { .. } | Action::FetchRemote { .. } | Action::FetchHistory { .. })
+    matches!(a, Action::Fetch | Action::Pull { .. } | Action::StashAndPull { .. } | Action::PullBranch { .. } | Action::Push { .. } | Action::PushBranch { .. } | Action::ForcePushBranch { .. } | Action::PushTag { .. } | Action::DeleteRemoteTag { .. } | Action::DeleteBranchAndRemote { .. } | Action::FetchRemote { .. } | Action::FetchHistory { .. })
 }
 
 impl App {
@@ -1530,7 +1533,7 @@ impl App {
         if self.offer_force_worktree_removal(tab, action, result) {
             return true;
         }
-        if result.needs_stash_resolution() && matches!(action, Action::StashPop { .. } | Action::StashApply { .. } | Action::StashBranch { .. } | Action::Pull { .. }) {
+        if result.needs_stash_resolution() && matches!(action, Action::StashPop { .. } | Action::StashApply { .. } | Action::StashBranch { .. } | Action::Pull { .. } | Action::StashAndPull { .. }) {
             if let Some(r) = self.repo_mut(tab) {
                 r.ui.select(Selection::Wip);
                 r.work.tab = super::right::WorkTab::Commit;
@@ -1628,17 +1631,17 @@ impl App {
                 }
                 true
             }
-            Action::Pull { .. } if !quiet && gitcraft_l10n::is_message!(msg, "core-git-set-an-upstream-branch-before-pulling") => {
+            Action::Pull { .. } | Action::StashAndPull { .. } if !quiet && gitcraft_l10n::is_message!(msg, "core-git-set-an-upstream-branch-before-pulling") => {
                 self.prompt_upstream(tab);
                 true
             }
-            Action::Pull { mode, autostash } if !quiet && *autostash != Some(true) && pull_blocked_by_local_changes(msg) => {
+            Action::Pull { mode, .. } if !quiet && pull_blocked_by_local_changes(msg) => {
                 self.dialog = Some(Dialog::confirm(
                     tr!("repo-local-changes-block-the-pull"),
-                    tr!("repo-temporarily-stash-your-tracked-changes-pull"),
+                    tr!("repo-stash-local-changes-before-pulling"),
                     tr!("repo-stash-and-pull"),
                     false,
-                    super::dialogs::Then::Act(tab, Action::Pull { mode: mode.clone(), autostash: Some(true) }),
+                    super::dialogs::Then::Act(tab, Action::StashAndPull { mode: mode.clone() }),
                 ));
                 true
             }
@@ -1887,6 +1890,29 @@ fn headless_dropped_actions_offer_checkout_changes_choices() {
         assert!(app.after_action(0, &action, &result, false));
         assert!(app.dialog.is_some());
     }
+}
+
+#[cfg(test)]
+#[test]
+fn headless_stash_and_pull_is_offered_when_untracked_files_block_a_pull() {
+    let ctx = egui::Context::default();
+    let cc = eframe::CreationContext::_new_kittest(ctx);
+    let mut app = App::new(&cc, super::StartOptions::default(), crate::settings::Store::in_memory());
+    let mut repo = RepoTab::new("/repo");
+    repo.running = Some("test".into());
+    app.repos.insert(7, repo);
+    let blocked = ActionResult {
+        ok: false,
+        message: "error: The following untracked working tree files would be overwritten by merge:\n\tcollision.txt\nAborting".into(),
+    };
+    let pull = Action::Pull { mode: "ffonly".into(), autostash: Some(true) };
+    assert!(app.after_action(7, &pull, &blocked, false));
+    let mut dialog = app.dialog.take().expect("stash confirmation");
+    let confirm = dialog.choices.pop().expect("Stash and Pull");
+    (confirm.then)(&mut app, &dialog.values);
+    let (action, _, _) = app.repo(7).unwrap().queue.back().expect("queued pull");
+    assert!(matches!(action, Action::StashAndPull { mode } if mode == "ffonly"));
+    assert!(!app.after_action(7, &Action::StashAndPull { mode: "ffonly".into() }, &blocked, false));
 }
 
 #[cfg(test)]
