@@ -143,6 +143,9 @@ impl Store {
         let Ok(value) = serde_json::to_value(value) else { return };
         let root = object(&mut self.doc);
         if root.get(key) != Some(&value) {
+            if key == "profiles" && self.changes.profiles_base.is_none() {
+                self.changes.profiles_base = Some(root.get(key).and_then(Value::as_array).cloned().unwrap_or_default());
+            }
             root.insert(key.to_owned(), value.clone());
             self.changes.sections.insert(key.to_owned(), Some(value));
             self.touch();

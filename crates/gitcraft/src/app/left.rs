@@ -1384,9 +1384,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("settings.json");
         let mut initial = Store::open_at(file.clone());
+        initial.set("integrations", serde_json::json!({"tracker":"first"}));
         initial.set_root("profiles", serde_json::json!([
             {"id":"p1", "name":"First"},
-            {"id":"p2", "name":"Second", "settings":{"keepGitconfigUpdated":false}}
+            {"id":"p2", "name":"Second", "settings":{"keepGitconfigUpdated":false, "integrations":{"tracker":"second"}}}
         ]));
         initial.set_root("activeProfile", "p1");
         initial.flush().unwrap();
@@ -1406,6 +1407,8 @@ mod tests {
 
         let mut reopened = window();
         assert_eq!(reopened.settings.active_profile().0, "First");
+        assert_eq!(reopened.settings.settings_value()["integrations"]["tracker"], "first");
+        assert_eq!(reopened.settings.get_root::<String>("activeProfile").as_deref(), Some("p1"));
         assert!(reopened.settings.get_root::<serde_json::Value>("sidebarExpansion").is_none());
         assert!(reopened.settings.get_root::<serde_json::Value>("reviewedFiles").is_none());
         toggle_sidebar(&mut reopened, "/a", "local");
@@ -1421,6 +1424,30 @@ mod tests {
         check(&reopened.settings);
         reopened.settings.flush().unwrap();
         check(&Store::open_at(file));
+    }
+
+    #[test]
+    fn stale_profile_rename_keeps_another_windows_new_sidebar() {
+        use crate::settings::Store;
+        use serde_json::json;
+
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        let mut first = Store::open_at(file.clone());
+        first.set_root("profiles", json!([{"id":"a"}]));
+        first.flush().unwrap();
+        let mut second = Store::open_at(file.clone());
+        first.set_root("profiles", json!([{"id":"a"}, {"id":"b"}]));
+        first.set_sidebar_expansion("b".into(), "/a".into(), "issues".into(), Some(true));
+        first.flush().unwrap();
+        second.set_root("profiles", json!([{"id":"a", "name":"Renamed"}]));
+        second.flush().unwrap();
+
+        let mut saved = Store::open_at(file);
+        saved.set_root("activeProfile", "b");
+        assert_eq!(saved.active_profile_id(), "b");
+        assert_eq!(saved.sidebar_expansion("/a").unwrap()["issues"], true);
+        assert_eq!(saved.get_root::<serde_json::Value>("profiles").unwrap()[0]["name"], "Renamed");
     }
 
     #[test]

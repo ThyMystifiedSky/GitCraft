@@ -219,6 +219,49 @@ fn merge_profile_state(root: &mut serde_json::Map<String, Value>, changes: &Chan
     if profiles.is_empty() { root.remove("reviewedFiles"); }
 }
 
+/// Apply only this window's additions, removals and field edits. An ID missing
+/// from both local snapshots belongs to another window and must survive.
+fn merge_profiles(root: &mut serde_json::Map<String, Value>, base: &[Value], edited: &[Value]) {
+    let mut latest = root.get("profiles").and_then(Value::as_array).cloned().unwrap_or_default();
+    let contains = |list: &[Value], id: &Value| list.iter().any(|p| p["id"] == *id);
+    latest.retain(|p| !contains(base, &p["id"]) || contains(edited, &p["id"]));
+    for profile in edited {
+        let id = &profile["id"];
+        if let Some(before) = base.iter().find(|p| p["id"] == *id) {
+            if let (Some(current), Some(fields)) = (latest.iter_mut().find(|p| p["id"] == *id), profile.as_object()) {
+                for (key, value) in fields {
+                    if before.get(key) != Some(value) {
+                        current[key] = value.clone();
+                    }
+                }
+            }
+        } else if !contains(&latest, id) {
+            latest.push(profile.clone());
+        }
+    }
+    // Two windows can each delete the other's last remaining profile.
+    if latest.is_empty() && !edited.is_empty() {
+        return;
+    }
+    root.insert("profiles".into(), Value::Array(latest));
+}
+
+/// A concurrent deletion can retire the active profile. Restore the same
+/// fallback as the picker before an expanded section can use its integrations.
+fn restore_missing_profile(root: &mut serde_json::Map<String, Value>) {
+    let Some(active) = root.get("activeProfile") else { return };
+    let Some(profiles) = root.get("profiles").and_then(Value::as_array) else { return };
+    if profiles.iter().any(|p| p.get("id") == Some(active)) { return; }
+    let Some(first) = profiles.first() else { return };
+    let Some(id) = first.get("id").cloned() else { return };
+    let mut settings = first.get("settings").filter(|v| v.is_object()).cloned().unwrap_or_else(|| serde_json::json!({}));
+    if let Some(recents) = root.get("settings").and_then(|s| s.get("recents")) {
+        settings["recents"] = recents.clone();
+    }
+    root.insert("activeProfile".into(), id);
+    root.insert("settings".into(), settings);
+}
+
 /// What one window changed since it last saved: preferences by key, entries of map preferences
 /// changed one at a time, and whole top-level sections (`tabs`, `drafts`, `profiles`, or all of
 /// `settings` when a profile is switched). `None` removes the key or entry.
@@ -227,6 +270,8 @@ pub struct Changes {
     /// Compare the original AI snapshot under the file lock. Its connection
     /// settings must move together, even when other preferences can merge.
     pub ai_base: Option<Value>,
+    /// Snapshot before the first unsaved profile edit in this window.
+    pub profiles_base: Option<Vec<Value>>,
     /// Per (profile, repository, row). None clears an override.
     pub sidebar: std::collections::BTreeMap<(String, String, String), Option<bool>>,
     pub review_marks: std::collections::BTreeMap<String, std::collections::BTreeMap<String, Option<u64>>>,
@@ -247,12 +292,23 @@ impl Changes {
         }
         let root = doc.as_object_mut().expect("just made an object");
         for (key, value) in &self.sections {
+            if let ("profiles", Some(base), Some(edited)) = (key.as_str(), &self.profiles_base, value.as_ref().and_then(Value::as_array)) {
+                merge_profiles(root, base, edited);
+                continue;
+            }
             match value {
                 Some(value) => root.insert(key.clone(), value.clone()),
                 None => root.remove(key),
             };
         }
         merge_profile_state(root, self);
+        self.apply_preferences(root);
+        if self.sections.contains_key("profiles") {
+            restore_missing_profile(root);
+        }
+    }
+
+    fn apply_preferences(&self, root: &mut serde_json::Map<String, Value>) {
         if self.settings.is_empty() && self.entries.is_empty() {
             return;
         }
