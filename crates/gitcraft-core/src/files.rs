@@ -216,7 +216,8 @@ fn normalizes_worktree_crlf(dir: &Path, path: &str) -> bool {
     }
 }
 
-const IMAGE_TYPES: [(&str, &str); 8] = [
+// SVG is XML. Let the normal content check and text diff handle it.
+const IMAGE_TYPES: [(&str, &str); 7] = [
     ("png", "image/png"),
     ("jpg", "image/jpeg"),
     ("jpeg", "image/jpeg"),
@@ -224,7 +225,6 @@ const IMAGE_TYPES: [(&str, &str); 8] = [
     ("bmp", "image/bmp"),
     ("webp", "image/webp"),
     ("ico", "image/x-icon"),
-    ("svg", "image/svg+xml"),
 ];
 
 /// A file is binary by libgit2's rules:
@@ -258,8 +258,8 @@ pub fn is_binary(data: &[u8]) -> bool {
 }
 
 fn mime_of(file: &str) -> Option<&'static str> {
-    let ext = file.rsplit('.').next()?.to_ascii_lowercase();
-    IMAGE_TYPES.iter().find(|(e, _)| *e == ext).map(|(_, m)| *m)
+    let ext = Path::new(file).extension()?.to_str()?;
+    IMAGE_TYPES.iter().find(|(e, _)| e.eq_ignore_ascii_case(ext)).map(|(_, m)| *m)
 }
 
 /// The two sides ("before" and "after") of a file for a diff source.
@@ -1323,6 +1323,29 @@ mod tests {
     use super::*;
 
     const DIFF: &str = "diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1,3 +1,4 @@\n a\n-b\n+B\n+new\n c\n@@ -9,1 +10,1 @@\n-x\n+y\n";
+
+    #[test]
+    fn image_diff_requires_a_real_extension() {
+        for name in ["png", "jpg", "gif", "nested/.png", "folder.png/file"] {
+            assert_eq!(mime_of(name), None, "{name}");
+        }
+        assert_eq!(mime_of("icons/logo.PNG"), Some("image/png"));
+    }
+
+    #[test]
+    fn image_diff_keeps_svg_source_as_text() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        assert!(run(dir, &["init", "-q"]).ok);
+        let file = "icon.SVG";
+        std::fs::write(dir.join(file), "<svg width=\"1\"/>").unwrap();
+        assert!(run(dir, &["add", file]).ok);
+        std::fs::write(dir.join(file), "<svg width=\"2\"/>").unwrap();
+        let v = versions(dir, &DiffSource::Unstaged, file, None, false);
+        assert!(!v.binary);
+        assert_eq!(v.old.as_deref(), Some("<svg width=\"1\"/>"));
+        assert_eq!(v.new.as_deref(), Some("<svg width=\"2\"/>"));
+    }
 
     #[test]
     fn binary_test_matches_libgit2() {
