@@ -3740,6 +3740,9 @@ mod tests {
     #[test]
     fn ignore_preserves_escaped_trailing_spaces() {
         let d = temp_repo("ignore-space");
+        let excludes = d.join(".git/empty-excludes");
+        fs::write(&excludes, "").unwrap();
+        assert!(git::run(&d, &["config", "--local", "core.excludesFile", excludes.to_str().unwrap()]).ok);
         let engine = Engine::default();
         let pattern = "/notes\\ ";
         let result = engine.perform(&d.to_string_lossy(), Action::Ignore { pattern: pattern.into(), untrack: vec![] });
