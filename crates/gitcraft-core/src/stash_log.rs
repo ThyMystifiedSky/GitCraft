@@ -58,6 +58,10 @@ pub(crate) fn rename_stash(dir: &Path, index: usize, selected: Option<&str>, mes
     if recorded_oid != Some(expected.stdout.trim().as_bytes()) {
         return Err(tr!("core-system-the-stash-order-changed-refresh-and").into());
     }
+    let old = std::str::from_utf8(&record[tab+1..]).map_err(|e| e.to_string())?;
+    let (_, subject) = git::Stash::origin_and_message(old);
+    let prefix = &old[..old.len()-subject.len()];
+    let message = format!("{prefix}{message}");
     let mut output = tempfile::NamedTempFile::new_in(reflog.parent().expect("resolved file has a parent"))
         .map_err(|error| error.to_string())?;
     output.as_file().set_permissions(fs::metadata(&reflog).map_err(|error| error.to_string())?.permissions())
@@ -102,7 +106,7 @@ mod tests {
         assert!(result.ok, "{}", result.message);
         assert_eq!(run(&["stash", "list", "--format=%H"]), before);
         let names = run(&["stash", "list", "--format=%gs"]);
-        assert_eq!(names.lines().collect::<Vec<_>>(), ["On main: entry 3", "On main: entry 2", "renamed oldest"]);
+        assert_eq!(names.lines().collect::<Vec<_>>(), ["On main: entry 3", "On main: entry 2", "On main: renamed oldest"]);
         assert_eq!(run(&["show", "stash@{2}:file.txt"]), "stash data 1");
     }
 }

@@ -1273,7 +1273,14 @@ impl App {
                 } else if hovered {
                     painter.rect_filled(rect, CornerRadius::ZERO, c.hoverrow);
                 }
-                let resp = commit_row_target(ui, rect, ui.scope_id().with(("row", tab, &commit.sha)), &commit.summary, sel);
+                if commit.sha == v.data.head_sha && v.data.head_branch.is_some() {
+                    if !sel && !hovered {
+                        painter.rect_filled(rect, CornerRadius::ZERO, ACCENT.gamma_multiply(0.13 * fade));
+                    }
+                    painter.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), CornerRadius::ZERO, ACCENT.gamma_multiply(fade));
+                }
+                let summary = stash_of.get(commit.sha.as_str()).map_or(commit.summary.as_str(), |s| s.display_message());
+                let resp = commit_row_target(ui, rect, ui.scope_id().with(("row", tab, &commit.sha)), summary, sel);
                 if resp.clicked() {
                     clicked_row = Some((d, click_modifiers(ui, &resp)));
                 }
@@ -1546,7 +1553,7 @@ impl App {
                 let faded = if sel { 0.5 } else { 0.2 };
                 let text_alpha = if hover_active && !highlighted.contains(&i) { 1.0 - (1.0 - faded) * dim_t } else { 1.0 } * fade;
                 let mut job = egui::text::LayoutJob::default();
-                job.append(&commit.summary, 0.0, egui::TextFormat::simple(FontId::proportional(12.5), c.fg.gamma_multiply(text_alpha)));
+                job.append(summary, 0.0, egui::TextFormat::simple(FontId::proportional(12.5), c.fg.gamma_multiply(text_alpha)));
                 if cols.description && !commit.body.is_empty() {
                     let body = commit.body.split(['\r', '\n']).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" | ");
                     job.append(&body, 8.0, egui::TextFormat::simple(FontId::proportional(12.5), c.fg3.gamma_multiply(text_alpha)));
@@ -2093,6 +2100,9 @@ fn ref_label(ui: &mut Ui, painter: &egui::Painter, left_center: Pos2, max_w: f32
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), describe_ref(r, v)));
     let painter = painter.with_clip_rect(rect.intersect(painter.clip_rect()));
     painter.rect_filled(rect, CornerRadius::same(2), fill.gamma_multiply(fade));
+    if head {
+        painter.rect_stroke(rect, CornerRadius::same(2), Stroke::new(1.5, ACCENT.gamma_multiply(fade)), StrokeKind::Inside);
+    }
     let mut x = rect.left() + REF_LABEL_PAD;
     if show_head {
         icons::paint(ui, Rect::from_min_size(pos2(x, rect.center().y - 6.5), Vec2::splat(13.0)), Icon::Check, 13.0, ink);
