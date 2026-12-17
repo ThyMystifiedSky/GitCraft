@@ -740,7 +740,7 @@ impl HistoryFilter {
                     for ch in name.chars() {
                         let lower = ch.to_lowercase().to_string();
                         let upper = ch.to_uppercase().to_string();
-                        if lower != upper && lower.len() == 1 && upper.len() == 1 {
+                        if lower != upper && lower.chars().count() == 1 && upper.chars().count() == 1 {
                             pattern.push_str(&format!("[{lower}{upper}]"));
                         } else {
                             if r"\.*^$[".contains(ch) { pattern.push('\\'); }
