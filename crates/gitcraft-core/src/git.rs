@@ -745,8 +745,10 @@ impl HistoryFilter {
                             // Keep each non-ASCII alternative a complete UTF-8 sequence.
                             if lower.is_ascii() && upper.is_ascii() {
                                 pattern.push_str(&format!("[{lower}{upper}]"));
-                            } else {
+                            } else if lower.starts_with(ch) || upper.starts_with(ch) {
                                 pattern.push_str(&format!("({lower}|{upper})"));
+                            } else {
+                                pattern.push_str(&format!("({lower}|{upper}|{ch})"));
                             }
                         } else {
                             if r"\.*^$[()+?{|".contains(ch) { pattern.push('\\'); }
