@@ -2447,7 +2447,8 @@ impl Engine {
                 done(o, &tr!("core-git-unlocked", path = path))
             }
             Action::Ignore { pattern, untrack } => {
-                if let Err(e) = crate::manage::ignore(dir, pattern.trim()) {
+                // A literal filename can end in an escaped space. Keep the rule byte for byte.
+                if let Err(e) = crate::manage::ignore(dir, &pattern) {
                     return ActionResult { ok: false, message: e };
                 }
                 if !untrack.is_empty() {
@@ -2458,7 +2459,7 @@ impl Engine {
                         return done(o, "");
                     }
                 }
-                ActionResult { ok: true, message: tr!("core-git-added-to-gitignore", pattern = pattern.trim()) }
+                ActionResult { ok: true, message: tr!("core-git-added-to-gitignore", pattern = pattern) }
             }
             Action::SparseSet { patterns } => {
                 let mut a = vec!["sparse-checkout", "set", "--no-cone"];
@@ -3734,6 +3735,19 @@ mod tests {
         assert_eq!(stash_message("  fix later \n", "main"), "fix later");
         assert_eq!(stash_message("", ""), "WIP on (no branch)");
         assert_eq!(stash_message("", "feature/x"), "WIP on feature/x");
+    }
+
+    #[test]
+    fn ignore_preserves_escaped_trailing_spaces() {
+        let d = temp_repo("ignore-space");
+        let engine = Engine::default();
+        let pattern = "/notes\\ ";
+        let result = engine.perform(&d.to_string_lossy(), Action::Ignore { pattern: pattern.into(), untrack: vec![] });
+        assert!(result.ok, "{}", result.message);
+        assert_eq!(fs::read_to_string(d.join(".gitignore")).unwrap(), format!("{pattern}\n"));
+        assert!(git::run(&d, &["check-ignore", "--no-index", "--", "notes "]).ok);
+        assert!(!git::run(&d, &["check-ignore", "--no-index", "--", "notes"]).ok);
+        fs::remove_dir_all(d).unwrap();
     }
 
     fn temp_repo(name: &str) -> std::path::PathBuf {
