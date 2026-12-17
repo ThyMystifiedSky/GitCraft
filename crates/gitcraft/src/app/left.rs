@@ -1430,6 +1430,15 @@ mod tests {
     }
 
     #[test]
+    fn a_session_only_store_never_claims_to_install_an_author() {
+        let mut store = crate::settings::Store::in_memory();
+        let result = store.commit_profile_switch(vec![], serde_json::json!("b"), serde_json::json!({}), true,
+            || panic!("session-only install"), || panic!("session-only rollback"));
+        assert!(result.is_err());
+        assert_eq!(store.active_profile_id(), "default");
+    }
+
+    #[test]
     fn stale_profile_switch_without_author_sync_preserves_newer_tracker() {
         use crate::settings::Store;
         use serde_json::json;

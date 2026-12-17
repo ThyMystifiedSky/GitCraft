@@ -333,6 +333,9 @@ impl Store {
 
     pub(crate) fn commit_profile_switch(&mut self, profiles: Vec<Value>, id: Value, settings: Value, sync_author: bool,
         install: impl FnOnce() -> Result<(), String>, rollback: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+        if sync_author && self.path.is_none() {
+            return Err(tr!("prefs-profile-changed-retry").into());
+        }
         let expected = self.doc.clone();
         self.flush_within(Some(Duration::from_millis(50)))?;
         if self.doc != expected {
@@ -343,12 +346,14 @@ impl Store {
         next["activeProfile"] = id;
         next["settings"] = settings;
         if let Some(path) = &self.path {
-            self.seen = None;
+            let seen = self.seen.take();
             self.reload_pending = true;
             if !gitcraft_core::settings_file::commit_profile_switch(path, &expected, &next, sync_author, install, rollback)? {
-                self.path = None;
+                // Keep the backing file and pending draft queue. A later
+                // successful save adopts the durable profile again.
+                self.seen = seen;
                 self.reload_pending = false;
-                self.warning = Some(tr!("prefs-profile-session-only").into());
+                self.warning = Some(tr!("prefs-profile-read-only").into());
             }
         }
         self.doc = next;

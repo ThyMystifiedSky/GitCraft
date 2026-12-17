@@ -1317,10 +1317,20 @@ impl App {
         h.issues.started = true;
         let cursor = if more { h.issues.cursor.clone() } else { None };
         self.spawn(move || {
-            let r = gitcraft_core::hosting::with_issue_config(config, || gitcraft_core::pagination::one_page(cursor, || match tracker.filter(|t| !t.kind.is_empty()) {
+            // Never override process-wide hosting or token synchronization with
+            // an older endpoint. Drop queued work after a provider change.
+            if gitcraft_core::hosting::config() != config {
+                return super::Msg::Apply(Box::new(move |app: &mut App| {
+                    if let Some(h) = app.hosted.get_mut(&tab) && h.issues.request == request {
+                        h.issues = List::default();
+                        h.issue_source = None;
+                    }
+                }));
+            }
+            let r = gitcraft_core::pagination::one_page(cursor, || match tracker.filter(|t| !t.kind.is_empty()) {
                 Some(t) => gitcraft_core::hosting::tracker_issues(&t, false),
                 None => gitcraft_core::hosting::issues(&gitcraft_core::session::remote_of(&path, &gitlab)?),
-            }));
+            });
             super::Msg::Apply(Box::new(move |app: &mut App| {
                 let source = app.issue_source(tab);
                 let Some(h) = app.hosted.get_mut(&tab) else { return };
@@ -1449,10 +1459,14 @@ impl App {
             }
         } else {
             clicked = super::left::section_head(ui, tr!("hosting-issues-heading"), Icon::CircleDot, Some(issues.items.len()), open, None, &mut |_| {}).0;
+            // A restored expansion is layout state, not a request to contact
+            // the tracker. An explicit open or Refresh starts the first read.
+            if on && !issues.started && ((clicked && !open)
+                || (open && widgets::link(ui, tr!("hosting-refresh"), 12.0).clicked()))
+            {
+                later.push(Box::new(move |app| app.want_issues(tab, false)));
+            }
             if open {
-                if on && !issues.started {
-                    later.push(Box::new(move |app| app.want_issues(tab, false)));
-                }
                 note(ui, issues);
                 for i in issues.items.iter().filter(|i| matches(format!("{} #{} {} {}", s(i, "title"), i["number"].as_u64().unwrap_or(0), s(i, "key"), i["labels"].as_array().map(|l| l.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" ")).unwrap_or_default()))) {
                     let key = s(i, "key");
@@ -3520,6 +3534,20 @@ mod review_tests {
             assert!(visible.contains(&label), "missing {label}");
         }
         assert!(!visible.iter().any(|label| label.contains("Connect a hosting")));
+    }
+
+    #[test]
+    fn headless_restored_issues_wait_for_an_explicit_request() {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = App::new(&cc, crate::app::StartOptions::default(), crate::settings::Store::in_memory());
+        let repo = RepoTab::new("/repo");
+        app.hosted_mut(10).remote = Some(Loaded::Ready(Some(serde_json::json!({"provider":"github"}))));
+        let mut later = Vec::new();
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            app.hosted_section(true, ui, 10, &repo, true, "", &mut later);
+        }).textures_delta.clear();
+        assert!(later.is_empty(), "restoring an expanded section queued a remote request");
     }
 
     #[test]
