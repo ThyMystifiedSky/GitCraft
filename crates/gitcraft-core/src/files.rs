@@ -874,7 +874,7 @@ fn check_content_token(bytes: Option<&[u8]>, expected: Option<&str>) -> Result<(
     Ok(())
 }
 
-fn format_destination(dir: &Path, file: &str) -> Result<(std::path::PathBuf, String), String> {
+pub fn format_destination(dir: &Path, file: &str) -> Result<(std::path::PathBuf, String), String> {
     let root = dir.canonicalize().map_err(|error| error.to_string())?;
     let path = repo_file(&root, file)?;
     let destination = match std::fs::symlink_metadata(&path) {
@@ -959,7 +959,8 @@ fn save_bytes(content: &str, before: &[u8], configured: &'static encoding_rs::En
     let text = match format.line_ending {
         Some(LineEnding::Lf) => content.replace("\r\n", "\n").replace('\r', "\n"),
         Some(LineEnding::Crlf) => content.replace("\r\n", "\n").replace('\r', "\n").replace('\n', "\r\n"),
-        None if old_text.contains("\r\n") => content.replace("\r\n", "\n").replace('\n', "\r\n"),
+        // A mixed file already carries per-line endings in the editor buffer.
+        None if old_text.contains("\r\n") && old_text.split_inclusive('\n').all(|line| !line.ends_with('\n') || line.ends_with("\r\n")) => content.replace("\r\n", "\n").replace('\n', "\r\n"),
         None => content.to_owned(),
     };
     let bytes = if format.utf8_bom || before.starts_with(&[0xEF, 0xBB, 0xBF]) {
@@ -1411,6 +1412,13 @@ world
         let mut big = vec![b'a'; 8000];
         big.push(0);
         assert!(!is_binary(&big));
+    }
+
+    #[test]
+    fn preserve_mixed_endings_on_save() {
+        let text = "one\r\ntwo\nthree!\n";
+        let (_, bytes) = save_bytes(text, b"one\r\ntwo\nthree\n", encoding_rs::UTF_8, SaveFormat::default()).unwrap();
+        assert_eq!(bytes, text.as_bytes());
     }
 
     #[test]

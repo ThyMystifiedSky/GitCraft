@@ -55,7 +55,10 @@ fn inspect_repo(
                 #[cfg(not(windows))]
                 let redirected = meta.is_symlink();
                 if redirected {
-                    return Err(io::ErrorKind::PermissionDenied.into());
+                    // Apply the same canonical containment and Git metadata checks as save.
+                    let (target, _) = gitcraft_core::files::format_destination(&root, file)
+                        .map_err(io::Error::other)?;
+                    return inspect(&target, token, None);
                 }
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
@@ -129,7 +132,7 @@ impl Watch {
         if self.pending.is_none() && self.next.is_none_or(|due| now >= due) {
             let Some(permit) = Permit::acquire(&ACTIVE) else {
                 ctx.request_repaint_after(Duration::from_secs(3));
-                return true;
+                return self.checked.is_some_and(|(_, changed)| changed);
             };
             let (repo, file) = (repo.to_owned(), file.to_owned());
             self.started = Some(now);
@@ -208,4 +211,18 @@ fn watch_rejects_redirection_before_reading_the_file() {
         return; // Windows can require the symbolic link privilege.
     }
     assert!(inspect_repo(root.path(), "link/file", "", None).is_err());
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn in_repo_link_watches_the_actual_file() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("real");
+    fs::write(&file,b"one").unwrap();
+    std::os::unix::fs::symlink("real",root.path().join("link")).unwrap();
+    let token = content_token(Some(b"one"));
+    let before = inspect_repo(root.path(),"link",&token,None).unwrap();
+    assert!(!before.1);
+    fs::write(file,b"two").unwrap();
+    assert!(inspect_repo(root.path(),"link",&token,Some(before)).unwrap().1);
 }
