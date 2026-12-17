@@ -313,12 +313,12 @@ fn build_tree<'a>(files: &[&'a FileChange]) -> TreeNode<'a> {
         let mut add = [0; 3];
         for d in n.dirs.values_mut() {
             rollup(d);
-            for i in 0..3 {
-                add[i] += d.counts[i];
+            for (total, count) in add.iter_mut().zip(d.counts) {
+                *total += count;
             }
         }
-        for i in 0..3 {
-            n.counts[i] += add[i];
+        for (count, total) in n.counts.iter_mut().zip(add) {
+            *count += total;
         }
     }
     rollup(&mut root);
@@ -1606,7 +1606,9 @@ impl App {
         });
         egui::Frame::new().inner_margin(egui::Margin { left: 12, right: 12, top: 12, bottom: 8 }).show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
-            ui.add(egui::Label::new(egui::RichText::new(stash.map_or(commit.summary.as_str(), |stash| stash.display_message())).font(super::fonts::semibold(15.0)).color(c.white(1.0))).wrap().selectable(true));
+            let summary = stash.map_or(commit.summary.as_str(), |stash| stash.display_message());
+            let job = super::fonts::emoji_job(ui.ctx(), summary, super::fonts::semibold(15.0), c.white(1.0));
+            ui.add(egui::Label::new(egui::WidgetText::LayoutJob(job.into())).wrap().selectable(true));
             // The pull request this commit was the head of, once merged.
             ui.horizontal(|ui| self.merged_pill(ui, tab, None, Some(&commit.sha), later));
             if let Some(Loaded::Ready(_)) = r.commit_files.get(sha) {
@@ -1661,7 +1663,7 @@ impl App {
         let (rect, _) = ui.allocate_exact_size(vec2(w, 48.0), Sense::hover());
         ui.painter().line_segment([rect.left_top(), rect.right_top()], Stroke::new(1.0, c.white(0.05)));
         ui.painter().line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, c.white(0.05)));
-        widgets::paint_avatar(ui, pos2(rect.left() + 12.0 + 14.0, rect.center().y), 28.0, &commit.author, &commit.email);
+        widgets::paint_avatar_source(ui, pos2(rect.left() + 12.0 + 14.0, rect.center().y), 28.0, &commit.author, &commit.email, v.data.avatar_source.as_ref(), &commit.sha);
         let fmt = self.settings.string("dateTimeFormat", "MM/DD/YYYY @ h:mm A");
         let ag = widgets::fit(ui, &commit.author, FontId::proportional(13.0), c.white(1.0), w - 60.0);
         ui.painter().galley(pos2(rect.left() + 48.0, rect.center().y - 16.0), ag, c.white(1.0));
@@ -2038,7 +2040,7 @@ impl App {
                 let w = ui.available_width();
                 let (rect, _) = ui.allocate_exact_size(vec2(w, 30.0), Sense::hover());
                 ui.painter().line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, c.white(0.05)));
-                widgets::paint_avatar(ui, pos2(rect.left() + 12.0 + 9.0, rect.center().y), 18.0, &cm.author, &cm.email);
+                widgets::paint_avatar_source(ui, pos2(rect.left() + 12.0 + 9.0, rect.center().y), 18.0, &cm.author, &cm.email, v.data.avatar_source.as_ref(), &cm.sha);
                 let short: String = cm.sha.chars().take(6).collect();
                 let sg = ui.painter().layout_no_wrap(short, FontId::monospace(11.0), c.fg3);
                 let sw = sg.size().x;
@@ -2094,7 +2096,8 @@ fn show_commit_body(ui: &mut Ui, body: &str, issue_base: Option<&str>, later: &m
     static LINKS: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r#"https?://[^\s<>\x22]+|[#][0-9]+\b"#).unwrap());
     let color = p().white(0.75);
     let label = |ui: &mut Ui, part: &str| {
-        ui.add(egui::Label::new(egui::RichText::new(part).size(13.0).color(color)).wrap().selectable(true));
+        let job = super::fonts::emoji_job(ui.ctx(), part, FontId::proportional(13.0), color);
+        ui.add(egui::Label::new(egui::WidgetText::LayoutJob(job.into())).wrap().selectable(true));
     };
     for line in body.split('\n') {
         if line.is_empty() {

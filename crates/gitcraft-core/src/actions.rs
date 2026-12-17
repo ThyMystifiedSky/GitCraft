@@ -1300,7 +1300,8 @@ impl Engine {
         let mut autostash = None;
         let result = self.perform_locked_with_autostash(repo, action, &mut autostash);
         let conflict = stash_kind.filter(|_| result.needs_stash_resolution()).and_then(|kind| {
-            git::try_status(dir).ok().filter(|status| status.conflicted).map(|status| (kind, status))
+            let status = git::try_status(dir).ok().filter(|status| status.conflicted)?;
+            Some((kind, status))
         });
         if let Some((kind, status)) = conflict {
             let paths = status.unstaged.into_iter().filter(|file| file.status == 'U').map(|file| file.path).collect();
