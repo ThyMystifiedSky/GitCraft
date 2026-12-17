@@ -2899,7 +2899,7 @@ fn stash_and_pull_keeps_colliding_untracked_files_in_the_saved_stash() {
         assert_eq!(std::fs::read_to_string(dir.join("file.txt")).unwrap(), "base\n");
         assert!(!git::status(dir).conflicted);
 
-        let activity = engine.log_entries().into_iter().filter_map(|entry| entry.pull).last().unwrap();
+        let activity = engine.log_entries().into_iter().rev().find_map(|entry| entry.pull).unwrap();
         let stash = activity.stash.unwrap();
         assert_eq!(activity.head, head(dir));
         assert_eq!(stash, git::run(dir, &["rev-parse", "refs/stash"]).stdout.trim());
