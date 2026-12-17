@@ -198,18 +198,26 @@ fn conflict_output(segments: &[Segment], picks: &HashMap<usize, Pick>, working: 
         {
             let mut final_side = None;
             for (offset, count, selected, side) in [
-                (start + 1, ours.len(), &p.a, sides[0]),
-                (end - 1 - theirs.len(), theirs.len(), &p.b, sides[1]),
+                (start + 1, ours.len(), &p.a, 0),
+                (end - 1 - theirs.len(), theirs.len(), &p.b, 1),
             ] {
                 for (index, &on) in selected.iter().take(count).enumerate() {
                     if on {
                         out.push_str(lines[offset+index]);
-                        final_side = (index+1 == count).then_some(side).flatten();
+                        final_side = (index+1 == count).then_some(side);
                     }
                 }
             }
-            if end == lines.len() && final_side.is_some_and(|text| !text.ends_with('\n'))
-                && out.ends_with('\n')
+            // Create Conflict Chunks can remove a common tail. Only trust the
+            // stage's EOF if projecting this version still reproduces that side.
+            if end == lines.len() && out.ends_with('\n')
+                && let Some(side) = final_side
+                && let Some(text) = sides[side]
+                && !text.ends_with('\n')
+                && text.lines().eq(segments.iter().flat_map(|segment| match segment {
+                    Segment::Common(lines) => lines,
+                    Segment::Conflict { ours, theirs, .. } => if side == 0 { ours } else { theirs },
+                }).map(String::as_str))
             {
                 out.pop();
                 if out.ends_with('\r') { out.pop(); }
@@ -969,6 +977,9 @@ mod tests {
         let text = "a\r\nb\n<<<<<<< HEAD\nmine\n=======\ntheirs\n>>>>>>> branch\n";
         let segments = parse_conflicts(text,7);
         let sides = [Some("a\r\nb\nmine"),Some("a\r\nb\ntheirs\n")];
+        let truncated = HashMap::from([(1, Pick { a: vec![true], b: vec![false], touched: true })]);
+        let original = [Some("a\r\nb\nmine\nremoved tail"), None];
+        assert_eq!(conflict_output(&segments,&truncated,text,original),"a\r\nb\nmine\n");
         for (ours, expected) in [(true,"a\r\nb\nmine"),(false,"a\r\nb\ntheirs\n")] {
             let picks = HashMap::from([(1, Pick { a: vec![ours], b: vec![!ours], touched: true })]);
             assert_eq!(conflict_output(&segments,&picks,text,sides),expected);

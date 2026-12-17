@@ -58,7 +58,13 @@ fn inspect_repo(
                     // Apply the same canonical containment and Git metadata checks as save.
                     let (target, _) = gitcraft_core::files::format_destination(&root, file)
                         .map_err(io::Error::other)?;
-                    return inspect(&target, token, None);
+                    // Do not reopen a redirected path for a background content
+                    // read. Its ancestors can be replaced after canonicalization.
+                    // Monitor metadata only. Save still verifies the byte token.
+                    let meta = fs::symlink_metadata(target)?;
+                    if !meta.is_file() { return Ok((None,true)); }
+                    let stamp = Some((meta.modified()?,meta.len()));
+                    return Ok((stamp,previous.is_some_and(|(old,changed)| changed || old != stamp)));
                 }
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
@@ -223,6 +229,6 @@ fn in_repo_link_watches_the_actual_file() {
     let token = content_token(Some(b"one"));
     let before = inspect_repo(root.path(),"link",&token,None).unwrap();
     assert!(!before.1);
-    fs::write(file,b"two").unwrap();
+    fs::write(file,b"updated").unwrap();
     assert!(inspect_repo(root.path(),"link",&token,Some(before)).unwrap().1);
 }

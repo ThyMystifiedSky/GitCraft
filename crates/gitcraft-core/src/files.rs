@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 use std::path::Path;
 
 /// Runs git and returns raw stdout bytes (file contents may not be UTF-8).
-fn run_bytes(dir: &Path, args: &[&str]) -> Option<Vec<u8>> {
+pub(crate) fn run_bytes(dir: &Path, args: &[&str]) -> Option<Vec<u8>> {
     let output = crate::read_jobs::run_bytes(git::git_command(dir, args), 64 * 1024 * 1024, None);
     output.ok.then_some(output.stdout)
 }
