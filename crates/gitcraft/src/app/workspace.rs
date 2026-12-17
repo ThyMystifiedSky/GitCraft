@@ -176,7 +176,7 @@ impl App {
         let mut linked = false;
         self.update_workspace(id, |repos| {
             if let Some(repo) = repos.iter_mut().find(|repo| repo_matches(repo, identity))
-                && (overwrite || repo.path.is_empty() || !repo.is_local())
+                && (overwrite || repo.path.is_empty() || !repo.is_local() || super::same_folder(&repo.path, path))
             {
                 repo.path = path.to_owned();
                 linked = true;
@@ -1390,6 +1390,26 @@ mod tests {
         assert_eq!(app.tabs.iter().filter(|tab| tab.kind == TabKind::Workspaces).count(), 1);
         assert_eq!(app.workspaces_page.selected.as_deref(), Some("b"));
         assert_eq!(app.active_tab().map(|tab| tab.title.as_str()), Some("Workspaces"));
+    }
+
+    #[test]
+    fn cloning_back_into_the_saved_folder_does_not_skip_the_next_link() {
+        let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut app = App::new(&cc, StartOptions::default(), crate::settings::Store::in_memory());
+        let dir = tempfile::tempdir().unwrap();
+        let first = dir.path().join("one").to_string_lossy().into_owned();
+        let second = dir.path().join("two").to_string_lossy().into_owned();
+        let a = "https://example.test/team/one.git";
+        let b = "https://example.test/team/two.git";
+        app.settings.set("workspaces", serde_json::json!([{"id":"a","name":"Alpha","repos":[
+            {"remote":a,"path":first,"name":"one"}, {"remote":b,"name":"two"}
+        ]}]));
+        std::fs::create_dir(&first).unwrap();
+        std::fs::create_dir(&second).unwrap();
+        app.workspace_clones_finished("a", 0, 2, &[(a.into(), first.clone()), (b.into(), second.clone())], &[]);
+        let repos = workspace::repos(&app.workspace_record("a").unwrap());
+        assert_eq!(repos[0].path, first);
+        assert_eq!(repos[1].path, second);
     }
 
     #[test]
