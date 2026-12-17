@@ -141,7 +141,12 @@ impl App {
     }
 
     pub(super) fn set_workspace_color(&mut self, id: &str, index: usize) {
-        self.update_workspace_details(id, None, Some(index));
+        // A palette click has no draft. Keep it in the guarded retry queue.
+        let mut list: Vec<serde_json::Value> = self.settings.get("workspaces").unwrap_or_default();
+        if let Some(record) = list.iter_mut().find(|record| record["id"].as_str() == Some(id)) {
+            record["color"] = serde_json::json!(index);
+            self.settings.set("workspaces", list);
+        }
     }
 
     /// Change a workspace's edited name and/or colour, keeping its repositories.
@@ -172,6 +177,34 @@ impl App {
             self.toast(false, tr!("workspaces-concurrent-edit"));
         }
         false
+    }
+
+    fn save_workspace_form(&mut self, editing: &mut Option<Editing>) {
+        let Some(form) = editing.as_ref() else { return };
+        let name = form.name.trim();
+        if name.is_empty() { return; }
+        if form.profile != self.settings.profile_id() {
+            *editing = None;
+            return;
+        }
+        let name_change = (name != form.original_name).then_some(name);
+        let color_change = (form.color != form.original_color).then_some(form.color);
+        if name_change.is_some() || color_change.is_some() {
+            let current = self.workspace_record(&form.id)
+                .and_then(|record| Editing::from_record(&record, form.profile.clone()));
+            if current.is_none_or(|now| {
+                (name_change.is_some() && now.original_name != form.original_name)
+                    || (color_change.is_some() && now.original_color != form.original_color)
+            }) {
+                self.toast(false, tr!("workspaces-concurrent-edit"));
+                return;
+            }
+            if !self.update_workspace_details(&form.id, name_change, color_change) {
+                return;
+            }
+            self.toast(true, tr!("workspaces-updated-the-workspace", name = name));
+        }
+        *editing = None;
     }
 
     fn new_workspace_form(&self) -> Creating {
@@ -329,23 +362,8 @@ impl App {
         if actions.cancel_edit {
             state.editing = None;
         }
-        if actions.save_edit && let Some(form) = state.editing.as_ref() {
-            let name = form.name.trim().to_owned();
-            if !name.is_empty() {
-                if form.profile != self.settings.profile_id() {
-                    state.editing = None;
-                } else {
-                    let id = form.id.clone();
-                    let name_change = (name != form.original_name).then(|| name.clone());
-                    let color_change = (form.color != form.original_color).then_some(form.color);
-                    state.editing = None;
-                    if (name_change.is_some() || color_change.is_some())
-                        && self.update_workspace_details(&id, name_change.as_deref(), color_change)
-                    {
-                        self.toast(true, tr!("workspaces-updated-the-workspace", name = name));
-                    }
-                }
-            }
+        if actions.save_edit {
+            self.save_workspace_form(&mut state.editing);
         }
         if let Some(id) = actions.export {
             self.pick_workspace_export(&id);
@@ -647,7 +665,7 @@ mod tests {
         use serde_json::json;
 
         let ctx = eframe::CreationContext::_new_kittest(egui::Context::default());
-        for scenario in ["membership", "deletion", "switch"] {
+        for scenario in ["membership", "deletion", "switch", "queued", "reloaded"] {
             let dir = tempfile::tempdir().unwrap();
             let file = dir.path().join("settings.json");
             let mut writer = Store::open_at(file.clone());
@@ -659,6 +677,12 @@ mod tests {
             let mut editor = App::new(&ctx, StartOptions::default(), Store::open_at(file.clone()));
             let latest = match scenario {
                 "deletion" => json!([]),
+                "queued" => {
+                    editor.settings.set("workspaces", json!([{"id":"shared", "name":"Alpha", "repos":["/queued"]}]));
+                    editor.settings.set("theme", "light");
+                    json!([])
+                }
+                "reloaded" => json!([{"id":"shared", "name":"Newer", "repos":["/one"]}]),
                 "switch" => {
                     writer.set_root("activeProfile", "b");
                     original.clone()
@@ -667,10 +691,29 @@ mod tests {
             };
             writer.set("workspaces", &latest);
             writer.flush().unwrap();
-            assert!(!editor.update_workspace_details("shared", Some("Renamed"), Some(3)));
+            let mut draft = Editing::from_record(&original[0], editor.settings.profile_id());
+            draft.as_mut().unwrap().name = "Renamed".into();
+            draft.as_mut().unwrap().color = 3;
+            if scenario == "reloaded" {
+                editor.settings = Store::open_at(file.clone());
+            }
+            editor.save_workspace_form(&mut draft);
+            assert_eq!(draft.as_ref().unwrap().name, "Renamed");
+            assert_eq!(draft.as_ref().unwrap().color, 3);
             editor.settings.flush().unwrap();
             let reopened = Store::open_at(file);
             assert_eq!(reopened.value("workspaces"), Some(&latest), "{scenario}");
+            if scenario == "queued" {
+                assert_eq!(reopened.string("theme", ""), "light");
+            }
+            if scenario == "membership" {
+                editor.save_workspace_form(&mut draft);
+                assert!(draft.is_none());
+                let saved = Store::open_at(dir.path().join("settings.json"));
+                let record = &saved.value("workspaces").unwrap()[0];
+                assert_eq!(record["name"], "Renamed");
+                assert_eq!(record["repos"], latest[0]["repos"]);
+            }
         }
     }
 

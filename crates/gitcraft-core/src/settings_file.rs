@@ -18,8 +18,8 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
 }
 
 /// Match the profile picker even for documents predating explicit profiles.
-pub fn workspace_profile(doc: &Value) -> &str {
-    let profiles = doc["profiles"].as_array().map_or(&[][..], Vec::as_slice);
+pub fn workspace_profile(doc: &serde_json::Map<String, Value>) -> &str {
+    let profiles = doc.get("profiles").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
     profiles.iter().find(|p| p.get("id") == doc.get("activeProfile"))
         .or_else(|| profiles.first()).and_then(|p| p["id"].as_str()).unwrap_or("default")
 }
@@ -212,7 +212,7 @@ pub struct Changes {
     pub review_marks: std::collections::BTreeMap<String, std::collections::BTreeMap<String, Option<u64>>>,
     pub settings: std::collections::BTreeMap<String, Option<Value>>,
     pub entries: std::collections::BTreeMap<String, std::collections::BTreeMap<String, Option<Value>>>,
-    /// Guard the entire standalone workspace edit against a profile or list change.
+    /// Compare workspace changes to their originating profile and list under the save lock.
     pub workspace_base: Option<(String, Value)>,
     pub sections: std::collections::BTreeMap<String, Option<Value>>,
 }
@@ -227,11 +227,6 @@ impl Changes {
         if !doc.is_object() {
             *doc = Value::Object(serde_json::Map::new());
         }
-        if self.workspace_base.as_ref().is_some_and(|(profile, list)| {
-            workspace_profile(doc) != profile || &doc["settings"]["workspaces"] != list
-        }) {
-            return;
-        }
         let root = doc.as_object_mut().expect("just made an object");
         for (key, value) in &self.sections {
             match value {
@@ -243,12 +238,18 @@ impl Changes {
         if self.settings.is_empty() && self.entries.is_empty() {
             return;
         }
+        let profile_changed = self.workspace_base.as_ref().is_some_and(|(profile, _)| workspace_profile(root) != profile);
         let settings = root.entry("settings").or_insert_with(|| Value::Object(serde_json::Map::new()));
         if !settings.is_object() {
             *settings = Value::Object(serde_json::Map::new());
         }
         let settings = settings.as_object_mut().expect("just made an object");
         for (key, value) in &self.settings {
+            if key == "workspaces" && (profile_changed || self.workspace_base.as_ref()
+                .is_some_and(|(_, base)| settings.get(key).unwrap_or(&Value::Null) != base))
+            {
+                continue;
+            }
             if key == "ai" && self.ai_base.as_ref().is_some_and(|base| settings.get(key).unwrap_or(&Value::Null) != base) {
                 continue;
             }

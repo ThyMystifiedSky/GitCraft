@@ -40,6 +40,8 @@ pub struct Store {
     pub revision: u64,
     /// Shown once at start-up: what was recovered or could not be read.
     pub warning: Option<String>,
+    // Keep the reason writes are disabled even after the startup toast.
+    save_disabled: Option<String>,
     /// False in a repository window of its own, whose tabs aren't the ones to reopen.
     pub shares_tabs: bool,
     /// What this window changed and has not written yet.
@@ -79,12 +81,12 @@ impl Store {
         // A file that could not be read is left alone rather than overwritten with defaults.
         let path = if warning.as_deref().is_some_and(|w| gitcraft_l10n::mentions!(w, "core-system-could-not-read-the-existing-preferences", path, error)) { None } else { Some(path) };
         let seen = path.as_deref().and_then(modified);
-        Store { path, doc, due: None, retry: None, revision: 1, warning, shares_tabs: true, changes: Changes::default(), seen, checked: None, reloaded: false, reload_pending: false }
+        Store { save_disabled: path.is_none().then(|| warning.clone()).flatten(), path, doc, due: None, retry: None, revision: 1, warning, shares_tabs: true, changes: Changes::default(), seen, checked: None, reloaded: false, reload_pending: false }
     }
 
     /// Defaults only, saved nowhere.
     pub fn in_memory() -> Store {
-        Store { path: None, doc: Value::Object(Map::new()), due: None, retry: None, revision: 1, warning: None, shares_tabs: true, changes: Changes::default(), seen: None, checked: None, reloaded: false, reload_pending: false }
+        Store { save_disabled: None, path: None, doc: Value::Object(Map::new()), due: None, retry: None, revision: 1, warning: None, shares_tabs: true, changes: Changes::default(), seen: None, checked: None, reloaded: false, reload_pending: false }
     }
 
     fn settings(&self) -> Option<&Map<String, Value>> {
@@ -102,6 +104,9 @@ impl Store {
 
     pub fn set(&mut self, key: &str, value: impl Serialize) {
         let Ok(value) = serde_json::to_value(value) else { return };
+        if key == "workspaces" && self.value(key) != Some(&value) && self.changes.workspace_base.is_none() {
+            self.changes.workspace_base = Some((self.profile_id(), self.doc["settings"]["workspaces"].clone()));
+        }
         let root = object(&mut self.doc);
         let settings = object(root.entry("settings").or_insert_with(|| Value::Object(Map::new())));
         if settings.get(key) != Some(&value) {
@@ -256,12 +261,15 @@ impl Store {
 
     /// The id of the profile whose settings are active.
     pub(crate) fn profile_id(&self) -> String {
-        gitcraft_core::settings_file::workspace_profile(&self.doc).to_owned()
+        self.doc.as_object().map(gitcraft_core::settings_file::workspace_profile).unwrap_or("default").to_owned()
     }
 
     /// Commit a detail edit immediately. Never leave a rejected list in the
     /// deferred queue where a later profile switch could carry it along.
     pub(crate) fn save_workspace_details(&mut self, list: Value) -> Result<(), String> {
+        if let Some(error) = &self.save_disabled {
+            return Err(error.clone());
+        }
         let Some(path) = self.path.clone() else {
             self.set("workspaces", list);
             return Ok(());
@@ -329,6 +337,7 @@ impl Store {
     /// Replace all preferences (a profile switch): the whole object is written as it is.
     pub fn replace_settings(&mut self, value: Value) {
         object(&mut self.doc).insert("settings".into(), value.clone());
+        self.changes.workspace_base = None;
         self.changes.ai_base = None;
         self.changes.settings.clear();
         self.changes.entries.clear();
@@ -421,8 +430,10 @@ impl Store {
     }
 
     fn adopt_saved_document(&mut self, mut merged: Value) {
-        self.seen = self.path.as_deref().and_then(modified);
-        self.reload_pending = false;
+        // The lock has been released. A fresh stat could belong to a newer
+        // document, so force a read on the next idle poll.
+        self.seen = None;
+        self.reload_pending = true;
         // A backup restored under this save is reported once, not kept in the document.
         if let Some(warning) = merged.as_object_mut().and_then(|root| root.remove("recoveryWarning")).and_then(|w| w.as_str().map(str::to_owned)) {
             self.warning.get_or_insert(warning);
@@ -455,6 +466,11 @@ impl Store {
         };
         match gitcraft_core::settings_file::save_changes_within(&path, &self.changes, wait) {
             Ok(merged) => {
+                if let Some(Some(expected)) = self.changes.settings.get("workspaces")
+                    && merged["settings"]["workspaces"] != *expected
+                {
+                    self.warning = Some(tr!("workspaces-concurrent-edit").into());
+                }
                 if let Some(Some(expected)) = self.changes.settings.get("ai")
                     && merged.get("settings").and_then(|settings| settings.get("ai")) != Some(expected)
                 {
@@ -596,7 +612,8 @@ mod tests {
         std::fs::write(&path, b"keep damaged primary").unwrap();
         std::fs::write(path.with_extension("json.bak"), b"keep damaged backup").unwrap();
         let mut store = Store::open_at(path.clone());
-        assert!(store.warning.is_some());
+        assert!(store.warning.take().is_some());
+        assert!(store.save_workspace_details(serde_json::json!([])).is_err());
         store.set("theme", "light");
         store.flush().unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"keep damaged primary");
