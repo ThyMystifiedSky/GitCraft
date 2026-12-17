@@ -2114,6 +2114,9 @@ fn ref_label(ui: &mut Ui, painter: &egui::Painter, left_center: Pos2, max_w: f32
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), describe_ref(r, v)));
         let painter = painter.with_clip_rect(rect.intersect(painter.clip_rect()));
         painter.rect_filled(rect, CornerRadius::same(2), fill.gamma_multiply(fade));
+        if head {
+            painter.rect_stroke(rect, CornerRadius::same(2), Stroke::new(1.5, ACCENT.gamma_multiply(fade)), StrokeKind::Inside);
+        }
         let icon = if r.kind == RefKind::Tag { Icon::Tag } else { Icon::GitBranch };
         icons::paint(ui, rect, icon, 12.0_f32.min(w), ink);
         return (rect, resp);

@@ -2580,6 +2580,8 @@ fn history_filters_use_git_pickaxe_and_survive_paging() {
 fn author_filter_does_not_fold_changed_text() {
     let root = fixture("author-case");
     let d = root.path();
+    std::fs::write(d.join("file.txt"),"ExactCase ExactCase near miss\n").unwrap();
+    assert!(git::run(d,&["-c","user.name=\u{a9}lodie [Example]","commit","-qam","other author"]).ok);
     std::fs::write(d.join("file.txt"),"ExactCase\n").unwrap();
     assert!(git::run(d,&["-c","user.name=\u{c9}lodie [Example]","commit","-qam","text"]).ok);
     for mode in ["regex","text"] {

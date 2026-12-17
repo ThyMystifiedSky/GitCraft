@@ -732,7 +732,7 @@ impl HistoryFilter {
             // Git also applies --regexp-ignore-case to -S and -G. Limit
             // folding to literal author characters in a combined search.
             let combined = self.text.as_deref().is_some_and(|text| !text.is_empty());
-            if combined { options.push("--basic-regexp".into()); }
+            if combined { options.push("--extended-regexp".into()); }
             else { options.extend(["--fixed-strings".into(), "--regexp-ignore-case".into()]); }
             for name in author.lines().map(str::trim).filter(|name| !name.is_empty()) {
                 let mut pattern = String::from("--author=");
@@ -741,9 +741,15 @@ impl HistoryFilter {
                         let lower = ch.to_lowercase().to_string();
                         let upper = ch.to_uppercase().to_string();
                         if lower != upper && lower.chars().count() == 1 && upper.chars().count() == 1 {
-                            pattern.push_str(&format!("[{lower}{upper}]"));
+                            // In the C locale a bracket expression matches one byte.
+                            // Keep each non-ASCII alternative a complete UTF-8 sequence.
+                            if lower.is_ascii() && upper.is_ascii() {
+                                pattern.push_str(&format!("[{lower}{upper}]"));
+                            } else {
+                                pattern.push_str(&format!("({lower}|{upper})"));
+                            }
                         } else {
-                            if r"\.*^$[".contains(ch) { pattern.push('\\'); }
+                            if r"\.*^$[()+?{|".contains(ch) { pattern.push('\\'); }
                             pattern.push(ch);
                         }
                     }
