@@ -66,7 +66,7 @@ fn push_merge_ref(dir: &Path, branch: &str) -> Result<String, String> {
     let mut refs = out.stdout.split_terminator('\0');
     let first = refs.next().unwrap_or_default();
     if refs.next().is_some() {
-        return Err(tr!("core-git-push-multiple-upstreams").into());
+        return Err(tr!("core-git-push-reset-upstreams").into());
     }
     Ok(first.to_owned())
 }

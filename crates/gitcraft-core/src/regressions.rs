@@ -1289,7 +1289,11 @@ fn first_push_uses_the_configured_remote_and_simple_push_follows_the_upstream() 
     for name in ["refs/heads/main", "refs/heads/other"] {
         assert_eq!(git::run(fork.path(), &["rev-parse", name]).stdout.trim(), before);
     }
-    assert!(git::run(d, &["config", "--unset-all", "branch.local.merge", "refs/heads/other"]).ok);
+    for upstream in ["", "fork/main"] {
+        let reset = engine.perform(&d.to_string_lossy(), Action::SetUpstream { branch: "local".into(), upstream: upstream.into() });
+        assert!(reset.ok, "{}", reset.message);
+    }
+    assert_eq!(git::run(d, &["config", "--get-all", "branch.local.merge"]).stdout.trim(), "refs/heads/main");
     assert!(git::run(fork.path(), &["update-ref", "-d", "refs/heads/main"]).ok);
     let result = engine.perform(&d.to_string_lossy(), Action::Pull { mode: "merge".into(), autostash: None });
     assert!(!result.ok && result.message.contains("fork/main"),"{}",result.message);
