@@ -332,7 +332,7 @@ impl Store {
     }
 
     pub(crate) fn commit_profile_switch(&mut self, profiles: Vec<Value>, id: Value, settings: Value,
-        install: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+        install: impl FnOnce() -> Result<(), String>, rollback: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
         let expected = self.doc.clone();
         self.flush_within(Some(Duration::from_millis(50)))?;
         if self.doc != expected {
@@ -345,14 +345,13 @@ impl Store {
         if let Some(path) = &self.path {
             self.seen = None;
             self.reload_pending = true;
-            gitcraft_core::settings_file::commit_profile_switch(path, &expected, &next, install)?;
+            gitcraft_core::settings_file::commit_profile_switch(path, &expected, &next, install, rollback)?;
         }
         self.doc = next;
         self.revision += 1;
         Ok(())
     }
 
-    #[cfg(test)]
     /// Replace all preferences (a profile switch): the whole object is written as it is.
     pub fn replace_settings(&mut self, value: Value) {
         object(&mut self.doc).insert("settings".into(), value.clone());
@@ -469,6 +468,7 @@ impl Store {
         match gitcraft_core::settings_file::save_changes_within(&path, &self.changes, wait) {
             Ok(merged) => {
                 if let Some(owner) = &self.changes.preference_profile
+                    && (!self.changes.entries.is_empty() || self.changes.settings.keys().any(|k| k != "recents"))
                     && merged.get("activeProfile").and_then(Value::as_str).is_some_and(|id| id != owner)
                 {
                     self.warning = Some(tr!("prefs-profile-changed-retry").into());

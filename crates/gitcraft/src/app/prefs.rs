@@ -80,9 +80,7 @@ impl App {
         if integrations.get("gitlabHost").and_then(|v| v.as_str()).is_none_or(str::is_empty) {
             integrations["gitlabHost"] = serde_json::Value::String(s.string("gitlabHost", ""));
         }
-        if let Ok(c) = serde_json::from_value(integrations) {
-            gitcraft_core::hosting::set_config(c);
-        }
+        gitcraft_core::hosting::set_config(serde_json::from_value(integrations).unwrap_or_default());
         gitcraft_core::ai::set_config(self.ai_config());
     }
 
@@ -163,20 +161,29 @@ impl App {
         next["recents"] = current.get("recents").cloned().unwrap_or_else(|| serde_json::json!([]));
         // A profile that never saved the choice goes by the one on screen now, not by a default of "on".
         let keep = next.get("keepGitconfigUpdated").and_then(|v| v.as_bool()).or_else(|| current.get("keepGitconfigUpdated").and_then(|v| v.as_bool())).unwrap_or(true);
-        let install = || {
-            if !keep { return Ok(()); }
-            let (name, email) = (target["gitName"].as_str().unwrap_or("").to_owned(), target["gitEmail"].as_str().unwrap_or("").to_owned());
+        if keep {
             let dir = std::path::Path::new(".");
-            if let Err(e) = gitcraft_core::accounts::set(dir, "global", "user.name", &name).and_then(|_| gitcraft_core::accounts::set(dir, "global", "user.email", &email)) {
-                let _ = gitcraft_core::accounts::set(dir, "global", "user.name", identity.get("user.name").map_or("", |s| s.as_str()));
-                let _ = gitcraft_core::accounts::set(dir, "global", "user.email", identity.get("user.email").map_or("", |s| s.as_str()));
-                return Err(e);
+            let set = |key, value| gitcraft_core::accounts::set(dir, "global", key, value);
+            let install = || {
+                set("user.name", target["gitName"].as_str().unwrap_or(""))?;
+                set("user.email", target["gitEmail"].as_str().unwrap_or(""))
+            };
+            let rollback = || {
+                let name = set("user.name", identity.get("user.name").map_or("", String::as_str));
+                let email = set("user.email", identity.get("user.email").map_or("", String::as_str));
+                name.and(email)
+            };
+            if let Err(e) = self.settings.commit_profile_switch(profiles, target["id"].clone(), next, install, rollback) {
+                return self.toast(false, tr!("prefs-could-not-switch-profile", error = e));
             }
-            Ok(())
-        };
-        if let Err(e) = self.settings.commit_profile_switch(profiles, target["id"].clone(), next, install) {
-            return self.toast(false, tr!("prefs-could-not-switch-profile", error = e));
+        } else {
+            // No external identity side effect. Keep session-only switches
+            // usable even when the settings directory cannot be written.
+            self.settings.set_root("profiles", profiles);
+            self.settings.set_root("activeProfile", target["id"].clone());
+            self.settings.replace_settings(next);
         }
+        self.sync_backend();
         self.launchpad.reset_view();
         self.reset_launchpad();
         let theme = self.settings.theme();

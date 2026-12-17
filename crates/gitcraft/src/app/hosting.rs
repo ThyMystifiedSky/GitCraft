@@ -1297,7 +1297,9 @@ impl App {
     }
 
     fn want_issues(&mut self, tab: u64, more: bool) {
+        self.sync_backend();
         let Some(source) = self.issue_source(tab) else { return };
+        let config = gitcraft_core::hosting::config();
         let path = source.path.clone();
         let gitlab = source.gitlab.clone();
         let tracker: Option<gitcraft_core::hosting::Tracker> = source.tracker.clone().and_then(|v| serde_json::from_value(v).ok());
@@ -1315,10 +1317,10 @@ impl App {
         h.issues.started = true;
         let cursor = if more { h.issues.cursor.clone() } else { None };
         self.spawn(move || {
-            let r = gitcraft_core::pagination::one_page(cursor, || match tracker.filter(|t| !t.kind.is_empty()) {
+            let r = gitcraft_core::hosting::with_issue_config(config, || gitcraft_core::pagination::one_page(cursor, || match tracker.filter(|t| !t.kind.is_empty()) {
                 Some(t) => gitcraft_core::hosting::tracker_issues(&t, false),
                 None => gitcraft_core::hosting::issues(&gitcraft_core::session::remote_of(&path, &gitlab)?),
-            });
+            }));
             super::Msg::Apply(Box::new(move |app: &mut App| {
                 let source = app.issue_source(tab);
                 let Some(h) = app.hosted.get_mut(&tab) else { return };

@@ -149,8 +149,25 @@ pub fn set_config(c: Config) {
     }
 }
 
+thread_local! {
+    static ISSUE_CONFIG: std::cell::RefCell<Option<Config>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Keep endpoint selection and pagination on the initiating profile for the
+/// entire synchronous read, without changing other requests on other threads.
+pub fn with_issue_config<T>(snapshot: Config, read: impl FnOnce() -> T) -> T {
+    struct Restore(Option<Config>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            ISSUE_CONFIG.replace(self.0.take());
+        }
+    }
+    let _restore = Restore(ISSUE_CONFIG.replace(Some(snapshot)));
+    read()
+}
+
 pub fn config() -> Config {
-    CONFIG.read().ok().and_then(|c| c.clone()).unwrap_or_default()
+    ISSUE_CONFIG.with_borrow(Clone::clone).or_else(|| CONFIG.read().ok().and_then(|c| c.clone())).unwrap_or_default()
 }
 
 fn clean_host(h: &str) -> String {
@@ -955,6 +972,15 @@ pub fn branch_for_issue(number: u64, title: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn issue_requests_preserve_their_endpoint_across_nested_reads() {
+        let snapshot = |host: &str| super::Config { gitlab_host: host.into(), ..Default::default() };
+        super::with_issue_config(snapshot("first"), || {
+            super::with_issue_config(snapshot("second"), || assert_eq!(super::config().gitlab_host, "second"));
+            assert_eq!(super::config().gitlab_host, "first");
+        });
+    }
 
     #[test]
     fn ssh_addresses_become_https() {

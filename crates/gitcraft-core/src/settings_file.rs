@@ -4,7 +4,10 @@ use std::{fs, io::{self, Write}, path::Path, sync::{Mutex, MutexGuard}, time::{D
 static ACCESS: Mutex<()> = Mutex::new(());
 
 fn parse(bytes: &[u8]) -> Option<Value> {
-    serde_json::from_slice::<Value>(bytes).ok().filter(Value::is_object)
+    let mut doc = serde_json::from_slice::<Value>(bytes).ok()?;
+    // Older writers could leave a deleted profile's effective settings behind.
+    restore_missing_profile(doc.as_object_mut()?);
+    Some(doc)
 }
 
 fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
@@ -33,8 +36,8 @@ pub fn with_current_ai(path: &Path, expected: &Value, apply: impl FnOnce() -> Re
 
 /// Verify the switch against the same document the picker displayed. No
 /// other GitCraft writer can retire the target between validation and the
-/// identity handoff. A failed identity update restores the previous file.
-pub fn commit_profile_switch(path: &Path, expected: &Value, next: &Value, install: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+/// identity handoff. Publish only after Git accepts both author fields.
+pub fn commit_profile_switch(path: &Path, expected: &Value, next: &Value, install: impl FnOnce() -> Result<(), String>, rollback: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
     let deadline = Some(Instant::now() + Duration::from_millis(50));
     let _guard = access_within(deadline)?;
     let lock = open_lock(path).map_err(|e| e.to_string())?;
@@ -45,9 +48,8 @@ pub fn commit_profile_switch(path: &Path, expected: &Value, next: &Value, instal
     }
     let update = serde_json::to_vec_pretty(next).map_err(|e| e.to_string())?;
     write_atomic(&path.with_extension("json.bak"), &bytes).map_err(|e| e.to_string())?;
-    write_atomic(path, &update).map_err(|e| e.to_string())?;
-    if let Err(error) = install() {
-        write_atomic(path, &bytes).map_err(|e| format!("{error} ({e})"))?;
+    if let Err(error) = install().and_then(|()| write_atomic(path, &update).map_err(|e| e.to_string())) {
+        rollback().map_err(|e| format!("{error} ({e})"))?;
         return Err(error);
     }
     Ok(())
@@ -335,11 +337,11 @@ impl Changes {
     }
 
     fn apply_preferences(&self, root: &mut serde_json::Map<String, Value>) {
-        if let Some(owner) = &self.preference_profile {
+        let switched = self.preference_profile.as_ref().is_some_and(|owner| {
             let active = root.get("activeProfile").and_then(Value::as_str)
                 .or_else(|| root.get("profiles")?.as_array()?.first()?.get("id")?.as_str()).unwrap_or("default");
-            if owner != active { return; }
-        }
+            owner != active
+        });
         if self.settings.is_empty() && self.entries.is_empty() {
             return;
         }
@@ -349,6 +351,7 @@ impl Changes {
         }
         let settings = settings.as_object_mut().expect("just made an object");
         for (key, value) in &self.settings {
+            if switched && key != "recents" { continue; }
             if key == "ai" && self.ai_base.as_ref().is_some_and(|base| settings.get(key).unwrap_or(&Value::Null) != base) {
                 continue;
             }
@@ -357,6 +360,7 @@ impl Changes {
                 None => settings.remove(key),
             };
         }
+        if switched { return; }
         for (key, entries) in &self.entries {
             let value = settings.entry(key.clone()).or_insert_with(|| Value::Object(serde_json::Map::new()));
             if !value.is_object() {

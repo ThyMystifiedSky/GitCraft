@@ -1403,11 +1403,13 @@ mod tests {
         toggle_sidebar(&mut first, "/a", "remote");
         first.settings.set_reviewed(first.settings.active_profile_id().into(), "old".into(), true);
         first.settings.set("integrations", serde_json::json!({"tracker":"late"}));
+        first.settings.set("recents", serde_json::json!(["/new"]));
         second.settings.flush().unwrap();
         first.settings.flush().unwrap();
 
         let mut reopened = window();
         assert_eq!(reopened.settings.active_profile().0, "First");
+        assert_eq!(reopened.settings.settings_value()["recents"][0], "/new");
         assert_eq!(reopened.settings.settings_value()["integrations"]["tracker"], "first");
         assert_eq!(reopened.settings.get_root::<String>("activeProfile").as_deref(), Some("p1"));
         assert!(reopened.settings.get_root::<serde_json::Value>("sidebarExpansion").is_none());
@@ -1438,9 +1440,24 @@ mod tests {
         store.set_root("activeProfile", "a");
         store.flush().unwrap();
         let profiles = store.get_root("profiles").unwrap();
-        assert!(store.commit_profile_switch(profiles, json!("b"), json!({}), || Err("test".into())).is_err());
+        assert!(store.commit_profile_switch(profiles, json!("b"), json!({}), || Err("test".into()), || Ok(())).is_err());
         assert_eq!(store.active_profile_id(), "a");
         assert_eq!(Store::open_at(file).active_profile_id(), "a");
+    }
+
+    #[test]
+    fn sidebar_reopen_repairs_a_retired_tracker_before_first_use() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        let old = serde_json::json!({
+            "profiles":[{"id":"a","settings":{"integrations":{"tracker":"current"}}}],
+            "activeProfile":"b", "settings":{"integrations":{"tracker":"old"}},
+            "sidebarExpansion":{"a":{"/repo":{"issues":true}}}
+        });
+        std::fs::write(&file, old.to_string()).unwrap();
+        let saved = crate::settings::Store::open_at(file);
+        assert_eq!(saved.settings_value()["integrations"]["tracker"], "current");
+        assert_eq!(saved.sidebar_expansion("/repo").unwrap()["issues"], true);
     }
 
     #[test]
@@ -1457,7 +1474,7 @@ mod tests {
         writer.set_root("profiles", json!([{"id":"a"}]));
         writer.flush().unwrap();
         let profiles = stale.get_root("profiles").unwrap();
-        let result = stale.commit_profile_switch(profiles, json!("b"), json!({}), || panic!("stale author"));
+        let result = stale.commit_profile_switch(profiles, json!("b"), json!({}), || panic!("stale author"), || panic!("stale rollback"));
         assert!(result.is_err());
         // Older writers could queue just the active id and settings.
         stale.set_root("activeProfile", "b");
