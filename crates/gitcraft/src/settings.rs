@@ -331,7 +331,7 @@ impl Store {
         self.doc.get("settings").cloned().unwrap_or_else(|| Value::Object(Map::new()))
     }
 
-    pub(crate) fn commit_profile_switch(&mut self, profiles: Vec<Value>, id: Value, settings: Value,
+    pub(crate) fn commit_profile_switch(&mut self, profiles: Vec<Value>, id: Value, settings: Value, sync_author: bool,
         install: impl FnOnce() -> Result<(), String>, rollback: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
         let expected = self.doc.clone();
         self.flush_within(Some(Duration::from_millis(50)))?;
@@ -345,13 +345,18 @@ impl Store {
         if let Some(path) = &self.path {
             self.seen = None;
             self.reload_pending = true;
-            gitcraft_core::settings_file::commit_profile_switch(path, &expected, &next, install, rollback)?;
+            if !gitcraft_core::settings_file::commit_profile_switch(path, &expected, &next, sync_author, install, rollback)? {
+                self.path = None;
+                self.reload_pending = false;
+                self.warning = Some(tr!("prefs-profile-session-only").into());
+            }
         }
         self.doc = next;
         self.revision += 1;
         Ok(())
     }
 
+    #[cfg(test)]
     /// Replace all preferences (a profile switch): the whole object is written as it is.
     pub fn replace_settings(&mut self, value: Value) {
         object(&mut self.doc).insert("settings".into(), value.clone());

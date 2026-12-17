@@ -15,6 +15,7 @@ prefs-icon = Icon { $number }
 prefs-profile-icon = Profile Icon
 prefs-profile-name-2 = Profile Name
 prefs-edit-profile-2 = Edit Profile
+prefs-profile-session-only = Preferences are read-only. The profile switch and further changes in this window will last only for this session.
 prefs-profile-changed-retry = Preferences changed in another window. Check the current profile and try again.
 prefs-this-profile-is-no-longer-available = This profile is no longer available.
 prefs-add-a-profile-in-preferences-profiles = Add a profile in Preferences > Profiles first.

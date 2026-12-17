@@ -37,22 +37,42 @@ pub fn with_current_ai(path: &Path, expected: &Value, apply: impl FnOnce() -> Re
 /// Verify the switch against the same document the picker displayed. No
 /// other GitCraft writer can retire the target between validation and the
 /// identity handoff. Publish only after Git accepts both author fields.
-pub fn commit_profile_switch(path: &Path, expected: &Value, next: &Value, install: impl FnOnce() -> Result<(), String>, rollback: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+/// Returns false only for a verified, read-only session switch without Git writes.
+pub fn commit_profile_switch(path: &Path, expected: &Value, next: &Value, sync_author: bool,
+    install: impl FnOnce() -> Result<(), String>, rollback: impl FnOnce() -> Result<(), String>) -> Result<bool, String> {
     let deadline = Some(Instant::now() + Duration::from_millis(50));
     let _guard = access_within(deadline)?;
-    let lock = open_lock(path).map_err(|e| e.to_string())?;
+    let read_current = || {
+        let bytes = fs::read(path).map_err(|e| e.to_string())?;
+        if parse(&bytes).as_ref() != Some(expected) {
+            return Err(tr!("prefs-profile-changed-retry").to_owned());
+        }
+        Ok(bytes)
+    };
+    let session_only = |e: &io::Error| !sync_author && matches!(e.kind(), io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem);
+    let lock = match open_lock(path) {
+        Ok(lock) => lock,
+        Err(e) if session_only(&e) => { read_current()?; return Ok(false); }
+        Err(e) => return Err(e.to_string()),
+    };
     file_lock_within(&lock, deadline)?;
-    let bytes = fs::read(path).map_err(|e| e.to_string())?;
-    if parse(&bytes).as_ref() != Some(expected) {
-        return Err(tr!("prefs-profile-changed-retry").into());
-    }
+    let bytes = read_current()?;
     let update = serde_json::to_vec_pretty(next).map_err(|e| e.to_string())?;
-    write_atomic(&path.with_extension("json.bak"), &bytes).map_err(|e| e.to_string())?;
+    if let Err(e) = write_atomic(&path.with_extension("json.bak"), &bytes) {
+        return if session_only(&e) { Ok(false) } else { Err(e.to_string()) };
+    }
+    if !sync_author {
+        return match write_atomic(path, &update) {
+            Ok(()) => Ok(true),
+            Err(e) if session_only(&e) => Ok(false),
+            Err(e) => Err(e.to_string()),
+        };
+    }
     if let Err(error) = install().and_then(|()| write_atomic(path, &update).map_err(|e| e.to_string())) {
         rollback().map_err(|e| format!("{error} ({e})"))?;
         return Err(error);
     }
-    Ok(())
+    Ok(true)
 }
 
 pub fn load(path: &Path) -> Result<Value, String> {

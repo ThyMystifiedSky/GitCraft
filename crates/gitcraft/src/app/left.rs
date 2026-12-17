@@ -1430,6 +1430,27 @@ mod tests {
     }
 
     #[test]
+    fn stale_profile_switch_without_author_sync_preserves_newer_tracker() {
+        use crate::settings::Store;
+        use serde_json::json;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        let mut writer = Store::open_at(file.clone());
+        let profiles = |tracker: &str| json!([{"id":"a"}, {"id":"b","settings":{"keepGitconfigUpdated":false,"tracker":tracker}}]);
+        writer.set_root("profiles", profiles("old"));
+        writer.set_root("activeProfile", "a");
+        writer.flush().unwrap();
+        let mut stale = sidebar_app(Store::open_at(file.clone()));
+        writer.set_root("profiles", profiles("new"));
+        writer.flush().unwrap();
+        stale.switch_profile(1);
+        stale.settings.flush().unwrap();
+        let saved = Store::open_at(file);
+        assert_eq!(saved.active_profile_id(), "a");
+        assert_eq!(saved.get_root::<serde_json::Value>("profiles").unwrap()[1]["settings"]["tracker"], "new");
+    }
+
+    #[test]
     fn failed_identity_install_restores_the_profile_document() {
         use crate::settings::Store;
         use serde_json::json;
@@ -1440,7 +1461,7 @@ mod tests {
         store.set_root("activeProfile", "a");
         store.flush().unwrap();
         let profiles = store.get_root("profiles").unwrap();
-        assert!(store.commit_profile_switch(profiles, json!("b"), json!({}), || Err("test".into()), || Ok(())).is_err());
+        assert!(store.commit_profile_switch(profiles, json!("b"), json!({}), true, || Err("test".into()), || Ok(())).is_err());
         assert_eq!(store.active_profile_id(), "a");
         assert_eq!(Store::open_at(file).active_profile_id(), "a");
     }
@@ -1474,7 +1495,7 @@ mod tests {
         writer.set_root("profiles", json!([{"id":"a"}]));
         writer.flush().unwrap();
         let profiles = stale.get_root("profiles").unwrap();
-        let result = stale.commit_profile_switch(profiles, json!("b"), json!({}), || panic!("stale author"), || panic!("stale rollback"));
+        let result = stale.commit_profile_switch(profiles, json!("b"), json!({}), true, || panic!("stale author"), || panic!("stale rollback"));
         assert!(result.is_err());
         // Older writers could queue just the active id and settings.
         stale.set_root("activeProfile", "b");

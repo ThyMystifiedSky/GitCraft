@@ -161,27 +161,19 @@ impl App {
         next["recents"] = current.get("recents").cloned().unwrap_or_else(|| serde_json::json!([]));
         // A profile that never saved the choice goes by the one on screen now, not by a default of "on".
         let keep = next.get("keepGitconfigUpdated").and_then(|v| v.as_bool()).or_else(|| current.get("keepGitconfigUpdated").and_then(|v| v.as_bool())).unwrap_or(true);
-        if keep {
-            let dir = std::path::Path::new(".");
-            let set = |key, value| gitcraft_core::accounts::set(dir, "global", key, value);
-            let install = || {
-                set("user.name", target["gitName"].as_str().unwrap_or(""))?;
-                set("user.email", target["gitEmail"].as_str().unwrap_or(""))
-            };
-            let rollback = || {
-                let name = set("user.name", identity.get("user.name").map_or("", String::as_str));
-                let email = set("user.email", identity.get("user.email").map_or("", String::as_str));
-                name.and(email)
-            };
-            if let Err(e) = self.settings.commit_profile_switch(profiles, target["id"].clone(), next, install, rollback) {
-                return self.toast(false, tr!("prefs-could-not-switch-profile", error = e));
-            }
-        } else {
-            // No external identity side effect. Keep session-only switches
-            // usable even when the settings directory cannot be written.
-            self.settings.set_root("profiles", profiles);
-            self.settings.set_root("activeProfile", target["id"].clone());
-            self.settings.replace_settings(next);
+        let dir = std::path::Path::new(".");
+        let set = |key, value| gitcraft_core::accounts::set(dir, "global", key, value);
+        let install = || {
+            set("user.name", target["gitName"].as_str().unwrap_or(""))?;
+            set("user.email", target["gitEmail"].as_str().unwrap_or(""))
+        };
+        let rollback = || {
+            let name = set("user.name", identity.get("user.name").map_or("", String::as_str));
+            let email = set("user.email", identity.get("user.email").map_or("", String::as_str));
+            name.and(email)
+        };
+        if let Err(e) = self.settings.commit_profile_switch(profiles, target["id"].clone(), next, keep, install, rollback) {
+            return self.toast(false, tr!("prefs-could-not-switch-profile", error = e));
         }
         self.sync_backend();
         self.launchpad.reset_view();
