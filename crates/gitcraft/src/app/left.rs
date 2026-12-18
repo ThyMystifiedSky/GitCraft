@@ -1513,6 +1513,15 @@ mod tests {
         app.settings.set("zoom", 1.3);
         assert_eq!(std::fs::read(&file).unwrap(), original);
         std::fs::set_permissions(&lock, permissions).unwrap();
+
+        // A concurrent profile edit after the switches must not cause a
+        // successful flush that drops the original profile's pending edits.
+        let conflict = serde_json::to_vec(&changed).unwrap();
+        std::fs::write(&file, &conflict).unwrap();
+        assert!(app.settings.flush().is_err());
+        assert_eq!(std::fs::read(&file).unwrap(), conflict);
+        assert_eq!(app.settings.active_profile_id(), "c");
+        std::fs::write(&file, &original).unwrap();
         app.settings.flush().unwrap();
         let saved = Store::open_at(file);
         assert_eq!(saved.active_profile_id(), "c");

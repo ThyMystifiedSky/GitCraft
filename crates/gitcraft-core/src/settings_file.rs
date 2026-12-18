@@ -364,17 +364,19 @@ impl Changes {
     }
 
     /// `doc` with these changes made: sections first, then the preferences on top.
-    pub fn apply(&self, doc: &mut Value) {
+    pub fn apply(&self, doc: &mut Value) -> Result<(), String> {
+        // A deferred switch carries unsaved preferences for outgoing profiles.
+        // Skipping it and reporting success would discard those edits. Refuse
+        // a stale snapshot before applying anything so the caller keeps its queue.
+        if let Some((expected, next)) = &self.pending_switch {
+            let keys = ["profiles", "activeProfile", "settings"];
+            if keys.iter().any(|key| doc.get(*key) != expected.get(*key)) {
+                return Err(tr!("prefs-profile-changed-retry").into());
+            }
+            for key in keys { doc[key] = next[key].clone(); }
+        }
         if !doc.is_object() {
             *doc = Value::Object(serde_json::Map::new());
-        }
-        // Publish the selection before edits owned by the new profile. Keep
-        // shared changes from other windows and never revive a retired profile.
-        let keys = ["profiles", "activeProfile", "settings"];
-        if let Some((_, next)) = self.pending_switch.as_ref()
-            .filter(|(expected, _)| keys.iter().all(|key| doc.get(*key) == expected.get(*key)))
-        {
-            for key in keys { doc[key] = next[key].clone(); }
         }
         let root = doc.as_object_mut().expect("just made an object");
         for (key, value) in &self.sections {
@@ -392,6 +394,7 @@ impl Changes {
         if ["profiles", "activeProfile", "settings"].iter().any(|key| self.sections.contains_key(*key)) {
             restore_missing_profile(root);
         }
+        Ok(())
     }
 
     fn apply_preferences(&self, root: &mut serde_json::Map<String, Value>) {
@@ -473,7 +476,7 @@ pub fn save_changes_within(path: &Path, changes: &Changes, wait: Option<std::tim
             None => {
                 let mut recovered = recover_locked(path)?;
                 let warning = recovered.as_object_mut().and_then(|root| root.remove("recoveryWarning"));
-                changes.apply(&mut recovered);
+                changes.apply(&mut recovered)?;
                 write_atomic(path, &serde_json::to_vec_pretty(&recovered).map_err(|error| error.to_string())?).map_err(|error| error.to_string())?;
                 if let (Some(warning), Some(root)) = (warning, recovered.as_object_mut()) { root.insert("recoveryWarning".into(), warning); }
                 return Ok(recovered);
@@ -482,7 +485,7 @@ pub fn save_changes_within(path: &Path, changes: &Changes, wait: Option<std::tim
         Err(error) if error.kind() == io::ErrorKind::NotFound => Value::Object(serde_json::Map::new()),
         Err(error) => return Err(error.to_string()),
     };
-    changes.apply(&mut doc);
+    changes.apply(&mut doc)?;
     write_atomic(path, &serde_json::to_vec_pretty(&doc).map_err(|error| error.to_string())?).map_err(|error| error.to_string())?;
     Ok(doc)
 }
@@ -514,14 +517,14 @@ mod tests {
         edits.settings.insert("zoom".into(), Some(json!(2)));
         let mut disk = old.clone();
         disk["draft"] = json!("keep");
-        edits.apply(&mut disk);
+        edits.apply(&mut disk).unwrap();
         assert_eq!(disk["draft"], "keep");
         assert_eq!(disk["activeProfile"], "b");
         assert_eq!(disk["settings"]["zoom"], 2);
         let mut retired = old;
         retired["profiles"] = json!([{"id":"a"}]);
         let expected = retired.clone();
-        edits.apply(&mut retired);
+        assert!(edits.apply(&mut retired).is_err());
         assert_eq!(retired, expected);
     }
 

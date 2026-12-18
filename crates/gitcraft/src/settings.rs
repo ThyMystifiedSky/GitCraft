@@ -256,7 +256,7 @@ impl Store {
     fn record_profile_edit(&mut self, insert: impl FnOnce(&mut Changes) + Clone) {
         let mut change = Changes::default();
         insert.clone()(&mut change);
-        change.apply(&mut self.doc);
+        change.apply(&mut self.doc).expect("an individual sidebar or review edit has no pending switch");
         insert(&mut self.changes);
         self.touch();
     }
@@ -388,7 +388,7 @@ impl Store {
                 let Some(path) = &self.path else { return Err(error) };
                 let disk = gitcraft_core::settings_file::load_within(path, wait)?;
                 let mut projected = disk.clone();
-                self.changes.apply(&mut projected);
+                self.changes.apply(&mut projected)?;
                 if projected != next {
                     return Err(tr!("prefs-profile-changed-retry").into());
                 }
@@ -570,11 +570,6 @@ impl Store {
                     && merged["settings"]["workspaces"] != *expected
                 {
                     self.warning = Some(tr!("workspaces-concurrent-edit").into());
-                }
-                if let Some((_, next)) = &self.changes.pending_switch
-                    && merged["activeProfile"] != next["activeProfile"]
-                {
-                    self.warning = Some(tr!("prefs-profile-changed-retry").into());
                 }
                 if let Some(owner) = &self.changes.preference_profile
                     && (!self.changes.entries.is_empty() || self.changes.settings.keys().any(|k| k != "recents"))
