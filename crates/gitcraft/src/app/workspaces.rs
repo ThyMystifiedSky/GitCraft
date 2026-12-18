@@ -140,13 +140,15 @@ impl App {
         }).collect()
     }
 
-    pub(super) fn set_workspace_color(&mut self, id: &str, index: usize) {
+    pub(super) fn set_workspace_color(&mut self, id: &str, index: usize) -> bool {
         // Retry against unrelated changes just like other single-record edits.
         let mut list: Vec<serde_json::Value> = self.settings.get("workspaces").unwrap_or_default();
         if let Some(record) = list.iter_mut().find(|record| record["id"].as_str() == Some(id)) {
             record["color"] = serde_json::json!(index);
-            self.commit_workspace_record(id, list);
+            return self.commit_workspace_record(id, list);
         }
+        self.toast(false, tr!("workspaces-concurrent-edit"));
+        false
     }
 
     /// Change a workspace's edited name and/or colour, keeping its repositories.
@@ -692,7 +694,8 @@ mod tests {
         let ctx = eframe::CreationContext::_new_kittest(egui::Context::default());
         let mut app = App::new(&ctx, StartOptions::default(), crate::settings::Store::in_memory());
         app.settings.set("workspaces", serde_json::json!([{"id": "a", "name": "Alpha", "repos": [], "color": 0}]));
-        app.set_workspace_color("a", 4);
+        assert!(!app.set_workspace_color("missing", 4));
+        assert!(app.set_workspace_color("a", 4));
         let workspaces: Vec<serde_json::Value> = app.settings.get("workspaces").unwrap();
         assert_eq!(color_of(&workspaces[0]), super::super::widgets::lane_color(4));
     }
@@ -733,7 +736,7 @@ mod tests {
         let mut app = App::new(&cc, StartOptions::default(), Store::open_at(file.clone()));
         other.set("workspaces", json!([{"id":"a","name":"New"},{"id":"b","name":"B"}]));
         other.flush().unwrap();
-        app.set_workspace_color("b", 2);
+        assert!(app.set_workspace_color("b", 2));
         assert_eq!(Store::open_at(file.clone()).value("workspaces").unwrap()[1]["color"], 2);
         assert!(app.delete_workspace("b"));
         let mut disk = Store::open_at(file.clone());

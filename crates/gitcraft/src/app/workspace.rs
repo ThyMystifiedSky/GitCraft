@@ -521,7 +521,8 @@ impl App {
                     let response = response.tip(tr!("repo-change-workspace-colour"));
                     icons::paint(ui, swatch, Icon::Layers, 15.0, super::workspaces::color_of(&record));
                     let current = record["color"].as_u64();
-                    egui::Popup::menu(&response).id(egui::Id::unique(("workspace_color", id))).show(|ui| {
+                    egui::Popup::menu(&response).id(egui::Id::unique(("workspace_color", id)))
+                        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
                         ui.label(RichText::new(tr!("repo-workspace-colour")).size(11.5).color(c.fg3));
                         ui.horizontal_wrapped(|ui| {
                             for index in 0..super::widgets::LANE_COLORS.len() {
@@ -532,8 +533,7 @@ impl App {
                                 if current == Some(index as u64) {
                                     ui.painter().circle_stroke(rect.center(), 9.5, Stroke::new(1.5, c.white(0.9)));
                                 }
-                                if hit.clicked() {
-                                    self.set_workspace_color(id, index);
+                                if hit.clicked() && self.set_workspace_color(id, index) {
                                     ui.close();
                                 }
                             }
