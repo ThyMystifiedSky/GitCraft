@@ -497,4 +497,4 @@ core-git-pick-paused = Wstrzymano cherry-pick. Rozwiąż konflikty i kontynuuj l
 core-git-stash-path-collision = Przed przywróceniem schowka przenieś plik { $file } lub zmień jego nazwę. Nieśledzony plik ze schowka nadpisałby istniejącą ścieżkę.
 core-git-discard-needs-history = GitCraft potrzebuje pierwszego commitu, aby utworzyć kopię zapasową plików przed odrzuceniem zmian. Najpierw utwórz commit.
 core-git-push-reset-upstreams = Ta gałąź śledzi kilka gałęzi. Usuń bieżące ustawienia śledzenia, ustaw jedną śledzoną gałąź i ponownie wypchnij zmiany.
-core-git-pull-upstream-gone = Brakuje śledzonej gałęzi { $upstream }. Pobierz dane, aby odświeżyć gałęzie zdalne, lub wybierz inną za pomocą opcji Ustaw śledzoną gałąź.
+core-git-pull-upstream-gone = Brakuje śledzonej gałęzi { $upstream }. Pobierz dane, aby odświeżyć gałęzie zdalne, lub wybierz inną za pomocą opcji Ustaw Upstream.

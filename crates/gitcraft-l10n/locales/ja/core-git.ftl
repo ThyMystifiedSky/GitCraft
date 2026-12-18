@@ -441,4 +441,4 @@ core-git-pick-paused = チェリーピックを一時停止しました。競合
 core-git-stash-path-collision = このスタッシュを復元する前に、{ $file } を移動するか名前を変更してください。スタッシュ内の未追跡ファイルが既存のパスを上書きしてしまいます。
 core-git-discard-needs-history = 変更を破棄する前に GitCraft がファイルをバックアップできるよう、まず初回のコミットを作成してください。
 core-git-push-reset-upstreams = このブランチには上流ブランチが複数あります。既存の上流設定を削除し、上流ブランチを 1 つ設定してからもう一度プッシュしてください。
-core-git-pull-upstream-gone = 上流ブランチ { $upstream } が見つかりません。フェッチしてリモートブランチを更新するか、「上流ブランチを設定」で別のブランチを選んでください。
+core-git-pull-upstream-gone = 上流ブランチ { $upstream } が見つかりません。フェッチしてリモートブランチを更新するか、「アップストリームを設定」で別のブランチを選んでください。

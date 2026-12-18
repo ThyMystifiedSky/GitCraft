@@ -440,5 +440,5 @@ core-git-revert-side = Hoàn tác { $subject }
 core-git-pick-paused = Cherry-pick đã tạm dừng. Hãy giải quyết xung đột rồi tiếp tục hoặc bỏ qua commit này.
 core-git-stash-path-collision = Di chuyển hoặc đổi tên { $file } trước khi khôi phục stash này. Một tệp chưa được theo dõi trong stash sẽ ghi đè lên đường dẫn hiện có.
 core-git-discard-needs-history = GitCraft cần một commit ban đầu để sao lưu tệp trước khi loại bỏ thay đổi. Hãy tạo một commit trước.
-core-git-push-reset-upstreams = Nhánh này có nhiều nhánh thượng nguồn. Hãy xóa cấu hình thượng nguồn hiện tại, đặt một nhánh thượng nguồn duy nhất rồi đẩy lại.
-core-git-pull-upstream-gone = Không tìm thấy nhánh thượng nguồn { $upstream }. Hãy lấy dữ liệu để cập nhật các nhánh từ xa hoặc dùng Đặt nhánh thượng nguồn để chọn nhánh khác.
+core-git-push-reset-upstreams = Nhánh này có nhiều nhánh upstream. Hãy xóa cấu hình upstream hiện tại, đặt một nhánh upstream duy nhất rồi đẩy lại.
+core-git-pull-upstream-gone = Không tìm thấy nhánh upstream { $upstream }. Hãy lấy dữ liệu để cập nhật các nhánh từ xa hoặc dùng Thiết lập Upstream để chọn nhánh khác.

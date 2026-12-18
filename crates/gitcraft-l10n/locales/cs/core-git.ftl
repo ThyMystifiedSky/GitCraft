@@ -488,4 +488,4 @@ core-git-pick-paused = Cherry-pick je pozastaven. Vyřešte konflikty a pokraču
 core-git-stash-path-collision = Před obnovením této úschovy přesuňte nebo přejmenujte { $file }. Nesledovaný soubor z úschovy by přepsal existující cestu.
 core-git-discard-needs-history = K zahození změn potřebuje GitCraft první commit, aby mohl soubory zálohovat. Nejprve vytvořte commit.
 core-git-push-reset-upstreams = Tato větev sleduje více větví. Odeberte stávající nastavení sledování, nastavte jedinou sledovanou větev a zkuste změny odeslat znovu.
-core-git-pull-upstream-gone = Sledovaná větev { $upstream } chybí. Aktualizujte vzdálené větve stažením dat nebo zvolte jinou větev pomocí volby Nastavit sledovanou větev.
+core-git-pull-upstream-gone = Sledovaná větev { $upstream } chybí. Aktualizujte vzdálené větve stažením dat nebo zvolte jinou větev pomocí volby Nastavit proti proudu.

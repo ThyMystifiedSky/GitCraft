@@ -479,4 +479,4 @@ core-git-pick-paused = Cherry-pick har pausats. Lös konflikterna och fortsätt 
 core-git-stash-path-collision = Flytta eller byt namn på { $file } innan du återställer denna stash. En ospårad fil i den skulle skriva över en befintlig sökväg.
 core-git-discard-needs-history = GitCraft behöver en första incheckning för att säkerhetskopiera dina filer innan du förkastar ändringarna. Gör en incheckning först.
 core-git-push-reset-upstreams = Den här grenen har flera uppströmsgrenar. Ta bort den befintliga uppströmskonfigurationen, ange en enda uppströmsgren och försök skicka igen.
-core-git-pull-upstream-gone = Uppströmsgrenen { $upstream } saknas. Hämta för att uppdatera fjärrgrenarna eller välj en annan gren med Ange uppströmsgren.
+core-git-pull-upstream-gone = Uppströmsgrenen { $upstream } saknas. Hämta för att uppdatera fjärrgrenarna eller välj en annan gren med Ställ in uppströms.

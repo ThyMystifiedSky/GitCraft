@@ -479,4 +479,4 @@ core-git-pick-paused = A cherry-pick szünetel. Oldja fel az ütközéseket és 
 core-git-stash-path-collision = A félretett változtatások visszaállítása előtt helyezze át vagy nevezze át a következőt: { $file }. Egy félretett, nem követett fájl felülírna egy meglévő elérési utat.
 core-git-discard-needs-history = A módosítások elvetése előtt a GitCraft csak egy kezdeti véglegesítés után tudja menteni a fájlokat. Először hozzon létre egy véglegesítést.
 core-git-push-reset-upstreams = Ehhez az ághoz több követett ág tartozik. Törölje a jelenlegi követési beállításokat, állítson be egyetlen követett ágat, majd próbálja újra a feltöltést.
-core-git-pull-upstream-gone = Hiányzik a követett ág ({ $upstream }). Frissítse a távoli ágakat lekéréssel, vagy válasszon másikat a Követett ág beállítása paranccsal.
+core-git-pull-upstream-gone = Hiányzik a követett ág ({ $upstream }). Frissítse a távoli ágakat lekéréssel, vagy válasszon másikat a Upstream beállítása paranccsal.

@@ -479,4 +479,4 @@ core-git-pick-paused = Cherry-pick pausado. Resolva os conflitos e continue ou p
 core-git-stash-path-collision = Mova ou renomeie { $file } antes de restaurar este stash. Um arquivo não rastreado do stash sobrescreveria um caminho existente.
 core-git-discard-needs-history = O GitCraft precisa de um commit inicial para fazer backup dos arquivos antes de descartar as alterações. Crie um commit primeiro.
 core-git-push-reset-upstreams = Esta branch tem várias branches upstream. Remova a configuração de upstream atual, defina apenas uma upstream e tente o push novamente.
-core-git-pull-upstream-gone = A branch upstream { $upstream } não foi encontrada. Faça um fetch para atualizar as branches remotas ou use Definir upstream para escolher outra branch.
+core-git-pull-upstream-gone = A branch upstream { $upstream } não foi encontrada. Faça um fetch para atualizar as branches remotas ou use Definir Upstream para escolher outra branch.
