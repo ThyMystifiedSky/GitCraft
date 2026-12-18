@@ -205,6 +205,12 @@ impl App {
     }
 
     pub(super) fn workspace_add(&mut self, id: &str, added: Vec<WorkspaceRepo>) -> bool {
+        self.workspace_add_count(id, added).is_some()
+    }
+
+    /// Add repositories to a workspace, returning how many were not there yet.
+    fn workspace_add_count(&mut self, id: &str, added: Vec<WorkspaceRepo>) -> Option<usize> {
+        let mut added_count = 0;
         self.update_workspace(id, |repos| {
             for repo in added {
                 let known = repos.iter_mut().find(|known| {
@@ -220,10 +226,29 @@ impl App {
                             known.remote = repo.remote;
                         }
                     }
-                    None => repos.push(repo),
+                    None => {
+                        repos.push(repo);
+                        added_count += 1;
+                    }
                 }
             }
-        })
+        }).then_some(added_count)
+    }
+
+    /// Folders or files were dropped on the Workspaces tab: add their repositories to `id`.
+    pub(super) fn workspace_dropped(&mut self, id: &str, entries: Vec<WorkspaceRepo>, failed: Vec<String>) {
+        for path in failed {
+            self.toast(false, tr!("dialogs-is-not-a-git-repository", path = path));
+        }
+        if entries.is_empty() || self.workspace_record(id).is_none() {
+            return;
+        }
+        let count = entries.len();
+        match self.workspace_add_count(id, entries) {
+            Some(added) if added > 0 => self.toast(true, tr!("repo-added-repositories-to-workspace", count = added)),
+            Some(_) => self.toast(true, tr!("repo-repositories-already-in-the-workspace", count = count)),
+            None => {}
+        }
     }
 
     /// Make every workspace dashboard read its repositories again, e.g. when its tab is opened.

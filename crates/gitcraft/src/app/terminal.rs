@@ -610,13 +610,18 @@ impl App {
             }
         }
         // Files dropped on the screen are typed in as quoted paths, as a terminal app would.
-        let dropped: Vec<std::path::PathBuf> = ui.input(|i| if i.pointer.hover_pos().is_some_and(|p| screen.contains(p)) { i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect() } else { Vec::new() });
+        let pointer_on_screen = ui.input(|i| i.pointer.hover_pos().is_some_and(|p| screen.contains(p)));
+        if pointer_on_screen && ui.input(|i| !i.raw.hovered_files.is_empty()) {
+            ui.ctx().data_mut(|d| d.insert_temp(super::terminal_drop_target_id(), true));
+        }
+        let dropped: Vec<std::path::PathBuf> = ui.input(|i| if pointer_on_screen { i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect() } else { Vec::new() });
         if !dropped.is_empty()
             && let Some(tid) = s.id
         {
             let text = dropped.iter().map(|p| shell_quote(&p.to_string_lossy())).collect::<Vec<_>>().join(" ");
             s.input_error = self.terminals.write("main", tid, &format!("{text} ")).err();
             resp.request_focus();
+            ui.input_mut(|i| i.raw.dropped_files.clear());
         }
         // Scrollback.
         if resp.hovered() {
