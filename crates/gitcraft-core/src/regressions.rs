@@ -397,6 +397,7 @@ mod conflict_choices;
 mod patch_roundtrip;
 mod decoded_text;
 mod ignore_choices;
+mod lfs_rules;
 
 fn fixture(label: &str) -> tempfile::TempDir {
     let folder = tempfile::Builder::new().prefix(label).tempdir().unwrap();

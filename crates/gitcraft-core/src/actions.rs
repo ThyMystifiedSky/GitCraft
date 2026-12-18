@@ -2743,7 +2743,10 @@ impl Engine {
                 args.extend(["--", pattern.trim()]);
                 done(self.git(dir, &args), &tr!("core-git-lfs-now-tracks", pattern = pattern.trim()))
             }
-            Action::LfsUntrack { pattern } => done(self.git(dir, &["lfs", "untrack", pattern.trim()]), &tr!("core-git-lfs-no-longer-tracks", pattern = pattern.trim())),
+            Action::LfsUntrack { pattern } => match crate::manage::untrack_lfs(dir, &pattern, |folder, args| self.git(folder, args)) {
+                Ok(()) => ActionResult { ok: true, message: tr!("core-git-lfs-no-longer-tracks", pattern = pattern) },
+                Err(message) => ActionResult { ok: false, message },
+            },
             Action::LfsPull => done(self.git(dir, &["lfs", "pull"]), tr!("core-git-lfs-files-downloaded")),
             Action::LfsFetchObject { file, revision, oid } => {
                 let started = std::time::Instant::now();

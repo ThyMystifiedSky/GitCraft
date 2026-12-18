@@ -228,6 +228,8 @@ core-system-resolve-the-linked-submodule-folder-before = Resolve the linked subm
 core-system-gitmodules-changed-since-this-review-open = .gitmodules changed since this review. Open the submodule details again.
 # "git lfs install" is a command; keep it as is.
 core-system-this-revision-uses-git-lfs = This revision uses Git LFS. Install Git LFS, run git lfs install, then retry checkout.
+core-system-lfs-rule-unavailable = GitCraft cannot identify a single .gitattributes rule for { $pattern }. Refresh the patterns or edit the source file directly.
+core-system-lfs-rule-still-present = Git LFS still lists { $pattern }. Check its source .gitattributes file.
 core-system-git-lfs-version-check-timed-out = Git LFS version check timed out.
 core-system-could-not-check-the-target-tree = Could not check the target tree for Git LFS attributes.
 core-system-could-not-read-the-target-trees = Could not read the target tree's Git LFS attributes.

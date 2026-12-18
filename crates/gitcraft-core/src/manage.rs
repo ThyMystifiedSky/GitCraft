@@ -772,6 +772,48 @@ pub fn require_lfs_for_checkout(dir: &Path, revision: &str) -> Result<(), String
     Ok(())
 }
 
+/// Git LFS lists repository-relative patterns, with a separate source
+/// attributes file and an optional lockable annotation.
+fn lfs_rules(dir: &Path) -> Result<Vec<(String, String)>, String> {
+    let tracked = git::run(dir, &["lfs", "track"]);
+    if !tracked.ok { return Err(tracked.message()); }
+    Ok(tracked.stdout.lines()
+        .skip_while(|line| *line != "Listing tracked patterns").skip(1)
+        .take_while(|line| *line != "Listing excluded patterns")
+        .filter_map(|line| {
+            let (name, source) = line.strip_prefix("    ")?.strip_suffix(')')?.rsplit_once(" (")?;
+            Some((name.to_owned(), source.to_owned()))
+        }).collect())
+}
+
+/// Resolve the selection against the current listing. A root rule and a
+/// nested rule can have the same name: never guess which file to change.
+pub(crate) fn untrack_lfs(dir: &Path, name: &str, run: impl Fn(&Path, &[&str]) -> GitOut) -> Result<(), String> {
+    let rules = lfs_rules(dir)?;
+    let mut found = rules.iter().filter(|(label, _)| label == name);
+    let unavailable = || tr!("core-system-lfs-rule-unavailable", pattern = name);
+    let (_, source) = found.next().ok_or_else(unavailable)?;
+    if found.next().is_some() { return Err(unavailable()); }
+    let source = Path::new(source);
+    if source.file_name().and_then(|s| s.to_str()) != Some(".gitattributes") { return Err(unavailable()); }
+    let file = crate::files::repo_path(dir, source)?;
+    if !file.symlink_metadata().is_ok_and(|m| m.is_file()) { return Err(unavailable()); }
+    let parent = file.parent().ok_or_else(unavailable)?;
+    let root = dir.canonicalize().map_err(|e| e.to_string())?;
+    if !parent.canonicalize().is_ok_and(|path| path.starts_with(&root)) { return Err(unavailable()); }
+    let relative = source.parent().ok_or_else(unavailable)?.to_string_lossy().replace('\\', "/");
+    let pattern = name.strip_suffix(" [lockable]").unwrap_or(name);
+    let local = if relative.is_empty() { pattern } else {
+        pattern.strip_prefix(&relative).and_then(|p| p.strip_prefix('/')).ok_or_else(unavailable)?
+    };
+    let out = run(parent, &["lfs", "untrack", "--", local]);
+    if !out.ok { return Err(out.message()); }
+    if lfs_rules(dir)?.iter().any(|(label, _)| label == name) {
+        return Err(tr!("core-system-lfs-rule-still-present", pattern = name));
+    }
+    Ok(())
+}
+
 pub fn lfs_info(dir: &Path) -> LfsInfo {
     let v = git::run(dir, &["lfs", "version"]);
     if !v.ok {
@@ -779,17 +821,7 @@ pub fn lfs_info(dir: &Path) -> LfsInfo {
     }
     let hook = git::run(dir, &["rev-parse", "--git-path", "hooks/pre-push"]).stdout.trim().to_string();
     let enabled = std::fs::read_to_string(dir.join(hook)).map(|s| s.contains("git lfs")).unwrap_or(false);
-    let tracked = git::run(dir, &["lfs", "track"]);
-    let patterns = if tracked.ok {
-        tracked.stdout.lines()
-            .skip_while(|line| *line != "Listing tracked patterns").skip(1)
-            .take_while(|line| *line != "Listing excluded patterns")
-            .filter_map(|line| {
-                let (pattern, _) = line.strip_prefix("    ")?.strip_suffix(')')?.rsplit_once(" (")?;
-                Some(pattern.to_owned())
-            })
-            .collect()
-    } else { Vec::new() };
+    let patterns = lfs_rules(dir).unwrap_or_default().into_iter().map(|(name, _)| name).collect();
     LfsInfo { available: true, version: v.stdout.trim().to_string(), enabled, patterns, locks: vec![] }
 }
 
