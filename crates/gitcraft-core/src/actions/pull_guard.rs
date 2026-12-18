@@ -7,6 +7,18 @@ fn cannot_check() -> git::GitOut {
     git::GitOut::failed(tr!("core-git-pull-could-not-check-fetched-paths"))
 }
 
+pub(super) fn protect_stash_cleanup(dir: &Path, head: &str) -> Result<(), git::GitOut> {
+    let ignored = IgnoredPaths::read(dir)?;
+    if ignored.is_empty() {
+        return Ok(());
+    }
+    // Creating a stash restores tracked paths from HEAD. A deleted file can
+    // already have been replaced by an ignored directory in the working tree.
+    let restored = files::run_bytes(dir, &["diff", "--no-ext-diff", "--no-renames", "--diff-filter=DT",
+        "--ignore-submodules=dirty", "--name-only", "-z", head, "--"]).ok_or_else(cannot_check)?;
+    ignored.check(dir, &restored)
+}
+
 pub(super) fn protect_integration(
     dir: &Path,
     before: &str,
@@ -28,16 +40,20 @@ pub(super) fn protect_integration(
         // Directory renames can relocate additions during a replay, including
         // additions removed again by a later commit. Stop if such a relocation
         // could affect an ignored directory that we cannot model in advance.
-        let renames = git::run(dir, &["config", "--bool", "--get", "merge.directoryRenames"]);
-        if renames.stdout.trim() != "false" {
+        let renames = git::run(dir, &["config", "--bool", "--get", "merge.renames"]);
+        let directories = git::run(dir, &["config", "--bool", "--get", "merge.directoryRenames"]);
+        if renames.stdout.trim() != "false" && directories.stdout.trim() != "false" {
             let base = git::run(dir, &["merge-base", before, incoming]);
             if !base.ok { return Err(cannot_check()); }
             let incoming_changes = files::run_bytes(dir, &["diff-tree", "--no-commit-id", "-r", "-M", "-l0", "--diff-filter=R",
                 "--name-status", "-z", base.stdout.trim(), incoming]).ok_or_else(cannot_check)?;
             let local_changes = files::run_bytes(dir, &["log", "--format=", "-m", "-M", "-l0", "--diff-filter=R", "--name-status", "-z", &range])
                 .ok_or_else(cannot_check)?;
-            ignored.check_relocations(&incoming_changes)?;
-            ignored.check_relocations(&local_changes)?;
+            ignored.check_relocations(dir, &incoming_changes, || Ok(replay))?;
+            ignored.check_relocations(dir, &local_changes, || {
+                files::run_bytes(dir, &["diff-tree", "--no-commit-id", "-r", "--no-renames", "--diff-filter=AMT",
+                    "--name-only", "-z", base.stdout.trim(), incoming]).ok_or_else(cannot_check)
+            })?;
         }
     } else if !fast_forward && heads.len() == 1 {
         // Only the merged tree is checked out. For example, an upstream
@@ -108,21 +124,40 @@ impl IgnoredPaths {
             .filter(|(name, _)| name.starts_with(&prefix)).map(|(_, name)| name)
     }
 
-    fn check_relocations(&self, changes: &[u8]) -> Result<(), git::GitOut> {
+    fn check_relocations(&self, dir: &Path, changes: &[u8], opposite_paths: impl FnOnce() -> Result<Vec<u8>, git::GitOut>) -> Result<(), git::GitOut> {
         let mut fields = records(changes);
+        let mut root_destinations = Vec::new();
         while let Some(status) = fields.next() {
             let Some(old) = fields.next() else { return Err(cannot_check()); };
             let Some(new) = fields.next() else { return Err(cannot_check()); };
-            if !status.starts_with(b"R") { return Err(cannot_check()); }
-            if parent(old) == parent(new) { continue; }
+            if !status.trim_ascii().starts_with(b"R") { return Err(cannot_check()); }
+            let source = parent(old);
+            let destination = parent(new);
+            // A file moved out of the root does not move a source directory.
+            if source.is_empty() || source == destination { continue; }
+            if destination.is_empty() {
+                root_destinations.push(source);
+                continue;
+            }
             for path in [old, new] {
                 let root = path.split(|byte| *byte == b'/').next().unwrap_or_default();
                 let root = normalized(root, self.fold_case);
-                let affected = if parent(path).is_empty() { self.paths.values().next() }
-                    else { self.paths.get(&root).or_else(|| self.beneath(&root)) };
+                let affected = self.paths.get(&root).or_else(|| self.beneath(&root));
                 if let Some(ignored) = affected {
                     return Err(git::GitOut::failed(&tr!("core-git-pull-could-not-check-rebase-directory-rename",
                         file = String::from_utf8_lossy(ignored))));
+                }
+            }
+        }
+        if !root_destinations.is_empty() {
+            // When a directory moves into the root, only paths contributed by
+            // the opposite side under the old directory can follow it.
+            let paths = opposite_paths()?;
+            for source in root_destinations {
+                for path in records(&paths) {
+                    if let Some(relative) = path.strip_prefix(source).and_then(|suffix| suffix.strip_prefix(b"/")) {
+                        self.check(dir, relative)?;
+                    }
                 }
             }
         }

@@ -290,7 +290,7 @@ pub enum Action {
     DeleteRemoteTag { name: String, remote: String },
     Fetch,
     Pull { mode: String, autostash: Option<bool> },
-    StashAndPull { mode: String },
+    StashAndPull { mode: String, #[serde(default)] initialize_submodules: bool },
     /// force: push even though the remote has other commits. lease (default true) keeps the
     /// safety check that the remote branch is still where we last saw it.
     Push { force: bool, #[serde(default)] lease: Option<bool>, #[serde(default)] review: Option<PushReview> },
@@ -353,7 +353,7 @@ pub enum Action {
     SubmoduleAdd { url: String, path: String },
     SubmoduleSetUrl { path: String, config_token: String, url: String },
     SubmoduleUpdate { paths: Vec<String> },
-    AutoUpdateSubmodules { skip_native_pull: bool },
+    AutoUpdateSubmodules,
     SubmoduleRemove { path: String },
     /// "Clean Up Local Branches": delete local branches and, optionally, their remote branches.
     /// Delete local branches, and the remote branches reviewed with them.
@@ -1814,7 +1814,7 @@ impl Engine {
                     &tr!("core-git-pushed-tag", action = if deleting { "delete" } else { "push" }, name = name, remote = remote))
             }
             Action::Fetch => done(self.job(repo, "fetch", dir, &["fetch", "--all", "--prune", "--progress"]), tr!("core-git-fetched-all-remotes")),
-            Action::Pull { ref mode, .. } | Action::StashAndPull { ref mode } => {
+            Action::Pull { ref mode, .. } | Action::StashAndPull { ref mode, .. } => {
                 if mode == "fetch" { return done(self.job(repo, "fetch", dir, &["fetch", "--all", "--prune", "--progress"]), tr!("core-git-fetched-all-remotes")); }
                 let before = self.rev(dir, "HEAD");
                 let branch = self.branch_ref(dir);
@@ -1826,6 +1826,17 @@ impl Engine {
                     return done(git::GitOut::failed(tr!("core-git-set-an-upstream-branch-before-pulling")), "");
                 }
                 let stash_and_pull = matches!(action, Action::StashAndPull { .. });
+                let _sequence = if stash_and_pull {
+                    let Some(sequence) = self.jobs.begin_sequence(format!("{repo}|pull"), tr!("core-git-preparing-stash-and-pull")) else {
+                        return done(git::GitOut::failed(tr!("core-system-duplicate-job")), "");
+                    };
+                    if sequence.cancelled() {
+                        return done(git::GitOut::failed(tr!("core-git-cancelled")), "");
+                    }
+                    Some(sequence)
+                } else {
+                    None
+                };
                 let (autostash, working_stash) = if let Action::Pull { autostash, .. } = action {
                     (autostash, None)
                 } else {
@@ -1837,7 +1848,7 @@ impl Engine {
                                 self.record_pull_activity(&git::GitOut::failed(&retained.message), &before, git::PullLogLink {
                                     repo: repo.into(), branch: branch.trim_start_matches("refs/heads/").into(),
                                     head: before.clone(), conflicted: false, stash: error.stash,
-                                }, Some(&retained));
+                                }, Some(&retained), None);
                                 return ActionResult { ok: false, message: tr!("core-git-pull-local-changes-kept-in-stash", detail = retained.message) };
                             }
                             return ActionResult { ok: false, message: error.message };
@@ -1868,13 +1879,24 @@ impl Engine {
                     self.job(repo, "pull", dir, &args.iter().map(String::as_str).collect::<Vec<_>>())
                 };
                 pull.integrated = out.ok;
-                let submodules = (stash_and_pull && out.ok && self.git_recurses_submodules(dir))
-                    .then(|| self.guarded_submodule_update(dir, Some(mode == "rebase")));
                 let (current_branch, after) = self.checkout_start(dir);
+                let submodules = match action {
+                    Action::StashAndPull { initialize_submodules, .. } if out.ok => {
+                        let recurse = self.git_recurses_submodules(dir);
+                        (recurse || initialize_submodules).then(|| {
+                            // Keep the follow-up with the pull. A queued checkout can
+                            // otherwise run before a desktop submodule update.
+                            self.guarded_submodule_update(repo, "pull", recurse.then_some(mode == "rebase"),
+                                initialize_submodules, Some((&branch, &after)))
+                        })
+                    }
+                    _ => None,
+                };
                 let restore = working_stash.as_ref().map(|stash| {
                     // After a failed pull, only restore to the original checkout.
                     // An unfinished merge or rebase owns the index.
-                    let safe = current_branch == branch && (out.ok || after == before)
+                    let safe = current_branch == branch && self.checkout_start(dir) == (current_branch.clone(), after.clone())
+                        && (out.ok || after == before)
                         && self.check_stash_allowed(dir).is_ok()
                         && leftovers.as_ref().is_some_and(|paths| self.untracked_pull_leftovers(dir).as_ref() == Some(paths));
                     if safe {
@@ -1895,7 +1917,7 @@ impl Engine {
                 self.record_pull_activity(&out, &before, git::PullLogLink {
                     repo: repo.into(), branch: branch.trim_start_matches("refs/heads/").into(),
                     head: after.clone(), conflicted, stash: pull.stash.clone(),
-                }, restore.as_ref());
+                }, restore.as_ref(), submodules.as_ref());
                 if out.ok && !before.is_empty() && self.branch_ref(dir) == branch && after != before && !after.is_empty() {
                     self.push_undo(repo, UndoRec::Rewrite { before, after, branch, label: tr!("core-git-pull-local-branch").into(), protect_index: restore.is_some() });
                 }
@@ -2380,12 +2402,8 @@ impl Engine {
                 a.extend(paths.iter().map(|s| s.as_str()));
                 done(self.git(dir, &a), tr!("core-git-submodules-updated"))
             }
-            Action::AutoUpdateSubmodules { skip_native_pull } => {
-                if skip_native_pull && self.git_recurses_submodules(dir) {
-                    return ActionResult { ok: true, message: tr!("core-git-submodules-updated").into() };
-                }
-                done(self.guarded_submodule_update(dir, None), tr!("core-git-submodules-updated"))
-            }
+            Action::AutoUpdateSubmodules =>
+                done(self.guarded_submodule_update(repo, "submodule", None, true, None), tr!("core-git-submodules-updated")),
             Action::SubmoduleSetUrl { path, config_token, url } => {
                 let url = url.trim();
                 if let Err(error) = crate::manage::verify_submodule_url_review(dir, &path, &config_token, url) {
@@ -3107,6 +3125,8 @@ impl Engine {
     fn save_pull_stash(&self, dir: &Path, before: &str) -> Result<Option<String>, PullStashError> {
         let root = git::repo_root(dir).unwrap_or_else(|| dir.to_path_buf());
         let dir = root.as_path();
+        pull_guard::protect_stash_cleanup(dir, before)
+            .map_err(|failure| PullStashError { message: failure.message(), stash: None })?;
         let untracked = git::run(dir, &["ls-files", "--others", "--exclude-standard", "-z"]);
         if !untracked.ok {
             return Err(PullStashError { message: untracked.message(), stash: None });
@@ -3170,12 +3190,19 @@ impl Engine {
         let fork = if mode == "rebase" { git::run(dir, &["merge-base", "--fork-point", upstream, before]).stdout } else { String::new() };
         let mut fetch = vec!["fetch", "--progress", "--no-write-fetch-head", "--", &remote];
         fetch.extend(refspecs.iter().map(String::as_str));
+        // Git only applies configured negative refspecs to a default fetch.
+        // Include them with the explicit pins so Git applies the same exclusions.
+        let configured = git::run(dir, &["config", "--get-all", &format!("remote.{remote}.fetch")]);
+        if configured.ok {
+            fetch.extend(configured.stdout.lines().filter(|refspec| refspec.starts_with('^')));
+        }
         let fetched = self.job(repo, "pull", dir, &fetch);
         if !fetched.ok {
             return fetched;
         }
-        let heads: Vec<_> = pins.refs.iter().map(|pin| self.rev(dir, &format!("{pin}^{{commit}}"))).collect();
-        if heads.iter().any(|head| !valid_undo_oid(head)) {
+        let heads: Vec<_> = pins.refs.iter().map(|pin| self.rev(dir, &format!("{pin}^{{commit}}")))
+            .filter(|head| valid_undo_oid(head)).collect();
+        if heads.is_empty() {
             return git::GitOut::failed(&tr!("core-git-pull-upstream-gone", upstream = upstream));
         }
         let incoming = heads[0].as_str();
@@ -3241,26 +3268,55 @@ impl Engine {
         git::run(dir, &["config", "--bool", "--default", "false", "--get", "submodule.recurse"]).stdout.trim() == "true"
     }
 
-    fn guarded_submodule_update(&self, dir: &Path, rebase: Option<bool>) -> git::GitOut {
-        let Some(root) = git::repo_root(dir) else {
+    fn guarded_submodule_update(&self, repo: &str, kind: &str, rebase: Option<bool>, initialize: bool, expected: Option<(&str, &str)>) -> git::GitOut {
+        let Some(root) = git::repo_root(Path::new(repo)) else {
             return git::GitOut::failed(tr!("core-git-pull-could-not-check-submodule-paths"));
         };
-        let checked = if root.join(".gitmodules").is_file() { self.check_submodule_targets(&root, None, rebase) } else { Ok(()) };
-        if let Err(error) = checked {
+        if !root.join(".gitmodules").is_file() {
+            return git::GitOut { ok: true, stdout: String::new(), stderr: String::new() };
+        }
+        let same_checkout = || expected.is_none_or(|(branch, head)| {
+            let (actual_branch, actual_head) = self.checkout_start(&root);
+            actual_branch == branch && actual_head == head
+        });
+        if !same_checkout() {
+            return git::GitOut::failed(tr!("core-git-submodule-checkout-changed"));
+        }
+        if let Err(error) = self.check_submodule_targets(repo, kind, &root, None, rebase, initialize) {
             return error;
         }
+        if !same_checkout() {
+            return git::GitOut::failed(tr!("core-git-submodule-checkout-changed"));
+        }
         let mut args = vec!["submodule", "update", "--recursive"];
+        if initialize {
+            args.push("--init");
+        }
         match rebase {
             Some(true) => args.push("--rebase"),
             Some(false) => args.push("--checkout"),
-            None => args.push("--init"),
+            None => {}
         }
-        self.git(&root, &args)
+        self.job(repo, kind, &root, &args)
     }
 
-    fn check_submodule_targets(&self, dir: &Path, tree: Option<&str>, rebase: Option<bool>) -> Result<(), git::GitOut> {
+    fn check_submodule_targets(&self, repo: &str, kind: &str, dir: &Path, tree: Option<&str>, rebase: Option<bool>, initialize: bool) -> Result<(), git::GitOut> {
         for (name, (path, _)) in crate::manage::submodule_entries_at(dir, tree) {
             if path.is_empty() { continue; }
+            let mode = if rebase.is_none() {
+                let key = format!("submodule.{name}.update");
+                let mode = git::run(dir, &["config", "--get", &key]);
+                if mode.ok { mode.stdout.trim_end().to_owned() } else if let Some(tree) = tree {
+                    git::run(dir, &["config", "--blob", &format!("{tree}:.gitmodules"), "--get", &key]).stdout.trim_end().to_owned()
+                } else {
+                    git::run(dir, &["config", "--file", ".gitmodules", "--get", &key]).stdout.trim_end().to_owned()
+                }
+            } else {
+                String::new()
+            };
+            if mode == "none" {
+                continue;
+            }
             let module_dir = files::repo_file(dir, &path).map_err(|message| git::GitOut::failed(&message))?;
             let links = match tree {
                 Some(tree) => git::run_utf8(dir, &["--literal-pathspecs", "ls-tree", "-rz", tree, "--", &path]),
@@ -3273,7 +3329,7 @@ impl Engine {
             let oid = if tree.is_some() { parts.nth(1) } else { parts.next() };
             let Some(oid) = oid.filter(|oid| valid_undo_oid(oid)) else { continue; };
             if !module_dir.join(".git").exists() {
-                if rebase.is_none() && module_dir.is_dir()
+                if initialize && module_dir.is_dir()
                     && module_dir.read_dir().map_or(true, |mut files| files.next().is_some())
                 {
                     return Err(git::GitOut::failed(&tr!("core-git-submodule-init-path-has-files", path = path)));
@@ -3292,22 +3348,18 @@ impl Engine {
             let commit = format!("{oid}^{{commit}}");
             if self.rev(&module_dir, &commit).is_empty() {
                 // Fetching objects leaves the nested checkout and index intact.
-                let _ = self.git(&module_dir, &["fetch", "--no-write-fetch-head"]);
+                let name = self.head_name(&module_dir);
+                let remote = config_value(&module_dir, &format!("branch.{name}.remote"));
+                let remote = if remote.is_empty() { "origin" } else { &remote };
+                let fetched = self.job(repo, kind, &module_dir, &["fetch", "--no-write-fetch-head", "--", remote]);
+                if !fetched.ok { return Err(fetched); }
                 if self.rev(&module_dir, &commit).is_empty() {
-                    let name = self.head_name(&module_dir);
-                    let remote = config_value(&module_dir, &format!("branch.{name}.remote"));
-                    let remote = if remote.is_empty() { "origin" } else { &remote };
-                    let fetched = self.git(&module_dir, &["fetch", "--no-write-fetch-head", "--", remote, oid]);
+                    let fetched = self.job(repo, kind, &module_dir, &["fetch", "--no-write-fetch-head", "--", remote, oid]);
                     if !fetched.ok { return Err(fetched); }
                 }
             }
             if before != oid {
-                let replay = rebase.unwrap_or_else(|| {
-                    let key = format!("submodule.{name}.update");
-                    let mode = config_value(dir, &key);
-                    let fallback = git::run(dir, &["config", "--file", ".gitmodules", "--get", &key]);
-                    matches!(if mode.is_empty() { fallback.stdout.trim() } else { &mode }, "rebase" | "merge")
-                });
+                let replay = rebase.unwrap_or(matches!(mode.as_str(), "rebase" | "merge"));
                 if replay {
                     let heads = [oid.to_owned()];
                     pull_guard::protect_integration(&module_dir, &before, &heads, Some(oid), false)?;
@@ -3316,7 +3368,7 @@ impl Engine {
                     if !ignored.is_empty() { ignored.check_tree(&module_dir, &before, oid)?; }
                 }
             }
-            self.check_submodule_targets(&module_dir, Some(oid), rebase)?;
+            self.check_submodule_targets(repo, kind, &module_dir, Some(oid), rebase, initialize)?;
         }
         Ok(())
     }
@@ -3332,7 +3384,7 @@ impl Engine {
         (valid_undo_oid(&sha) && list.ok && list.stdout.lines().any(|oid| oid == sha)).then_some(sha)
     }
 
-    fn record_pull_activity(&self, out: &git::GitOut, before: &str, link: git::PullLogLink, restore: Option<&ActionResult>) {
+    fn record_pull_activity(&self, out: &git::GitOut, before: &str, link: git::PullLogLink, restore: Option<&ActionResult>, submodules: Option<&git::GitOut>) {
         let lines = || out.stdout.lines().chain(out.stderr.lines()).map(str::trim);
         let created = lines().any(|line| line.starts_with("Created autostash: "));
         let applied = lines().any(|line| line.starts_with("Applied autostash."));
@@ -3366,11 +3418,14 @@ impl Engine {
                 tr!("core-git-reapply-git-did-not-report-a")
             });
         }
+        let module_error = submodules.filter(|result| !result.ok)
+            .map(|result| tr!("core-git-pull-submodule-update-failed", detail = result.message()));
+        if let Some(error) = &module_error { steps.push(error); }
         self.append_log(LogEntry {
             time: chrono::Local::now().format("%H:%M:%S").to_string(),
             duration_ms: None,
             command: tr!("core-git-pull", branch = link.branch),
-            ok: out.ok && !link.conflicted && restore.is_none_or(|result| result.ok),
+            ok: out.ok && !link.conflicted && restore.is_none_or(|result| result.ok) && module_error.is_none(),
             output: steps.join("\n"),
             repository: Some(link.repo.clone()),
             operation: msg!("core-git-operation-pull"),

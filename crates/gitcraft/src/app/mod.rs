@@ -1309,7 +1309,7 @@ impl App {
                 }
                 // The submodule list in Preferences is read again only after the change is in place, so a frame drawn
                 // meanwhile can't fill the cache with the old list.
-                if matches!(*action, Action::SubmoduleAdd { .. } | Action::SubmoduleSetUrl { .. } | Action::SubmoduleUpdate { .. } | Action::AutoUpdateSubmodules { .. } | Action::SubmoduleRemove { .. })
+                if matches!(*action, Action::SubmoduleAdd { .. } | Action::SubmoduleSetUrl { .. } | Action::SubmoduleUpdate { .. } | Action::AutoUpdateSubmodules | Action::SubmoduleRemove { .. })
                     && let Some(p) = self.prefs.as_mut()
                 {
                     p.submodules = None;
@@ -1332,11 +1332,11 @@ impl App {
                     r.ui.select(repo::Selection::Wip);
                 }
                 // Keep submodules up to date: after a pull, checkout or squash merge, by the repository's choice or the global one.
-                if (result.ok || pull_integrated)
-                    && matches!(*action, Action::Pull { .. } | Action::StashAndPull { .. } | Action::Checkout { .. } | Action::CheckoutRemote { .. } | Action::Merge { .. } | Action::MergeSquash { .. } | Action::Rebase { .. })
+                if result.ok
+                    && matches!(*action, Action::Pull { .. } | Action::Checkout { .. } | Action::CheckoutRemote { .. } | Action::Merge { .. } | Action::MergeSquash { .. } | Action::Rebase { .. })
                     && self.repo(tab).is_some_and(|repo| same_folder(&repo.path, &path))
                 {
-                    self.update_submodules_after(tab, matches!(*action, Action::StashAndPull { .. }));
+                    self.update_submodules_after(tab);
                 }
                 if let Action::Stash { message } | Action::StashTracked { message } |
                     Action::StashKeepIndex { message } | Action::StashUntracked { message } = &*action
@@ -1809,7 +1809,7 @@ mod tests {
     }
 
     #[test]
-    fn headless_stash_and_pull_updates_submodules_after_integration() {
+    fn headless_stash_and_pull_does_not_queue_a_second_submodule_update() {
         let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
         let mut app = App::new(&cc, StartOptions::default(), crate::settings::Store::in_memory());
         for (integrated, update_enabled) in [(true, true), (true, false), (false, true)] {
@@ -1822,10 +1822,10 @@ mod tests {
             let result = gitcraft_core::actions::ActionResult { ok: false, message: "Test pull result".into() };
             let result = if integrated { DesktopActionResult::PullIntegrated(result) } else { DesktopActionResult::Performed(result) };
             app.handle(Msg::Acted {
-                tab, path: path.clone(), action: Box::new(Action::StashAndPull { mode: "ffonly".into() }),
+                tab, path: path.clone(), action: Box::new(Action::StashAndPull { mode: "ffonly".into(), initialize_submodules: false }),
                 quiet: false, dialog_token: None, result,
             });
-            assert_eq!(app.busy_repos.contains(&path), integrated && update_enabled);
+            assert!(!app.busy_repos.contains(&path));
         }
     }
 
