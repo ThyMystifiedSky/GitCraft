@@ -586,6 +586,15 @@ impl App {
             return;
         }
         let folders: Vec<PathBuf> = dropped.into_iter().filter_map(|path| dropped_folder(&path)).collect();
+        let mut valid = Vec::new();
+        for folder in folders {
+            if folder.to_str().is_none() {
+                self.toast(false, tr!("panels-this-path-contains-bytes-outside-utf"));
+                continue;
+            }
+            valid.push(folder);
+        }
+        let folders = valid;
         if folders.is_empty() {
             return;
         }
@@ -2008,6 +2017,30 @@ mod tests {
             assert!(added, "a dropped {label} should be added to the current workspace");
             assert!(!app.tabs.iter().any(|tab| tab.path().is_some_and(|path| same_folder(path, &expected))), "a dropped {label} on the Workspaces tab should not open a repository tab");
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn headless_non_utf8_drop_path_is_rejected() {
+        use std::os::unix::ffi::OsStringExt;
+        #[derive(Debug)]
+        struct DroppedPath(std::path::PathBuf);
+        impl egui::DroppedFile for DroppedPath {
+            fn path(&self) -> &Path { &self.0 }
+            fn bytes(&self) -> Result<Vec<u8>, String> { std::fs::read(&self.0).map_err(|e| e.to_string()) }
+        }
+        let fixture = tempfile::tempdir().unwrap();
+        let folder = fixture.path().join(std::ffi::OsString::from_vec(b"repo-\xff".to_vec()));
+        std::fs::create_dir(&folder).unwrap();
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = App::new(&cc, StartOptions::default(), crate::settings::Store::in_memory());
+        let dropped = egui::RawInput { dropped_files: vec![std::sync::Arc::new(DroppedPath(folder))], ..Default::default() };
+        let mut output = ctx.run_ui(dropped, |_ui| {});
+        output.textures_delta.clear();
+        app.open_dropped_repositories(&ctx);
+        assert!(app.toasts.iter().any(|toast| gitcraft_l10n::is_message!(&toast.text, "panels-this-path-contains-bytes-outside-utf")));
+        assert!(app.tabs.iter().all(|tab| tab.path().is_none()));
     }
 
     #[test]

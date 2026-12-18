@@ -161,18 +161,23 @@ impl App {
 
     fn update_workspace(&mut self, id: &str, then: impl FnOnce(&mut Vec<WorkspaceRepo>)) -> bool {
         let mut list: Vec<serde_json::Value> = self.settings.get("workspaces").unwrap_or_default();
-        let Some(record) = list.iter_mut().find(|record| record["id"].as_str() == Some(id)) else {
+        let Some(index) = list.iter().position(|record| record["id"].as_str() == Some(id)) else {
             self.toast(false, tr!("workspaces-concurrent-edit"));
             return false;
         };
-        let name = record["name"].as_str().unwrap_or(tr!("repo-workspace")).to_owned();
-        let color = record.get("color").cloned().filter(|value| !value.is_null());
-        let mut repos = workspace::repos(record);
+        let name = list[index]["name"].as_str().unwrap_or(tr!("repo-workspace")).to_owned();
+        let color = list[index].get("color").cloned().filter(|value| !value.is_null());
+        let mut repos = workspace::repos(&list[index]);
         let original = repos.clone();
         then(&mut repos);
         if repos == original {
+            if let Err(error) = self.settings.verify_workspace_details(id, &list[index]) {
+                self.toast(false, error);
+                return false;
+            }
             return true;
         }
+        let record = &mut list[index];
         *record = workspace::record(id, &name, &repos);
         if let Some(color) = color {
             record["color"] = color;
@@ -1617,6 +1622,25 @@ mod tests {
         assert_eq!(app.workspace_revision.get("a").copied(), Some(8));
         let repos = workspace::repos(&app.workspace_record("a").unwrap());
         assert_eq!(repos[1].path, "/dev/api");
+    }
+
+    #[test]
+    fn a_stale_duplicate_drop_does_not_claim_success() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        let ctx = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut writer = crate::settings::Store::open_at(file.clone());
+        writer.set("workspaces", serde_json::json!([{"id": "a", "name": "Alpha", "repos": [
+            {"path": "/one", "name": "one"},
+        ]}]));
+        writer.flush().unwrap();
+        let mut app = App::new(&ctx, StartOptions::default(), crate::settings::Store::open_at(file.clone()));
+        writer.set("workspaces", serde_json::json!([{"id": "a", "name": "Alpha", "repos": []}]));
+        writer.flush().unwrap();
+        app.toasts.clear();
+        app.workspace_dropped("a", vec![WorkspaceRepo { path: "/one".into(), remote: String::new(), name: "one".into() }], vec![]);
+        assert!(app.toasts.iter().any(|toast| gitcraft_l10n::is_message!(&toast.text, "workspaces-concurrent-edit")));
+        assert!(!app.toasts.iter().any(|toast| gitcraft_l10n::mentions!(&toast.text, "repo-repositories-already-in-the-workspace", count)));
     }
 
     #[test]
