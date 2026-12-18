@@ -39,7 +39,7 @@ fn git_dir(dir: &Path) -> PathBuf {
 /// Commits an interactive rebase onto `base` would replay (oldest first). `base` "--root" = all.
 pub fn rebase_commits(dir: &Path, base: &str) -> Result<Vec<Commit>, String> {
     let range = if base == "--root" { "HEAD".to_string() } else { format!("{base}..HEAD") };
-    let o = git::run(dir, &["log", "--reverse", "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%s%x00%b%x00", &range]);
+    let o = git::run(dir, &["log", "--encoding=UTF-8", "--reverse", "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%s%x00%b%x00", &range]);
     if !o.ok {
         return Err(o.message());
     }

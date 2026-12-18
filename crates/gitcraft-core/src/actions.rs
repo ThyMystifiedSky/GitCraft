@@ -1760,9 +1760,21 @@ impl Engine {
                 let mut msg = summary.trim().to_string();
                 if !description.trim().is_empty() {
                     msg.push_str("\n\n");
-                    msg.push_str(description.trim());
+                    msg.push_str(description.trim_end());
                 }
-                let mut a = vec!["commit", "-q", "-m", msg.as_str()];
+                let mut a = vec!["commit", "-q"];
+                let unchanged = amend && {
+                    let (title, body) = git::last_commit_message(dir);
+                    title == summary && body == description
+                };
+                if unchanged {
+                    // The two editing fields cannot encode every original
+                    // line break. Leave the original message with Git.
+                    a.push("--no-edit");
+                    if !strip_comments { a.push("--cleanup=verbatim"); }
+                } else {
+                    a.extend(["-m", msg.as_str()]);
+                }
                 if amend {
                     a.push("--amend");
                 }
