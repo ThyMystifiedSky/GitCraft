@@ -210,6 +210,15 @@ impl Jobs {
 
     /// Runs git, reporting each progress line as (job id, text, percent). Can be cancelled by id.
     pub fn run(&self, id: &str, dir: &Path, args: &[&str]) -> GitOut {
+        self.run_scoped(id, dir, args, args)
+    }
+
+    pub(crate) fn run_pull_integration(&self, id: &str, dir: &Path, args: &[&str], remote: &str) -> GitOut {
+        debug_assert!(matches!(git::command_args(args), ["merge" | "rebase", ..]));
+        self.run_scoped(id, dir, args, &["pull", "--", remote])
+    }
+
+    fn run_scoped(&self, id: &str, dir: &Path, args: &[&str], credential_scope: &[&str]) -> GitOut {
         let _reservation = {
             let mut jobs = self.running.lock().unwrap_or_else(|e| e.into_inner());
             if jobs.contains_key(id) {
@@ -218,9 +227,9 @@ impl Jobs {
             jobs.insert(id.to_owned(), None);
             Reservation { jobs: self, id }
         };
-        let mut cmd = git::git_command(dir, args);
+        let mut cmd = git::git_command_with_scope(dir, args, credential_scope);
         if let Some(program) = self.desktop_askpass.get() {
-            let origins = client_prompt(&mut cmd, args, program);
+            let origins = client_prompt(&mut cmd, credential_scope, program);
             self.tab_credentials(&mut cmd, dir, &origins);
         }
         cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());

@@ -1638,13 +1638,7 @@ impl App {
                 true
             }
             Action::Pull { mode, .. } if !quiet && pull_blocked_by_local_changes(msg) => {
-                self.dialog = Some(Dialog::confirm(
-                    tr!("repo-local-changes-block-the-pull"),
-                    tr!("repo-stash-local-changes-before-pulling"),
-                    tr!("repo-stash-and-pull"),
-                    false,
-                    super::dialogs::Then::Act(tab, Action::StashAndPull { mode: mode.clone() }),
-                ));
+                self.offer_stash_and_pull(tab, mode.clone(), false);
                 true
             }
             _ if network(action) && !quiet && ssh_host_key_problem(msg).is_some() => {
@@ -1665,6 +1659,26 @@ impl App {
             }
             _ => false,
         }
+    }
+
+    fn offer_stash_and_pull(&mut self, tab: u64, mode: String, waiting: bool) {
+        let mut dialog = super::dialogs::Dialog::confirm_with(
+            tr!("repo-local-changes-block-the-pull"),
+            tr!("repo-confirm-stash-and-pull"),
+            tr!("repo-stash-and-pull"),
+            false,
+            move |app, _| {
+                if app.repo(tab).is_some_and(|repo| app.repo_pull_busy(&repo.path)) {
+                    app.offer_stash_and_pull(tab, mode, true);
+                } else {
+                    app.act(tab, Action::StashAndPull { mode });
+                }
+            },
+        );
+        if waiting {
+            dialog.error = Some(tr!("repo-try-stash-and-pull-when-repository-is-ready").into());
+        }
+        self.dialog = Some(dialog);
     }
 
     pub(crate) fn update_busy(&mut self) {
@@ -1704,11 +1718,12 @@ impl App {
     }
 
     /// Update configured submodules after a pull or checkout when the effective preference is enabled.
-    pub(crate) fn update_submodules_after(&mut self, tab: u64) {
-        let Some(path) = self.repo(tab).map(|r| r.path.clone()) else { return };
+    pub(crate) fn update_submodules_after(&mut self, tab: u64, skip_native_pull: bool) {
+        let Some(repo) = self.repo(tab) else { return };
+        let path = repo.path.clone();
         let on = self.update_submodules_override(&path).unwrap_or_else(|| self.settings.flag("autoUpdateSubmodules", true));
-        if on && std::path::Path::new(&path).join(".gitmodules").is_file() {
-            self.act_quiet(tab, Action::SubmoduleUpdate { paths: Vec::new() }, true);
+        if on && std::path::Path::new(repo.root()).join(".gitmodules").is_file() {
+            self.act_quiet(tab, Action::AutoUpdateSubmodules { skip_native_pull }, true);
         }
     }
 
@@ -1910,6 +1925,13 @@ fn headless_stash_and_pull_is_offered_when_untracked_files_block_a_pull() {
         let blocked = ActionResult { ok: false, message: format!("{diagnostic}\n\tcollision\nAborting") };
         let pull = Action::Pull { mode: "ffonly".into(), autostash: Some(true) };
         assert!(app.after_action(7, &pull, &blocked, false));
+        app.busy_repos.push("/repo".into());
+        let mut dialog = app.dialog.take().expect("stash confirmation");
+        let confirm = dialog.choices.pop().expect("Stash and Pull");
+        (confirm.then)(&mut app, &dialog.values);
+        assert!(app.dialog.as_ref().unwrap().error.is_some());
+        assert!(app.repo(7).unwrap().queue.is_empty());
+        app.busy_repos.clear();
         let mut dialog = app.dialog.take().expect("stash confirmation");
         let confirm = dialog.choices.pop().expect("Stash and Pull");
         (confirm.then)(&mut app, &dialog.values);

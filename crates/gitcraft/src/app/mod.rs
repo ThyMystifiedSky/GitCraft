@@ -1304,9 +1304,12 @@ impl App {
                         return;
                     }
                 };
+                if pull_integrated && self.repo(tab).is_some_and(|repo| same_folder(&repo.path, &path)) {
+                    self.invalidate_open_prs(tab);
+                }
                 // The submodule list in Preferences is read again only after the change is in place, so a frame drawn
                 // meanwhile can't fill the cache with the old list.
-                if matches!(*action, Action::SubmoduleAdd { .. } | Action::SubmoduleSetUrl { .. } | Action::SubmoduleUpdate { .. } | Action::SubmoduleRemove { .. })
+                if matches!(*action, Action::SubmoduleAdd { .. } | Action::SubmoduleSetUrl { .. } | Action::SubmoduleUpdate { .. } | Action::AutoUpdateSubmodules { .. } | Action::SubmoduleRemove { .. })
                     && let Some(p) = self.prefs.as_mut()
                 {
                     p.submodules = None;
@@ -1333,7 +1336,7 @@ impl App {
                     && matches!(*action, Action::Pull { .. } | Action::StashAndPull { .. } | Action::Checkout { .. } | Action::CheckoutRemote { .. } | Action::Merge { .. } | Action::MergeSquash { .. } | Action::Rebase { .. })
                     && self.repo(tab).is_some_and(|repo| same_folder(&repo.path, &path))
                 {
-                    self.update_submodules_after(tab);
+                    self.update_submodules_after(tab, matches!(*action, Action::StashAndPull { .. }));
                 }
                 if let Action::Stash { message } | Action::StashTracked { message } |
                     Action::StashKeepIndex { message } | Action::StashUntracked { message } = &*action
