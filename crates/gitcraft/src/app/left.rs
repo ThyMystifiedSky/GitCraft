@@ -1473,8 +1473,10 @@ mod tests {
         ]));
         store.set_root("activeProfile", "a");
         store.set("keepGitconfigUpdated", false);
+        store.set_tab_width("/repo", 180.0);
         store.flush().unwrap();
         let mut app = sidebar_app(Store::open_at(file.clone()));
+        app.settings.clear_tab_width("/repo");
         let lock = file.with_extension("json.lock");
         let permissions = std::fs::metadata(&lock).unwrap().permissions();
         let mut read_only = permissions.clone();
@@ -1519,15 +1521,23 @@ mod tests {
         let conflict = serde_json::to_vec(&changed).unwrap();
         std::fs::write(&file, &conflict).unwrap();
         assert!(app.settings.flush().is_err());
-        assert_eq!(std::fs::read(&file).unwrap(), conflict);
-        assert_eq!(app.settings.active_profile_id(), "c");
-        std::fs::write(&file, &original).unwrap();
+        let partial: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        assert_eq!(partial["profiles"][1]["settings"]["zoom"], 1.8);
+        assert_eq!(partial["drafts"]["repo"], "unfinished");
+        assert_eq!(partial["activeProfile"], "a");
+        assert_eq!(app.settings.active_profile_id(), "a");
+        // A second flush must not replay the stale switch. A fresh switch uses
+        // the committed document, including both windows' independent edits.
+        app.settings.flush().unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), serde_json::to_vec_pretty(&partial).unwrap());
+        app.switch_profile(2);
         app.settings.flush().unwrap();
         let saved = Store::open_at(file);
         assert_eq!(saved.active_profile_id(), "c");
         let profiles = saved.get_root::<serde_json::Value>("profiles").unwrap();
         assert_eq!(profiles[0]["settings"]["zoom"], 1.1);
-        assert_eq!(profiles[1]["settings"]["zoom"], 1.2);
+        assert!(profiles[0]["settings"].get("tabWidths").is_none());
+        assert_eq!(profiles[1]["settings"]["zoom"], 1.8);
         assert_eq!(saved.value("zoom"), Some(&json!(1.3)));
         assert_eq!(saved.get_root::<serde_json::Value>("drafts").unwrap()["repo"], "unfinished");
         let sidebar = saved.get_root::<serde_json::Value>("sidebarExpansion").unwrap();

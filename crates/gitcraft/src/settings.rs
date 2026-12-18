@@ -224,18 +224,19 @@ impl Store {
 
     /// Change one entry of a map preference, merged with other windows' entries when saved.
     fn set_entry(&mut self, key: &str, entry: &str, value: Option<Value>) {
+        if self.value(key).and_then(|map| map.get(entry)) == value.as_ref() {
+            return;
+        }
         let root = object(&mut self.doc);
         let settings = object(root.entry("settings").or_insert_with(|| Value::Object(Map::new())));
         let map = object(settings.entry(key).or_insert_with(|| Value::Object(Map::new())));
-        if map.get(entry) == value.as_ref() {
-            return;
-        }
         match &value {
             Some(value) => {
                 map.insert(entry.to_owned(), value.clone());
             }
             None => {
                 map.remove(entry);
+                if map.is_empty() { settings.remove(key); }
             }
         }
         self.changes.entries.entry(key.to_owned()).or_default().insert(entry.to_owned(), value);
@@ -380,7 +381,7 @@ impl Store {
         let expected = match self.flush_within(wait) {
             Ok(()) if self.doc == next => next.clone(),
             Ok(()) => return Err(tr!("prefs-profile-changed-retry").into()),
-            Err(error) if sync_author || error == gitcraft_core::settings_file::LOCK_BUSY => return Err(error),
+            Err(error) if self.due.is_none() || sync_author || error == gitcraft_core::settings_file::LOCK_BUSY => return Err(error),
             Err(error) => {
                 // The picker includes local edits. Reconstruct that view from disk
                 // before trying a switch without author writes. The transaction
@@ -564,12 +565,17 @@ impl Store {
             self.retry = None;
             return Ok(());
         };
-        match gitcraft_core::settings_file::save_changes_within(&path, &self.changes, wait) {
-            Ok(merged) => {
+        match gitcraft_core::settings_file::save_queued_within(&path, &self.changes, wait) {
+            Ok((merged, conflict)) => {
                 if let Some(Some(expected)) = self.changes.settings.get("workspaces")
                     && merged["settings"]["workspaces"] != *expected
                 {
                     self.warning = Some(tr!("workspaces-concurrent-edit").into());
+                }
+                if let Some((_, next)) = &self.changes.pending_switch
+                    && merged["activeProfile"] != next["activeProfile"]
+                {
+                    self.warning = Some(tr!("prefs-profile-changed-retry").into());
                 }
                 if let Some(owner) = &self.changes.preference_profile
                     && (!self.changes.entries.is_empty() || self.changes.settings.keys().any(|k| k != "recents"))
@@ -586,7 +592,7 @@ impl Store {
                 self.due = None;
                 self.retry = None;
                 self.adopt_saved_document(merged);
-                Ok(())
+                conflict.map_or(Ok(()), Err)
             }
             Err(e) => {
                 if e == gitcraft_core::settings_file::LOCK_BUSY {
@@ -614,6 +620,29 @@ fn object(value: &mut Value) -> &mut Map<String, Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_conflicting_draft_does_not_replay_a_committed_switch() {
+        use serde_json::json;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let original = json!({"activeProfile":"a","profiles":[{"id":"a"},{"id":"b"}],"settings":{}});
+        let mut disk = original.clone();
+        disk["drafts"] = json!({"repo":"newer"});
+        std::fs::write(&path, disk.to_string()).unwrap();
+        let mut store = Store::open_at(path.clone());
+        let mut next = original.clone();
+        next["activeProfile"] = json!("b");
+        store.changes.pending_switch = Some((original, next.clone()));
+        store.doc = next;
+        store.set_root("drafts", json!({"repo":"mine","other":"safe"}));
+        assert!(store.flush().is_err());
+        assert_eq!(store.doc["drafts"], json!({"repo":"newer","other":"safe"}));
+        assert!(store.changes.is_empty());
+        store.set("zoom", 1.4);
+        store.flush().unwrap();
+        assert_eq!(Store::open_at(path).value("zoom"), Some(&json!(1.4)));
+    }
 
     #[test]
     fn first_profile_inherits_pending_workspace_changes() {

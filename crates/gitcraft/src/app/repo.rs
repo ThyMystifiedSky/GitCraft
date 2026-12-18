@@ -1741,7 +1741,15 @@ impl App {
         } else {
             self.drafts.insert(path.to_owned(), draft);
         }
-        self.settings.set_root("drafts", &self.drafts);
+        // The editor cache can predate drafts merged from another window.
+        // Only replace the repository whose editor actually changed.
+        let mut saved = self.settings.get_root::<std::collections::HashMap<String, Draft>>("drafts").unwrap_or_default();
+        if let Some(current) = self.drafts.get(path) {
+            saved.insert(path.to_owned(), current.clone());
+        } else {
+            saved.remove(path);
+        }
+        self.settings.set_root("drafts", saved);
     }
 
     /// Read a commit's files once, for the right panel.
