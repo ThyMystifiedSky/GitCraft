@@ -476,7 +476,10 @@ pub fn save_changes_within(path: &Path, changes: &Changes, wait: Option<std::tim
             None => {
                 let mut recovered = recover_locked(path)?;
                 let warning = recovered.as_object_mut().and_then(|root| root.remove("recoveryWarning"));
-                changes.apply(&mut recovered)?;
+if let Err(error) = changes.apply(&mut recovered) {
+                    return Err(warning.as_ref().and_then(Value::as_str)
+                        .map_or(error.clone(), |warning| format!("{error} ({warning})")));
+                }
                 write_atomic(path, &serde_json::to_vec_pretty(&recovered).map_err(|error| error.to_string())?).map_err(|error| error.to_string())?;
                 if let (Some(warning), Some(root)) = (warning, recovered.as_object_mut()) { root.insert("recoveryWarning".into(), warning); }
                 return Ok(recovered);
