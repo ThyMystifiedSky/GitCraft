@@ -594,6 +594,7 @@ impl App {
             .and_then(|_| self.workspaces_page.selected.clone())
             .filter(|id| self.workspace_record(id).is_some());
         if let Some(workspace) = workspace {
+            let profile = self.settings.profile_id();
             self.spawn(move || {
                 let mut entries: Vec<gitcraft_core::workspace::WorkspaceRepo> = Vec::new();
                 let mut failed = Vec::new();
@@ -608,7 +609,13 @@ impl App {
                     }
                     entries.push(gitcraft_core::workspace::entry(&root));
                 }
-                Msg::Apply(Box::new(move |app: &mut App| app.workspace_dropped(&workspace, entries, failed)))
+                Msg::Apply(Box::new(move |app: &mut App| {
+                    if app.settings.profile_id() != profile {
+                        app.toast(false, tr!("workspaces-concurrent-edit"));
+                        return;
+                    }
+                    app.workspace_dropped(&workspace, entries, failed);
+                }))
             });
             return;
         }
@@ -1999,6 +2006,44 @@ mod tests {
             assert!(added, "a dropped {label} should be added to the current workspace");
             assert!(!app.tabs.iter().any(|tab| tab.path().is_some_and(|path| same_folder(path, &expected))), "a dropped {label} on the Workspaces tab should not open a repository tab");
         }
+    }
+
+    #[test]
+    fn headless_workspace_drop_is_rejected_after_a_profile_switch() {
+        #[derive(Debug)]
+        struct DroppedPath(std::path::PathBuf);
+        impl egui::DroppedFile for DroppedPath {
+            fn path(&self) -> &Path { &self.0 }
+            fn bytes(&self) -> Result<Vec<u8>, String> { std::fs::read(&self.0).map_err(|e| e.to_string()) }
+        }
+        let fixture = tempfile::tempdir().unwrap();
+        let repo = fixture.path().join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        assert!(gitcraft_core::git::run(&repo, &["init", "-q", "-b", "main"]).ok);
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = App::new(&cc, StartOptions::default(), crate::settings::Store::in_memory());
+        app.settings.set_root("profiles", serde_json::json!([
+            {"id": "p1", "name": "One"},
+            {"id": "p2", "name": "Two"},
+        ]));
+        app.settings.set_root("activeProfile", "p1");
+        app.settings.set("workspaces", serde_json::json!([{"id": "a", "name": "Alpha", "repos": []}]));
+        app.select_workspace("a");
+        let dropped = egui::RawInput { dropped_files: vec![std::sync::Arc::new(DroppedPath(repo))], ..Default::default() };
+        let mut output = ctx.run_ui(dropped, |_ui| {});
+        output.textures_delta.clear();
+        app.open_dropped_repositories(&ctx);
+        app.settings.set_root("activeProfile", "p2");
+        app.toasts.clear();
+        let start = Instant::now();
+        while app.toasts.is_empty() && start.elapsed() < Duration::from_secs(20) {
+            for msg in app.inbox.take() { app.handle(msg); }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(app.toasts.iter().any(|toast| gitcraft_l10n::is_message!(&toast.text, "workspaces-concurrent-edit")), "profile switch should reject the pending workspace drop: {:?}", app.toasts.iter().map(|t| &t.text).collect::<Vec<_>>());
+        let repos = gitcraft_core::workspace::repos(&app.workspace_record("a").unwrap());
+        assert!(repos.is_empty(), "the pending drop must not be added after the profile switch");
     }
 
     #[test]

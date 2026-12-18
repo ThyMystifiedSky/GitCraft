@@ -168,7 +168,11 @@ impl App {
         let name = record["name"].as_str().unwrap_or(tr!("repo-workspace")).to_owned();
         let color = record.get("color").cloned().filter(|value| !value.is_null());
         let mut repos = workspace::repos(record);
+        let original = repos.clone();
         then(&mut repos);
+        if repos == original {
+            return true;
+        }
         *record = workspace::record(id, &name, &repos);
         if let Some(color) = color {
             record["color"] = color;
@@ -208,7 +212,7 @@ impl App {
         self.workspace_add_count(id, added).is_some()
     }
 
-    /// Add repositories to a workspace, returning how many were not there yet.
+    /// Add repositories to a workspace, returning how many entries were added or updated.
     fn workspace_add_count(&mut self, id: &str, added: Vec<WorkspaceRepo>) -> Option<usize> {
         let mut added_count = 0;
         self.update_workspace(id, |repos| {
@@ -219,11 +223,17 @@ impl App {
                 });
                 match known {
                     Some(known) => {
-                        if !known.is_local() && !repo.path.is_empty() {
+                        let mut changed = false;
+                        if !known.is_local() && !repo.path.is_empty() && known.path != repo.path {
                             known.path = repo.path;
+                            changed = true;
                         }
-                        if known.remote.is_empty() {
+                        if known.remote.is_empty() && !repo.remote.is_empty() {
                             known.remote = repo.remote;
+                            changed = true;
+                        }
+                        if changed {
+                            added_count += 1;
                         }
                     }
                     None => {
@@ -1588,6 +1598,25 @@ mod tests {
         app.close_tab(start);
         assert_eq!(app.active, tab);
         assert_eq!(reads.lock().unwrap().generation, 4);
+    }
+
+    #[test]
+    fn dropping_an_existing_repository_does_not_bump_the_workspace_revision() {
+        let ctx = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut app = App::new(&ctx, StartOptions::default(), crate::settings::Store::in_memory());
+        app.settings.set("workspaces", serde_json::json!([{"id": "a", "name": "Alpha", "repos": [
+            {"path": "/one", "name": "one"},
+            {"remote": "https://example.test/team/api.git", "name": "api"},
+        ]}]));
+        app.workspace_revision.insert("a".into(), 7);
+        let duplicate = WorkspaceRepo { path: "/one".into(), remote: String::new(), name: "one".into() };
+        app.workspace_dropped("a", vec![duplicate], vec![]);
+        assert_eq!(app.workspace_revision.get("a").copied(), Some(7));
+        let linked = WorkspaceRepo { path: "/dev/api".into(), remote: "https://example.test/team/api.git".into(), name: "api".into() };
+        app.workspace_dropped("a", vec![linked], vec![]);
+        assert_eq!(app.workspace_revision.get("a").copied(), Some(8));
+        let repos = workspace::repos(&app.workspace_record("a").unwrap());
+        assert_eq!(repos[1].path, "/dev/api");
     }
 
     #[test]
