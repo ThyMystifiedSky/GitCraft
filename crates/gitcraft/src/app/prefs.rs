@@ -76,12 +76,17 @@ impl App {
         if let Ok(r) = serde_json::from_value(runtime) {
             gitcraft_core::prefs::set_runtime(r);
         }
+        gitcraft_core::hosting::set_config(self.hosting_config());
+        gitcraft_core::ai::set_config(self.ai_config());
+    }
+
+    pub(super) fn hosting_config(&self) -> gitcraft_core::hosting::Config {
+        let s = &self.settings;
         let mut integrations = s.get::<serde_json::Value>("integrations").unwrap_or_else(|| serde_json::json!({}));
         if integrations.get("gitlabHost").and_then(|v| v.as_str()).is_none_or(str::is_empty) {
             integrations["gitlabHost"] = serde_json::Value::String(s.string("gitlabHost", ""));
         }
-        gitcraft_core::hosting::set_config(serde_json::from_value(integrations).unwrap_or_default());
-        gitcraft_core::ai::set_config(self.ai_config());
+        serde_json::from_value(integrations).unwrap_or_default()
     }
 
     pub(crate) fn set_theme(&mut self, id: &str) {
@@ -162,7 +167,14 @@ impl App {
         // A profile that never saved the choice goes by the one on screen now, not by a default of "on".
         let keep = next.get("keepGitconfigUpdated").and_then(|v| v.as_bool()).or_else(|| current.get("keepGitconfigUpdated").and_then(|v| v.as_bool())).unwrap_or(true);
         let author = std::cell::RefCell::new(gitcraft_core::accounts::AuthorChange::default());
-        let install = || author.borrow_mut().install(target["gitName"].as_str().unwrap_or(""), target["gitEmail"].as_str().unwrap_or(""));
+        let install = || {
+            // Validate the outgoing snapshot again under the same lock used by
+            // Preferences. Never replace an author edited since the picker read it.
+            if gitcraft_core::prefs::config_get(None, "global", &["user.name".into(), "user.email".into()]) != identity {
+                return Err(tr!("prefs-profile-changed-retry").into());
+            }
+            author.borrow_mut().install(target["gitName"].as_str().unwrap_or(""), target["gitEmail"].as_str().unwrap_or(""))
+        };
         let rollback = || author.borrow_mut().rollback();
         if let Err(e) = self.settings.commit_profile_switch(profiles, target["id"].clone(), next, keep, install, rollback) {
             return self.toast(false, tr!("prefs-could-not-switch-profile", error = e));

@@ -148,7 +148,7 @@ impl<'a> SidebarExpansion<'a> {
     }
 
     fn toggle_section(&mut self, key: &str) {
-        if !self.filtering && self.focus.is_none_or(|section| section.key() != key) {
+        if !self.filtering && self.focus.is_none() {
             self.change = Some((key.to_owned(), Some(!self.section(key))));
         }
     }
@@ -1367,6 +1367,8 @@ mod tests {
         let mut focused = SidebarExpansion::read(&settings, "/a", false, Some(FocusSection::Remote), false);
         assert!(!focused.section("local") && focused.section("remote"));
         assert!(!focused.expanded("remote:origin"));
+        focused.toggle_section("local");
+        assert!(focused.change.is_none());
         focused.toggle_section("remote");
         assert!(focused.change.is_none());
 

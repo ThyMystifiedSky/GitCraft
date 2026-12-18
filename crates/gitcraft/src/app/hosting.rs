@@ -1241,7 +1241,7 @@ impl App {
         }
         h.prs.loading = true;
         h.prs.started = true;
-        h.prs.request += 1;
+        h.prs.request = super::unique_id();
         let request = h.prs.request;
         let cursor = if more { h.prs.cursor.clone() } else { None };
         let filter = if h.filter.is_empty() { "open".to_owned() } else { h.filter.clone() };
@@ -1299,7 +1299,7 @@ impl App {
     fn want_issues(&mut self, tab: u64, more: bool) {
         self.sync_backend();
         let Some(source) = self.issue_source(tab) else { return };
-        let config = gitcraft_core::hosting::config();
+        let config = self.hosting_config();
         let path = source.path.clone();
         let gitlab = source.gitlab.clone();
         let tracker: Option<gitcraft_core::hosting::Tracker> = source.tracker.clone().and_then(|v| serde_json::from_value(v).ok());
@@ -1395,8 +1395,8 @@ impl App {
         // Both workers resolve the remote themselves, so an explicit open
         // can start immediately even while sidebar discovery is in flight.
         let discovering = matches!(h.and_then(|h| h.remote.as_ref()), None | Some(Loaded::Loading));
-        let requested = |ui: &mut Ui, clicked: bool, started: bool| {
-            !started && ((!open && clicked && (on || discovering))
+        let requested = |ui: &mut Ui, clicked: bool, list: &List| {
+            !list.loading && ((!list.started && !open && clicked && (on || discovering))
                 || (open && on && widgets::link(ui, tr!("hosting-refresh"), 12.0).clicked()))
         };
         let clicked;
@@ -1410,8 +1410,11 @@ impl App {
             };
             let pr_action = (on && head.is_some()).then_some((Icon::Plus, tr!("hosting-start-a-pull-request")));
             clicked = super::left::section_head(ui, title, Icon::GitPullRequest, Some(prs.items.len()), open, pr_action, &mut action).0;
-            if requested(ui, clicked, prs.started) {
-                later.push(Box::new(move |app| app.want_prs(tab, false)));
+            if requested(ui, clicked, prs) {
+                later.push(Box::new(move |app| {
+                    app.hosted_mut(tab).prs = List::default();
+                    app.want_prs(tab, false);
+                }));
             }
             if open {
                 if on {
@@ -1468,8 +1471,11 @@ impl App {
             clicked = super::left::section_head(ui, tr!("hosting-issues-heading"), Icon::CircleDot, Some(issues.items.len()), open, None, &mut |_| {}).0;
             // A restored expansion is layout state, not a request to contact
             // the tracker. An explicit open or Refresh starts the first read.
-            if requested(ui, clicked, issues.started) {
-                later.push(Box::new(move |app| app.want_issues(tab, false)));
+            if requested(ui, clicked, issues) {
+                later.push(Box::new(move |app| {
+                    app.hosted_mut(tab).issues = List::default();
+                    app.want_issues(tab, false);
+                }));
             }
             if open {
                 note(ui, issues);

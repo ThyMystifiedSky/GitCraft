@@ -292,6 +292,17 @@ fn merge_profiles(root: &mut serde_json::Map<String, Value>, base: &[Value], edi
             }
         } else if !contains(&latest, id) {
             latest.push(profile.clone());
+        } else if id == "default" && base.is_empty() {
+            // Two windows may both materialize the implicit default. Only
+            // carry over edits to its initial name and icon, never stale settings.
+            if let Some(current) = latest.iter_mut().find(|p| p["id"] == *id) {
+                if let Some(name) = profile["name"].as_str().filter(|name| !gitcraft_l10n::is_message!(*name, "prefs-default-profile")) {
+                    current["name"] = Value::from(name);
+                }
+                if let Some(icon) = profile["icon"].as_u64().filter(|icon| *icon != 0) {
+                    current["icon"] = Value::from(icon);
+                }
+            }
         }
     }
     // Two windows can each delete the other's last remaining profile.
@@ -464,6 +475,15 @@ pub fn save_changes_within(path: &Path, changes: &Changes, wait: Option<std::tim
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn concurrent_default_creation_preserves_independent_edits() {
+        use serde_json::json;
+        let mut disk = json!({"profiles":[{"id":"default","name":"First","icon":0,"settings":{"zoom":2}}]});
+        let edited = json!({"id":"default","name":tr!("prefs-default-profile"),"icon":3});
+        merge_profiles(disk.as_object_mut().unwrap(), &[], &[edited]);
+        assert_eq!(disk["profiles"], json!([{"id":"default","name":"First","icon":3,"settings":{"zoom":2}}]));
+    }
 
     #[test]
     fn retry_switch_before_applying_edits_to_its_owner() {
