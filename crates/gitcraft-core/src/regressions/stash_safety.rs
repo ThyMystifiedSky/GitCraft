@@ -151,3 +151,116 @@ fn stash_and_pull_requires_the_checkout_that_blocked_the_pull() {
     assert!(run(dir, &["stash", "list"]).is_empty());
     assert_eq!(fs::read_to_string(dir.join("file.txt")).unwrap(), "edit");
 }
+
+fn perform(engine: &Engine, dir: &Path, action: Action) {
+    let result = engine.perform(dir.to_str().unwrap(), action);
+    assert!(result.ok, "{}", result.message);
+}
+
+fn restore_backup(dir: &Path) -> Action {
+    Action::RestoreDiscard { reference: crate::discard_backups::list(dir).unwrap().remove(0).reference }
+}
+
+#[test]
+fn discard_backup_preflights_untracked_collisions_before_applying_anything() {
+    let folder = fixture("discard-overlap");
+    let dir = folder.path();
+    let engine = Engine::default();
+    fs::write(dir.join("file.txt"), "tracked edit").unwrap();
+    fs::write(dir.join("new"), "stashed").unwrap();
+    perform(&engine, dir, Action::DiscardAll);
+    fs::write(dir.join("new"), "collision").unwrap();
+    for action in [Action::Undo, restore_backup(dir)] {
+        let result = engine.perform(dir.to_str().unwrap(), action);
+        assert!(!result.ok && result.message.contains("new"), "{}", result.message);
+        assert_eq!(fs::read_to_string(dir.join("file.txt")).unwrap(), "base\n");
+        assert_eq!(fs::read_to_string(dir.join("new")).unwrap(), "collision");
+    }
+    fs::remove_file(dir.join("new")).unwrap();
+    perform(&engine, dir, Action::Undo);
+    assert_eq!(fs::read_to_string(dir.join("file.txt")).unwrap(), "tracked edit");
+}
+
+#[test]
+fn discard_backup_restores_staged_deletion_with_a_same_name_replacement() {
+    let folder = fixture("discard-replace");
+    let dir = folder.path();
+    let engine = Engine::default();
+    run(dir, &["rm", "--cached", "file.txt"]);
+    fs::write(dir.join("file.txt"), "replacement").unwrap();
+    fs::write(dir.join("extra"), "untracked").unwrap();
+    let before = run(dir, &["status", "--porcelain"]);
+    perform(&engine, dir, Action::DiscardAll);
+    perform(&engine, dir, Action::Undo);
+    assert_eq!(run(dir, &["status", "--porcelain"]), before);
+    assert_eq!(fs::read_to_string(dir.join("file.txt")).unwrap(), "replacement");
+    assert!(engine.undo_info(dir.to_str().unwrap()).redo.is_some());
+    perform(&engine, dir, Action::Redo);
+    assert!(run(dir, &["status", "--porcelain"]).is_empty());
+    perform(&engine, dir, restore_backup(dir));
+    assert_eq!(run(dir, &["status", "--porcelain"]), before);
+}
+
+#[test]
+fn discard_backup_recovers_edited_rename_after_historical_restore() {
+    let folder = fixture("discard-rename");
+    let dir = folder.path();
+    let engine = Engine::default();
+    let sha = head(dir);
+    run(dir, &["mv", "file.txt", "old"]);
+    run(dir, &["commit", "-m", "rename"]);
+    run(dir, &["mv", "old", "file.txt"]);
+    fs::write(dir.join("file.txt"), "working edit").unwrap();
+    perform(&engine, dir, Action::RestoreFiles { sha, paths: vec!["file.txt".into()] });
+    perform(&engine, dir, restore_backup(dir));
+    assert_eq!(fs::read_to_string(dir.join("file.txt")).unwrap(), "working edit");
+    assert_eq!(run(dir, &["status", "--short"]), "RM old -> file.txt");
+}
+
+#[test]
+fn discard_review_accepts_a_staged_deletion_with_a_missing_parent() {
+    let folder = fixture("discard-deleted");
+    let dir = folder.path();
+    fs::create_dir(dir.join("dir")).unwrap();
+    run(dir, &["mv", "file.txt", "dir/file.txt"]);
+    run(dir, &["commit", "-m", "in directory"]);
+    run(dir, &["rm", "dir/file.txt"]);
+    assert!(!dir.join("dir").exists());
+    let snapshot = crate::actions::discard_snapshot(dir, None).unwrap();
+    perform(&Engine::default(), dir, Action::DiscardReviewed {
+        head: head(dir), branch: "refs/heads/main".into(), status: git::status(dir), snapshot,
+    });
+    assert!(dir.join("dir/file.txt").exists());
+}
+
+#[test]
+fn discard_all_stops_before_partial_cleanup_of_changed_submodule() {
+    let folder = fixture("discard-submodule");
+    let dir = folder.path();
+    let child = fixture("discard-child");
+    run(child.path(), &["commit", "--allow-empty", "-m", "second"]);
+    run(dir, &["-c", "protocol.file.allow=always", "submodule", "add", child.path().to_str().unwrap(), "lib"]);
+    run(dir, &["commit", "-m", "include lib"]);
+    run(&dir.join("lib"), &["switch", "--detach", "HEAD~1"]);
+    fs::write(dir.join("file.txt"), "edit").unwrap();
+    let result = Engine::default().perform(dir.to_str().unwrap(), Action::DiscardAll);
+    assert!(!result.ok && result.message.contains("lib"), "{}", result.message);
+    assert_eq!(fs::read_to_string(dir.join("file.txt")).unwrap(), "edit");
+    assert!(run(dir, &["stash", "list"]).is_empty());
+}
+
+#[test]
+fn stash_branch_allows_clean_tracked_file_removed_by_checkout() {
+    let folder = fixture("stash-branch");
+    let dir = folder.path();
+    fs::write(dir.join("new"), "untracked").unwrap();
+    run(dir, &["stash", "push", "-u"]);
+    run(dir, &["switch", "-c", "other"]);
+    fs::write(dir.join("new"), "tracked").unwrap();
+    run(dir, &["add", "new"]);
+    run(dir, &["commit", "-m", "other"]);
+    perform(&Engine::default(), dir, Action::StashBranch { index: 0, expected: None, name: "recover".into() });
+    assert_eq!(fs::read_to_string(dir.join("new")).unwrap(), "untracked");
+    assert_eq!(run(dir, &["status", "--short"]), "?? new");
+    assert_eq!(run(dir, &["show", "other:new"]), "tracked");
+}

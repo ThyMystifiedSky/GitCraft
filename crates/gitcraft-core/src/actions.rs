@@ -2164,7 +2164,7 @@ impl Engine {
                 if !checked_out.ok {
                     return done(checked_out, "");
                 }
-                if let Err(error) = self.check_restore_paths(dir, &selected, Some((&staged_removals, fold_case))) {
+                if let Err(error) = Self::check_restore_paths(dir, &selected, Some((&staged_removals, fold_case))) {
                     return done(error, "");
                 }
                 // A linked worktree can move the stash reflog at any time.
@@ -3581,7 +3581,7 @@ impl Engine {
         let head = self.rev(dir, "HEAD");
         let mut removed = self.stash_checkout_removals(dir, &head, base, fold_case)?;
         removed.extend(stash_removals.iter().cloned());
-        self.check_restore_paths(dir, selected, Some((&removed, fold_case)))
+        Self::check_restore_paths(dir, selected, Some((&removed, fold_case)))
     }
 
     fn stash_checkout_removals(&self, dir: &Path, before: &str, after: &str, fold_case: bool) -> Result<std::collections::HashSet<String>, git::GitOut> {
@@ -3590,7 +3590,7 @@ impl Engine {
         Ok(removed.split_terminator('\0').map(|path| fold_path(path, fold_case)).collect())
     }
 
-    fn check_restore_paths(&self, dir: &Path, selected: &str, removed: Option<(&std::collections::HashSet<String>, bool)>) -> Result<(), git::GitOut> {
+    pub(crate) fn check_restore_paths(dir: &Path, selected: &str, removed: Option<(&std::collections::HashSet<String>, bool)>) -> Result<(), git::GitOut> {
         // Git may merge the tracked portion even if restoring the third
         // parent fails. Inspect every untracked destination before mutation.
         let parents = git::run(dir,&["show","-s","--format=%P",selected]);
@@ -3611,7 +3611,7 @@ impl Engine {
                         Ok(meta) if current != target && meta.is_dir() && !meta.is_symlink() => {}
                         Ok(meta) if removed.is_some_and(|(paths, fold_case)| {
                             if meta.is_dir() && !meta.is_symlink() {
-                                return self.stash_checkout_removes_directory(dir, prefix, paths, fold_case);
+                                return Self::stash_checkout_removes_directory(dir, prefix, paths, fold_case);
                             }
                             paths.contains(&fold_path(prefix, fold_case))
                         }) => break,
@@ -3633,7 +3633,7 @@ impl Engine {
         Ok(())
     }
 
-    fn stash_checkout_removes_directory(&self, dir: &Path, path: &str, removed: &std::collections::HashSet<String>, fold_case: bool) -> bool {
+    fn stash_checkout_removes_directory(dir: &Path, path: &str, removed: &std::collections::HashSet<String>, fold_case: bool) -> bool {
         let pathspec = format!(":(literal{}){path}", if fold_case { ",icase" } else { "" });
         let listed = git::run(dir, &["ls-files", "--cached", "--stage", "-z", "--", &pathspec]);
         let untracked = git::run(dir, &["ls-files", "--others", "-z", "--", &pathspec]);
@@ -3650,7 +3650,7 @@ impl Engine {
             return ActionResult { ok: false, message: tr!("core-git-resolve-the-existing-conflicts-before-restoring").into() };
         }
         let selected = self.rev(dir, stash);
-        if let Err(error) = self.check_restore_paths(dir, &selected, None) {
+        if let Err(error) = Self::check_restore_paths(dir, &selected, None) {
             return ActionResult { ok: false, message: error.message() };
         }
         let sha = if without_index { String::new() } else { selected };
@@ -3718,6 +3718,19 @@ impl Engine {
         // Git treats a bare trailing "--" like an unrestricted stash.
         if paths.is_some_and(|p| p.is_empty() || p.iter().any(|name| name.is_empty())) {
             return Err(git::GitOut::failed(gitcraft_l10n::text(DISCARD_NOTHING)));
+        }
+        // A stash cannot move a checked-out submodule to the recorded
+        // commit. Refuse before discarding other files in the same review.
+        let mut status = vec!["--literal-pathspecs", "--no-optional-locks", "status", "--porcelain=v2", "-z",
+            "--no-renames", "--untracked-files=no", "--ignore-submodules=dirty"];
+        if let Some(paths) = paths { status.push("--"); status.extend_from_slice(paths); }
+        let status = git::run(dir, &status);
+        if !status.ok { return Err(status); }
+        for entry in status.stdout.split_terminator('\0') {
+            if entry.starts_with("1 ") && entry.as_bytes().get(5..7) == Some(b"SC") {
+                let path = entry.splitn(9, ' ').nth(8).unwrap_or(entry);
+                return Err(git::GitOut::failed(&tr!("core-git-discard-submodule-revision", path = path)));
+            }
         }
         // Git writes the stash before cleanup. Check for Windows file locks before either step.
         #[cfg(windows)]
@@ -3951,7 +3964,7 @@ impl Engine {
                 if !matches {
                     return git::GitOut::failed(tr!("core-git-return-to-the-original-branch-and"));
                 }
-                self.git(dir, &["stash", "apply", "--index", "-q", stash])
+                crate::discard_backups::apply(dir, stash)
             },
             (UndoRec::Discard { paths, redo_state, .. }, false) => {
                 if !matches!((redo_state.as_deref(), discard_state(dir)), (Some(expected), Ok(current)) if expected == current) {
@@ -4143,10 +4156,10 @@ pub fn discard_snapshot(dir: &Path, paths: Option<&[String]>) -> Result<[u8; 32]
         let name = if let Some(name) = record.strip_prefix(b"? ") {
             name
         } else if record.starts_with(b"1 ") {
-            // Porcelain v2's Y column describes the working tree. A tracked
-            // child hidden by a replacement symlink is a deletion, even if
-            // the link target happens to contain a file with the same name.
-            if record.get(3) == Some(&b'D') {
+            // Either deletion can remove the last file in its directory.
+            // A replacement at a staged deletion gets its own '?' record.
+            // Never descend into a symlink hiding a deleted child.
+            if record.get(2) == Some(&b'D') || record.get(3) == Some(&b'D') {
                 digest.update([0]);
                 continue;
             }

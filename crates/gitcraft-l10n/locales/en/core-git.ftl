@@ -471,6 +471,7 @@ core-git-pull-reapplied-local-and-kept-backup = Reapply · Restored the local ch
 core-git-pull-reapply-left-stash = Reapply · Kept the saved changes in Stashes for review.
 core-git-commit-or-unstage-your-staged-changes-2 = Commit or unstage your staged changes before restoring this stashed rename.
 core-git-stash-path-collision = Move or rename { $file } before restoring this stash. Its untracked file would overwrite an existing path.
+core-git-discard-submodule-revision = Discard cannot change the checked-out revision in submodule { $path }. Update the submodule or discard the other files separately.
 core-git-discard-needs-history = Discard requires an initial commit so GitCraft can back up your files. Create a commit first.
 core-git-resolve-the-existing-conflicts-before-restoring = Resolve the existing conflicts before restoring another stash.
 core-git-the-stash-list-changed-select-the = The stash list changed. Select the stash again before restoring it.
