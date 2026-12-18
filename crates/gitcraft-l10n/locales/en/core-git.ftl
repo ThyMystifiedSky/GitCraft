@@ -509,3 +509,4 @@ core-git-resolution-saved-not-staged = Saved { $file } to the working tree, but 
 
 core-git-push-reset-upstreams = This branch has several upstream branches. Remove the existing upstream configuration, then set one upstream and push again.
 core-git-pull-upstream-gone = The upstream branch { $upstream } is missing. Fetch to refresh the remote branches or use Set Upstream to choose a different branch.
+core-git-pull-missing-merge-ref = The pull could not fetch { $reference }. Check the remote’s fetch refspecs and the branch’s upstream settings.

@@ -3131,6 +3131,19 @@ fn stash_and_pull_does_not_integrate_an_upstream_excluded_by_its_fetch_refspec()
     assert!(!dir.join("incoming").exists());
     assert_eq!(std::fs::read_to_string(dir.join("scratch")).unwrap(), "keep local work\n");
     assert!(git(dir, &["for-each-ref", "refs/worktree/gitcraft"]).is_empty());
+
+    git(remote.path(), &["branch", "excluded"]);
+    git(dir, &["config", "--fixed-value", "--unset-all", "remote.origin.fetch", "^refs/heads/ma*"]);
+    git(dir, &["config", "--add", "remote.origin.fetch", "^refs/heads/excluded"]);
+    git(dir, &["config", "--add", "branch.main.merge", "refs/heads/excluded"]);
+    let result = Engine::default().perform(dir.to_str().unwrap(), Action::StashAndPull {
+        mode: "merge".into(), initialize_submodules: false,
+    });
+    assert!(!result.ok && result.message.contains("refs/heads/excluded"), "{}", result.message);
+    assert_eq!(head(dir), before);
+    assert!(!dir.join("incoming").exists());
+    assert_eq!(std::fs::read_to_string(dir.join("scratch")).unwrap(), "keep local work\n");
+    assert!(git(dir, &["for-each-ref", "refs/worktree/gitcraft"]).is_empty());
 }
 
 #[test]
@@ -3339,8 +3352,11 @@ fn stash_and_pull_restores_local_changes_when_a_submodule_checkout_lags() {
     assert_eq!(head(&module), module_before);
     assert!(!git::run(&module, &["cat-file", "-e", &module_after]).ok);
     git(dir, &["config", "--unset", "submodule.module.update"]);
+    git(&module, &["config", "remote.origin.fetch", "refs/heads/stale:refs/remotes/origin/stale"]);
     let blocked = engine.perform(repo, Action::AutoUpdateSubmodules);
     assert!(!blocked.ok && blocked.message.contains("ignored.cache"), "{}", blocked.message);
+    assert!(git::run(&module, &["cat-file", "-e", &module_after]).ok);
+    assert!(git(&module, &["for-each-ref", "refs/worktree/gitcraft"]).is_empty());
     assert_eq!(head(&module), module_before);
     assert_eq!(std::fs::read_to_string(module.join("ignored.cache")).unwrap(), "local cache\n");
 
@@ -3354,12 +3370,14 @@ fn stash_and_pull_restores_local_changes_when_a_submodule_checkout_lags() {
     git(&module, &["add", "local.txt"]);
     git(&module, &["commit", "-qm", "keep local submodule work"]);
     git(dir, &["config", "submodule.recurse", "true"]);
+    git(dir, &["config", "submodule.module.update", "none"]);
     git(remote.path(), &["-c", "protocol.file.allow=always", "submodule", "add", source_url.as_str(), "new-module"]);
     git(remote.path(), &["commit", "-qm", "add another submodule"]);
     let result = engine.perform(repo, Action::StashAndPull { mode: "rebase".into(), initialize_submodules: false });
     assert!(result.ok, "{}", result.message);
     assert_eq!(git(&module, &["rev-parse", "HEAD^"]), module_after);
     assert_eq!(std::fs::read_to_string(module.join("local.txt")).unwrap(), "local commit\n");
+    assert!(git(&module, &["for-each-ref", "refs/worktree/gitcraft"]).is_empty());
     let rebased_module = head(&module);
     let new_module = dir.join("new-module");
     assert!(!new_module.join(".git").exists());

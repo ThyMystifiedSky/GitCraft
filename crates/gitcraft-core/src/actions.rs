@@ -4,7 +4,7 @@ use crate::files;
 use crate::git::{self, LogEntry};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 mod pull_guard;
@@ -460,15 +460,25 @@ struct PullStashError {
     stash: Option<String>,
 }
 
-struct PullFetchRefs<'a> {
-    dir: &'a Path,
+struct PullFetchRefs {
+    dir: PathBuf,
     refs: Vec<String>,
+    _token: tempfile::TempDir,
 }
 
-impl Drop for PullFetchRefs<'_> {
+impl PullFetchRefs {
+    fn new(dir: &Path, count: usize) -> std::io::Result<Self> {
+        let token = tempfile::Builder::new().prefix("pull-").tempdir()?;
+        let name = token.path().file_name().unwrap_or_default().to_string_lossy();
+        let refs = (0..count).map(|i| format!("refs/worktree/gitcraft/{name}/{i}")).collect();
+        Ok(Self { dir: dir.to_path_buf(), refs, _token: token })
+    }
+}
+
+impl Drop for PullFetchRefs {
     fn drop(&mut self) {
         for name in &self.refs {
-            let _ = git::run(self.dir, &["update-ref", "-d", name]);
+            let _ = git::run(&self.dir, &["update-ref", "-d", name]);
         }
     }
 }
@@ -3180,12 +3190,10 @@ impl Engine {
         {
             return git::GitOut::failed(tr!("core-git-set-an-upstream-branch-before-pulling"));
         }
-        let Ok(token) = tempfile::Builder::new().prefix("pull-").tempdir() else {
+        // A terminal fetch can replace FETCH_HEAD even when HEAD stays put.
+        let Ok(pins) = PullFetchRefs::new(dir, sources.len()) else {
             return git::GitOut::failed(tr!("core-git-pull-could-not-check-fetched-paths"));
         };
-        let token_name = token.path().file_name().unwrap_or_default().to_string_lossy();
-        // A terminal fetch can replace FETCH_HEAD even when HEAD stays put.
-        let pins = PullFetchRefs { dir, refs: (0..sources.len()).map(|i| format!("refs/worktree/gitcraft/{token_name}/{i}")).collect() };
         let refspecs: Vec<_> = sources.iter().zip(&pins.refs).map(|(source, pin)| format!("{source}:{pin}")).collect();
         let fork = if mode == "rebase" { git::run(dir, &["merge-base", "--fork-point", upstream, before]).stdout } else { String::new() };
         let mut fetch = vec!["fetch", "--progress", "--no-write-fetch-head", "--", &remote];
@@ -3200,10 +3208,13 @@ impl Engine {
         if !fetched.ok {
             return fetched;
         }
-        let heads: Vec<_> = pins.refs.iter().map(|pin| self.rev(dir, &format!("{pin}^{{commit}}")))
-            .filter(|head| valid_undo_oid(head)).collect();
-        if heads.is_empty() {
-            return git::GitOut::failed(&tr!("core-git-pull-upstream-gone", upstream = upstream));
+        let mut heads = Vec::with_capacity(sources.len());
+        for (source, pin) in sources.iter().zip(&pins.refs) {
+            let head = self.rev(dir, &format!("{pin}^{{commit}}"));
+            if !valid_undo_oid(&head) {
+                return git::GitOut::failed(&tr!("core-git-pull-missing-merge-ref", reference = *source));
+            }
+            heads.push(head);
         }
         let incoming = heads[0].as_str();
         let fast_forward = heads.len() == 1 && git::run(dir, &["merge-base", "--is-ancestor", before, incoming]).ok;
@@ -3292,9 +3303,10 @@ impl Engine {
         if !same_checkout() {
             return git::GitOut::failed(tr!("core-git-submodule-checkout-changed"));
         }
-        if let Err(error) = self.check_submodule_targets(repo, kind, &root, None, rebase, initialize) {
-            return error;
-        }
+        let _pins = match self.check_submodule_targets(repo, kind, &root, None, rebase, initialize) {
+            Ok(pins) => pins,
+            Err(error) => return error,
+        };
         if !same_checkout() {
             return git::GitOut::failed(tr!("core-git-submodule-checkout-changed"));
         }
@@ -3310,9 +3322,12 @@ impl Engine {
         self.job(repo, kind, &root, &args)
     }
 
-    fn check_submodule_targets(&self, repo: &str, kind: &str, dir: &Path, tree: Option<&str>, rebase: Option<bool>, initialize: bool) -> Result<(), git::GitOut> {
+    fn check_submodule_targets(&self, repo: &str, kind: &str, dir: &Path, tree: Option<&str>, rebase: Option<bool>, initialize: bool) -> Result<Vec<PullFetchRefs>, git::GitOut> {
+        let mut pins = Vec::new();
         for (name, (path, _)) in crate::manage::submodule_entries_at(dir, tree) {
             if path.is_empty() { continue; }
+            // Native recursive pull passes an explicit strategy to submodule
+            // update. Git gives that strategy precedence over update=none.
             let mode = if rebase.is_none() {
                 let key = format!("submodule.{name}.update");
                 let mode = git::run(dir, &["config", "--get", &key]);
@@ -3362,13 +3377,25 @@ impl Engine {
                 let remote = config_value(&module_dir, &format!("branch.{name}.remote"));
                 let remote = if remote.is_empty() { "origin" } else { &remote };
                 let fetched = self.job(repo, kind, &module_dir, &["fetch", "--no-write-fetch-head", "--", remote]);
-                if !fetched.ok { return Err(fetched); }
+                if !fetched.ok && gitcraft_l10n::is_message!(&fetched.stderr, "core-git-cancelled") {
+                    return Err(fetched);
+                }
+                // A stale fetch refspec can fail even when the remote serves
+                // the exact commit recorded by the superproject.
                 if self.rev(&module_dir, &commit).is_empty() {
                     let fetched = self.job(repo, kind, &module_dir, &["fetch", "--no-write-fetch-head", "--", remote, oid]);
                     if !fetched.ok { return Err(fetched); }
                 }
             }
             if before != oid {
+                // Git's submodule update may retry fetching an object already
+                // in the repository unless a ref reaches it. Hold a private
+                // ref through the checkout without changing FETCH_HEAD.
+                let pin = PullFetchRefs::new(&module_dir, 1)
+                    .map_err(|_| git::GitOut::failed(tr!("core-git-pull-could-not-check-submodule-paths")))?;
+                let pinned = git::run(&module_dir, &["update-ref", &pin.refs[0], oid]);
+                if !pinned.ok { return Err(pinned); }
+                pins.push(pin);
                 let replay = rebase.unwrap_or(matches!(mode.as_str(), "rebase" | "merge"));
                 if replay {
                     let heads = [oid.to_owned()];
@@ -3378,9 +3405,9 @@ impl Engine {
                     if !ignored.is_empty() { ignored.check_tree(&module_dir, &before, oid)?; }
                 }
             }
-            self.check_submodule_targets(repo, kind, &module_dir, Some(oid), rebase, initialize)?;
+            pins.extend(self.check_submodule_targets(repo, kind, &module_dir, Some(oid), rebase, initialize)?);
         }
-        Ok(())
+        Ok(pins)
     }
 
     fn pull_autostash(&self, dir: &Path, out: &git::GitOut) -> Option<String> {
