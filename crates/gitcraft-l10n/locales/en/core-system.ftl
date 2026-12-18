@@ -242,6 +242,7 @@ core-system-the-git-lfs-lock-server-did = The Git LFS lock server did not respon
 core-system-the-git-lfs-server-did-not = The Git LFS server did not return verified lock ownership.
 core-system-missing-git-lfs-lock-id = Missing Git LFS lock ID.
 core-system-missing-git-lfs-lock-path = Missing Git LFS lock path.
+core-system-ignore-overridden = Added { $pattern } to .gitignore, but Git still reports the path as visible. Check for exceptions in nested .gitignore files.
 core-system-an-ignore-rule-must-be-a = An ignore rule must be a single text line.
 core-system-could-not-read-gitignore-its-contents = Could not read .gitignore; its contents were kept: { $error }
 core-system-this-gitignore-contains-binary-or-unsupported = This .gitignore contains binary or unsupported encoded data. Its contents were kept.

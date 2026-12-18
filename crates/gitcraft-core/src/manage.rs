@@ -895,7 +895,23 @@ pub(crate) fn parse_lfs_locks(json: &str) -> Result<Vec<LfsLock>, String> {
     Ok(locks)
 }
 
-/// Add a pattern to .gitignore unless it's already there.
+/// The file menu generates anchored rules with escaped glob characters.
+/// Query Git using the literal path, so later exceptions are honored.
+fn ignored_literal(dir: &Path, pattern: &str) -> Option<bool> {
+    let mut chars = pattern.strip_prefix('/')?.chars();
+    let mut name = String::new();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\\' => name.push(chars.next()?),
+            '*' | '?' | '[' => return None,
+            _ => name.push(ch),
+        }
+    }
+    if name.is_empty() { return None; }
+    Some(git::run(dir, &["check-ignore", "--no-index", "--", &name]).ok)
+}
+
+/// Add a pattern to .gitignore unless an effective copy already exists.
 pub fn ignore(dir: &Path, pattern: &str) -> Result<bool, String> {
     use std::io::Write;
     if pattern.contains(['\r','\n','\0']) {return Err(tr!("core-system-an-ignore-rule-must-be-a").into());}
@@ -910,13 +926,16 @@ pub fn ignore(dir: &Path, pattern: &str) -> Result<bool, String> {
         let line=line.strip_suffix(b"\r").unwrap_or(line);
         let line=if index==0 {line.strip_prefix(&[0xef,0xbb,0xbf]).unwrap_or(line)} else {line};
         line==pattern.as_bytes()
-    }) {return Ok(false);}
+    }) && ignored_literal(dir, pattern) != Some(false) {return Ok(false);}
     let newline=if cur.windows(2).any(|pair|pair==b"\r\n") {b"\r\n".as_slice()} else {b"\n".as_slice()};
     let mut appended=Vec::new();
-    if !cur.is_empty() {appended.extend_from_slice(newline);}
+    if !cur.is_empty() && !cur.ends_with(b"\n") {appended.extend_from_slice(newline);}
     appended.extend_from_slice(pattern.as_bytes());appended.extend_from_slice(newline);
     // Append original bytes instead of decoding/replacing existing rules.
     std::fs::OpenOptions::new().create(true).append(true).open(&p).and_then(|mut file|file.write_all(&appended)).map_err(|error|error.to_string())?;
+    if ignored_literal(dir, pattern) == Some(false) {
+        return Err(tr!("core-system-ignore-overridden", pattern = pattern));
+    }
     Ok(true)
 }
 

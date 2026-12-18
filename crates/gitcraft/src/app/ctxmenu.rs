@@ -803,7 +803,12 @@ impl App {
             ign.push(item(tr!("commands-ignore-all-files-in", folder = dir), ignore(literal_ignore_path(&dir), vec![dir.clone()])));
         }
         if let Some(ext) = &ext {
-            ign.push(item(tr!("commands-ignore-all-files-with-extension", extension = ext), ignore(extension_ignore_pattern(ext), vec![f.clone()])));
+            let label = if tracked {
+                tr!("commands-ignore-extension-untrack-selected", extension = ext)
+            } else {
+                tr!("commands-ignore-all-files-with-extension", extension = ext)
+            };
+            ign.push(item(label, ignore(extension_ignore_pattern(ext), vec![f.clone()])));
         }
         items.push(sub(if tracked { tr!("commands-ignore-and-stop-tracking") } else { tr!("commands-ignore") }, ign));
         if let Some(ext) = &ext {

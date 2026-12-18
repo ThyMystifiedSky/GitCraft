@@ -2783,19 +2783,34 @@ impl Engine {
                 done(o, &tr!("core-git-unlocked", path = path))
             }
             Action::Ignore { pattern, untrack } => {
-                // A literal filename can end in an escaped space. Keep the rule byte for byte.
-                if let Err(e) = crate::manage::ignore(dir, &pattern) {
-                    return ActionResult { ok: false, message: e };
-                }
+                let mut removal = vec!["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--"];
+                removal.extend(untrack.iter().map(String::as_str));
                 if !untrack.is_empty() {
-                    let mut a = vec!["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--"];
-                    a.extend(untrack.iter().map(|s| s.as_str()));
-                    let o = self.git(dir, &a);
-                    if !o.ok {
-                        return done(o, "");
+                    // Refuse distinct staged edits before appending an ignore rule.
+                    removal.insert(1, "--dry-run");
+                    let check = self.git(dir, &removal);
+                    if !check.ok { return done(check, ""); }
+                    removal.remove(1);
+                }
+                let added = match crate::manage::ignore(dir, &pattern) {
+                    Ok(added) => added,
+                    Err(message) => return ActionResult { ok: false, message },
+                };
+                if !untrack.is_empty() {
+                    let result = self.git(dir, &removal);
+                    if !result.ok {
+                        if !added { return done(result, ""); }
+                        return ActionResult { ok: false, message: tr!("core-git-rule-added-untrack-failed", pattern = pattern, error = result.message()) };
                     }
                 }
-                ActionResult { ok: true, message: tr!("core-git-added-to-gitignore", pattern = pattern) }
+                let message = if pattern.starts_with("*.") && untrack.len() == 1 {
+                    tr!("core-git-ignore-extension-selected", pattern = pattern, file = untrack[0])
+                } else if added {
+                    tr!("core-git-added-to-gitignore", pattern = pattern)
+                } else {
+                    tr!("core-git-ignore-rule-present", pattern = pattern)
+                };
+                ActionResult { ok: true, message }
             }
             Action::SparseSet { patterns } => {
                 let mut a = vec!["sparse-checkout", "set", "--no-cone"];
