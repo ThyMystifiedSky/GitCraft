@@ -289,7 +289,7 @@ pub enum Action {
     DeleteRemoteTag { name: String, remote: String },
     Fetch,
     Pull { mode: String, autostash: Option<bool> },
-    StashAndPull { mode: String, #[serde(default)] initialize_submodules: bool },
+    StashAndPull { mode: String, #[serde(default)] initialize_submodules: bool, #[serde(default)] review: Option<PullReview> },
     /// force: push even though the remote has other commits. lease (default true) keeps the
     /// safety check that the remote branch is still where we last saw it.
     Push { force: bool, #[serde(default)] lease: Option<bool>, #[serde(default)] review: Option<PushReview> },
@@ -443,6 +443,7 @@ pub enum DesktopActionResult {
     WorktreeRemoved(ActionResult),
     Performed(ActionResult),
     PullIntegrated(ActionResult),
+    PullReview { result: ActionResult, review: PullReview },
     CheckoutReview { result: ActionResult, snapshot: [u8; 32] },
     StashConflicts { result: ActionResult, recovery: StashRecovery },
     Rebased { result: ActionResult, review: RebaseReview },
@@ -450,8 +451,27 @@ pub enum DesktopActionResult {
     OpenWorktree { path: String, action: Option<Action> },
 }
 
+fn pull_blocked_by_local_changes(message: &str) -> bool {
+    gitcraft_l10n::is_message!(message, "core-git-rebase-pull-needs-clean-checkout") || message.lines().any(|line| matches!(line.trim(),
+        "error: Your local changes to the following files would be overwritten by merge:"
+        | "error: The following untracked working tree files would be overwritten by merge:"
+        | "error: The following untracked working tree files would be overwritten by checkout:"
+        | "error: Updating the following directories would lose untracked files in them:"
+        | "error: cannot pull with rebase: You have unstaged changes."
+        | "error: cannot pull with rebase: Your index contains uncommitted changes."
+    ))
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PullReview {
+    pub branch: String,
+    pub head: String,
+    pub upstream: String,
+}
+
 #[derive(Default)]
 struct PullOutcome {
+    review: Option<PullReview>,
     integrated: bool,
     stash: Option<String>,
 }
@@ -1029,6 +1049,11 @@ impl Engine {
         }
     }
 
+    fn protect_stash_cleanup(&self, dir: &Path) -> Result<(), git::GitOut> {
+        let root = git::repo_root(dir).unwrap_or_else(|| dir.to_path_buf());
+        pull_guard::protect_stash_cleanup(&root, "HEAD")
+    }
+
     fn check_stash_allowed(&self, dir: &Path) -> Result<(), git::GitOut> {
         self.check_operation(dir, tr!("core-git-finish-or-abort-the-current-merge"))
     }
@@ -1058,15 +1083,18 @@ impl Engine {
         Ok(())
     }
 
-    fn save_working_stash(&self, dir: &Path, name: &str) -> Result<bool, String> {
+    fn save_working_stash(&self, dir: &Path, name: &str, include_untracked: bool) -> Result<bool, String> {
         self.check_stash_allowed(dir).map_err(|error| error.message())?;
-        let out = self.git(dir, &["stash", "push", "--include-untracked", "-m", name]);
+        let mut args = vec!["stash", "push", "-m", name];
+        if include_untracked { args.push("--include-untracked"); }
+        let out = self.git(dir, &args);
         if !out.ok { return Err(tr!("core-git-could-not-save-local-changes-in", message = out.message())); }
         Ok(!out.stdout.lines().any(|line| line.trim() == STASH_NOTHING))
     }
 
     fn save_checkout_changes(&self, dir: &Path, name: &str) -> Result<Option<String>, String> {
-        if !self.save_working_stash(dir, name)? {
+        self.protect_stash_cleanup(dir).map_err(|error| error.message())?;
+        if !self.save_working_stash(dir, name, true)? {
             return Ok(None);
         }
         let stash = self.rev(dir, "refs/stash");
@@ -1439,7 +1467,6 @@ impl Engine {
             }
             _ => None,
         };
-        let stash_and_pull = matches!(action, Action::StashAndPull { .. });
         let mut pull = PullOutcome::default();
         let result = self.perform_locked_with_pull_outcome(repo, action, &mut pull);
         let conflict = stash_kind.filter(|_| result.needs_stash_resolution()).and_then(|kind| {
@@ -1479,8 +1506,10 @@ impl Engine {
                 return DesktopActionResult::CheckoutReview { result, snapshot };
             }
         }
-        if stash_and_pull && pull.integrated && !result.ok {
+        if pull.integrated && !result.ok {
             DesktopActionResult::PullIntegrated(result)
+        } else if let Some(review) = pull.review.filter(|_| !result.ok && pull_blocked_by_local_changes(&result.message)) {
+            DesktopActionResult::PullReview { result, review }
         } else {
             DesktopActionResult::Performed(result)
         }
@@ -1842,28 +1871,53 @@ impl Engine {
                 if upstream.ok && upstream.stdout.trim().is_empty() {
                     return done(git::GitOut::failed(tr!("core-git-set-an-upstream-branch-before-pulling")), "");
                 }
+                let review = PullReview { branch: branch.clone(), head: before.clone(), upstream: upstream.stdout.trim().into() };
+                if matches!(&action, Action::StashAndPull { review: Some(expected), .. } if *expected != review) {
+                    return done(git::GitOut::failed(tr!("core-git-pull-review-changed")), "");
+                }
                 let stash_and_pull = matches!(action, Action::StashAndPull { .. });
-                let _sequence = if stash_and_pull {
-                    let Some(sequence) = self.jobs.begin_sequence(format!("{repo}|pull"), tr!("core-git-preparing-stash-and-pull")) else {
+                if !stash_and_pull { pull.review = Some(review); }
+                let _sequence = {
+                    let preparing = if stash_and_pull { tr!("core-git-preparing-stash-and-pull") } else { tr!("core-git-preparing-pull") };
+                    let Some(sequence) = self.jobs.begin_sequence(format!("{repo}|pull"), preparing) else {
                         return done(git::GitOut::failed(tr!("core-system-duplicate-job")), "");
                     };
                     if sequence.cancelled() {
                         return done(git::GitOut::failed(tr!("core-git-cancelled")), "");
                     }
-                    Some(sequence)
-                } else {
-                    None
+                    sequence
                 };
-                let (autostash, working_stash) = if let Action::Pull { autostash, .. } = action {
-                    (autostash, None)
+                let autostash = match &action {
+                    Action::Pull { autostash: Some(enabled), .. } => *enabled,
+                    Action::Pull { .. } => {
+                        let fallback = if mode == "rebase" { "rebase.autoStash" } else { "merge.autoStash" };
+                        let mut enabled = git::run(dir, &["config", "--bool", "--get", "pull.autoStash"]);
+                        if !enabled.ok && enabled.stderr.is_empty() {
+                            enabled = git::run(dir, &["config", "--bool", "--default", "false", "--get", fallback]);
+                        }
+                        if !enabled.ok { return done(enabled, ""); }
+                        enabled.stdout.trim() == "true"
+                    }
+                    _ => true,
+                };
+                if mode == "rebase" && !autostash {
+                    // Even a fast-forward rebase pull requires a clean index and worktree.
+                    let status = git::run(dir, &["status", "--porcelain", "--untracked-files=no", "--ignore-submodules=dirty"]);
+                    if !status.ok { return done(status, ""); }
+                    if !status.stdout.is_empty() {
+                        return done(git::GitOut::failed(tr!("core-git-rebase-pull-needs-clean-checkout")), "");
+                    }
+                }
+                let (autostash, working_stash) = if !autostash {
+                    (false, None)
                 } else {
-                    match self.save_pull_stash(dir, &before) {
-                        Ok(stash) => (Some(stash.is_none()), stash),
+                    match self.save_pull_stash(dir, &before, stash_and_pull) {
+                        Ok(stash) => (stash.is_none(), stash),
                         Err(error) => {
                             if error.stash.is_some() {
                                 let retained = ActionResult { ok: false, message: error.message };
                                 self.record_pull_activity(&git::GitOut::failed(&retained.message), &before, git::PullLogLink {
-                                    repo: repo.into(), branch: branch.trim_start_matches("refs/heads/").into(),
+                                    repo: repo.into(), branch: branch.strip_prefix("refs/heads/").unwrap_or(&branch).into(),
                                     head: before.clone(), conflicted: false, stash: error.stash,
                                 }, Some(&retained), None);
                                 return ActionResult { ok: false, message: tr!("core-git-pull-local-changes-kept-in-stash", detail = retained.message) };
@@ -1876,39 +1930,24 @@ impl Engine {
                     return done(git::GitOut::failed(tr!("core-git-pull-stashed-checkout-changed")), "");
                 }
                 let leftovers = working_stash.as_ref().and_then(|_| self.untracked_pull_leftovers(dir));
-                let (strategy, message) = match mode.as_str() {
-                    "ffonly" => ("--ff-only", tr!("core-git-pulled-fast-forward-only")),
-                    "rebase" => ("--rebase", tr!("core-git-pulled-rebase")),
-                    _ => ("--no-rebase", tr!("core-git-pulled")),
+                let message = match mode.as_str() {
+                    "ffonly" => tr!("core-git-pulled-fast-forward-only"),
+                    "rebase" => tr!("core-git-pulled-rebase"),
+                    _ => tr!("core-git-pulled"),
                 };
-                let out = if stash_and_pull {
-                    self.pull_protecting_ignored(repo, &branch, &before, upstream.stdout.trim(), mode, autostash == Some(true))
-                } else {
-                    let mut opts = vec![strategy, "--progress"];
-                    if let Some(enabled) = autostash {
-                        opts.push(if enabled { "--autostash" } else { "--no-autostash" });
-                    }
-                    let args = if strategy == "--no-rebase" {
-                        crate::extras::merge_args(dir, "pull", &opts)
-                    } else {
-                        std::iter::once("pull").chain(opts).map(str::to_owned).collect()
-                    };
-                    self.job(repo, "pull", dir, &args.iter().map(String::as_str).collect::<Vec<_>>())
-                };
+                let out = self.pull_protecting_ignored(repo, &branch, &before, upstream.stdout.trim(), mode, autostash);
                 pull.integrated = out.ok;
                 let (current_branch, after) = self.checkout_start(dir);
-                let submodules = match action {
-                    Action::StashAndPull { initialize_submodules, .. } if out.ok => {
-                        let recurse = self.git_recurses_submodules(dir);
-                        (recurse || initialize_submodules).then(|| {
-                            // Keep the follow-up with the pull. A queued checkout can
-                            // otherwise run before a desktop submodule update.
-                            self.guarded_submodule_update(repo, "pull", recurse.then_some(mode == "rebase"),
-                                initialize_submodules, Some((&branch, &after)))
-                        })
-                    }
-                    _ => None,
-                };
+                let submodules = if out.ok {
+                    let initialize_submodules = matches!(action, Action::StashAndPull { initialize_submodules: true, .. });
+                    let recurse = self.git_recurses_submodules(dir);
+                    (recurse || initialize_submodules).then(|| {
+                        // Keep the follow-up with the pull. A queued checkout can
+                        // otherwise run before a desktop submodule update.
+                        self.guarded_submodule_update(repo, "pull", recurse.then_some(mode == "rebase"),
+                            initialize_submodules, Some((&branch, &after)))
+                    })
+                } else { None };
                 let restore = working_stash.as_ref().map(|stash| {
                     // After a failed pull, only restore to the original checkout.
                     // An unfinished merge or rebase owns the index.
@@ -1932,7 +1971,7 @@ impl Engine {
                     pull.stash = self.pull_autostash(dir, &out);
                 }
                 self.record_pull_activity(&out, &before, git::PullLogLink {
-                    repo: repo.into(), branch: branch.trim_start_matches("refs/heads/").into(),
+                    repo: repo.into(), branch: branch.strip_prefix("refs/heads/").unwrap_or(&branch).into(),
                     head: after.clone(), conflicted, stash: pull.stash.clone(),
                 }, restore.as_ref(), submodules.as_ref());
                 if out.ok && !before.is_empty() && self.branch_ref(dir) == branch && after != before && !after.is_empty() {
@@ -1943,7 +1982,7 @@ impl Engine {
                 }
                 // Pull fetches first. A missing local tracking ref alone does not
                 // tell us whether the branch is still present on the remote.
-                let mut result = if !out.ok && upstream.ok && out.stderr.contains("no such ref was fetched") {
+                let mut result = if !out.ok && upstream.ok && (out.stderr.contains("no such ref was fetched") || out.stderr.contains("couldn't find remote ref")) {
                     done(git::GitOut::failed(&tr!("core-git-pull-upstream-gone", upstream = upstream.stdout.trim())), "")
                 } else {
                     done(out, message)
@@ -2074,6 +2113,9 @@ impl Engine {
             Action::Stash { ref message } | Action::StashTracked { ref message } | Action::StashKeepIndex { ref message } | Action::StashUntracked { ref message } => {
                 if let Err(error) = self.check_stash_allowed(dir) { return done(error, ""); }
                 let branch = git::run(dir, &["symbolic-ref", "--short", "-q", "HEAD"]).stdout.trim().to_string();
+                if !matches!(action, Action::StashUntracked { .. }) {
+                    if let Err(error) = self.protect_stash_cleanup(dir) { return done(error, ""); }
+                }
                 let msg = stash_message(message, &branch);
                 let o = match action {
                     Action::StashKeepIndex { .. } => self.git(dir, &["stash", "push", "--include-untracked", "--keep-index", "-m", &msg]),
@@ -3182,18 +3224,24 @@ impl Engine {
         ActionResult { ok: true, message }
     }
 
-    fn save_pull_stash(&self, dir: &Path, before: &str) -> Result<Option<String>, PullStashError> {
+    fn save_pull_stash(&self, dir: &Path, before: &str, include_untracked: bool) -> Result<Option<String>, PullStashError> {
         let root = git::repo_root(dir).unwrap_or_else(|| dir.to_path_buf());
         let dir = root.as_path();
         pull_guard::protect_stash_cleanup(dir, before)
             .map_err(|failure| PullStashError { message: failure.message(), stash: None })?;
-        let untracked = git::run(dir, &["ls-files", "--others", "--exclude-standard", "-z"]);
-        if !untracked.ok {
-            return Err(PullStashError { message: untracked.message(), stash: None });
+        // Native autostash reapplies without --index. A staged edit can
+        // disappear entirely if the working version happens to match HEAD.
+        let staged = git::run(dir, &["diff", "--cached", "--name-only", "--no-ext-diff", "-z", "--"]);
+        if !staged.ok {
+            return Err(PullStashError { message: staged.message(), stash: None });
         }
-        // Use Git's native autostash when there are only tracked edits.
-        if untracked.stdout.is_empty() {
-            return Ok(None);
+        if staged.stdout.is_empty() {
+            if !include_untracked { return Ok(None); }
+            let untracked = git::run(dir, &["ls-files", "--others", "--exclude-standard", "-z"]);
+            if !untracked.ok {
+                return Err(PullStashError { message: untracked.message(), stash: None });
+            }
+            if untracked.stdout.is_empty() { return Ok(None); }
         }
         // Linked worktrees share refs/stash. Find our entry even if another
         // worktree made a stash between the save command and this lookup.
@@ -3201,7 +3249,7 @@ impl Engine {
         let serial = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let time = chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default();
         let name = format!("Auto stash before pull [{}-{time}-{serial}]", std::process::id());
-        let saved = self.save_working_stash(dir, &name);
+        let saved = self.save_working_stash(dir, &name, include_untracked);
         if matches!(saved, Ok(false)) { return Ok(None); }
         let list = git::run(dir, &["stash", "list", "--format=%H%x00%gs"]);
         let suffix = format!(": {name}");
@@ -3231,7 +3279,7 @@ impl Engine {
         let Some(root) = git::repo_root(dir) else {
             return git::GitOut::failed(tr!("core-git-pull-could-not-check-fetched-paths"));
         };
-        let branch_name = branch.trim_start_matches("refs/heads/");
+        let branch_name = branch.strip_prefix("refs/heads/").unwrap_or(branch);
         let remote = config_value(dir, &format!("branch.{branch_name}.remote"));
         let merge_refs = git::run(dir, &["config", "--get-all", &format!("branch.{branch_name}.merge")]);
         let sources: Vec<_> = merge_refs.stdout.lines().collect();
@@ -3290,12 +3338,21 @@ impl Engine {
         if current_branch != branch || current_head != before {
             return git::GitOut::failed(tr!("core-git-pull-checkout-changed-during-fetch"));
         }
+        if autostash {
+            // A staged edit may have arrived during the network request.
+            if !git::run(&root, &["diff", "--cached", "--quiet", "--no-ext-diff", "--"]).ok {
+                return git::GitOut::failed(tr!("core-git-pull-review-changed"));
+            }
+            if let Err(error) = pull_guard::protect_stash_cleanup(&root, before) {
+                return error;
+            }
+        }
         let autostash = if autostash { "--autostash" } else { "--no-autostash" };
         if mode == "rebase" && heads.len() > 1 {
             return git::GitOut::failed(tr!("core-git-pull-rebase-multiple-heads"));
         }
         if rebase {
-            let mut args = Vec::new();
+            let mut args = vec!["-c", "rebase.updateRefs=false"];
             if disable_directory_renames {
                 args.extend(["-c", "merge.directoryRenames=false"]);
             }
@@ -3477,7 +3534,7 @@ impl Engine {
         let applied = lines().any(|line| line.starts_with("Applied autostash."));
         let mut steps = Vec::new();
         if restore.is_some() {
-            steps.push(tr!("core-git-pull-stashed-local-and-untracked"));
+            steps.push(tr!("core-git-pull-saved-backup"));
         } else if created {
             steps.push(tr!("core-git-stash-git-saved-the-local-tracked"));
         }
@@ -3606,10 +3663,13 @@ impl Engine {
             if sha.is_empty() || self.rev(dir, stash) != sha {
                 return ActionResult { ok: false, message: tr!("core-git-the-stash-list-changed-select-the").into() };
             }
-            out = run("--no-index");
+            // Retrying a pop without the index could drop the only copy
+            // of a staged edit. Apply the immutable object and keep it.
+            out = self.git(dir, &["stash", "apply", "-q", "--no-index", &sha]);
         }
         let message = if out.ok {
-            if retry { tr!("core-git-git-could-not-restore-the-original", success = success) } else { success.into() }
+            if retry && action == "pop" { tr!("core-git-pop-kept-index").into() }
+            else if retry { tr!("core-git-git-could-not-restore-the-original", success = success) } else { success.into() }
         } else if self.has_unmerged_files(dir) {
             format!("{}\n{}", gitcraft_l10n::text(STASH_CONFLICTS), out.message())
         } else {
@@ -3662,6 +3722,7 @@ impl Engine {
         // Git writes the stash before cleanup. Check for Windows file locks before either step.
         #[cfg(windows)]
         self.check_discard_locks(dir, paths)?;
+        self.protect_stash_cleanup(dir)?;
         // Keep an automatic stash so the discard can be undone.
         let mut a = vec!["stash", "push", "--include-untracked", "-m", subject];
         if let Some(p) = paths {
