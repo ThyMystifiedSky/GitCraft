@@ -2088,13 +2088,14 @@ pub fn stash_untracked_entries(dir: &Path, commit: &Commit, changes: Vec<FileCha
         // matches the base. Avoid treating ordinary merges as stashes.
         let mut included: std::collections::HashSet<_> = files.iter().map(|entry| entry.change.path.clone()).collect();
         let listed = run(dir, &["stash", "list", "--format=%H"]);
-        if listed.ok && listed.stdout.lines().any(|sha| sha == commit.sha) {
-            let staged = run(dir, &["diff", "--name-status", "-z", "-M", &commit.parents[0], &commit.parents[1]]);
-            if staged.ok {
-                for change in parse_name_status(&staged.stdout) {
-                    if included.insert(change.path.clone()) {
-                        files.push(CommitFile { change, storage: Some(commit.parents[1].clone()) });
-                    }
+        if !listed.ok || !listed.stdout.lines().any(|sha| sha == commit.sha) {
+            return files;
+        }
+        let staged = run(dir, &["diff", "--name-status", "-z", "-M", &commit.parents[0], &commit.parents[1]]);
+        if staged.ok {
+            for change in parse_name_status(&staged.stdout) {
+                if included.insert(change.path.clone()) {
+                    files.push(CommitFile { change, storage: Some(commit.parents[1].clone()) });
                 }
             }
         }

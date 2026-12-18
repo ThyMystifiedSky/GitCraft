@@ -415,3 +415,20 @@ fn selected_checkout_redo_restashes_only_the_restored_edits() {
     assert_eq!(run(dir, &["branch", "--show-current"]), "main");
     assert_eq!(fs::read_to_string(dir.join("file.txt")).unwrap(), "intervening edit");
 }
+
+#[test]
+fn three_parent_merge_without_a_stash_does_not_show_the_third_tree() {
+    let folder = fixture("unrelated-merge");
+    let dir = folder.path();
+    run(dir, &["switch", "-c", "side"]);
+    run(dir, &["commit", "--allow-empty", "-m", "side"]);
+    run(dir, &["switch", "--orphan", "other"]);
+    fs::write(dir.join("third"), "unrelated").unwrap();
+    run(dir, &["add", "third"]);
+    run(dir, &["commit", "-m", "root"]);
+    run(dir, &["switch", "main"]);
+    run(dir, &["merge", "--allow-unrelated-histories", "--no-ff", "-s", "ours", "-m", "record", "side", "other"]);
+    let sha = head(dir);
+    let (files, _) = crate::session::commit_files_and_signature(dir.to_str().unwrap(), &sha);
+    assert!(files.is_empty());
+}
