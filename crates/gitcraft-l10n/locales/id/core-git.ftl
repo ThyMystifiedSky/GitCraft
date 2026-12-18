@@ -439,6 +439,6 @@ core-git-empty-pick = Tidak ada perubahan tersisa untuk di-commit dalam cherry-p
 core-git-revert-side = Pembatalan { $subject }
 core-git-pick-paused = Cherry-pick dijeda. Selesaikan konflik dan lanjutkan, atau lewati commit ini.
 core-git-stash-path-collision = Pindahkan atau ganti nama { $file } sebelum memulihkan stash ini. Berkas yang tidak dilacak dalam stash akan menimpa jalur yang sudah ada.
-core-git-discard-needs-history = GitCraft memerlukan commit awal untuk mencadangkan berkas Anda sebelum membuang perubahan. Buat commit terlebih daupstream.
+core-git-discard-needs-history = GitCraft memerlukan commit awal untuk mencadangkan berkas Anda sebelum membuang perubahan. Buat commit terlebih dahulu.
 core-git-push-reset-upstreams = Cabang ini memiliki beberapa cabang upstream. Hapus konfigurasi upstream yang ada, tetapkan satu cabang upstream, lalu lakukan push lagi.
 core-git-pull-upstream-gone = Cabang upstream { $upstream } tidak ditemukan. Lakukan fetch untuk memperbarui cabang jarak jauh atau gunakan Tetapkan Upstream untuk memilih cabang lain.

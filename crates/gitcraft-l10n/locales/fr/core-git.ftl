@@ -484,5 +484,5 @@ core-git-revert-side = Annulation de { $subject }
 core-git-pick-paused = Cherry-pick en pause. Résolvez les conflits et continuez ou ignorez ce commit.
 core-git-stash-path-collision = Déplacez ou renommez { $file } avant de restaurer ce stash. Un fichier non suivi du stash écraserait un chemin existant.
 core-git-discard-needs-history = GitCraft a besoin d’un premier commit pour sauvegarder vos fichiers avant d’abandonner les modifications. Créez d’abord un commit.
-core-git-push-reset-upstreams = Cette branche a plusieurs branches amont. Supprimez la configuration amont actuelle, définissez une seule branche amont et relancez l’envoi.
-core-git-pull-upstream-gone = La branche amont { $upstream } est introuvable. Récupérez les mises à jour des branches distantes ou utilisez « Définir l’upstream » pour en choisir une autre.
+core-git-push-reset-upstreams = Cette branche a plusieurs branches upstream. Supprimez la configuration upstream actuelle, définissez une seule branche upstream et relancez l’envoi.
+core-git-pull-upstream-gone = La branche upstream { $upstream } est introuvable. Récupérez les mises à jour des branches distantes ou utilisez « Définir l’upstream » pour en choisir une autre.
