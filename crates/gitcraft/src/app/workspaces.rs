@@ -417,16 +417,18 @@ impl App {
                 }
             }
         if actions.confirm_delete && let Some(id) = state.delete.take() {
-            let selected = state.selected.as_deref() == Some(id.as_str());
-            if self.delete_workspace(&id) && selected {
-                state.selected = workspaces.iter()
-                    .filter_map(|record| record["id"].as_str())
-                    .find(|other| *other != id)
-                    .map(str::to_owned);
-                if let Some(next) = state.selected.clone() {
-                    self.settings.set("activeWorkspace", next);
-                }
-            }
+            self.confirm_workspace_removal(state, &id);
+        }
+    }
+
+    fn confirm_workspace_removal(&mut self, state: &mut PageUi, id: &str) {
+        let selected = state.selected.as_deref() == Some(id);
+        if self.delete_workspace(id) && selected {
+            // The save may have retried against a newer list from another window.
+            state.selected = self.settings.value("workspaces").and_then(|list| list.as_array())
+                .and_then(|list| list.iter().find_map(|record| record["id"].as_str()))
+                .map(str::to_owned);
+            self.settings.set("activeWorkspace", &state.selected);
         }
     }
 
@@ -686,6 +688,29 @@ mod tests {
         app.set_workspace_color("a", 4);
         let workspaces: Vec<serde_json::Value> = app.settings.get("workspaces").unwrap();
         assert_eq!(color_of(&workspaces[0]), super::super::widgets::lane_color(4));
+    }
+
+    #[test]
+    fn deleting_the_last_survivor_does_not_reselect_a_workspace_removed_elsewhere() {
+        use crate::settings::Store;
+        use serde_json::json;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut other = Store::open_at(file.clone());
+        other.set("workspaces", json!([{"id":"a"},{"id":"b"}]));
+        other.set("activeWorkspace", "b");
+        other.flush().unwrap();
+        let mut app = App::new(&cc, StartOptions::default(), Store::open_at(file.clone()));
+        let mut state = PageUi { selected: Some("b".into()), ..PageUi::default() };
+        other.set("workspaces", json!([{"id":"b"}]));
+        other.flush().unwrap();
+        app.confirm_workspace_removal(&mut state, "b");
+        app.settings.flush().unwrap();
+        assert_eq!(state.selected, None);
+        let disk = Store::open_at(file);
+        assert_eq!(disk.value("workspaces"), Some(&json!([])));
+        assert_eq!(disk.value("activeWorkspace"), Some(&json!(null)));
     }
 
     #[test]
