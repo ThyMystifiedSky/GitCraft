@@ -1573,10 +1573,19 @@ impl Engine {
                 | Action::StashBranch { index, expected, .. } => {
                 if let Some(expected) = expected {
                     let list = self.git(dir, &["stash", "list", "--format=%H"]);
-                    let Some(current) = list.stdout.lines().position(|sha| sha == expected) else {
-                        return done(git::GitOut::failed(tr!("core-git-the-selected-stash-no-longer-exists")), "");
-                    };
-                    *index = current;
+                    if !list.ok { return done(list, ""); }
+                    // Different reflog rows can name the same commit. Prefer
+                    // the reviewed row and relocate only an unambiguous ID.
+                    if list.stdout.lines().nth(*index) != Some(expected.as_str()) {
+                        let mut rows = list.stdout.lines().enumerate().filter(|(_, sha)| *sha == expected);
+                        let Some((current, _)) = rows.next() else {
+                            return done(git::GitOut::failed(tr!("core-git-the-selected-stash-no-longer-exists")), "");
+                        };
+                        if rows.next().is_some() {
+                            return done(git::GitOut::failed(tr!("core-git-the-stash-list-changed-select-the")), "");
+                        }
+                        *index = current;
+                    }
                 }
             },
             _ => {},
@@ -2608,6 +2617,13 @@ impl Engine {
                     Ok(status) => status,
                     Err(error) => return done(git::GitOut::failed(&error), ""),
                 };
+                if paths.is_empty() || paths.iter().any(String::is_empty) {
+                    return done(git::GitOut::failed(tr!("core-git-select-paths-first")), "");
+                }
+                if status.unstaged.iter().any(|entry| entry.status == 'R' && paths.contains(&entry.path)) {
+                    return done(git::GitOut::failed(tr!("core-git-rename-intent-to-add")), "");
+                }
+                if let Err(error) = self.protect_stash_cleanup(dir) { return done(error, ""); }
                 let rename = status.staged.iter()
                     .filter(|entry| entry.status == 'R' && paths.contains(&entry.path))
                     .find_map(|entry| entry.original_path.as_deref().map(|original| (original, &entry.path)));
@@ -2621,11 +2637,11 @@ impl Engine {
                 }
                 // A stash is refused as a whole if any chosen file is unchanged.
                 for p in &paths {
-                    if git::run(dir, &["status", "--porcelain", "--untracked-files=all", "--", p]).stdout.trim().is_empty() {
+                    if git::run(dir, &["--literal-pathspecs", "status", "--porcelain", "--untracked-files=all", "--", p]).stdout.trim().is_empty() {
                         return ActionResult { ok: false, message: tr!("core-git-cannot-stash-changes-one-of-the").into() };
                     }
                 }
-                let mut args = vec!["stash", "push", "--include-untracked"];
+                let mut args = vec!["--literal-pathspecs", "stash", "push", "--include-untracked"];
                 let msg = message.trim().to_string();
                 if !msg.is_empty() {
                     args.extend(["-m", msg.as_str()]);
@@ -2633,7 +2649,12 @@ impl Engine {
                 args.push("--");
                 args.extend(paths.iter().map(|p| p.as_str()));
                 let n = paths.len();
-                done(self.git(dir, &args), &tr!("core-git-stashed-files", count = n))
+                let result = if status.staged.iter().any(|entry| !paths.contains(&entry.path)) {
+                    crate::files::stash_selected_files(dir, &paths, &args)
+                } else {
+                    self.git(dir, &args)
+                };
+                done(result, &tr!("core-git-stashed-files", count = n))
             }
             Action::StashTakeFile { index, path, .. } => {
                 let staged = git::run(dir, &["diff", "--cached", "--name-only", "--no-ext-diff", "-z"]);
@@ -3737,8 +3758,12 @@ impl Engine {
         self.check_discard_locks(dir, paths)?;
         self.protect_stash_cleanup(dir)?;
         // Keep an automatic stash so the discard can be undone.
-        let mut a = vec!["stash", "push", "--include-untracked", "-m", subject];
+        let mut a = vec!["--literal-pathspecs", "stash", "push", "--include-untracked", "-m", subject];
         if let Some(p) = paths {
+            let status = git::try_status(dir).map_err(|error| git::GitOut::failed(&error))?;
+            if status.unstaged.iter().any(|entry| entry.status == 'R' && p.contains(&entry.path.as_str())) {
+                return Err(git::GitOut::failed(tr!("core-git-rename-intent-to-add")));
+            }
             a.push("--");
             a.extend(p.iter().copied());
         }

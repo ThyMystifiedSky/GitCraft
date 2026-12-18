@@ -264,3 +264,87 @@ fn stash_branch_allows_clean_tracked_file_removed_by_checkout() {
     assert_eq!(run(dir, &["status", "--short"]), "?? new");
     assert_eq!(run(dir, &["show", "other:new"]), "tracked");
 }
+
+#[test]
+fn selected_stash_has_no_other_index_entries() {
+    let folder = fixture("one-selected");
+    let dir = folder.path();
+    let engine = Engine::default();
+    fs::write(dir.join("second"), "staged").unwrap();
+    run(dir, &["add", "second"]);
+    fs::write(dir.join("file.txt"), "edit").unwrap();
+    perform(&engine, dir, Action::StashFiles { paths: vec!["file.txt".into()], message: "one".into() });
+    assert_eq!(run(dir, &["diff", "--name-only", "stash^1", "stash"]), "file.txt");
+    assert!(run(dir, &["diff", "--name-only", "stash^1", "stash^2"]).is_empty());
+    assert_eq!(run(dir, &["show", ":second"]), "staged");
+    run(dir, &["restore", "--staged", "second"]);
+    perform(&engine, dir, Action::StashApply { index: 0, expected: None, without_index: false });
+    assert_eq!(fs::read_to_string(dir.join("file.txt")).unwrap(), "edit");
+    assert_eq!(fs::read_to_string(dir.join("second")).unwrap(), "staged");
+}
+
+#[test]
+fn selected_stash_keeps_the_selected_staging_split_and_untracked_files() {
+    let folder = fixture("selected-split");
+    let dir = folder.path();
+    let engine = Engine::default();
+    fs::write(dir.join("file.txt"), "staged").unwrap();
+    run(dir, &["add", "file.txt"]);
+    fs::write(dir.join("file.txt"), "working").unwrap();
+    fs::write(dir.join("note"), "untracked").unwrap();
+    let paths = vec!["file.txt".into(), "note".into()];
+    perform(&engine, dir, Action::StashFiles { paths, message: String::new() });
+    assert!(run(dir, &["status", "--porcelain"]).is_empty());
+    assert_eq!(run(dir, &["show", "stash^2:file.txt"]), "staged");
+    assert_eq!(run(dir, &["show", "stash:file.txt"]), "working");
+    assert_eq!(run(dir, &["show", "stash^3:note"]), "untracked");
+}
+
+#[test]
+fn selected_rename_is_independent_of_diff_prefix_preferences() {
+    let folder = fixture("rename-prefix");
+    let dir = folder.path();
+    let engine = Engine::default();
+    run(dir, &["mv", "file.txt", "two"]);
+    run(dir, &["config", "diff.noprefix", "true"]);
+    fs::write(dir.join("two"), "edit").unwrap();
+    perform(&engine, dir, Action::Discard { paths: vec!["two".into()] });
+    assert_eq!(run(dir, &["status", "--short"]), "R  file.txt -> two");
+    fs::write(dir.join("two"), "edit").unwrap();
+    perform(&engine, dir, Action::StashFiles { paths: vec!["two".into()], message: String::new() });
+    assert!(run(dir, &["status", "--short"]).is_empty());
+    assert_eq!(run(dir, &["show", "stash:two"]), "edit");
+}
+
+#[test]
+fn selected_rename_with_intent_to_add_gets_actionable_guidance() {
+    let folder = fixture("rename-intent");
+    let dir = folder.path();
+    let engine = Engine::default();
+    fs::rename(dir.join("file.txt"), dir.join("two")).unwrap();
+    run(dir, &["add", "-N", "two"]);
+    for action in [
+        Action::Discard { paths: vec!["two".into()] },
+        Action::StashFiles { paths: vec!["two".into()], message: String::new() },
+    ] {
+        let result = engine.perform(dir.to_str().unwrap(), action);
+        assert!(!result.ok && result.message.contains("intent-to-add"), "{}", result.message);
+        assert_eq!(run(dir, &["status", "--short"]), " R file.txt -> two");
+        assert!(run(dir, &["stash", "list"]).is_empty());
+    }
+}
+
+#[test]
+fn selected_stash_delete_respects_the_row_when_object_ids_repeat() {
+    let folder = fixture("duplicate-stash");
+    let dir = folder.path();
+    fs::write(dir.join("file.txt"), "first").unwrap();
+    run(dir, &["stash", "push", "-m", "first"]);
+    let sha = run(dir, &["rev-parse", "refs/stash"]);
+    fs::write(dir.join("file.txt"), "second").unwrap();
+    run(dir, &["stash", "push", "-m", "second"]);
+    run(dir, &["stash", "store", "-m", "copied", &sha]);
+    perform(&Engine::default(), dir, Action::StashDrop { index: 2, expected: Some(sha) });
+    let rows = run(dir, &["stash", "list", "--format=%gs"]);
+    assert!(rows.starts_with("copied") && rows.ends_with("second"), "{rows}");
+}

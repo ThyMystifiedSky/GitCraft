@@ -511,6 +511,8 @@ core-git-saved-tag-target-invalid = The saved tag target is invalid. The tag was
 core-git-persistent-undo-unavailable = Could not load persistent Undo at { $path }: { $error }. The existing files are preserved. Fix the storage and restart GitCraft before saving history.
 # Shown when staging, discarding, stashing or reverting part of a diff that leaves whitespace changes out.
 core-git-show-whitespace-changes-to-change-parts = Show all whitespace changes to stage, discard, stash or revert part of this diff.
+core-git-rename-intent-to-add = This rename uses intent-to-add. Stage the rename before stashing it, or undo intent-to-add before discarding both paths.
+core-git-selected-stash-index-changed = The staging area changed while saving the stash. Review the selected files and the saved copy in Stashes.
 core-git-select-paths-first = Select at least one file.
 core-git-resolution-saved-not-staged = Saved { $file } to the working tree, but GitCraft could not stage the resolution. Review the working file and the index. { $message }
 
