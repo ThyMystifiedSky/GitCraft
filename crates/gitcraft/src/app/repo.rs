@@ -852,6 +852,7 @@ fn headless_fetch_and_pull_toolbar_spinners_are_distinct() {
     assert_eq!(spin_for(&Action::FetchRemote { remote: "origin".into() }), Some("fetch"));
     assert_eq!(spin_for(&Action::FetchHistory { remote: "origin".into(), mode: "deepen".into() }), Some("fetch"));
     assert_eq!(spin_for(&Action::Pull { mode: "ff".into(), autostash: None }), Some("pull"));
+    assert_eq!(spin_for(&Action::StashAndPull { mode: "ff".into() }), Some("pull"));
     assert_eq!(spin_for(&Action::Undo), None);
 }
 
@@ -872,6 +873,7 @@ fn pull_blocked_by_local_changes(message: &str) -> bool {
         "error: Your local changes to the following files would be overwritten by merge:"
         | "error: The following untracked working tree files would be overwritten by merge:"
         | "error: The following untracked working tree files would be overwritten by checkout:"
+        | "error: Updating the following directories would lose untracked files in them:"
         | "error: cannot pull with rebase: You have unstaged changes."
         | "error: cannot pull with rebase: Your index contains uncommitted changes."
     ))
@@ -1901,18 +1903,20 @@ fn headless_stash_and_pull_is_offered_when_untracked_files_block_a_pull() {
     let mut repo = RepoTab::new("/repo");
     repo.running = Some("test".into());
     app.repos.insert(7, repo);
-    let blocked = ActionResult {
-        ok: false,
-        message: "error: The following untracked working tree files would be overwritten by merge:\n\tcollision.txt\nAborting".into(),
-    };
-    let pull = Action::Pull { mode: "ffonly".into(), autostash: Some(true) };
-    assert!(app.after_action(7, &pull, &blocked, false));
-    let mut dialog = app.dialog.take().expect("stash confirmation");
-    let confirm = dialog.choices.pop().expect("Stash and Pull");
-    (confirm.then)(&mut app, &dialog.values);
-    let (action, _, _) = app.repo(7).unwrap().queue.back().expect("queued pull");
-    assert!(matches!(action, Action::StashAndPull { mode } if mode == "ffonly"));
-    assert!(!app.after_action(7, &Action::StashAndPull { mode: "ffonly".into() }, &blocked, false));
+    for diagnostic in [
+        "error: The following untracked working tree files would be overwritten by merge:",
+        "error: Updating the following directories would lose untracked files in them:",
+    ] {
+        let blocked = ActionResult { ok: false, message: format!("{diagnostic}\n\tcollision\nAborting") };
+        let pull = Action::Pull { mode: "ffonly".into(), autostash: Some(true) };
+        assert!(app.after_action(7, &pull, &blocked, false));
+        let mut dialog = app.dialog.take().expect("stash confirmation");
+        let confirm = dialog.choices.pop().expect("Stash and Pull");
+        (confirm.then)(&mut app, &dialog.values);
+        let (action, _, _) = app.repo_mut(7).unwrap().queue.pop_back().expect("queued pull");
+        assert!(matches!(&action, Action::StashAndPull { mode } if mode == "ffonly"));
+        assert!(!app.after_action(7, &action, &blocked, false));
+    }
 }
 
 #[cfg(test)]
@@ -1935,7 +1939,7 @@ fn headless_squash_preference_applies_to_targeted_merges() {
 fn headless_busy_pull_fetch_dispatch_is_rejected() {
     for running in ["pull", "fetch"] {
         for quiet in [false, true] {
-            for action in [Action::Fetch, Action::Pull { mode: "ff".into(), autostash: None }] {
+            for action in [Action::Fetch, Action::Pull { mode: "ff".into(), autostash: None }, Action::StashAndPull { mode: "ff".into() }] {
                 let mut repo = RepoTab::new("/repo");
                 repo.running = Some(running.into());
                 let busy = pull_busy(repo.running.is_some(), &[], &repo.path);

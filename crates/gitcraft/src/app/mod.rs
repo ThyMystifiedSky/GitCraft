@@ -1270,8 +1270,10 @@ impl App {
             Msg::Watching { tab, result } => self.watching(tab, result),
             Msg::Acted { tab, path, action, quiet, dialog_token, result } => {
                 self.finish_busy_repo(&path);
+                let pull_integrated = matches!(&result, DesktopActionResult::PullIntegrated(_))
+                    || matches!((&*action, &result), (Action::StashAndPull { .. }, DesktopActionResult::StashConflicts { .. }));
                 let (result, removed_worktree, prompt_handled) = match result {
-                    DesktopActionResult::Performed(result) => (result, false, false),
+                    DesktopActionResult::Performed(result) | DesktopActionResult::PullIntegrated(result) => (result, false, false),
                     DesktopActionResult::CheckoutReview { result, snapshot } => {
                         let handled = !quiet && self.checkout_changes_dialog(tab, &action, &result.message, Some(snapshot));
                         (result, false, handled)
@@ -1327,7 +1329,10 @@ impl App {
                     r.ui.select(repo::Selection::Wip);
                 }
                 // Keep submodules up to date: after a pull, checkout or squash merge, by the repository's choice or the global one.
-                if result.ok && matches!(*action, Action::Pull { .. } | Action::StashAndPull { .. } | Action::Checkout { .. } | Action::CheckoutRemote { .. } | Action::Merge { .. } | Action::MergeSquash { .. } | Action::Rebase { .. }) {
+                if (result.ok || pull_integrated)
+                    && matches!(*action, Action::Pull { .. } | Action::StashAndPull { .. } | Action::Checkout { .. } | Action::CheckoutRemote { .. } | Action::Merge { .. } | Action::MergeSquash { .. } | Action::Rebase { .. })
+                    && self.repo(tab).is_some_and(|repo| same_folder(&repo.path, &path))
+                {
                     self.update_submodules_after(tab);
                 }
                 if let Action::Stash { message } | Action::StashTracked { message } |
@@ -1798,6 +1803,27 @@ mod tests {
             assert!(warning.contains(text), "{warning}");
         }
         assert!(app.repo(tab).unwrap().running.is_none(), "the warning must not start force removal");
+    }
+
+    #[test]
+    fn headless_stash_and_pull_updates_submodules_after_integration() {
+        let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut app = App::new(&cc, StartOptions::default(), crate::settings::Store::in_memory());
+        for (integrated, update_enabled) in [(true, true), (true, false), (false, true)] {
+            let fixture = tempfile::tempdir().unwrap();
+            std::fs::write(fixture.path().join(".gitmodules"), "").unwrap();
+            let path = fixture.path().to_string_lossy().into_owned();
+            let tab = app.repo_tab_id(&path);
+            app.settings.set("autoUpdateSubmodules", serde_json::json!(update_enabled));
+            app.repo_mut(tab).unwrap().running = Some("pull".into());
+            let result = gitcraft_core::actions::ActionResult { ok: false, message: "Test pull result".into() };
+            let result = if integrated { DesktopActionResult::PullIntegrated(result) } else { DesktopActionResult::Performed(result) };
+            app.handle(Msg::Acted {
+                tab, path: path.clone(), action: Box::new(Action::StashAndPull { mode: "ffonly".into() }),
+                quiet: false, dialog_token: None, result,
+            });
+            assert_eq!(app.busy_repos.contains(&path), integrated && update_enabled);
+        }
     }
 
     #[test]

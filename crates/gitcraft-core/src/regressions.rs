@@ -2870,7 +2870,13 @@ fn fetching_and_pulling_apply_only_the_requested_changes() {
 
 #[test]
 fn stash_and_pull_keeps_colliding_untracked_files_in_the_saved_stash() {
-    for mode in ["ff", "ffonly", "rebase"] {
+    for (mode, local_file, incoming_file) in [
+        ("ff", "collision.txt", "collision.txt"),
+        ("ffonly", "collision.txt", "collision.txt"),
+        ("rebase", "collision.txt", "collision.txt"),
+        ("ffonly", "assets/local.txt", "assets"),
+        ("ffonly", "assets", "assets/incoming.txt"),
+    ] {
         let remote = fixture("gitcraft-pull-collision-remote-");
         let local = tempfile::tempdir().unwrap();
         let dir = local.path();
@@ -2879,23 +2885,29 @@ fn stash_and_pull_keeps_colliding_untracked_files_in_the_saved_stash() {
         assert!(git::run(dir, &["config", "user.name", "Test"]).ok);
         assert!(git::run(dir, &["config", "user.email", "test@example.com"]).ok);
         let old_head = head(dir);
-        std::fs::write(remote.path().join("collision.txt"), "upstream\n").unwrap();
-        assert!(git::run(remote.path(), &["add", "collision.txt"]).ok);
+        let incoming_path = remote.path().join(incoming_file);
+        std::fs::create_dir_all(incoming_path.parent().unwrap()).unwrap();
+        std::fs::write(incoming_path, "upstream\n").unwrap();
+        assert!(git::run(remote.path(), &["add", incoming_file]).ok);
         assert!(git::run(remote.path(), &["commit", "-qm", "incoming"]).ok);
-        std::fs::write(dir.join("collision.txt"), "untracked local version\n").unwrap();
+        let local_path = dir.join(local_file);
+        std::fs::create_dir_all(local_path.parent().unwrap()).unwrap();
+        std::fs::write(&local_path, "untracked local version\n").unwrap();
 
         let engine = Engine::default();
         let path = dir.to_str().unwrap();
         let blocked = engine.perform(path, Action::Pull { mode: mode.into(), autostash: Some(true) });
-        assert!(!blocked.ok && blocked.message.contains("untracked working tree files would be overwritten"), "{}", blocked.message);
+        assert!(!blocked.ok && (blocked.message.contains("untracked working tree files would be overwritten")
+            || blocked.message.contains("would lose untracked files in them")
+            || blocked.message.contains("would be overwritten by merge")), "{}", blocked.message);
         assert_eq!(head(dir), old_head);
 
         std::fs::write(dir.join("file.txt"), "local tracked edit\n").unwrap();
         let outcome = engine.perform_for_desktop(path, Action::StashAndPull { mode: mode.into() });
-        let crate::actions::DesktopActionResult::Performed(result) = outcome else { panic!("Expected a retained stash without unmerged files") };
-        assert!(!result.ok && result.message.contains("collision.txt"), "{mode}: {}", result.message);
+        let crate::actions::DesktopActionResult::PullIntegrated(result) = outcome else { panic!("Expected integration with a retained stash") };
+        assert!(!result.ok && result.message.contains(local_file), "{mode}: {}", result.message);
         assert_eq!(head(dir), head(remote.path()));
-        assert_eq!(std::fs::read_to_string(dir.join("collision.txt")).unwrap(), "upstream\n");
+        assert_eq!(std::fs::read_to_string(dir.join(incoming_file)).unwrap(), "upstream\n");
         assert_eq!(std::fs::read_to_string(dir.join("file.txt")).unwrap(), "base\n");
         assert!(!git::status(dir).conflicted);
 
@@ -2903,8 +2915,19 @@ fn stash_and_pull_keeps_colliding_untracked_files_in_the_saved_stash() {
         let stash = activity.stash.unwrap();
         assert_eq!(activity.head, head(dir));
         assert_eq!(stash, git::run(dir, &["rev-parse", "refs/stash"]).stdout.trim());
-        assert_eq!(git::run(dir, &["show", &format!("{stash}^3:collision.txt")]).stdout, "untracked local version\n");
+        assert_eq!(git::run(dir, &["show", &format!("{stash}^3:{local_file}")]).stdout, "untracked local version\n");
         assert_eq!(git::run(dir, &["show", &format!("{stash}:file.txt")]).stdout, "local tracked edit\n");
+        std::fs::write(dir.join(incoming_file), "new working edit\n").unwrap();
+        let blocked = engine.perform(path, Action::StashBranch { index: 0, expected: Some(stash.clone()), name: "recovered".into() });
+        assert!(!blocked.ok, "A checkout must protect the new edit to {incoming_file}");
+        assert_eq!(head(dir), head(remote.path()));
+        assert_eq!(std::fs::read_to_string(dir.join(incoming_file)).unwrap(), "new working edit\n");
+        assert!(git::run(dir, &["restore", "--", incoming_file]).ok);
+        let recovered = engine.perform(path, Action::StashBranch { index: 0, expected: Some(stash), name: "recovered".into() });
+        assert!(recovered.ok, "{mode}: {}", recovered.message);
+        assert_eq!(head(dir), old_head);
+        assert_eq!(std::fs::read_to_string(local_path).unwrap(), "untracked local version\n");
+        assert_eq!(std::fs::read_to_string(dir.join("file.txt")).unwrap(), "local tracked edit\n");
     }
 }
 
@@ -2954,6 +2977,129 @@ fn stash_and_pull_reapplies_untracked_files_and_staging_after_a_clean_integratio
         assert_eq!(activity.ok, !fail_fetch);
         assert_eq!(activity.pull.unwrap().stash.as_deref(), Some(git(&["rev-parse", "refs/stash"]).as_str()));
     }
+}
+
+#[test]
+fn stash_and_pull_refuses_to_overwrite_ignored_files_in_each_strategy() {
+    for (mode, divergent) in [("ff", false), ("ffonly", false), ("rebase", false), ("ff", true), ("rebase", true)] {
+        let remote = fixture("gitcraft-pull-ignored-remote-");
+        let local = tempfile::tempdir().unwrap();
+        let dir = local.path();
+        let url = url::Url::from_file_path(remote.path()).unwrap();
+        let git = |dir: &Path, args: &[&str]| {
+            let out = git::run(dir, args);
+            assert!(out.ok, "{args:?}: {}", out.message());
+            out.stdout.trim().to_owned()
+        };
+        std::fs::write(remote.path().join(".gitignore"), "private\n").unwrap();
+        git(remote.path(), &["add", ".gitignore"]);
+        git(remote.path(), &["commit", "-qm", "ignore private files"]);
+        git(dir, &["clone", "-c", "core.autocrlf=false", url.as_str(), "."]);
+        git(dir, &["config", "user.name", "Test"]);
+        git(dir, &["config", "user.email", "test@example.com"]);
+        if divergent {
+            git(dir, &["commit", "--allow-empty", "-qm", "local commit"]);
+        }
+        let start = head(dir);
+        std::fs::create_dir(dir.join("private")).unwrap();
+        std::fs::write(dir.join("private/data.txt"), "ignored local data\n").unwrap();
+        std::fs::write(dir.join("collision.txt"), "untracked local data\n").unwrap();
+        std::fs::write(remote.path().join("private"), "upstream file replacing a directory\n").unwrap();
+        std::fs::write(remote.path().join("collision.txt"), "upstream change\n").unwrap();
+        git(remote.path(), &["add", "-f", "private", "collision.txt"]);
+        git(remote.path(), &["commit", "-qm", "incoming"]);
+
+        let engine = Engine::default();
+        let action = || Action::StashAndPull { mode: mode.into() };
+        let result = engine.perform(dir.to_str().unwrap(), action());
+        assert!(!result.ok && result.message.contains("private/data.txt"), "{mode}/{divergent}: {}", result.message);
+        assert_eq!(head(dir), start);
+        assert_eq!(std::fs::read_to_string(dir.join("private/data.txt")).unwrap(), "ignored local data\n");
+        assert_eq!(std::fs::read_to_string(dir.join("collision.txt")).unwrap(), "untracked local data\n");
+        assert!(!git(dir, &["stash", "show", "--include-untracked", "--name-only"]).contains("private"));
+
+        std::fs::rename(dir.join("private"), dir.join("saved-private")).unwrap();
+        // Keep a separate ignored file present while fetching the same upstream commit again.
+        std::fs::write(dir.join(".git/info/exclude"), "saved-private/\n").unwrap();
+        let result = engine.perform(dir.to_str().unwrap(), action());
+        assert!(!result.ok && result.message.contains("collision.txt"), "{mode}/{divergent}: {}", result.message);
+        assert_ne!(head(dir), start);
+        assert_eq!(std::fs::read_to_string(dir.join("private")).unwrap(), "upstream file replacing a directory\n");
+        assert_eq!(std::fs::read_to_string(dir.join("saved-private/data.txt")).unwrap(), "ignored local data\n");
+    }
+}
+
+#[test]
+fn stash_and_pull_protects_an_ignored_path_used_by_an_intermediate_rebase_commit() {
+    let remote = fixture("gitcraft-pull-ignored-replay-");
+    let local = tempfile::tempdir().unwrap();
+    let dir = local.path();
+    let url = url::Url::from_file_path(remote.path()).unwrap();
+    let git = |dir: &Path, args: &[&str]| {
+        let out = git::run(dir, args);
+        assert!(out.ok, "{args:?}: {}", out.message());
+    };
+    std::fs::write(remote.path().join(".gitignore"), "private.txt\n").unwrap();
+    git(remote.path(), &["add", ".gitignore"]);
+    git(remote.path(), &["commit", "-qm", "ignore the local file"]);
+    git(dir, &["clone", "-c", "core.autocrlf=false", url.as_str(), "."]);
+    git(dir, &["config", "user.name", "Test"]);
+    git(dir, &["config", "user.email", "test@example.com"]);
+    std::fs::write(dir.join("private.txt"), "historical temporary content\n").unwrap();
+    git(dir, &["add", "-f", "private.txt"]);
+    git(dir, &["commit", "-qm", "temporarily track the file"]);
+    git(dir, &["rm", "private.txt"]);
+    git(dir, &["commit", "-qm", "remove the tracked file"]);
+    let before = head(dir);
+    std::fs::write(dir.join("private.txt"), "ignored local content\n").unwrap();
+    std::fs::write(dir.join("scratch.txt"), "untracked local content\n").unwrap();
+    git(remote.path(), &["commit", "--allow-empty", "-qm", "diverge upstream"]);
+
+    let result = Engine::default().perform(dir.to_str().unwrap(), Action::StashAndPull { mode: "rebase".into() });
+    assert!(!result.ok && result.message.contains("private.txt"), "{}", result.message);
+    assert_eq!(head(dir), before);
+    assert_eq!(std::fs::read_to_string(dir.join("private.txt")).unwrap(), "ignored local content\n");
+    assert_eq!(std::fs::read_to_string(dir.join("scratch.txt")).unwrap(), "untracked local content\n");
+}
+
+#[test]
+fn stash_and_pull_restores_local_changes_when_a_submodule_checkout_lags() {
+    let source = fixture("gitcraft-pull-module-source-");
+    let remote = fixture("gitcraft-pull-module-remote-");
+    let local = tempfile::tempdir().unwrap();
+    let dir = local.path();
+    let git = |dir: &Path, args: &[&str]| {
+        let out = git::run(dir, args);
+        assert!(out.ok, "{args:?}: {}", out.message());
+        out.stdout.trim().to_owned()
+    };
+    let source_url = url::Url::from_file_path(source.path()).unwrap();
+    git(remote.path(), &["-c", "protocol.file.allow=always", "submodule", "add", source_url.as_str(), "module"]);
+    git(remote.path(), &["commit", "-qm", "add submodule"]);
+    let module_before = head(source.path());
+    let url = url::Url::from_file_path(remote.path()).unwrap();
+    git(dir, &["clone", "-c", "core.autocrlf=false", url.as_str(), "."]);
+    git(dir, &["config", "user.name", "Test"]);
+    git(dir, &["config", "user.email", "test@example.com"]);
+    git(dir, &["config", "submodule.recurse", "false"]);
+    git(dir, &["config", "fetch.recurseSubmodules", "false"]);
+    git(dir, &["-c", "protocol.file.allow=always", "submodule", "update", "--init"]);
+
+    git(source.path(), &["commit", "--allow-empty", "-qm", "advance submodule"]);
+    let module_after = head(source.path());
+    git(remote.path(), &["-c", "protocol.file.allow=always", "submodule", "update", "--remote"]);
+    git(remote.path(), &["commit", "-qam", "record new submodule revision"]);
+    std::fs::write(dir.join("file.txt"), "staged change\n").unwrap();
+    git(dir, &["add", "file.txt"]);
+    std::fs::write(dir.join("scratch.txt"), "untracked\n").unwrap();
+
+    let result = Engine::default().perform(dir.to_str().unwrap(), Action::StashAndPull { mode: "ffonly".into() });
+    assert!(result.ok, "{}", result.message);
+    assert_eq!(head(dir), head(remote.path()));
+    assert_eq!(head(&dir.join("module")), module_before);
+    assert!(git(dir, &["ls-files", "--stage", "module"]).contains(&module_after));
+    assert_eq!(git(dir, &["show", ":file.txt"]), "staged change");
+    assert_eq!(std::fs::read_to_string(dir.join("scratch.txt")).unwrap(), "untracked\n");
 }
 
 #[test]
