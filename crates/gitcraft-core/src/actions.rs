@@ -41,6 +41,47 @@ pub fn push_review_for(dir: &Path, branch: Option<&str>) -> Result<PushReview, S
     Ok(review)
 }
 
+fn config_value(dir: &Path, key: &str) -> String {
+    git::run(dir, &["config", "--get", key]).stdout.trim().to_owned()
+}
+
+fn first_push_remote(dir: &Path, branch: &str) -> Option<String> {
+    let remotes = git::run(dir, &["remote"]).stdout;
+    for key in [format!("branch.{branch}.pushRemote"), "remote.pushDefault".into(), format!("branch.{branch}.remote")] {
+        let remote = config_value(dir, &key);
+        if !remote.is_empty() {
+            return remotes.lines().any(|r| r == remote).then_some(remote);
+        }
+    }
+    remotes.lines().find(|&r| r == "origin").or_else(|| remotes.lines().next()).map(str::to_owned)
+}
+
+// An octopus pull configuration does not identify one push destination.
+// Never reduce it to the last branch returned by config --get.
+fn push_merge_ref(dir: &Path, branch: &str) -> Result<String, String> {
+    let out = git::run(dir, &["config", "--null", "--get-all", &format!("branch.{branch}.merge")]);
+    if !out.ok && !out.stderr.trim().is_empty() {
+        return Err(out.message());
+    }
+    let mut refs = out.stdout.split_terminator('\0');
+    let first = refs.next().unwrap_or_default();
+    if refs.next().is_some() {
+        return Err(tr!("core-git-push-reset-upstreams").into());
+    }
+    Ok(first.to_owned())
+}
+
+// Git's default simple push refuses a differently named upstream. Only
+// supply an explicit refspec for this case, preserving custom push policies.
+fn simple_upstream(dir: &Path, branch: &str, merge: &str) -> Option<(String,String)> {
+    let get = |key: &str| config_value(dir, key);
+    if !merge.starts_with("refs/heads/") || merge == format!("refs/heads/{branch}") { return None; }
+    let remote = get(&format!("branch.{branch}.remote"));
+    if !matches!(get("push.default").as_str(), "" | "simple") || first_push_remote(dir, branch)? != remote
+        || !get(&format!("remote.{remote}.push")).is_empty() { return None; }
+    Some((remote,format!("refs/heads/{branch}:{merge}")))
+}
+
 fn push_target(dir: &Path) -> Result<PushReview, String> {
     push_target_for(dir, None)
 }
@@ -1230,7 +1271,18 @@ impl Engine {
     }
 
     /// Merge commits require an explicit mainline; reject stale or invalid choices before changing HEAD.
-    fn apply_commit(&self, dir: &Path, sha: &str, mainline: Option<usize>, revert: bool) -> ActionResult {
+    fn empty_pick(&self, dir: &Path) -> bool {
+        self.in_progress(dir, "CHERRY_PICK_HEAD") && self.git(dir, &["diff","--cached","--quiet","HEAD","--"]).ok
+    }
+
+    fn record_applied(&self, repo: &str, dir: &Path, before: String, label: String) {
+        let after = self.rev(dir, "HEAD");
+        if !before.is_empty() && !after.is_empty() && before != after {
+            self.push_undo(repo, UndoRec::Rewrite { before, after, branch: self.branch_ref(dir), label, protect_index: true });
+        }
+    }
+
+    fn apply_commit(&self, repo: &str, dir: &Path, sha: &str, mainline: Option<usize>, revert: bool) -> ActionResult {
         let resolved = git::run(dir, &["rev-parse", "--verify", "--end-of-options", &format!("{sha}^{{commit}}")]);
         if !resolved.ok {
             return ActionResult { ok: false, message: resolved.message() };
@@ -1248,8 +1300,17 @@ impl Engine {
         if revert { args.push("--no-edit".into()); }
         if let Some(parent) = mainline { args.extend(["-m".into(), parent.to_string()]); }
         args.push(sha.into());
+        let before = self.rev(dir, "HEAD");
         let out = self.git(dir, &args.iter().map(String::as_str).collect::<Vec<_>>());
-        ActionResult { ok: out.ok, message: if out.ok { if revert { tr!("core-git-reverted-commit") } else { tr!("core-git-cherry-picked-commit") }.into() } else { out.message() } }
+        if out.ok {
+            let label = if revert { tr!("core-git-reverted-commit") } else { tr!("core-git-cherry-picked-commit") };
+            self.record_applied(repo, dir, before, label.into());
+            ActionResult { ok: true, message: label.into() }
+        } else if !revert && self.empty_pick(dir) {
+            ActionResult { ok: false, message: tr!("core-git-empty-pick").into() }
+        } else {
+            ActionResult { ok: false, message: out.message() }
+        }
     }
 
     pub fn perform(&self, repo: &str, action: Action) -> ActionResult {
@@ -1748,6 +1809,11 @@ impl Engine {
                 if out.ok && conflicted {
                     return ActionResult { ok: false, message: format!("{} {}", gitcraft_l10n::text(PULL_STASH_CONFLICTS), gitcraft_l10n::text(STASH_CONFLICTS)) };
                 }
+                // Pull fetches first. A missing local tracking ref alone does not
+                // tell us whether the branch is still present on the remote.
+                if !out.ok && upstream.ok && out.stderr.contains("no such ref was fetched") {
+                    return done(git::GitOut::failed(&tr!("core-git-pull-upstream-gone", upstream = upstream.stdout.trim())), "");
+                }
                 done(out, message)
             }
             Action::Push { force, review, .. } => {
@@ -1768,19 +1834,22 @@ impl Engine {
                 if branch.is_empty() {
                     return ActionResult { ok: false, message: tr!("core-git-push-is-not-available-when-in").into() };
                 }
+                let merge = match push_merge_ref(dir, &branch) {
+                    Ok(value) => value,
+                    Err(message) => return ActionResult { ok: false, message },
+                };
                 let upstream = git::run(dir, &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
                 let o = if upstream.ok {
-                    self.job(repo, "push", dir, &["push", "--progress"])
-                } else {
-                    let remotes = git::run(dir, &["remote"]).stdout;
-                    let remote = if remotes.lines().any(|r| r == "origin") {
-                        "origin".to_string()
-                    } else if let Some(r) = remotes.lines().next() {
-                        r.to_string()
+                    if let Some((remote, refspec)) = simple_upstream(dir, &branch, &merge) {
+                        self.job(repo, "push", dir, &["push", "--progress", "--", &remote, &refspec])
                     } else {
-                        return ActionResult { ok: false, message: tr!("core-git-this-repository-has-no-remote-to").into() };
+                        self.job(repo, "push", dir, &["push", "--progress"])
+                    }
+                } else {
+                    let Some(remote) = first_push_remote(dir, &branch) else {
+                        return ActionResult { ok: false, message: tr!("core-git-choose-a-server-remote-for-this").into() };
                     };
-                    self.job(repo, "push", dir, &["push", "-u", "--progress", &remote, &format!("refs/heads/{branch}:refs/heads/{branch}")])
+                    self.job(repo, "push", dir, &["push", "-u", "--progress", "--", &remote, &format!("refs/heads/{branch}:refs/heads/{branch}")])
                 };
                 done(o, &tr!("core-git-pushed-2", branch = branch))
             }
@@ -1801,25 +1870,25 @@ impl Engine {
                 if !resolved.ok {
                     return ActionResult { ok: false, message: tr!("core-git-local-branch-no-longer-exists", branch = branch) };
                 }
-                let remotes = git::run(dir, &["remote"]).stdout;
-                let configured = git::run(dir, &["config", "--get", &format!("branch.{branch}.remote")]).stdout.trim().to_string();
-                let remote = if !configured.is_empty() {
-                    configured
-                } else if remotes.lines().any(|r| r == "origin") {
-                    "origin".into()
-                } else {
-                    remotes.lines().next().unwrap_or("").to_string()
+                let merge = match push_merge_ref(dir, &branch) {
+                    Ok(value) => value,
+                    Err(message) => return ActionResult { ok: false, message },
                 };
-                if remote.is_empty() || !remotes.lines().any(|r| r == remote) {
+                let remote = if merge.is_empty() {
+                    first_push_remote(dir, &branch)
+                } else {
+                    let configured = config_value(dir, &format!("branch.{branch}.remote"));
+                    git::run(dir,&["remote"]).stdout.lines().any(|r| r == configured).then_some(configured)
+                };
+                let Some(remote) = remote else {
                     return ActionResult { ok: false, message: tr!("core-git-choose-a-server-remote-for-this").into() };
-                }
-                let merge = git::run(dir, &["config", "--get", &format!("branch.{branch}.merge")]).stdout.trim().to_string();
+                };
                 let destination = if merge.is_empty() { source.clone() } else { merge };
                 if !destination.starts_with("refs/heads/") {
                     return ActionResult { ok: false, message: tr!("core-git-the-branch-upstream-must-point-to").into() };
                 }
                 let refspec = format!("{source}:{destination}");
-                done(self.job(repo, "push", dir, &["push", "--set-upstream", "--progress", &remote, &refspec]), &tr!("core-git-pushed-2", branch = branch))
+                done(self.job(repo, "push", dir, &["push", "--set-upstream", "--progress", "--", &remote, &refspec]), &tr!("core-git-pushed-2", branch = branch))
             }
             Action::PullBranch { branch } => {
                 if let Err(error) = validate_ref_name(dir, "branch", &branch) {
@@ -1886,7 +1955,7 @@ impl Engine {
                 }
                 let name = name.trim().replace(' ', "-");
                 let stash = format!("stash@{{{index}}}");
-                if let Err(error) = self.check_rename_stash_index(dir, &self.rev(dir, &stash)) {
+                if let Err(error) = self.check_restore_paths(dir, &self.rev(dir, &stash)) {
                     return done(error, "");
                 }
                 let out = self.git(dir, &["stash", "branch", &name, &stash]);
@@ -1905,8 +1974,8 @@ impl Engine {
                 }
                 done(self.git(dir, &["stash", "drop", "-q", &format!("stash@{{{index}}}")]), tr!("core-git-deleted-stash"))
             }
-            Action::CherryPick { sha, mainline } => self.apply_commit(dir, &sha, mainline, false),
-            Action::Revert { sha, mainline } => self.apply_commit(dir, &sha, mainline, true),
+            Action::CherryPick { sha, mainline } => self.apply_commit(repo, dir, &sha, mainline, false),
+            Action::Revert { sha, mainline } => self.apply_commit(repo, dir, &sha, mainline, true),
             Action::Reset { sha, mode } => {
                 let before = self.rev(dir, "HEAD");
                 let flag = match mode.as_str() {
@@ -1966,6 +2035,9 @@ impl Engine {
                     if !expected.as_ref().is_some_and(|expected| self.matches_abort_guard(dir, state, expected)) {
                         return done(git::GitOut::failed(tr!("core-git-the-git-operation-changed-review-the")), "");
                     }
+                }
+                if operation == "cherry-pick" && command == "continue" && self.empty_pick(dir) {
+                    return done(git::GitOut::failed(tr!("core-git-empty-pick")), "");
                 }
                 let flag = format!("--{command}");
                 done(self.git(dir, &["-c", "core.editor=true", &operation, &flag]), tr!("core-git-git-operation-updated"))
@@ -2540,7 +2612,10 @@ impl Engine {
                 let before = self.rev(dir, "HEAD");
                 let o = crate::rewrite::interactive_cherry_pick(dir, &items, skip_hooks);
                 let after = self.rev(dir, "HEAD");
-                if after != before {
+                if !o.ok && self.in_progress(dir,"rebase-merge/gitcraft-cherry-pick") {
+                    return ActionResult { ok: false, message: tr!("core-git-pick-paused").into() };
+                }
+                if o.ok && after != before {
                     self.push_undo(repo, UndoRec::Rewrite { before, after, branch: self.branch_ref(dir), label: tr!("core-git-interactive-cherry-pick").into(), protect_index: false });
                 }
                 done(o, tr!("core-git-cherry-pick-complete"))
@@ -2750,7 +2825,11 @@ impl Engine {
                 }
                 let mut args = vec!["cherry-pick", "--"];
                 args.extend(shas.iter().map(String::as_str));
-                done(self.git(dir, &args), &tr!("core-git-cherry-picked-commits", count = shas.len()))
+                let before = self.rev(dir,"HEAD");
+                let out = self.git(dir, &args);
+                let label = tr!("core-git-cherry-picked-commits", count = shas.len());
+                if out.ok { self.record_applied(repo, dir, before, label.clone()); }
+                done(out, &label)
             }
             Action::Undo => self.undo(repo, dir),
             Action::Redo => self.redo(repo, dir),
@@ -2938,7 +3017,27 @@ impl Engine {
         });
     }
 
-    fn check_rename_stash_index(&self, dir: &Path, selected: &str) -> Result<(), git::GitOut> {
+    fn check_restore_paths(&self, dir: &Path, selected: &str) -> Result<(), git::GitOut> {
+        // Git may merge the tracked portion even if restoring the third
+        // parent fails. Inspect every untracked destination before mutation.
+        let parents = git::run(dir,&["show","-s","--format=%P",selected]);
+        if !parents.ok { return Err(parents); }
+        if let Some(untracked) = parents.stdout.split_whitespace().nth(2) {
+            let files = git::run_utf8(dir,&["ls-tree","-rz","--name-only",untracked])
+                .map_err(|error| git::GitOut::failed(&error))?;
+            for file in files.split_terminator('\0') {
+                let target = crate::files::repo_file(dir,file).map_err(|error| git::GitOut::failed(&error))?;
+                let mut current = dir.to_path_buf();
+                for component in Path::new(file).components() {
+                    current.push(component);
+                    match current.symlink_metadata() {
+                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => break,
+                        Ok(meta) if current != target && meta.is_dir() && !meta.is_symlink() => {}
+                        _ => return Err(git::GitOut::failed(&tr!("core-git-stash-path-collision", file = file))),
+                    }
+                }
+            }
+        }
         if !selected.is_empty()
             && git::run(dir, &["show", "-s", "--format=%s", selected]).stdout.trim_end() == crate::files::RENAME_STASH_SUBJECT
         {
@@ -2957,7 +3056,7 @@ impl Engine {
         }
         let stash = format!("stash@{{{index}}}");
         let selected = self.rev(dir, &stash);
-        if let Err(error) = self.check_rename_stash_index(dir, &selected) {
+        if let Err(error) = self.check_restore_paths(dir, &selected) {
             return ActionResult { ok: false, message: error.message() };
         }
         let sha = if without_index { String::new() } else { selected };
@@ -3016,6 +3115,9 @@ impl Engine {
     }
 
     fn stash_for_discard(&self, dir: &Path, paths: Option<&[&str]>, subject: &str) -> Result<String, git::GitOut> {
+        if !git::run(dir, &["rev-parse","--verify","--quiet","HEAD"]).ok {
+            return Err(git::GitOut::failed(tr!("core-git-discard-needs-history")));
+        }
         // Git treats a bare trailing "--" like an unrestricted stash.
         if paths.is_some_and(|p| p.is_empty() || p.iter().any(|name| name.is_empty())) {
             return Err(git::GitOut::failed(gitcraft_l10n::text(DISCARD_NOTHING)));
@@ -3081,8 +3183,16 @@ impl Engine {
     }
 
     fn keep_discard(&self, repo: &str, dir: &Path, sha: String, paths: Option<Vec<String>>, source: (String, String)) -> ActionResult {
+        let original = sha;
+        let sha = match paths.as_deref() {
+            Some(paths) => match crate::discard_backups::selected_snapshot(dir, &original, paths) {
+                Ok(scoped) => scoped,
+                Err(error) => return ActionResult { ok:false, message: tr!("core-git-git-saved-a-backup-in-stashes", message = error) },
+            },
+            None => original.clone(),
+        };
         let backup = crate::discard_backups::save(dir, &sha);
-        if backup.ok { self.drop_current_backup(dir, &sha); }
+        if backup.ok { self.drop_current_backup(dir, &original); }
         self.push_undo(repo, UndoRec::Discard { stash: sha, paths, redo_state: None, source: Some(source) });
         let message = if backup.ok { tr!("core-git-discarded-changes-a-backup-is-available") } else { tr!("core-git-discarded-changes-the-backup-was-kept") };
         ActionResult { ok: true, message: message.into() }
@@ -3237,7 +3347,14 @@ impl Engine {
                     Ok(sha) => sha,
                     Err(error) => return error,
                 };
-                if crate::discard_backups::save(dir, &sha).ok && self.rev(dir, "stash@{0}") == sha {
+                let backup = match paths.as_deref() {
+                    Some(paths) => match crate::discard_backups::selected_snapshot(dir, &sha, paths) {
+                        Ok(scoped) => scoped,
+                        Err(error) => return git::GitOut::failed(&tr!("core-git-git-saved-a-backup-in-stashes", message = error)),
+                    },
+                    None => sha.clone(),
+                };
+                if crate::discard_backups::save(dir, &backup).ok && self.rev(dir, "stash@{0}") == sha {
                     let _ = self.git(dir, &["stash", "drop", "-q"]);
                 }
                 git::GitOut { ok: true, stdout: String::new(), stderr: String::new() }
@@ -4387,7 +4504,7 @@ mod tests {
         fs::write(d.join("e.txt"), "x").unwrap();
         assert!(e.perform(&repo, Action::Stash { message: "first".into() }).ok);
         assert!(e.perform(&repo, Action::StashRename { index: 0, message: "renamed".into(), expected: None }).ok);
-        assert_eq!(git::load(&d, 5).stashes[0].message, "renamed");
+        assert_eq!(git::load(&d, 5).stashes[0].message, "On master: renamed");
         let _ = fs::remove_dir_all(&d);
     }
 

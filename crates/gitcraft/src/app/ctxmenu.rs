@@ -361,10 +361,10 @@ impl App {
             _ => {}
         }
         if let Some(head) = head.clone().filter(|_| !is_head) {
-            items.push(item(tr!("commands-merge-into-2", branch = name, into = head), act(tab, Action::Merge { branch: name.clone(), into: None, changes: Default::default() })));
-            let n2 = name.clone();
+            items.push(item(tr!("commands-merge-into-2", branch = name, into = head), act(tab, Action::Merge { branch: r.full.clone(), into: None, changes: Default::default() })));
+            let n2 = r.full.clone();
             items.push(item(tr!("commands-squash-merge-into", branch = name, into = head), move |app| app.act(tab, Action::MergeSquash { branch: n2, into: None, changes: Default::default() })));
-            items.push(item(tr!("commands-rebase-onto", branch = head, onto = name), act(tab, Action::Rebase { onto: name.clone(), branch: None, changes: Default::default() })));
+            items.push(item(tr!("commands-rebase-onto", branch = head, onto = name), act(tab, Action::Rebase { onto: r.full.clone(), branch: None, changes: Default::default() })));
             let n3 = name.clone();
             items.push(item(tr!("commands-interactive-rebase-onto", branch = head, onto = name), move |app| app.open_rebase(tab, &n3, &n3, false)));
             if r.sha != repo.data.head_sha && is_loaded_ancestor(repo, &repo.data.head_sha, &r.sha) {
@@ -717,8 +717,10 @@ impl App {
             let s = c.sha.clone();
             items.push(item(tr!("commands-squash-into-the-commit-below"), move |app| app.squash_commits(tab, vec![s])));
         }
-        let s = c.sha.clone();
-        items.push(danger(tr!("commands-drop-commit"), move |app| app.drop_commits(tab, vec![s])));
+        if line.len() > 1 || !c.parents.is_empty() {
+            let s = c.sha.clone();
+            items.push(danger(tr!("commands-drop-commit"), move |app| app.drop_commits(tab, vec![s])));
+        }
         if pos > 0 {
             let s = c.sha.clone();
             items.push(item(tr!("commands-move-commit-up"), move |app| app.move_commit(tab, &s, true)));
@@ -733,7 +735,7 @@ impl App {
     pub(crate) fn stash_menu(&self, tab: u64, st: &Stash) -> Vec<Entry> {
         let (index, sha, message) = (st.index, st.sha.clone(), st.message.clone());
         let (s1, s2, s3, s4, s5) = (sha.clone(), sha.clone(), sha.clone(), sha.clone(), sha.clone());
-        let m = message.clone();
+        let m = st.display_message().to_owned();
         vec![
             item(tr!("commands-apply-stash"), act(tab, Action::StashApply { index, expected: Some(s1), without_index: false })),
             item(tr!("commands-pop-stash"), act(tab, Action::StashPop { index, expected: Some(s2), without_index: false })),

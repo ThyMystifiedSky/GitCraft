@@ -1162,6 +1162,65 @@ fn submodules_keep_custom_names_and_spaced_paths_and_refuse_dirty_removal() {
 }
 
 #[test]
+fn replay_guards_root_skipped_rewords_and_empty_picks() {
+    use crate::rewrite::{TodoItem,Step,interactive_rebase,interactive_cherry_pick,conflict_labels};
+    let repo = fixture("replay-guards");
+    let d = repo.path();
+    let original = head(d);
+    let drop = TodoItem {action:Step::Drop, sha:original.clone(), message:None};
+    assert!(!interactive_rebase(d,"--root",&[drop],false).ok);
+    assert_eq!(head(d),original);
+    git::run(d,&["checkout","-qb","side"]);
+    std::fs::write(d.join("file.txt"),"side\n").unwrap();
+    git::run(d,&["commit","-qam","Topic update"]);
+    let side = head(d);
+    git::run(d,&["checkout","main"]);
+    std::fs::write(d.join("file.txt"),"main\n").unwrap();
+    git::run(d,&["commit","-qam","Keep me"]);
+    let keep = head(d);
+    let reword = TodoItem {action:Step::Reword,sha:side.clone(),message:Some("Never apply".into())};
+    assert!(!interactive_cherry_pick(d,&[reword],false).ok);
+    assert_eq!(conflict_labels(d),("main".into(),"Topic update".into()));
+    let engine = Engine::default();
+    let act = |action| engine.perform(&d.to_string_lossy(),action);
+    let skipped = act(Action::SkipRebase);
+    assert!(skipped.ok,"{}",skipped.message);
+    assert_eq!(head(d),keep);
+    std::fs::write(d.join("file.txt"),"side\n").unwrap();
+    git::run(d,&["commit","-qam","Equivalent"]);
+    let result = act(Action::CherryPick {sha:side, mainline:None});
+    assert!(!result.ok && result.message.contains("Skip"),"{}", result.message);
+    assert!(act(Action::Sequencer {operation:"cherry-pick".into(),command:"skip".into(),expected:None}).ok);
+}
+
+#[test]
+fn replay_undo_revert_and_cherry_picks() {
+    let repo = fixture("pick-undo");
+    let d = repo.path();
+    let engine = Engine::default();
+    let act = |action| {
+        let result = engine.perform(&d.to_string_lossy(),action);
+        assert!(result.ok,"{}",result.message);
+    };
+    git::run(d,&["checkout","-qb","topic"]);
+    std::fs::write(d.join("file.txt"),"change\n").unwrap();
+    git::run(d,&["commit","-qam","change"]);
+    let side = head(d);
+    git::run(d,&["checkout","main"]);
+    let original = head(d);
+    act(Action::CherryPick {sha:side.clone(),mainline:None});
+    let picked = head(d);
+    act(Action::Revert {sha:picked.clone(),mainline:None});
+    act(Action::Undo);
+    assert_eq!(head(d),picked);
+    act(Action::Undo);
+    assert_eq!(head(d),original);
+    act(Action::CherryPickMany {shas:vec![side]});
+    act(Action::Undo);
+    assert_eq!(head(d),original);
+}
+
+#[test]
 fn replay_plan_continues_remaining_commits_after_a_conflict() {
     use crate::rewrite::{TodoItem,Step};
     let f=fixture("gitcraft-replay-plan-");let d=f.path();
@@ -1246,6 +1305,57 @@ fn finder_preserves_unicode_names_and_blame_supports_sha256() {
     for args in [vec!["config","user.name","SHA256 Test"],vec!["config","user.email","sha@example.test"],vec!["config","commit.gpgsign","false"]] {assert!(git::run(d,&args).ok);}
     std::fs::write(d.join("file.txt"),"one\ntwo\n").unwrap();assert!(git::run(d,&["add","."]).ok);assert!(git::run(d,&["commit","-qm","sha256"]).ok);
     let rows=crate::files::blame(d,"file.txt",None,true).unwrap();assert_eq!(rows.len(),2);assert_eq!(rows[0].sha.len(),64);assert_eq!(rows[0].author,"SHA256 Test");
+}
+
+#[test]
+fn first_push_uses_the_configured_remote_and_simple_push_follows_the_upstream() {
+    let f = fixture("push-dest");
+    let d = f.path();
+    let origin = tempfile::tempdir().unwrap();
+    let fork = tempfile::tempdir().unwrap();
+    for (name, remote) in [("origin",&origin),("fork",&fork)] {
+        assert!(git::run(remote.path(), &["init","-q","--bare"]).ok);
+        assert!(git::run(d,&["remote","add",name,&remote.path().to_string_lossy()]).ok);
+    }
+    let engine = Engine::default();
+    let push = || engine.perform(&d.to_string_lossy(), Action::Push {force:false,lease:None,review:None});
+    git::run(d,&["config","remote.pushDefault","fork"]);
+    let result = push();
+    assert!(result.ok,"{}",result.message);
+    assert_eq!(git::run(fork.path(),&["rev-parse","refs/heads/main"]).stdout.trim(),head(d));
+    git::run(d,&["branch","other"]);
+    git::run(d,&["config","branch.other.pushRemote","origin"]);
+    let result = engine.perform(&d.to_string_lossy(),Action::PushBranch {branch:"other".into()});
+    assert!(result.ok,"{}",result.message);
+    assert_eq!(git::run(origin.path(),&["rev-parse","refs/heads/other"]).stdout.trim(),head(d));
+    git::run(d,&["branch","-m","local"]);
+    git::run(d,&["config","push.default","simple"]);
+    git::run(d,&["commit","--allow-empty","-qm","local work"]);
+    let result = push();
+    assert!(result.ok,"{}",result.message);
+    assert_eq!(git::run(fork.path(),&["rev-parse","refs/heads/main"]).stdout.trim(),head(d));
+    git::run(d,&["update-ref","-d","refs/remotes/fork/main"]);
+    let result = engine.perform(&d.to_string_lossy(),Action::Pull {mode:"merge".into(),autostash:None});
+    assert!(result.ok, "{}", result.message);
+    assert_eq!(git::run(d, &["rev-parse", "refs/remotes/fork/main"]).stdout.trim(), head(d));
+
+    let before = head(d);
+    assert!(git::run(fork.path(), &["update-ref", "refs/heads/other", &before]).ok);
+    assert!(git::run(d, &["config", "--add", "branch.local.merge", "refs/heads/other"]).ok);
+    assert!(git::run(d, &["commit", "--allow-empty", "-qm", "ambiguous"]).ok);
+    assert!(!push().ok);
+    assert!(!engine.perform(&d.to_string_lossy(), Action::PushBranch { branch: "local".into() }).ok);
+    for name in ["refs/heads/main", "refs/heads/other"] {
+        assert_eq!(git::run(fork.path(), &["rev-parse", name]).stdout.trim(), before);
+    }
+    for upstream in ["", "fork/main"] {
+        let reset = engine.perform(&d.to_string_lossy(), Action::SetUpstream { branch: "local".into(), upstream: upstream.into() });
+        assert!(reset.ok, "{}", reset.message);
+    }
+    assert_eq!(git::run(d, &["config", "--get-all", "branch.local.merge"]).stdout.trim(), "refs/heads/main");
+    assert!(git::run(fork.path(), &["update-ref", "-d", "refs/heads/main"]).ok);
+    let result = engine.perform(&d.to_string_lossy(), Action::Pull { mode: "merge".into(), autostash: None });
+    assert!(!result.ok && result.message.contains("fork/main"),"{}",result.message);
 }
 
 #[test]
@@ -2577,6 +2687,24 @@ fn history_filters_use_git_pickaxe_and_survive_paging() {
 }
 
 #[test]
+fn author_filter_does_not_fold_changed_text() {
+    let root = fixture("author-case");
+    let d = root.path();
+    std::fs::write(d.join("file.txt"),"ExactCase ExactCase near miss\n").unwrap();
+    assert!(git::run(d,&["-c","user.name=\u{a9}lodie \u{1c5}uro [Example]","commit","-qam","other author"]).ok);
+    std::fs::write(d.join("file.txt"),"ExactCase\n").unwrap();
+    assert!(git::run(d,&["-c","user.name=\u{c9}lodie \u{1c5}uro [Example]","commit","-qam","text"]).ok);
+    for mode in ["regex","text"] {
+        for (needle, count) in [("exactcase",0),("ExactCase",1)] {
+            let filter = git::HistoryFilter {
+                author: Some("\u{e9}lodie \u{1c5}uro [example]".into()), text: Some(needle.into()), mode: Some(mode.into()), ..Default::default()
+            };
+            assert_eq!(git::history_page(d,&[head(d)],0,10,&filter).unwrap().0.len(),count);
+        }
+    }
+}
+
+#[test]
 fn history_date_and_author_filters_include_boundaries_and_survive_out_of_order_dates() {
     let root = fixture("gitcraft-history-dates-");
     let dir = root.path();
@@ -3083,6 +3211,49 @@ fn audit_checkout_discard_keeps_edits_if_a_worktree_owns_the_target() {
 }
 
 #[test]
+fn selected_discard_restores_only_the_selected_path() {
+    let repo = fixture("discard-selection");
+    let d = repo.path();
+    let engine = Engine::default();
+    std::fs::write(d.join("other"),"base").unwrap();
+    git::run(d,&["add","other"]);
+    git::run(d,&["commit","-qm","other"]);
+    std::fs::write(d.join("other"),"unrelated").unwrap();
+    git::run(d,&["add","other"]);
+    std::fs::write(d.join("file.txt"),"selected").unwrap();
+    let path = d.to_string_lossy();
+    let result = engine.perform(&path,Action::Discard {paths:vec!["file.txt".into()]});
+    assert!(result.ok,"{}",result.message);
+    git::run(d,&["reset","-q","HEAD","--","other"]);
+    let result = engine.perform(&path,Action::Undo);
+    assert!(result.ok,"{}",result.message);
+    assert_eq!(std::fs::read_to_string(d.join("file.txt")).unwrap(),"selected");
+    assert_eq!(std::fs::read_to_string(d.join("other")).unwrap(),"unrelated");
+    assert!(git::run(d,&["diff","--cached","--quiet"]).ok);
+}
+
+#[test]
+fn untracked_collision_blocks_every_stash_restore_before_changes() {
+    let repo = fixture("stash-collision");
+    let d = repo.path();
+    std::fs::write(d.join("file.txt"),"pending").unwrap();
+    std::fs::write(d.join("u.txt"),"stashed").unwrap();
+    assert!(git::run(d,&["stash","push","-u"]).ok);
+    std::fs::write(d.join("u.txt"),"local").unwrap();
+    let engine = Engine::default();
+    for action in [Action::StashApply {index:0, expected:None, without_index:false},
+        Action::StashPop {index:0, expected:None, without_index:false},
+        Action::StashBranch {index:0, expected:None, name:"recovery".into()}] {
+        let result = engine.perform(&d.to_string_lossy(),action);
+        assert!(!result.ok && result.message.contains("u.txt"),"{}",result.message);
+        assert_eq!(git::run(d,&["branch","--show-current"]).stdout.trim(),"main");
+        assert_eq!(std::fs::read_to_string(d.join("file.txt")).unwrap(),"base\n");
+        assert_eq!(std::fs::read_to_string(d.join("u.txt")).unwrap(),"local");
+        assert!(git::run(d,&["rev-parse","--verify","refs/stash"]).ok);
+    }
+}
+
+#[test]
 fn audit_empty_selected_discard_cannot_become_discard_all() {
     let folder = fixture("gitcraft-audit-empty-");
     let dir = folder.path();
@@ -3453,4 +3624,62 @@ fn discard_review_ignores_files_beneath_a_replaced_directory() {
     let before = snapshot();
     std::fs::write(file, "two").unwrap();
     assert_eq!(before, snapshot());
+}
+
+#[cfg(test)]
+mod patch_edges {
+    use super::*;
+
+    use crate::files::{apply_part, PatchOp::*};
+    #[test]
+    fn discard_and_unstage_new_lines_leave_the_index_intact() {
+        let repo = fixture("patch-new");
+        let d = repo.path();
+        let path = d.join("new file");
+        std::fs::write(&path, "one\ntwo\nthree\n").unwrap();
+        assert!(apply_part(d,"new file",true,Discard,9,None).is_err());
+        assert!(git::run(d,&["ls-files","new file"]).stdout.is_empty());
+        apply_part(d,"new file",true,Discard,0,Some(&[1])).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(),"one\nthree\n");
+        assert!(git::run(d,&["ls-files","new file"]).stdout.is_empty());
+        git::run(d,&["add","new file"]);
+        apply_part(d,"new file",false,Unstage,0,Some(&[1])).unwrap();
+        assert_eq!(git::run(d,&["show",":new file"]).stdout,"one\n");
+    }
+    #[test]
+    fn partial_stage_uses_indexed_attributes() {
+        let repo = fixture("patch-attributes");
+        let d = repo.path();
+        std::fs::write(d.join(".gitattributes"),"*.txt text eol=lf\n").unwrap();
+        assert!(git::run(d,&["add",".gitattributes"]).ok);
+        std::fs::remove_file(d.join(".gitattributes")).unwrap();
+        std::fs::write(d.join("new.txt"),b"one\r\ntwo\r\n").unwrap();
+        apply_part(d,"new.txt",true,Stage,0,Some(&[1])).unwrap();
+        assert_eq!(git::run_utf8(d,&["show",":new.txt"]).unwrap(),"two\n");
+    }
+    #[test]
+    fn unstage_hunk_keeps_the_rename() {
+        let repo = fixture("patch-rename");
+        let d = repo.path();
+        let text = (1..=30).map(|n| format!("line {n}\n")).collect::<String>();
+        std::fs::write(d.join("file.txt"),&text).unwrap();
+        git::run(d,&["commit","-qam","lines"]);
+        git::run(d,&["mv","file.txt","new file"]);
+        let last = text.replace("line 28","last");
+        std::fs::write(d.join("new file"),last.replace("line 2\n","first\n")).unwrap();
+        git::run(d,&["add","new file"]);
+        apply_part(d,"new file",false,Unstage,0,None).unwrap();
+        assert_eq!(git::run(d,&["show",":new file"]).stdout,last);
+        assert!(!git::run(d,&["show",":file.txt"]).ok);
+    }
+    #[test]
+    fn selecting_an_append_cannot_join_lines() {
+        let repo = fixture("patch-eof");
+        let d = repo.path();
+        std::fs::write(d.join("file.txt"),"a\nb").unwrap();
+        git::run(d,&["commit","-qam","no newline"]);
+        std::fs::write(d.join("file.txt"),"a\nb\nc\n").unwrap();
+        let result = apply_part(d,"file.txt",false,Stage,0,Some(&[4]));
+        assert_eq!(git::run(d,&["show",":file.txt"]).stdout,if result.is_ok() {"a\nb\nc\n"} else {"a\nb"});
+    }
 }

@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 use std::path::Path;
 
 /// Runs git and returns raw stdout bytes (file contents may not be UTF-8).
-fn run_bytes(dir: &Path, args: &[&str]) -> Option<Vec<u8>> {
+pub(crate) fn run_bytes(dir: &Path, args: &[&str]) -> Option<Vec<u8>> {
     let output = crate::read_jobs::run_bytes(git::git_command(dir, args), 64 * 1024 * 1024, None);
     output.ok.then_some(output.stdout)
 }
@@ -410,19 +410,39 @@ pub fn partial_patch(diff: &str, hunk: usize, lines: Option<&[usize]>, reverse: 
     if diff.lines().filter(|line| line.starts_with("diff --git ")).count() > 1 { return None; }
     let (head, hunks) = split_diff(diff);
     let h = hunks.get(hunk)?;
-    let mut out = head;
+    // Reversing a content selection must keep a staged rename, and a
+    // partially retained addition is now an edit of the destination file.
+    let mut out = if reverse && (head.lines().any(|l| l.starts_with("rename to "))
+        || head.lines().any(|l| l.starts_with("new file mode ")) && h.lines.iter().enumerate()
+            .any(|(i,l)| l.starts_with('+') && lines.is_some_and(|ls| !ls.contains(&i)))) {
+        let to = head.lines().find_map(|l| l.strip_prefix("+++ "))?;
+        let from = if let Some(path) = to.strip_prefix("b/") {
+            format!("a/{path}")
+        } else {
+            format!("\"a/{}", to.strip_prefix("\"b/")?)
+        };
+        format!("--- {from}\n+++ {to}\n")
+    } else { head };
     out.push_str(&h.header);
     out.push('\n');
     let mut previous_written = false;
+    let mut converted = false;
     for (i, l) in h.lines.iter().enumerate() {
         // A no-newline marker belongs to the immediately preceding original line.
         // Dropped additions/deletions must not transfer their marker onto context.
         if l.starts_with('\\') {
+            // A context line without LF cannot precede a newly selected
+            // line. Refuse that selection instead of concatenating their bytes.
+            if converted && h.lines[i+1..].iter().enumerate().any(|(offset, next)| {
+                next.starts_with(if reverse { '-' } else { '+' })
+                    && lines.is_some_and(|ls| ls.contains(&(i+1+offset)))
+            }) { return None; }
             if previous_written { out.push_str(l); out.push('\n'); }
             continue;
         }
         let chosen = lines.map(|ls| ls.contains(&i)).unwrap_or(true);
         let (keep_sign, ctx_sign) = if reverse { ('-', '+') } else { ('+', '-') };
+        converted = !chosen && l.starts_with(ctx_sign);
         if chosen || l.starts_with(' ') {
             out.push_str(l);
         } else if l.starts_with(ctx_sign) {
@@ -474,15 +494,31 @@ fn apply_part_with(dir: &Path, file: &str, untracked: bool, op: PatchOp, hunk: u
     if untracked && std::fs::read(dir.join(file)).is_ok_and(|bytes| std::str::from_utf8(&bytes).is_err()) {
         return Err(tr!("core-system-partial-staging-requires-utf-8-text").into());
     }
-    if untracked {
-        // Make the new file visible to `git diff` without staging its contents.
-        let o = run(dir, &["--literal-pathspecs", "add", "--intent-to-add", "--", file]);
-        if !o.ok {
-            return Err(o.message());
+    let diff = if untracked {
+        // Intent-to-add is only needed to generate the patch. Never touch the real
+        // index until a selected patch is successfully staged.
+        let folder = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let index = folder.path().join("index");
+        // Attributes can come from a staged .gitattributes missing from
+        // the working tree. Preserve that fallback, including linked worktrees.
+        let active = git::run(dir, &["rev-parse", "--path-format=absolute", "--git-path", "index"]);
+        if !active.ok { return Err(active.message()); }
+        match std::fs::copy(active.stdout.trim_end_matches(['\r','\n']), &index) {
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.to_string()),
         }
-    }
-    let src = if op == PatchOp::Unstage { DiffSource::Staged } else { DiffSource::Unstaged };
-    let diff = git::diff_text_checked_with(dir, &src, file, None, options)?;
+        let index = index.to_str().ok_or(tr!("core-system-the-temporary-index-path-is-not"))?;
+        let env = [("GIT_INDEX_FILE", index)];
+        let added = git::run_env(dir, &["--literal-pathspecs", "add", "-N", "--", file], &env);
+        if !added.ok { return Err(added.message()); }
+        let result = git::run_env(dir, &["--literal-pathspecs", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", "--", file], &env);
+        if !result.ok { return Err(result.message()); }
+        result.stdout
+    } else {
+        let src = if op == PatchOp::Unstage { DiffSource::Staged } else { DiffSource::Unstaged };
+        git::diff_text_checked_with(dir, &src, file, None, options)?
+    };
     let reverse = op != PatchOp::Stage;
     let patch = partial_patch(&diff, hunk, lines, reverse).ok_or(tr!("core-system-that-change-is-no-longer-there"))?;
     let cached = op != PatchOp::Discard;
@@ -874,7 +910,7 @@ fn check_content_token(bytes: Option<&[u8]>, expected: Option<&str>) -> Result<(
     Ok(())
 }
 
-fn format_destination(dir: &Path, file: &str) -> Result<(std::path::PathBuf, String), String> {
+pub fn format_destination(dir: &Path, file: &str) -> Result<(std::path::PathBuf, String), String> {
     let root = dir.canonicalize().map_err(|error| error.to_string())?;
     let path = repo_file(&root, file)?;
     let destination = match std::fs::symlink_metadata(&path) {
@@ -959,7 +995,8 @@ fn save_bytes(content: &str, before: &[u8], configured: &'static encoding_rs::En
     let text = match format.line_ending {
         Some(LineEnding::Lf) => content.replace("\r\n", "\n").replace('\r', "\n"),
         Some(LineEnding::Crlf) => content.replace("\r\n", "\n").replace('\r', "\n").replace('\n', "\r\n"),
-        None if old_text.contains("\r\n") => content.replace("\r\n", "\n").replace('\n', "\r\n"),
+        // A mixed file already carries per-line endings in the editor buffer.
+        None if old_text.contains("\r\n") && old_text.split_inclusive('\n').all(|line| !line.ends_with('\n') || line.ends_with("\r\n")) => content.replace("\r\n", "\n").replace('\n', "\r\n"),
         None => content.to_owned(),
     };
     let bytes = if format.utf8_bom || before.starts_with(&[0xEF, 0xBB, 0xBF]) {
@@ -1411,6 +1448,13 @@ world
         let mut big = vec![b'a'; 8000];
         big.push(0);
         assert!(!is_binary(&big));
+    }
+
+    #[test]
+    fn preserve_mixed_endings_on_save() {
+        let text = "one\r\ntwo\nthree!\n";
+        let (_, bytes) = save_bytes(text, b"one\r\ntwo\nthree\n", encoding_rs::UTF_8, SaveFormat::default()).unwrap();
+        assert_eq!(bytes, text.as_bytes());
     }
 
     #[test]
