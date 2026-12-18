@@ -4237,3 +4237,4 @@ mod operation_guards;
 mod reviewed_work;
 
 mod stash_safety;
+mod local_integration;
