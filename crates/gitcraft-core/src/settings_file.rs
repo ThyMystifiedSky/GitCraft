@@ -402,11 +402,20 @@ fn rebase_preferences(base: &Value, edited: &Value, saved: &mut Value) -> bool {
     let Some(current) = saved.get_mut("profiles").and_then(Value::as_array_mut) else { return false };
     for old in original {
         let Some(id) = old["id"].as_str() else { continue };
+        let new = local.iter().find(|p| p["id"] == id);
+        let before = if is_active(base, id) { &base["settings"] } else { &old["settings"] };
+        let after = if is_active(edited, id) { &edited["settings"] } else { new.map_or(&Value::Null, |profile| &profile["settings"]) };
+        // The implicit default can be recreated with the same ID. A stale
+        // switch cannot establish ownership of an inactive default by ID.
+        if id == "default" && active != id && current.iter().any(|p| p["id"] == id) {
+            if new != Some(old) || before != after { clean = false; }
+            continue;
+        }
         let Some(index) = current.iter().position(|p| p["id"] == id) else {
-            if local.iter().any(|p| p["id"] == id && p != old) { clean = false; }
+            if new.is_some_and(|profile| profile != old || before != after) { clean = false; }
             continue;
         };
-        let Some(new) = local.iter().find(|p| p["id"] == id) else {
+        let Some(new) = new else {
             if id != active && current[index] == *old {
                 current.remove(index);
             } else {
@@ -423,8 +432,6 @@ fn rebase_preferences(base: &Value, edited: &Value, saved: &mut Value) -> bool {
                 }
             }
         }
-        let before = if is_active(base, id) { &base["settings"] } else { &old["settings"] };
-        let after = if is_active(edited, id) { &edited["settings"] } else { &new["settings"] };
         if before == after { continue; }
         let settings = if active == id { &mut active_settings } else { &mut current[index]["settings"] };
         clean &= merge_edited_keys(before, after, settings, true);
@@ -640,6 +647,30 @@ mod tests {
         let edited = json!({"id":"default","name":tr!("prefs-default-profile"),"icon":3});
         merge_profiles(disk.as_object_mut().unwrap(), &[], &[edited]);
         assert_eq!(disk["profiles"], json!([{"id":"default","name":"First","icon":3,"settings":{"zoom":2}}]));
+    }
+
+    #[test]
+    fn deferred_edits_report_a_deleted_destination_and_ignore_a_reused_default_id() {
+        use serde_json::json;
+        let base = json!({"profiles":[{"id":"a"},{"id":"b","settings":{}}],"activeProfile":"a","settings":{}});
+        let mut edited = base.clone();
+        edited["activeProfile"] = json!("b");
+        edited["settings"] = json!({"zoom":2});
+        let mut saved = base.clone();
+        saved["profiles"] = json!([{"id":"a"}]);
+        assert!(!rebase_preferences(&base, &edited, &mut saved));
+        assert_eq!(saved["settings"], json!({}));
+
+        let base = json!({"profiles":[{"id":"default","name":"old","settings":{}},{"id":"b"}],
+            "activeProfile":"default","settings":{}});
+        let mut edited = base.clone();
+        edited["activeProfile"] = json!("b");
+        edited["profiles"][0]["settings"]["zoom"] = json!(2);
+        let mut saved = base.clone();
+        saved["activeProfile"] = json!("b");
+        saved["profiles"][0]["name"] = json!("replacement");
+        assert!(!rebase_preferences(&base, &edited, &mut saved));
+        assert_eq!(saved["profiles"][0]["settings"], json!({}));
     }
 
     #[test]
