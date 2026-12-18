@@ -161,29 +161,9 @@ impl App {
         next["recents"] = current.get("recents").cloned().unwrap_or_else(|| serde_json::json!([]));
         // A profile that never saved the choice goes by the one on screen now, not by a default of "on".
         let keep = next.get("keepGitconfigUpdated").and_then(|v| v.as_bool()).or_else(|| current.get("keepGitconfigUpdated").and_then(|v| v.as_bool())).unwrap_or(true);
-        let dir = std::path::Path::new(".");
-        let set = |key, value| gitcraft_core::accounts::set(dir, "global", key, value);
-        let fields = [("user.name", "gitName"), ("user.email", "gitEmail")];
-        let written = std::cell::Cell::new(0);
-        let read_identity = || gitcraft_core::prefs::config_get(None, "global", &["user.name".into(), "user.email".into()]);
-        let install = || {
-            for (key, field) in fields {
-                set(key, target[field].as_str().unwrap_or(""))?;
-                written.set(written.get() + 1);
-            }
-            Ok(())
-        };
-        let rollback = || {
-            let mut result = Ok(());
-            for (key, field) in fields.into_iter().take(written.get()) {
-                // Do not overwrite a newer author edit made outside the settings lock.
-                let current = read_identity();
-                if current.get(key).map_or("", String::as_str) == target[field].as_str().unwrap_or("") {
-                    result = result.and(set(key, identity.get(key).map_or("", String::as_str)));
-                }
-            }
-            result
-        };
+        let author = std::cell::RefCell::new(gitcraft_core::accounts::AuthorChange::default());
+        let install = || author.borrow_mut().install(target["gitName"].as_str().unwrap_or(""), target["gitEmail"].as_str().unwrap_or(""));
+        let rollback = || author.borrow_mut().rollback();
         if let Err(e) = self.settings.commit_profile_switch(profiles, target["id"].clone(), next, keep, install, rollback) {
             return self.toast(false, tr!("prefs-could-not-switch-profile", error = e));
         }

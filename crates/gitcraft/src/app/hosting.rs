@@ -1392,6 +1392,13 @@ impl App {
                 super::left::section_note(ui, e);
             }
         };
+        // Both workers resolve the remote themselves, so an explicit open
+        // can start immediately even while sidebar discovery is in flight.
+        let discovering = matches!(h.and_then(|h| h.remote.as_ref()), None | Some(Loaded::Loading));
+        let requested = |ui: &mut Ui, clicked: bool, started: bool| {
+            !started && ((!open && clicked && (on || discovering))
+                || (open && on && widgets::link(ui, tr!("hosting-refresh"), 12.0).clicked()))
+        };
         let clicked;
         if !show_issues {
             let title = if provider == "gitlab" { tr!("hosting-merge-requests-heading") } else { tr!("hosting-pull-requests-heading") };
@@ -1403,10 +1410,10 @@ impl App {
             };
             let pr_action = (on && head.is_some()).then_some((Icon::Plus, tr!("hosting-start-a-pull-request")));
             clicked = super::left::section_head(ui, title, Icon::GitPullRequest, Some(prs.items.len()), open, pr_action, &mut action).0;
+            if requested(ui, clicked, prs.started) {
+                later.push(Box::new(move |app| app.want_prs(tab, false)));
+            }
             if open {
-                if on && !prs.started {
-                    later.push(Box::new(move |app| app.want_prs(tab, false)));
-                }
                 if on {
                     ui.horizontal(|ui| {
                         ui.add_space(12.0);
@@ -1461,9 +1468,7 @@ impl App {
             clicked = super::left::section_head(ui, tr!("hosting-issues-heading"), Icon::CircleDot, Some(issues.items.len()), open, None, &mut |_| {}).0;
             // A restored expansion is layout state, not a request to contact
             // the tracker. An explicit open or Refresh starts the first read.
-            if on && !issues.started && ((clicked && !open)
-                || (open && widgets::link(ui, tr!("hosting-refresh"), 12.0).clicked()))
-            {
+            if requested(ui, clicked, issues.started) {
                 later.push(Box::new(move |app| app.want_issues(tab, false)));
             }
             if open {
@@ -3537,7 +3542,7 @@ mod review_tests {
     }
 
     #[test]
-    fn headless_restored_issues_wait_for_an_explicit_request() {
+    fn headless_restored_hosted_sections_wait_for_an_explicit_request() {
         let ctx = egui::Context::default();
         let cc = eframe::CreationContext::_new_kittest(ctx.clone());
         let mut app = App::new(&cc, crate::app::StartOptions::default(), crate::settings::Store::in_memory());
@@ -3546,6 +3551,7 @@ mod review_tests {
         let mut later = Vec::new();
         ctx.run_ui(egui::RawInput::default(), |ui| {
             app.hosted_section(true, ui, 10, &repo, true, "", &mut later);
+            app.hosted_section(false, ui, 10, &repo, true, "", &mut later);
         }).textures_delta.clear();
         assert!(later.is_empty(), "restoring an expanded section queued a remote request");
     }

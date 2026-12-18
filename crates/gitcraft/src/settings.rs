@@ -349,11 +349,11 @@ impl Store {
             let seen = self.seen.take();
             self.reload_pending = true;
             if !gitcraft_core::settings_file::commit_profile_switch(path, &expected, &next, sync_author, install, rollback)? {
-                // Keep the backing file and pending draft queue. A later
-                // successful save adopts the durable profile again.
+                self.changes.pending_switch = Some((expected, next.clone()));
+                self.touch();
                 self.seen = seen;
                 self.reload_pending = false;
-                self.warning = Some(tr!("prefs-profile-read-only").into());
+                self.warning = Some(tr!("prefs-profile-save-pending").into());
             }
         }
         self.doc = next;
@@ -477,6 +477,11 @@ impl Store {
         };
         match gitcraft_core::settings_file::save_changes_within(&path, &self.changes, wait) {
             Ok(merged) => {
+                if let Some((_, next)) = &self.changes.pending_switch
+                    && merged["activeProfile"] != next["activeProfile"]
+                {
+                    self.warning = Some(tr!("prefs-profile-changed-retry").into());
+                }
                 if let Some(owner) = &self.changes.preference_profile
                     && (!self.changes.entries.is_empty() || self.changes.settings.keys().any(|k| k != "recents"))
                     && merged.get("activeProfile").and_then(Value::as_str).is_some_and(|id| id != owner)

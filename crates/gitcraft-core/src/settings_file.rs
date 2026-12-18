@@ -132,6 +132,14 @@ fn read_optional(path: &Path) -> io::Result<Option<Vec<u8>>> {
     }
 }
 
+/// Global author edits from Preferences must also wait for profile publication
+/// and any rollback, including when they come from another GitCraft process.
+pub(crate) fn lock_for_author_edit() -> Result<fs::File, String> {
+    let lock = open_lock(&crate::paths::config_dir().join("settings.json")).map_err(|e| e.to_string())?;
+    file_lock_within(&lock, Some(Instant::now() + Duration::from_secs(3)))?;
+    Ok(lock)
+}
+
 fn open_lock(path: &Path) -> io::Result<fs::File> {
     let parent = path.parent().ok_or_else(|| io::Error::other(tr!("core-system-settings-path-has-no-parent")))?;
     fs::create_dir_all(parent)?;
@@ -314,6 +322,8 @@ fn restore_missing_profile(root: &mut serde_json::Map<String, Value>) {
 /// `settings` when a profile is switched). `None` removes the key or entry.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Changes {
+    /// A verified switch without Git writes that could not yet be published.
+    pub pending_switch: Option<(Value, Value)>,
     /// Compare the original AI snapshot under the file lock. Its connection
     /// settings must move together, even when other preferences can merge.
     pub ai_base: Option<Value>,
@@ -330,13 +340,21 @@ pub struct Changes {
 
 impl Changes {
     pub fn is_empty(&self) -> bool {
-        self.sidebar.is_empty() && self.review_marks.is_empty() && self.settings.is_empty() && self.entries.is_empty() && self.sections.is_empty()
+        self.pending_switch.is_none() && self.sidebar.is_empty() && self.review_marks.is_empty() && self.settings.is_empty() && self.entries.is_empty() && self.sections.is_empty()
     }
 
     /// `doc` with these changes made: sections first, then the preferences on top.
     pub fn apply(&self, doc: &mut Value) {
         if !doc.is_object() {
             *doc = Value::Object(serde_json::Map::new());
+        }
+        // Publish the selection before edits owned by the new profile. Keep
+        // shared changes from other windows and never revive a retired profile.
+        let keys = ["profiles", "activeProfile", "settings"];
+        if let Some((_, next)) = self.pending_switch.as_ref()
+            .filter(|(expected, _)| keys.iter().all(|key| doc.get(*key) == expected.get(*key)))
+        {
+            for key in keys { doc[key] = next[key].clone(); }
         }
         let root = doc.as_object_mut().expect("just made an object");
         for (key, value) in &self.sections {
@@ -446,6 +464,31 @@ pub fn save_changes_within(path: &Path, changes: &Changes, wait: Option<std::tim
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn retry_switch_before_applying_edits_to_its_owner() {
+        use serde_json::json;
+        let old = json!({"activeProfile":"a","profiles":[{"id":"a"},{"id":"b"}],"settings":{"zoom":1}});
+        let mut next = old.clone();
+        next["activeProfile"] = json!("b");
+        let mut edits = Changes {
+            pending_switch: Some((old.clone(), next)),
+            preference_profile: Some("b".into()),
+            ..Changes::default()
+        };
+        edits.settings.insert("zoom".into(), Some(json!(2)));
+        let mut disk = old.clone();
+        disk["draft"] = json!("keep");
+        edits.apply(&mut disk);
+        assert_eq!(disk["draft"], "keep");
+        assert_eq!(disk["activeProfile"], "b");
+        assert_eq!(disk["settings"]["zoom"], 2);
+        let mut retired = old;
+        retired["profiles"] = json!([{"id":"a"}]);
+        let expected = retired.clone();
+        edits.apply(&mut retired);
+        assert_eq!(retired, expected);
+    }
 
     #[test]
     fn bounded_reads_do_not_wait_indefinitely_for_an_in_process_writer() {

@@ -1,3 +1,3 @@
 Editing profiles in another window preserves newly added profiles and their sidebar choices. If the active profile is deleted, the sidebar uses the tracker settings of the surviving profile. Profile switches check for changes before updating the Git author. Late issue results and preferences from a previous profile no longer carry over.
-Recent repositories remain shared. GitCraft restores the previous author on a failed switch and ignores stale issue replies. Restoring an expanded Issues panel waits for Refresh before contacting the tracker.
-Switching profiles checks for newer settings even with Git author updates off. Read-only switches without author updates stay in the current session.
+Recent repositories remain shared. GitCraft restores the previous author on a failed switch and ignores stale issue replies. Restored Issues and Pull Requests panels wait for an explicit request before loading.
+Switching profiles checks for newer settings even with Git author updates off. When preferences become writable again, GitCraft retries the switch and its edits together if the profiles have not changed.
