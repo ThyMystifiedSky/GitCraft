@@ -609,6 +609,8 @@ pub fn save_queued_within(path: &Path, changes: &Changes, wait: Option<Duration>
                 write_atomic(&path.with_extension("json.bak"), &bytes).map_err(|error| error.to_string())?;
                 doc
             }
+            // Restore the backup under the writer lock. Carry its diagnostic
+            // through the same merge and publication path as a healthy file.
             None => recover_locked(path)?,
         },
         Err(error) if error.kind() == io::ErrorKind::NotFound => Value::Object(serde_json::Map::new()),
@@ -616,7 +618,7 @@ pub fn save_queued_within(path: &Path, changes: &Changes, wait: Option<Duration>
     };
     let warning = doc.as_object_mut().and_then(|root| root.remove("recoveryWarning"));
     let with_recovery = |error: String| match warning.as_ref().and_then(Value::as_str) {
-        Some(message) => format!("{message} {error}"),
+        Some(warning) => format!("{error} ({warning})"),
         None => error,
     };
     let clean = changes.apply_for_save(&mut doc).map_err(&with_recovery)?;
