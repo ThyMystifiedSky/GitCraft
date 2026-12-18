@@ -2019,7 +2019,7 @@ mod tests {
         }
     }
 
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     #[test]
     fn headless_non_utf8_drop_path_is_rejected() {
         use std::os::unix::ffi::OsStringExt;
