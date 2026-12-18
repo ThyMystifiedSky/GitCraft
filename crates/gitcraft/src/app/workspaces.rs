@@ -141,11 +141,11 @@ impl App {
     }
 
     pub(super) fn set_workspace_color(&mut self, id: &str, index: usize) {
-        // A palette click has no draft. Keep it in the guarded retry queue.
+        // Retry against unrelated changes just like other single-record edits.
         let mut list: Vec<serde_json::Value> = self.settings.get("workspaces").unwrap_or_default();
         if let Some(record) = list.iter_mut().find(|record| record["id"].as_str() == Some(id)) {
             record["color"] = serde_json::json!(index);
-            self.settings.set("workspaces", list);
+            self.commit_workspace_record(id, list);
         }
     }
 
@@ -423,7 +423,14 @@ impl App {
 
     fn confirm_workspace_removal(&mut self, state: &mut PageUi, id: &str) {
         let selected = state.selected.as_deref() == Some(id);
-        if self.delete_workspace(id) && selected {
+        let profile = self.settings.profile_id();
+        if !self.delete_workspace(id) {
+            if self.settings.profile_id() == profile && self.workspace_record(id).is_some() {
+                state.delete = Some(id.to_owned());
+            }
+            return;
+        }
+        if selected {
             // The save may have retried against a newer list from another window.
             state.selected = self.settings.value("workspaces").and_then(|list| list.as_array())
                 .and_then(|list| list.iter().find_map(|record| record["id"].as_str()))
@@ -726,12 +733,16 @@ mod tests {
         let mut app = App::new(&cc, StartOptions::default(), Store::open_at(file.clone()));
         other.set("workspaces", json!([{"id":"a","name":"New"},{"id":"b","name":"B"}]));
         other.flush().unwrap();
+        app.set_workspace_color("b", 2);
+        assert_eq!(Store::open_at(file.clone()).value("workspaces").unwrap()[1]["color"], 2);
         assert!(app.delete_workspace("b"));
         let mut disk = Store::open_at(file.clone());
         assert_eq!(disk.value("workspaces").unwrap(), &json!([{"id":"a","name":"New"}]));
         disk.set("workspaces", json!([{"id":"a","name":"Newer"}]));
         disk.flush().unwrap();
-        assert!(!app.delete_workspace("a"));
+        let mut state = PageUi { selected: Some("a".into()), ..PageUi::default() };
+        app.confirm_workspace_removal(&mut state, "a");
+        assert_eq!(state.delete.as_deref(), Some("a"));
         assert_eq!(Store::open_at(file).value("workspaces").unwrap()[0]["name"], "Newer");
     }
 

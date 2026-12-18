@@ -184,14 +184,16 @@ impl App {
         }) && linked
     }
 
-    fn workspace_remove(&mut self, id: &str, identity: &str) {
+    fn workspace_remove(&mut self, id: &str, identity: &str) -> bool {
+        let mut removed = false;
         self.update_workspace(id, |repos| {
             let index = repos.iter().position(|repo| !repo.path.is_empty() && super::same_folder(&repo.path, identity))
                 .or_else(|| repos.iter().position(|repo| repo.path.is_empty() && repo_matches(repo, identity)));
             if let Some(index) = index {
                 repos.remove(index);
+                removed = true;
             }
-        });
+        }) && removed
     }
 
     pub(super) fn workspace_add(&mut self, id: &str, added: Vec<WorkspaceRepo>) -> bool {
@@ -659,8 +661,9 @@ impl App {
                 }
             }
             Some(RowAction::Remove(identity)) => {
-                self.workspace_remove(id, &identity);
-                self.toast(true, tr!("repo-removed-the-repository-from-the-workspace"));
+                if self.workspace_remove(id, &identity) {
+                    self.toast(true, tr!("repo-removed-the-repository-from-the-workspace"));
+                }
             }
             Some(RowAction::Clone(identity)) => self.pick_folder(tr!("repo-choose-where-to-clone-the-repository"), Pick::WorkspaceClone(id.to_owned(), Some(vec![identity]))),
             Some(RowAction::Locate(identity)) => self.pick_folder(tr!("repo-choose-the-repository-folder"), Pick::WorkspaceLocate(id.to_owned(), identity)),
@@ -755,7 +758,11 @@ impl App {
         }
         let saved = self.workspace_record(id).map(|record| workspace::paths(&record)).unwrap_or_default();
         candidates.retain(|path| !saved.iter().any(|known| super::same_folder(known, path)));
-        let list = candidates.clone();
+        self.workspace_repos_form(id, candidates, Default::default());
+    }
+
+    fn workspace_repos_form(&mut self, id: &str, candidates: Vec<String>, draft: super::dialogs::Values) {
+        let profile = self.settings.profile_id();
         let mut fields = vec![
             Field::new("url", tr!("repo-remote-url"), FieldKind::Text).placeholder("https://github.com/team/project.git"),
             Field::new("folder", tr!("repo-local-folder"), FieldKind::Folder),
@@ -771,7 +778,7 @@ impl App {
             fields,
             grid: false,
         };
-        let dialog = Dialog::new(tr!("repo-add-repositories"), body)
+        let mut dialog = Dialog::new(tr!("repo-add-repositories"), body)
             .choice(tr!("repo-browse-hosted-repositories"), Kind::Default, move |app, _| app.open_hosted_picker(&browse))
             .choice(tr!("repo-add"), Kind::Primary, move |app, values| {
             let mut added = Vec::new();
@@ -791,7 +798,7 @@ impl App {
                 };
                 added.push(workspace::entry(&root.to_string_lossy()));
             }
-            for (index, item) in list.iter().enumerate().take(checked) {
+            for (index, item) in candidates.iter().enumerate() {
                 if values.flag(&format!("repo{index}")) {
                     added.push(workspace::entry(item));
                 }
@@ -799,12 +806,21 @@ impl App {
             if added.is_empty() {
                 return app.toast(false, tr!("repo-choose-a-folder-enter-a-remote"));
             }
-            if app.workspace_add(&id, added) { app.select_workspace(&id); }
+            if app.settings.profile_id() != profile {
+                return app.toast(false, tr!("workspaces-concurrent-edit"));
+            }
+            if app.workspace_add(&id, added) {
+                app.select_workspace(&id);
+            } else if app.settings.profile_id() == profile && app.workspace_record(&id).is_some() {
+                // Preserve the original order so checked rows still identify the same folders.
+                app.workspace_repos_form(&id, candidates, values.clone());
+            }
         }).checked(move |values| {
             let empty = values.text("url").trim().is_empty() && values.text("folder").trim().is_empty()
                 && !(0..checked).any(|index| values.flag(&format!("repo{index}")));
             empty.then(|| tr!("repo-choose-a-repository-to-add").to_owned())
         }).width(620.0);
+        dialog.values = draft;
         self.dialog = Some(dialog);
     }
 
