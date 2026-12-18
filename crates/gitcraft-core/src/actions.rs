@@ -558,7 +558,7 @@ impl Action {
 enum UndoRec {
     Commit { before: String, after: String, label: String, branch: String },
     InitialCommit { after: String, branch: String, label: String },
-    Checkout { from: String, to: String, #[serde(default)] commits: [String; 2], #[serde(default)] stash: Option<String> },
+    Checkout { from: String, to: String, #[serde(default)] commits: [String; 2], #[serde(default)] stash: Option<String>, #[serde(default)] redo_state: Option<String> },
     CreateBranch { name: String, sha: String, #[serde(default)] from: Option<String>, #[serde(default)] source: String },
     RenameBranch { from: String, to: String, sha: String },
     DeleteBranch { name: String, sha: String, config: Vec<(String,String)> },
@@ -1030,7 +1030,7 @@ impl Engine {
     fn record_checkout(&self, repo: &str, dir: &Path, (from, before): (String, String), stash: Option<String>) {
         let (to, after) = self.checkout_start(dir);
         if valid_undo_oid(&before) && valid_undo_oid(&after) && (from != to || before != after || stash.is_some()) {
-            self.push_undo(repo, UndoRec::Checkout { from, to, commits: [before, after], stash });
+            self.push_undo(repo, UndoRec::Checkout { from, to, commits: [before, after], stash, redo_state: None });
         }
     }
 
@@ -2664,27 +2664,33 @@ impl Engine {
                 };
                 done(result, &tr!("core-git-stashed-files", count = n))
             }
-            Action::StashTakeFile { index, path, .. } => {
+            Action::StashTakeFile { index, path, expected } => {
                 let staged = git::run(dir, &["diff", "--cached", "--name-only", "--no-ext-diff", "-z"]);
                 if !staged.ok { return done(staged, ""); }
                 if !staged.stdout.is_empty() {
                     return done(git::GitOut::failed(tr!("core-git-commit-or-unstage-your-staged-changes")), "");
                 }
-                // Tracked files are in the stash commit; new files are in its third parent.
+                // Resolve the selected row against the same snapshot used by the file list.
                 let status = git::run(dir, &["--literal-pathspecs", "status", "--porcelain=v1", "--untracked-files=all", "--ignored=matching", "--", &path]);
                 if !status.ok { return done(status, ""); }
                 if !status.stdout.is_empty() {
                     return ActionResult { ok: false, message: tr!("core-git-stash-or-commit-the-current-changes", path = path) };
                 }
-                let stash = format!("stash@{{{index}}}");
-                let mut o = self.git(dir, &["restore", "--source", &stash, "--worktree", "--overlay", "--", &path]);
-                if !o.ok {
-                    let untracked = format!("{stash}^3");
-                    let o2 = self.git(dir, &["restore", "--source", &untracked, "--worktree", "--overlay", "--", &path]);
-                    if o2.ok {
-                        o = o2;
+                let stash = expected.unwrap_or_else(|| self.rev(dir, &format!("stash@{{{index}}}")));
+                let Some(entry) = crate::session::commit_files(repo, &stash).into_iter().find(|entry| entry.change.path == path) else {
+                    return done(git::GitOut::failed(tr!("core-git-stashed-file-missing")), "");
+                };
+                let source = entry.storage.as_deref().unwrap_or(&stash);
+                // Removing a directory pathspec would remove all tracked children.
+                // A stashed deletion may remove only the one reviewed file.
+                if entry.change.status == 'D' {
+                    let tracked = git::run(dir, &["--literal-pathspecs", "ls-files", "-z", "--", &path]);
+                    if !tracked.ok || tracked.stdout.strip_suffix('\0') != Some(&path) {
+                        return done(git::GitOut::failed(tr!("core-git-stashed-file-missing")), "");
                     }
                 }
+                let overlay = if entry.change.status == 'D' { "--no-overlay" } else { "--overlay" };
+                let o = self.git(dir, &["--literal-pathspecs", "restore", "--source", source, "--worktree", overlay, "--", &path]);
                 done(o, &tr!("core-git-took-from-the-stash", path = path))
             }
             Action::RevertHunk { sha, parent, file, hunk, lines, options } => {
@@ -4051,7 +4057,7 @@ impl Engine {
         }
     }
 
-    fn restore_checkout_stash(&self, dir: &Path, oid: &str) -> String {
+    fn restore_checkout_stash(&self, dir: &Path, oid: &str) -> Result<String, String> {
         let locate = || {
             let list = self.git(dir, &["stash", "list", "--format=%H"]);
             if !list.ok { return Err(list.message()); }
@@ -4059,24 +4065,24 @@ impl Engine {
         };
         match locate() {
             Ok(Some(_)) => {}
-            Ok(None) => return tr!("core-git-the-checkout-stash-is-no-longer").into(),
-            Err(error) => return tr!("core-git-could-not-find-the-checkout-stash", error = error),
+            Ok(None) => return Err(tr!("core-git-the-checkout-stash-is-no-longer").into()),
+            Err(error) => return Err(tr!("core-git-could-not-find-the-checkout-stash", error = error)),
         }
         let status = git::run(dir, &["status", "--porcelain=v1", "-z", "--untracked-files=all"]);
         if !status.ok || !status.stdout.is_empty() {
-            return tr!("core-git-the-working-tree-has-changes-or").into();
+            return Err(tr!("core-git-the-working-tree-has-changes-or").into());
         }
         let restored = self.git(dir, &["stash", "apply", "--index", "-q", oid]);
         if !restored.ok {
-            return tr!("core-git-could-not-restore-the-checkout-stash", message = restored.message());
+            return Err(tr!("core-git-could-not-restore-the-checkout-stash", message = restored.message()));
         }
         if let Ok(Some(index)) = locate() {
             let selector = format!("stash@{{{index}}}");
             if self.rev(dir, &selector) == oid && self.git(dir, &["stash", "drop", "-q", &selector]).ok {
-                return tr!("core-git-restored-the-stashed-changes").into();
+                return Ok(tr!("core-git-restored-the-stashed-changes").into());
             }
         }
-        tr!("core-git-restored-the-stashed-changes-review-stashes").into()
+        Ok(tr!("core-git-restored-the-stashed-changes-review-stashes").into())
     }
 
     fn undo(&self, repo: &str, dir: &Path) -> ActionResult {
@@ -4093,7 +4099,13 @@ impl Engine {
         if o.ok {
             if let UndoRec::Discard { redo_state, .. } = &mut rec { *redo_state = discard_state(dir).ok(); }
             let notice = match &mut rec {
-                UndoRec::Checkout { stash, .. } => stash.take().map(|oid| self.restore_checkout_stash(dir, &oid)),
+                UndoRec::Checkout { stash, redo_state, .. } => stash.take().map(|oid| {
+                    let notice = self.restore_checkout_stash(dir, &oid);
+                    // Bind Redo to exactly the edits restored by Undo. A missing
+                    // digest must never authorize stashing later work.
+                    *redo_state = Some(if notice.is_ok() { discard_state(dir).unwrap_or_default() } else { String::new() });
+                    notice.unwrap_or_else(|message| message)
+                }),
                 _ => None,
             };
             let label = rec.label();
@@ -4114,17 +4126,48 @@ impl Engine {
         }
     }
 
+    fn redo_with_checkout_stash(&self, dir: &Path, rec: &mut UndoRec, warning: &mut Option<String>) -> git::GitOut {
+        let UndoRec::Checkout { from, to, commits, redo_state: Some(review), .. } = rec else {
+            return self.apply(dir, rec, false, warning);
+        };
+        let original = (from.clone(), commits[0].clone());
+        if self.checkout_start(dir) != original || self.rev(dir, to) != commits[1]
+            || !matches!(discard_state(dir), Ok(state) if state == *review) {
+            return git::GitOut::failed(tr!("core-git-checkout-redo-changed"));
+        }
+        let name = tr!("core-git-changes-before-checking-out-2", remote_branch = to.as_str());
+        let saved = match self.save_checkout_changes(dir, &name) {
+            Ok(saved) => saved,
+            Err(error) => return git::GitOut::failed(&error),
+        };
+        let mut result = self.apply(dir, rec, false, warning);
+        if result.ok {
+            if let UndoRec::Checkout { stash, redo_state, .. } = rec {
+                *stash = saved;
+                *redo_state = None;
+            }
+        } else if let Some(oid) = saved {
+            let notice = if self.checkout_start(dir) == original {
+                self.restore_checkout_stash(dir, &oid).unwrap_or_else(|message| message)
+            } else {
+                tr!("core-git-your-local-changes-are-saved-in", name = name)
+            };
+            result = git::GitOut::failed(&format!("{}\n{notice}", result.message()));
+        }
+        result
+    }
+
     fn redo(&self, repo: &str, dir: &Path) -> ActionResult {
         self.load_undo(repo);
         let rec = {
             let mut s = self.stacks.lock().unwrap_or_else(|error| error.into_inner());
             s.get_mut(undo_key(repo).as_ref()).and_then(|st| st.redo.pop())
         };
-        let Some(rec) = rec else {
+        let Some(mut rec) = rec else {
             return ActionResult { ok: false, message: tr!("core-git-nothing-to-redo").into() };
         };
         let mut warning = None;
-        let o = self.apply(dir, &rec, false, &mut warning);
+        let o = self.redo_with_checkout_stash(dir, &mut rec, &mut warning);
         if o.ok {
             let label = rec.label();
             let snapshot = {
