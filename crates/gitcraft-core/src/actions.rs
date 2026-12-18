@@ -3212,8 +3212,13 @@ impl Engine {
         let replay_from = if valid_undo_oid(fork) && !git::run(dir, &["merge-base", "--is-ancestor", fork, incoming]).ok { fork } else { incoming };
         let rebase = mode == "rebase" && !fast_forward && heads.len() == 1 && (!upstream_integrated || replay_from != incoming);
         let unchanged = upstream_integrated && !rebase;
+        // Older Git releases can still relocate paths during a rebase with
+        // merge.renames=false. Disable directory relocation for the command
+        // itself whenever the preflight relies on that setting.
+        let disable_directory_renames = rebase
+            && git::run(&root, &["config", "--bool", "--get", "merge.renames"]).stdout.trim() == "false";
         let protected = if !unchanged && (mode != "ffonly" || fast_forward) {
-            pull_guard::protect_integration(&root, before, &heads, rebase.then_some(replay_from), fast_forward)
+            pull_guard::protect_integration(&root, before, &heads, rebase.then_some(replay_from), fast_forward, disable_directory_renames)
         } else {
             Ok(())
         };
@@ -3229,7 +3234,12 @@ impl Engine {
             return git::GitOut::failed(tr!("core-git-pull-rebase-multiple-heads"));
         }
         if rebase {
-            return self.pull_integration_job(repo, &remote, &["rebase", autostash, "--onto", incoming, replay_from]);
+            let mut args = Vec::new();
+            if disable_directory_renames {
+                args.extend(["-c", "merge.directoryRenames=false"]);
+            }
+            args.extend(["rebase", autostash, "--onto", incoming, replay_from]);
+            return self.pull_integration_job(repo, &remote, &args);
         }
         // Integrate only the checked object IDs. A second network pull could
         // pick up a newer tip capable of overwriting an ignored path.
@@ -3362,7 +3372,7 @@ impl Engine {
                 let replay = rebase.unwrap_or(matches!(mode.as_str(), "rebase" | "merge"));
                 if replay {
                     let heads = [oid.to_owned()];
-                    pull_guard::protect_integration(&module_dir, &before, &heads, Some(oid), false)?;
+                    pull_guard::protect_integration(&module_dir, &before, &heads, Some(oid), false, false)?;
                 } else {
                     let ignored = pull_guard::IgnoredPaths::read(&module_dir)?;
                     if !ignored.is_empty() { ignored.check_tree(&module_dir, &before, oid)?; }

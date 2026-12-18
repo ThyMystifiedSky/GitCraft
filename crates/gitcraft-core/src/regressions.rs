@@ -3208,8 +3208,10 @@ fn stash_and_pull_protects_ignored_intermediate_and_relocated_rebase_paths_from_
         std::fs::write(dir.join("old/private.txt"), "historical temporary content\n").unwrap();
         git(dir, &["add", "-f", "old/private.txt"]);
         git(dir, &["commit", "-qm", "temporarily track the file"]);
-        git(dir, &["rm", "old/private.txt"]);
-        git(dir, &["commit", "-qm", "remove the tracked file"]);
+        if rename_detection {
+            git(dir, &["rm", "old/private.txt"]);
+            git(dir, &["commit", "-qm", "remove the tracked file"]);
+        }
         let before = head(dir);
         let ignored = if let Some(destination) = destination {
             let destination_file = if destination.is_empty() {
@@ -3241,6 +3243,7 @@ fn stash_and_pull_protects_ignored_intermediate_and_relocated_rebase_paths_from_
         } else {
             assert!(result.ok, "{}", result.message);
             assert_ne!(head(dir), before);
+            assert_eq!(std::fs::read_to_string(dir.join("old/private.txt")).unwrap(), "historical temporary content\n");
         }
         assert_eq!(std::fs::read_to_string(ignored).unwrap(), "ignored local content\n");
         assert_eq!(std::fs::read_to_string(dir.join("scratch.txt")).unwrap(), "untracked local content\n");

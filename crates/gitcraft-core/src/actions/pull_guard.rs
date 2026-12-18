@@ -25,6 +25,7 @@ pub(super) fn protect_integration(
     heads: &[String],
     replay_from: Option<&str>,
     fast_forward: bool,
+    disable_directory_renames: bool,
 ) -> Result<(), git::GitOut> {
     let ignored = IgnoredPaths::read(dir)?;
     if ignored.paths.is_empty() {
@@ -40,9 +41,8 @@ pub(super) fn protect_integration(
         // Directory renames can relocate additions during a replay, including
         // additions removed again by a later commit. Stop if such a relocation
         // could affect an ignored directory that we cannot model in advance.
-        let renames = git::run(dir, &["config", "--bool", "--get", "merge.renames"]);
         let directories = git::run(dir, &["config", "--bool", "--get", "merge.directoryRenames"]);
-        if renames.stdout.trim() != "false" && directories.stdout.trim() != "false" {
+        if !disable_directory_renames && directories.stdout.trim() != "false" {
             let base = git::run(dir, &["merge-base", before, incoming]);
             if !base.ok { return Err(cannot_check()); }
             let incoming_changes = files::run_bytes(dir, &["diff-tree", "--no-commit-id", "-r", "-M", "-l0", "--diff-filter=R",
