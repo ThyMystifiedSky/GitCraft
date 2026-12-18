@@ -392,6 +392,7 @@ fn feature_wsl_paths_preserve_distro_and_linux_filename() {
 
 mod hunk_guards;
 mod conflict_choices;
+mod patch_roundtrip;
 
 fn fixture(label: &str) -> tempfile::TempDir {
     let folder = tempfile::Builder::new().prefix(label).tempdir().unwrap();
