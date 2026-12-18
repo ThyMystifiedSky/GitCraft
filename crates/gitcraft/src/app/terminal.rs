@@ -893,7 +893,7 @@ fn shell_quote(path: &str) -> String {
     if cfg!(windows) {
         format!("\"{}\"", path.replace('"', "\"\""))
     } else {
-        format!("'{}'", path.replace('\'', "'\''"))
+        format!("'{}'", path.replace('\'', "'\\''"))
     }
 }
 
@@ -980,6 +980,20 @@ mod tests {
         let line = "see https://example.invalid/a, then";
         assert_eq!(super::link_at(line, 6).as_deref(), Some("https://example.invalid/a"));
         assert!(super::link_at(line, 1).is_none());
+    }
+
+    #[test]
+    fn dropped_paths_are_quoted_for_the_shell() {
+        #[cfg(not(windows))]
+        {
+            assert_eq!(shell_quote("/tmp/Bob's notes.txt"), "'/tmp/Bob'\\''s notes.txt'");
+            assert_eq!(shell_quote("/tmp/x'; touch PWNED; echo '"), r"'/tmp/x'\''; touch PWNED; echo '\'''");
+        }
+        #[cfg(windows)]
+        {
+            assert_eq!(shell_quote(r"C:\Bob's notes.txt"), r#""C:\Bob's notes.txt""#);
+            assert_eq!(shell_quote(r#"C:\a"b.txt"#), r#""C:\a""b.txt""#);
+        }
     }
 
     #[test]

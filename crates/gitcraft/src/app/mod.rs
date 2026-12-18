@@ -1940,6 +1940,7 @@ mod tests {
             let repo = fixture.path().join("repo");
             std::fs::create_dir_all(&repo).unwrap();
             assert!(gitcraft_core::git::run(&repo, &["init", "-q", "-b", "main"]).ok);
+            let repo = repo.canonicalize().unwrap();
             let dropped_path = if drop_file {
                 let file = repo.join("note.txt");
                 std::fs::write(&file, "hello\n").unwrap();
@@ -1977,6 +1978,7 @@ mod tests {
             let repo = fixture.path().join("repo");
             std::fs::create_dir_all(&repo).unwrap();
             assert!(gitcraft_core::git::run(&repo, &["init", "-q", "-b", "main"]).ok);
+            let repo = repo.canonicalize().unwrap();
             let dropped_path = if drop_file {
                 let file = repo.join("note.txt");
                 std::fs::write(&file, "hello\n").unwrap();
