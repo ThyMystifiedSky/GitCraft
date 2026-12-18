@@ -375,20 +375,50 @@ impl Store {
         if sync_author && self.path.is_none() {
             return Err(tr!("prefs-profile-changed-retry").into());
         }
-        let expected = self.doc.clone();
-        self.flush_within(Some(Duration::from_millis(50)))?;
-        if self.doc != expected {
-            return Err(tr!("prefs-profile-changed-retry").into());
-        }
-        let mut next = expected.clone();
+        let mut next = self.doc.clone();
+        let wait = Some(Duration::from_millis(50));
+        let expected = match self.flush_within(wait) {
+            Ok(()) if self.doc == next => next.clone(),
+            Ok(()) => return Err(tr!("prefs-profile-changed-retry").into()),
+            Err(error) if sync_author || error == gitcraft_core::settings_file::LOCK_BUSY => return Err(error),
+            Err(error) => {
+                // The picker includes local edits. Reconstruct that view from disk
+                // before trying a switch without author writes. The transaction
+                // rechecks the original document and only defers on permission errors.
+                let Some(path) = &self.path else { return Err(error) };
+                let disk = gitcraft_core::settings_file::load_within(path, wait)?;
+                let mut projected = disk.clone();
+                self.changes.apply(&mut projected);
+                if projected != next {
+                    return Err(tr!("prefs-profile-changed-retry").into());
+                }
+                disk
+            }
+        };
         next["profiles"] = Value::Array(profiles);
         next["activeProfile"] = id;
         next["settings"] = settings;
         if let Some(path) = &self.path {
             let seen = self.seen.take();
             self.reload_pending = true;
-            if !gitcraft_core::settings_file::commit_profile_switch(path, &expected, &next, sync_author, install, rollback)? {
-                self.changes.pending_switch = Some((expected, next.clone()));
+            if gitcraft_core::settings_file::commit_profile_switch(path, &expected, &next, sync_author, install, rollback)? {
+                // Storage may have become writable since the failed flush.
+                self.changes = Changes::default();
+                self.due = None;
+                self.retry = None;
+            } else {
+                // The outgoing profile in next already contains its unsaved
+                // preferences. Keep shared sections and per-profile sidebar
+                // and review edits, without replaying preferences on the target.
+                self.changes = Changes {
+                    pending_switch: Some((expected, next.clone())),
+                    sidebar: std::mem::take(&mut self.changes.sidebar),
+                    review_marks: std::mem::take(&mut self.changes.review_marks),
+                    sections: std::mem::take(&mut self.changes.sections).into_iter()
+                        .filter(|(key, _)| !matches!(key.as_str(), "profiles" | "activeProfile" | "settings"))
+                        .collect(),
+                    ..Changes::default()
+                };
                 self.touch();
                 self.seen = seen;
                 self.reload_pending = false;

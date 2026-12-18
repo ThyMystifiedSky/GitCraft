@@ -1460,6 +1460,73 @@ mod tests {
     }
 
     #[test]
+    fn read_only_switches_keep_edits_with_each_profile_until_writable() {
+        use crate::settings::Store;
+        use serde_json::json;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        let mut store = Store::open_at(file.clone());
+        store.set_root("profiles", json!([
+            {"id":"a"}, {"id":"b","settings":{"keepGitconfigUpdated":false}},
+            {"id":"c","settings":{"keepGitconfigUpdated":false}},
+            {"id":"synced","settings":{"keepGitconfigUpdated":true}}
+        ]));
+        store.set_root("activeProfile", "a");
+        store.set("keepGitconfigUpdated", false);
+        store.flush().unwrap();
+        let mut app = sidebar_app(Store::open_at(file.clone()));
+        let lock = file.with_extension("json.lock");
+        let permissions = std::fs::metadata(&lock).unwrap().permissions();
+        let mut read_only = permissions.clone();
+        read_only.set_readonly(true);
+        std::fs::set_permissions(&lock, read_only).unwrap();
+        // Privileged Unix test runners can bypass read-only permission bits.
+        if std::fs::OpenOptions::new().write(true).open(&lock).is_ok() {
+            std::fs::set_permissions(&lock, permissions).unwrap();
+            return;
+        }
+        toggle_sidebar(&mut app, "/repo", "local");
+        app.settings.set("zoom", 1.1);
+        app.settings.set_root("drafts", json!({"repo":"unfinished"}));
+        let synced = app.settings.commit_profile_switch(vec![], json!("synced"), json!({}), true,
+            || panic!("read-only install"), || panic!("read-only rollback"));
+        assert!(synced.is_err());
+        assert_eq!(app.settings.active_profile_id(), "a");
+
+        // The lock is read-only, but an external writer can still replace
+        // settings.json. A stale destination must never be accepted.
+        let original = std::fs::read(&file).unwrap();
+        let mut changed: serde_json::Value = serde_json::from_slice(&original).unwrap();
+        changed["profiles"][1]["settings"]["zoom"] = json!(1.8);
+        std::fs::write(&file, serde_json::to_vec(&changed).unwrap()).unwrap();
+        app.switch_profile(1);
+        assert_eq!(app.settings.active_profile_id(), "a");
+        std::fs::write(&file, &original).unwrap();
+
+        app.switch_profile(1);
+        assert_eq!(app.settings.active_profile_id(), "b");
+        assert!(app.settings.value("zoom").is_none());
+        app.settings.set("zoom", 1.2);
+        toggle_sidebar(&mut app, "/repo", "remote");
+        app.switch_profile(2);
+        assert_eq!(app.settings.active_profile_id(), "c");
+        app.settings.set("zoom", 1.3);
+        assert_eq!(std::fs::read(&file).unwrap(), original);
+        std::fs::set_permissions(&lock, permissions).unwrap();
+        app.settings.flush().unwrap();
+        let saved = Store::open_at(file);
+        assert_eq!(saved.active_profile_id(), "c");
+        let profiles = saved.get_root::<serde_json::Value>("profiles").unwrap();
+        assert_eq!(profiles[0]["settings"]["zoom"], 1.1);
+        assert_eq!(profiles[1]["settings"]["zoom"], 1.2);
+        assert_eq!(saved.value("zoom"), Some(&json!(1.3)));
+        assert_eq!(saved.get_root::<serde_json::Value>("drafts").unwrap()["repo"], "unfinished");
+        let sidebar = saved.get_root::<serde_json::Value>("sidebarExpansion").unwrap();
+        assert_eq!(sidebar["a"]["/repo"]["local"], true);
+        assert_eq!(sidebar["b"]["/repo"]["remote"], true);
+    }
+
+    #[test]
     fn stale_profile_switch_without_author_sync_preserves_newer_tracker() {
         use crate::settings::Store;
         use serde_json::json;
