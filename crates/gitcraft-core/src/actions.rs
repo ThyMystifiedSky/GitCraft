@@ -1422,6 +1422,19 @@ impl Engine {
         self.perform_locked(repo, action)
     }
 
+    /// A saved dashboard row must still name the exact checkout once
+    /// the operation lock is acquired, even when no remote was saved.
+    pub fn sync_checkout(&self, repo: &str, remote: &str, pull: Option<(String, Option<bool>)>, initialize_submodules: bool) -> Option<ActionResult> {
+        let operation = crate::operation::lock_for(Path::new(repo));
+        let _guard = operation.lock().unwrap_or_else(|e| e.into_inner());
+        if !crate::workspace::checkout_matches(repo, remote) { return None; }
+        let action = match pull {
+            Some((mode, autostash)) => Action::Pull { mode, autostash },
+            None => Action::Fetch,
+        };
+        Some(self.perform_locked_with_pull_outcome(repo, action, &mut PullOutcome::default(), initialize_submodules))
+    }
+
     /// The desktop can follow a branch to its existing worktree before a checkout can change
     /// or ask about files in the current worktree.
     pub fn perform_for_desktop(&self, repo: &str, mut action: Action) -> DesktopActionResult {
@@ -1475,7 +1488,7 @@ impl Engine {
             _ => None,
         };
         let mut pull = PullOutcome::default();
-        let result = self.perform_locked_with_pull_outcome(repo, action, &mut pull);
+        let result = self.perform_locked_with_pull_outcome(repo, action, &mut pull, false);
         let conflict = stash_kind.filter(|_| result.needs_stash_resolution()).and_then(|kind| {
             let status = git::try_status(dir).ok().filter(|status| status.conflicted)?;
             Some((kind, status))
@@ -1562,10 +1575,10 @@ impl Engine {
     }
 
     fn perform_locked(&self, repo: &str, action: Action) -> ActionResult {
-        self.perform_locked_with_pull_outcome(repo, action, &mut PullOutcome::default())
+        self.perform_locked_with_pull_outcome(repo, action, &mut PullOutcome::default(), false)
     }
 
-    fn perform_locked_with_pull_outcome(&self, repo: &str, mut action: Action, pull: &mut PullOutcome) -> ActionResult {
+    fn perform_locked_with_pull_outcome(&self, repo: &str, mut action: Action, pull: &mut PullOutcome, initialize_submodules: bool) -> ActionResult {
         let dir = Path::new(repo);
         let done = |o: git::GitOut, msg: &str| -> ActionResult {
             if o.ok {
@@ -1955,7 +1968,7 @@ impl Engine {
                 pull.integrated = out.ok;
                 let (current_branch, after) = self.checkout_start(dir);
                 let submodules = if out.ok {
-                    let initialize_submodules = matches!(action, Action::StashAndPull { initialize_submodules: true, .. });
+                    let initialize_submodules = initialize_submodules || matches!(action, Action::StashAndPull { initialize_submodules: true, .. });
                     let recurse = self.git_recurses_submodules(dir);
                     (recurse || initialize_submodules).then(|| {
                         // Keep the follow-up with the pull. A queued checkout can
