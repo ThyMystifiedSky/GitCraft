@@ -755,7 +755,7 @@ impl App {
             }
         });
         egui::Area::new(egui::Id::NULL.with("palette")).order(egui::Order::Tooltip).fixed_pos(pos2(screen.center().x - width / 2.0, screen.top() + 64.0)).show(ctx, |ui| {
-            egui::Frame::new().fill(c.menu_bg).stroke(Stroke::new(1.0, c.white(0.15))).corner_radius(CornerRadius::same(6)).shadow(egui::Shadow { offset: [0, 8], blur: 32, spread: 0, color: Color32::from_black_alpha(110) }).show(ui, |ui| {
+            egui::Frame::new().fill(c.menu_bg).stroke(Stroke::new(1.0, c.white(0.15))).corner_radius(CornerRadius::same(crate::app::theme::radius::LG)).shadow(egui::Shadow { offset: [0, 8], blur: 32, spread: 0, color: Color32::from_black_alpha(110) }).show(ui, |ui| {
                 ui.set_width(width);
                 ui.spacing_mut().item_spacing = Vec2::ZERO;
                 let (field, _) = ui.allocate_exact_size(vec2(width, 38.0), Sense::hover());
@@ -826,13 +826,14 @@ impl App {
                         }
                         let on = row == pal.selected;
                         if on {
-                            ui.painter().rect_filled(rect, CornerRadius::ZERO, ACCENT);
+                            ui.painter().rect_filled(rect.shrink2(vec2(6.0, 1.0)), CornerRadius::same(crate::app::theme::radius::MD), crate::app::theme::ACCENT_FILL);
                             if down || up {
                                 r.scroll_to_me(None);
                             }
                         }
-                        let ink = if on { c.white(1.0) } else { c.fg };
-                        let sub = if on { c.white(0.8) } else { c.fg3 };
+                        // White on the accent fill in every theme: the theme's "white" is dark in light themes.
+                        let ink = if on { Color32::WHITE } else { c.fg };
+                        let sub = if on { Color32::from_white_alpha(204) } else { c.fg3 };
                         let sc_w = if it.3.is_empty() { 0.0 } else { ui.painter().layout_no_wrap(it.3.clone(), FontId::monospace(11.0), sub).size().x + 12.0 };
                         let g = widgets::fit(ui, &it.1, FontId::proportional(13.0), ink, width - 24.0 - sc_w);
                         let gw = g.size().x;
@@ -959,7 +960,7 @@ impl App {
         let mut reset: Option<&'static str> = None;
         let mut record: Option<&'static str> = None;
         egui::Area::new(egui::Id::NULL.with("shortcuts")).order(egui::Order::Tooltip).fixed_pos(pos2(screen.center().x - width / 2.0, screen.top() + screen.height() * 0.18)).show(ctx, |ui| {
-            egui::Frame::new().fill(c.panel).stroke(Stroke::new(1.0, c.white(0.12))).corner_radius(CornerRadius::same(6)).show(ui, |ui| {
+            egui::Frame::new().fill(c.panel).stroke(Stroke::new(1.0, c.white(0.12))).corner_radius(CornerRadius::same(crate::app::theme::radius::LG)).show(ui, |ui| {
                 ui.set_width(width);
                 ui.spacing_mut().item_spacing = Vec2::ZERO;
                 let (head, _) = ui.allocate_exact_size(vec2(width, 40.0), Sense::hover());
@@ -1022,7 +1023,7 @@ impl App {
                                 let kr = Rect::from_min_size(pos2(reset_r.left() - 8.0 - tw, row.center().y - 10.0), vec2(tw, 20.0));
                                 let kresp = ui.interact(kr, ui.scope_id().with(("keys", cmd.id)), Sense::click()).tip(tr!("commands-click-then-press-the-new-keys"));
                                 kresp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{} · {text}", self.command_label(cmd))));
-                                ui.painter().rect(kr, CornerRadius::same(3), if rec { ACCENT.gamma_multiply(0.2) } else { c.white(0.08) }, Stroke::new(1.0, if rec { ACCENT } else if kresp.hovered() { c.white(0.3) } else { c.white(0.1) }), StrokeKind::Inside);
+                                ui.painter().rect(kr, CornerRadius::same(crate::app::theme::radius::MD), if rec { ACCENT.gamma_multiply(0.2) } else { c.white(0.08) }, Stroke::new(1.0, if rec { ACCENT } else if kresp.hovered() { c.white(0.3) } else { c.white(0.1) }), StrokeKind::Inside);
                                 ui.painter().text(kr.center(), Align2::CENTER_CENTER, text, FontId::monospace(11.5), if rec { c.white(1.0) } else { c.fg });
                                 if kresp.clicked() {
                                     record = Some(cmd.id);

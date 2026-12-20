@@ -398,7 +398,7 @@ impl App {
                             au.sort = (au.sort + 1) % 3;
                         }
                         let (pr, plug) = ui.allocate_exact_size(Vec2::splat(24.0), Sense::click());
-                        ui.painter().rect(pr, CornerRadius::same(3), ACCENT.gamma_multiply(0.2), Stroke::new(1.0, ACCENT.gamma_multiply(0.7)), StrokeKind::Inside);
+                        ui.painter().rect(pr, CornerRadius::same(crate::app::theme::radius::MD), ACCENT.gamma_multiply(0.2), Stroke::new(1.0, ACCENT.gamma_multiply(0.7)), StrokeKind::Inside);
                         icons::paint(ui, Rect::from_center_size(pr.center(), Vec2::splat(15.0)), Icon::Plug, 15.0, c.white(1.0));
                         let plug = plug.tip(tr!("agents-choose-coding-agent"));
                         egui::Popup::menu(&plug).show(|ui| {
@@ -417,7 +417,7 @@ impl App {
                 }
                 // The split start button.
                 let (rect, _) = ui.allocate_exact_size(vec2(w, 36.0), Sense::hover());
-                ui.painter().rect_stroke(rect, CornerRadius::same(3), Stroke::new(1.0, c.white(0.35)), StrokeKind::Inside);
+                ui.painter().rect_stroke(rect, CornerRadius::same(crate::app::theme::radius::SM), Stroke::new(1.0, c.white(0.35)), StrokeKind::Inside);
                 let main = Rect::from_min_max(rect.min, pos2(rect.right() - 30.0, rect.bottom()));
                 let more = Rect::from_min_max(pos2(rect.right() - 30.0, rect.top()), rect.max);
                 let mr = ui.interact(main, ui.scope_id().with(("agent_start", tab)), Sense::click()).tip(tr!("agents-start-in-this-repositorys-terminal"));
@@ -457,7 +457,7 @@ impl App {
                     _ => {}
                 }
                 if au.live_loaded && hook_reports.is_empty() {
-                    egui::Frame::new().fill(c.field).corner_radius(CornerRadius::same(4))
+                    egui::Frame::new().fill(c.field).corner_radius(CornerRadius::same(crate::app::theme::radius::MD))
                         .inner_margin(egui::Margin::same(8)).show(ui, |ui| {
                             ui.label(RichText::new(tr!("agents-no-recent-hook-reports")).size(12.0).strong());
                             ui.add(egui::Label::new(RichText::new(tr!("agents-enable-the-hook-for-claude-code")).size(11.5).color(c.fg2)).wrap());
@@ -536,7 +536,7 @@ impl App {
             }
         };
         let w = ui.available_width();
-        egui::Frame::new().stroke(Stroke::new(1.0, if current { ACCENT.gamma_multiply(0.8) } else { c.white(0.2) })).corner_radius(CornerRadius::same(3)).show(ui, |ui| {
+        egui::Frame::new().stroke(Stroke::new(1.0, if current { ACCENT.gamma_multiply(0.8) } else { c.white(0.2) })).corner_radius(CornerRadius::same(crate::app::theme::radius::SM)).show(ui, |ui| {
             ui.set_width(w);
             ui.spacing_mut().item_spacing = Vec2::ZERO;
             egui::Frame::new().fill(if current { c.white(0.1) } else { c.white(0.05) }).inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
@@ -619,7 +619,7 @@ impl App {
                 };
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = vec2(6.0, 3.0);
-                    egui::Frame::new().fill(color.gamma_multiply(0.2)).stroke(Stroke::new(1.0, color)).corner_radius(CornerRadius::same(8)).inner_margin(egui::Margin::symmetric(7, 1)).show(ui, |ui| {
+                    egui::Frame::new().fill(color.gamma_multiply(0.2)).stroke(Stroke::new(1.0, color)).corner_radius(CornerRadius::same(crate::app::theme::radius::LG)).inner_margin(egui::Margin::symmetric(7, 1)).show(ui, |ui| {
                         ui.label(RichText::new(format!("{} · {label}", agent_label(&state.agent).unwrap_or(tr!("agents-agent")))).size(11.5).color(c.white(0.95)));
                     });
                     if let Ok(timestamp) = i64::try_from(state.time) {
@@ -655,7 +655,7 @@ impl App {
                         });
                     });
                     if open_cmd {
-                        egui::Frame::new().fill(c.field).corner_radius(CornerRadius::same(3)).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
+                        egui::Frame::new().fill(c.field).corner_radius(CornerRadius::same(crate::app::theme::radius::MD)).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
                             ui.add(egui::Label::new(RichText::new(&req.detail).monospace().size(11.5).color(c.fg)).wrap());
                         });
                     }

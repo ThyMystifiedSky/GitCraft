@@ -84,7 +84,7 @@ impl App {
                         let font = FontId::monospace(12.0);
                         let galley = ui.painter().layout_no_wrap(VERSION.to_owned(), font, c.white(0.9));
                         let (rect, _) = ui.allocate_exact_size(vec2(galley.size().x + 12.0, 20.0), Sense::hover());
-                        ui.painter().rect_stroke(rect, CornerRadius::same(3), Stroke::new(1.0, c.white(0.25)), StrokeKind::Inside);
+                        ui.painter().rect_stroke(rect, CornerRadius::same(crate::app::theme::radius::SM), Stroke::new(1.0, c.white(0.25)), StrokeKind::Inside);
                         ui.painter().galley(rect.center() - galley.size() / 2.0, galley, c.white(0.9));
                         ui.add_space(8.0);
                         let support = ui.add(egui::Label::new(RichText::new(tr!("app-support")).color(c.link)).sense(Sense::click())).tip(tr!("app-report-a-problem-or-ask-for"));
@@ -433,7 +433,7 @@ impl App {
                 egui::Frame::new()
                     .fill(c.panel2)
                     .stroke(Stroke::new(1.0, ACCENT))
-                    .corner_radius(CornerRadius::same(8))
+                    .corner_radius(CornerRadius::same(crate::app::theme::radius::LG))
                     .inner_margin(egui::Margin::symmetric(16, 10))
                     .show(ui, |ui| {
                         ui.label(RichText::new(hint).size(13.0).color(c.fg));
@@ -465,7 +465,7 @@ impl App {
                 .fixed_pos(pos2(x, y))
                 .show(ctx, |ui| {
                     let frame = egui::Frame::new().fill(c.panel2).stroke(Stroke::new(1.0, status.gamma_multiply(0.7)))
-                        .corner_radius(CornerRadius::same(6)).inner_margin(egui::Margin::symmetric(11, 7));
+                        .corner_radius(CornerRadius::same(crate::app::theme::radius::LG)).inner_margin(egui::Margin::symmetric(11, 7));
                     frame.show(ui, |ui| {
                         ui.set_width(width - frame.total_margin().sum().x);
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
@@ -528,7 +528,7 @@ fn big_button(ui: &mut Ui, icon: Icon, label: &str) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     let fill = c.white(if response.hovered() { 0.1 } else { 0.06 });
-    ui.painter().rect(rect, CornerRadius::same(3), fill, Stroke::new(1.0, c.white(0.1)), StrokeKind::Inside);
+    ui.painter().rect(rect, CornerRadius::same(crate::app::theme::radius::MD), fill, Stroke::new(1.0, c.white(0.1)), StrokeKind::Inside);
     let (icon_x, text_x) = if icon == Icon::ExternalLink { (rect.right() - 24.0, rect.left() + 10.0) } else { (rect.left() + 10.0, rect.left() + 32.0) };
     icons::paint(ui, Rect::from_min_size(pos2(icon_x, rect.center().y - 7.0), Vec2::splat(14.0)), icon, 14.0, ink);
     ui.painter().galley(pos2(text_x, rect.center().y - galley.size().y / 2.0), galley, ink);
@@ -543,7 +543,7 @@ fn search_field(ui: &mut Ui, text: &mut String, hint: &str, focus: bool) {
     let edit_rect = Rect::from_min_max(pos2(rect.left() + 22.0, rect.top()), rect.right_bottom());
     let id = egui::Id::unique("start_search");
     let focused = ui.memory(|m| m.has_focus(id));
-    ui.painter().rect(rect, CornerRadius::same(2), c.field, Stroke::new(1.0, if focused { super::theme::ACCENT } else { c.white(0.1) }), StrokeKind::Inside);
+    super::widgets::paint_field_frame(ui.painter(), rect, focused, false);
     icons::paint(ui, Rect::from_min_size(pos2(rect.left() + 6.0, rect.center().y - 6.0), Vec2::splat(12.0)), Icon::Search, 12.0, c.fg3);
     let edit = egui::TextEdit::singleline(text)
         .id(id)

@@ -117,7 +117,7 @@ fn tb(ui: &mut Ui, rect: Rect, icon: Icon, label: &str, labels: bool, tip: &str,
         let text = badge.to_string();
         let w = (text.len() as f32 * 6.0 + 6.0).max(15.0);
         let br = Rect::from_min_size(pos2(ir.right() + 11.0 - w, ir.top() - 5.0), vec2(w, 14.0));
-        ui.painter().rect_filled(br, CornerRadius::same(7), ACCENT);
+        ui.painter().rect_filled(br, CornerRadius::same(crate::app::theme::radius::LG), ACCENT);
         ui.painter().text(br.center(), Align2::CENTER_CENTER, text, super::fonts::bold(9.5), c.white(1.0));
     }
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled && !spinning, label));

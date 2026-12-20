@@ -500,7 +500,7 @@ impl App {
                 icons::paint(ui, Rect::from_min_size(pos2(x, top.center().y - 7.0), Vec2::splat(14.0)), Icon::GripVertical, 14.0, c.fg3);
                 x += 20.0;
                 let seg = Rect::from_min_size(pos2(x, top.center().y - 10.0), vec2(22.0 * steps.len() as f32, 20.0));
-                ui.painter().rect_stroke(seg, CornerRadius::same(3), Stroke::new(1.0, c.white(0.1)), StrokeKind::Inside);
+                ui.painter().rect_stroke(seg, CornerRadius::same(crate::app::theme::radius::SM), Stroke::new(1.0, c.white(0.1)), StrokeKind::Inside);
                 for (k, (step, label, key, color)) in steps.iter().enumerate() {
                     let br = Rect::from_min_size(pos2(seg.left() + k as f32 * 22.0, seg.top()), vec2(22.0, 20.0));
                     let on = it.action == *step;
@@ -559,7 +559,7 @@ impl App {
                     // carry its text to another commit.
                     let draft_id = child.scope_id().with(("reword_draft", it.sha.clone()));
                     let mut draft: String = child.data(|d| d.get_temp(draft_id)).unwrap_or_else(|| it.message.clone());
-                    egui::Frame::new().fill(c.field).stroke(Stroke::new(1.0, c.white(0.1))).corner_radius(CornerRadius::same(3)).inner_margin(egui::Margin::symmetric(8, 6)).show(&mut child, |ui| {
+                    egui::Frame::new().fill(c.field).stroke(Stroke::new(1.0, c.white(0.1))).corner_radius(CornerRadius::same(crate::app::theme::radius::MD)).inner_margin(egui::Margin::symmetric(8, 6)).show(&mut child, |ui| {
                         ui.add(egui::TextEdit::multiline(&mut draft).frame(egui::Frame::NONE).font(FontId::proportional(13.0)).desired_rows(4).desired_width(f32::INFINITY));
                     });
                     child.add_space(6.0);

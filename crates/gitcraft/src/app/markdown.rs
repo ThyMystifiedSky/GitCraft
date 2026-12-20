@@ -136,7 +136,7 @@ pub fn show(ui: &mut Ui, text: &str, base: &str) -> Option<String> {
             }
             Event::End(TagEnd::CodeBlock) => {
                 in_code_block = false;
-                egui::Frame::new().fill(c.field).corner_radius(egui::CornerRadius::same(4)).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
+                egui::Frame::new().fill(c.field).corner_radius(egui::CornerRadius::same(crate::app::theme::radius::MD)).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
                     ui.set_width(width - 16.0 - indent);
                     // As written, trailing spaces and blank lines included; only the block's last
                     // line break goes.

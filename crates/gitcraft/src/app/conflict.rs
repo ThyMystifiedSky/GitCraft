@@ -5,7 +5,7 @@ use super::widgets::Tip;
 use super::App;
 use super::ctxmenu::Later;
 use super::diff::DiffUi;
-use super::icons::{self, Icon};
+use super::icons::Icon;
 use super::repo::{Loaded, RepoTab};
 use super::theme::{BAD, p};
 use super::widgets::{self, Kind, REMOVED};
@@ -716,13 +716,8 @@ impl App {
                                     ui.painter().rect_filled(row, CornerRadius::ZERO, c.white(0.05));
                                 }
                                 let on = if side { p.b.get(k).copied().unwrap_or(false) } else { p.a.get(k).copied().unwrap_or(false) };
-                                let bx = Rect::from_min_size(pos2(row.left() + 8.0, row.center().y - 6.0), Vec2::splat(12.0));
-                                if on {
-                                    ui.painter().rect_filled(bx, CornerRadius::same(2), Color32::from_rgb(0x80, 0xb1, 0xea));
-                                    icons::paint(ui, bx, Icon::Check, 10.0, Color32::from_rgb(0x1c, 0x1e, 0x23));
-                                } else {
-                                    ui.painter().rect_stroke(bx, CornerRadius::same(2), Stroke::new(1.0, c.white(0.4)), egui::StrokeKind::Inside);
-                                }
+                                let bx = Rect::from_min_size(pos2(row.left() + 8.0, row.center().y - 7.0), Vec2::splat(14.0));
+                                widgets::paint_check(ui, bx, on, resp.hovered(), !saving && cu.manual.is_none());
                                 ui.painter().text(pos2(row.left() + 28.0, row.center().y), Align2::LEFT_CENTER, l, font.clone(), c.white(0.9));
                                 if !saving && cu.manual.is_none() && resp.tip(tr!("repo-take-this-line")).clicked() {
                                     let mut np = p.clone();
@@ -839,7 +834,7 @@ impl App {
                         _ => BAD,
                     };
                     ui.horizontal_wrapped(|ui| {
-                        egui::Frame::new().fill(color.gamma_multiply(0.2)).corner_radius(CornerRadius::same(3)).inner_margin(egui::Margin::symmetric(5, 1)).show(ui, |ui| {
+                        egui::Frame::new().fill(color.gamma_multiply(0.2)).corner_radius(CornerRadius::same(crate::app::theme::radius::SM)).inner_margin(egui::Margin::symmetric(5, 1)).show(ui, |ui| {
                             ui.label(egui::RichText::new(tr!("repo-ai-confidence", confidence = note.confidence.as_str())).size(11.0).color(color));
                         });
                         ui.label(egui::RichText::new(&note.summary).size(12.0).strong());

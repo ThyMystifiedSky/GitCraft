@@ -1188,7 +1188,7 @@ impl App {
     pub(crate) fn merged_pill(&self, ui: &mut Ui, tab: u64, branch: Option<&str>, sha: Option<&str>, later: &mut Vec<Later>) {
         let Some((number, url)) = self.merged_pr(tab, branch, sha, later) else { return };
         let purple = egui::Color32::from_rgb(0x8f, 0x6f, 0xe0);
-        let resp = egui::Frame::new().fill(purple.gamma_multiply(0.25)).stroke(Stroke::new(1.0, purple)).corner_radius(CornerRadius::same(8)).inner_margin(egui::Margin::symmetric(6, 1)).show(ui, |ui| {
+        let resp = egui::Frame::new().fill(purple.gamma_multiply(0.25)).stroke(Stroke::new(1.0, purple)).corner_radius(CornerRadius::same(crate::app::theme::radius::LG)).inner_margin(egui::Margin::symmetric(6, 1)).show(ui, |ui| {
             ui.label(egui::RichText::new(tr!("hosting-merged", number = number)).size(11.0).color(egui::Color32::WHITE));
         }).response.interact(Sense::click());
         if resp.tip(tr!("hosting-its-pull-request-was-merged-click")).clicked() {
@@ -1424,7 +1424,7 @@ impl App {
                         let options = [("open", tr!("hosting-open")), ("closed", tr!("hosting-closed")), ("merged", tr!("hosting-merged-2")), ("mine", tr!("hosting-created-by-me")), ("reviewRequested", tr!("hosting-review-requested"))];
                         let shown = options.iter().find(|(v, _)| *v == current).map_or(tr!("hosting-open"), |(_, l)| *l);
                         let mut chosen = None;
-                        egui::ComboBox::from_id_salt(("pr_filter", tab)).selected_text(shown).width(ui.available_width() - 24.0).show_ui(ui, |ui| {
+                        crate::app::widgets::combo(("pr_filter", tab)).selected_text(shown).width(ui.available_width() - 24.0).show_ui(ui, |ui| {
                             for (v, l) in options {
                                 if ui.selectable_label(v == current, l).clicked() {
                                     chosen = Some(v.to_owned());
@@ -1800,7 +1800,7 @@ impl App {
                     ui.label(egui::RichText::new(s(&pr, "author")).size(12.5).color(c.white(1.0)));
                     ui.label(egui::RichText::new(tr!("hosting-wants-to-merge")).size(12.5).color(c.fg2));
                     let pill = |ui: &mut Ui, t: &str| {
-                        egui::Frame::new().fill(c.white(0.1)).corner_radius(CornerRadius::same(3)).inner_margin(egui::Margin::symmetric(6, 1)).show(ui, |ui| {
+                        egui::Frame::new().fill(c.white(0.1)).corner_radius(CornerRadius::same(crate::app::theme::radius::SM)).inner_margin(egui::Margin::symmetric(6, 1)).show(ui, |ui| {
                             ui.label(egui::RichText::new(t).monospace().size(12.0).color(c.white(1.0)));
                         });
                     };
@@ -1820,7 +1820,7 @@ impl App {
                         later.push(Box::new(move |app| app.checkout_pr(tab, number)));
                     }
                     if merged_source.is_none() && !methods.is_empty() {
-                        egui::ComboBox::from_id_salt(("merge_method", number)).selected_text(method_label(&selected)).show_ui(ui, |ui| {
+                        crate::app::widgets::combo(("merge_method", number)).selected_text(method_label(&selected)).show_ui(ui, |ui| {
                             for m in &methods {
                                 if ui.selectable_label(*m == selected, method_label(m)).clicked() {
                                     pu.method = m.clone();
@@ -1854,7 +1854,7 @@ impl App {
                 });
                 if merged_source.is_none() && selected == "squash" && merge_status.is_none() {
                     ui.label(egui::RichText::new(tr!("hosting-squash-commit-message")).size(12.5).color(c.fg2));
-                    egui::Frame::new().fill(c.field).stroke(Stroke::new(1.0, c.line)).corner_radius(CornerRadius::same(3)).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
+                    egui::Frame::new().fill(c.field).stroke(Stroke::new(1.0, c.line)).corner_radius(CornerRadius::same(crate::app::theme::radius::MD)).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
                         ui.add(egui::TextEdit::multiline(&mut pu.squash).frame(egui::Frame::NONE).hint_text(tr!("hosting-leave-blank-to-use-the-server")).desired_rows(2).desired_width(f32::INFINITY));
                     });
                 }
@@ -1864,7 +1864,7 @@ impl App {
                     ui.label(egui::RichText::new(merge_status.clone().unwrap_or_else(|| tr!("hosting-the-hosting-service-did-not-provide").into())).size(12.5).color(c.fg2));
                 }
                 ui.add_space(8.0);
-                egui::Frame::new().fill(c.panel).stroke(Stroke::new(1.0, c.white(0.1))).corner_radius(CornerRadius::same(4)).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
+                egui::Frame::new().fill(c.panel).stroke(Stroke::new(1.0, c.white(0.1))).corner_radius(CornerRadius::same(crate::app::theme::radius::LG)).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
                     ui.set_width(w - 56.0);
                     let body = s(&pr, "body");
                     if body.trim().is_empty() {
@@ -1882,7 +1882,7 @@ impl App {
                 ui.add_space(12.0);
                 ui.label(egui::RichText::new(tr!("hosting-comments-heading")).font(super::fonts::semibold(12.0)).color(c.fg2));
                 self.comments_ui(ui, tab, number, false, &url, &service, later);
-                egui::Frame::new().fill(c.field).stroke(Stroke::new(1.0, c.white(0.1))).corner_radius(CornerRadius::same(3)).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
+                egui::Frame::new().fill(c.field).stroke(Stroke::new(1.0, c.white(0.1))).corner_radius(CornerRadius::same(crate::app::theme::radius::MD)).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
                     ui.add(egui::TextEdit::multiline(&mut pu.comment).frame(egui::Frame::NONE).hint_text(tr!("hosting-leave-a-comment")).desired_rows(4).desired_width(f32::INFINITY));
                 });
                 if widgets::button(ui, Kind::Primary, None, tr!("hosting-comment"), 24.0, !pu.busy && !pu.comment.trim().is_empty()).clicked() {
@@ -1995,7 +1995,7 @@ impl App {
                             later.push(Box::new(move |app| app.submit_review(tab, number, sha2, serde_json::json!({"kind": "requestReviewers", "reviewers": names}), sent)));
                         }
                     });
-                    egui::Frame::new().fill(c.field).stroke(Stroke::new(1.0, c.line)).corner_radius(CornerRadius::same(3)).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
+                    egui::Frame::new().fill(c.field).stroke(Stroke::new(1.0, c.line)).corner_radius(CornerRadius::same(crate::app::theme::radius::MD)).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
                         ui.add(egui::TextEdit::multiline(&mut pu.review_text).frame(egui::Frame::NONE).hint_text(tr!("hosting-review-message")).desired_rows(3).desired_width(f32::INFINITY));
                     });
                     ui.horizontal(|ui| {
@@ -2032,7 +2032,7 @@ impl App {
             let shown = if pu.review_file.is_empty() { tr!("hosting-choose-a-file").to_owned() } else { pu.review_file.clone() };
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new(tr!("hosting-changed-file")).size(12.5).color(c.fg2));
-                egui::ComboBox::from_id_salt(("review_file", tab, number)).selected_text(shown).width(ui.available_width().min(420.0)).show_ui(ui, |ui| {
+                crate::app::widgets::combo(("review_file", tab, number)).selected_text(shown).width(ui.available_width().min(420.0)).show_ui(ui, |ui| {
                     for f in files {
                         let path = f["path"].as_str().unwrap_or("");
                         let label = if pu.progress.reviewed.contains(path) { format!("✓ {path}") } else { path.to_owned() };
@@ -2102,7 +2102,7 @@ impl App {
         if open && let Some(line) = pu.review_line.clone() {
             ui.add_space(6.0);
             ui.label(egui::RichText::new(tr!("hosting-comment-on-line", number = line.number, side = line.side)).size(12.5).color(c.fg2));
-            egui::Frame::new().fill(c.field).stroke(Stroke::new(1.0, c.line)).corner_radius(CornerRadius::same(3)).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
+            egui::Frame::new().fill(c.field).stroke(Stroke::new(1.0, c.line)).corner_radius(CornerRadius::same(crate::app::theme::radius::MD)).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
                 ui.add(egui::TextEdit::multiline(&mut pu.inline_text).frame(egui::Frame::NONE).hint_text(tr!("hosting-inline-comment")).desired_rows(2).desired_width(f32::INFINITY));
             });
             if widgets::button(ui, Kind::Default, None, tr!("hosting-post-inline-comment"), 24.0, !pu.busy && !pu.inline_text.trim().is_empty()).clicked() {
@@ -2394,7 +2394,7 @@ impl App {
                     widgets::avatar_url(ui, 18.0, &s(&issue, "author"), &s(&issue, "avatar"), &avatar_service);
                     ui.label(egui::RichText::new(s(&issue, "author")).size(12.5).color(c.white(1.0)));
                     for l in issue["labels"].as_array().cloned().unwrap_or_default() {
-                        egui::Frame::new().fill(super::theme::ACCENT.gamma_multiply(0.2)).corner_radius(CornerRadius::same(3)).inner_margin(egui::Margin::symmetric(6, 1)).show(ui, |ui| {
+                        egui::Frame::new().fill(super::theme::ACCENT.gamma_multiply(0.2)).corner_radius(CornerRadius::same(crate::app::theme::radius::SM)).inner_margin(egui::Margin::symmetric(6, 1)).show(ui, |ui| {
                             ui.label(egui::RichText::new(l.as_str().unwrap_or("")).size(11.5).color(c.white(1.0)));
                         });
                     }
@@ -2409,7 +2409,7 @@ impl App {
                     later.push(Box::new(move |app| app.start_agent_for_issue(tab, &number, &title)));
                 }
                 ui.add_space(8.0);
-                egui::Frame::new().fill(c.panel).stroke(Stroke::new(1.0, c.white(0.1))).corner_radius(CornerRadius::same(4)).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
+                egui::Frame::new().fill(c.panel).stroke(Stroke::new(1.0, c.white(0.1))).corner_radius(CornerRadius::same(crate::app::theme::radius::LG)).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
                     ui.set_width(w - 56.0);
                     let body = s(&issue, "body");
                     if body.trim().is_empty() {
@@ -2871,7 +2871,7 @@ impl App {
                     });
                     ui.add_space(6.0);
                     ui.horizontal_wrapped(|ui| {
-                        egui::ComboBox::from_id_salt("launchpad_provider")
+                        crate::app::widgets::combo("launchpad_provider")
                             .selected_text(if self.launchpad.provider.is_empty() { tr!("hosting-all-providers") } else { hosting::label(&self.launchpad.provider) })
                             .show_ui(ui, |ui| {
                                 ui.selectable_value(&mut self.launchpad.provider, String::new(), tr!("hosting-all-providers"));
@@ -2879,7 +2879,7 @@ impl App {
                                     ui.selectable_value(&mut self.launchpad.provider, (*provider).into(), hosting::label(provider));
                                 }
                             });
-                        egui::ComboBox::from_id_salt("launchpad_role")
+                        crate::app::widgets::combo("launchpad_role")
                             .selected_text(match self.launchpad.role.as_str() {
                                 "author" => tr!("hosting-authored-by-me"),
                                 "requested reviewer" => tr!("hosting-review-requested-from-me"),
@@ -2894,7 +2894,7 @@ impl App {
                             let workspace = workspaces.iter().find(|row| row["id"] == self.launchpad.workspace);
                             let label = workspace.and_then(|row| row["name"].as_str()).unwrap_or(tr!("hosting-all-workspaces"));
                             let previous = self.launchpad.workspace.clone();
-                            egui::ComboBox::from_id_salt("launchpad_workspace").selected_text(label).show_ui(ui, |ui| {
+                            crate::app::widgets::combo("launchpad_workspace").selected_text(label).show_ui(ui, |ui| {
                                 ui.selectable_value(&mut self.launchpad.workspace, String::new(), tr!("hosting-all-workspaces"));
                                 for record in &workspaces {
                                     ui.selectable_value(&mut self.launchpad.workspace, s(record, "id"), s(record, "name"));
@@ -2910,14 +2910,14 @@ impl App {
                             LaunchpadGroup::Reviewer => tr!("hosting-by-reviewer"),
                             LaunchpadGroup::Flat => tr!("hosting-flat-list"),
                         };
-                        egui::ComboBox::from_id_salt("launchpad_group").selected_text(group).show_ui(ui, |ui| {
+                        crate::app::widgets::combo("launchpad_group").selected_text(group).show_ui(ui, |ui| {
                             ui.selectable_value(&mut self.launchpad.group, LaunchpadGroup::Attention, tr!("hosting-by-attention"));
                             ui.selectable_value(&mut self.launchpad.group, LaunchpadGroup::Repository, tr!("hosting-by-repository"));
                             ui.selectable_value(&mut self.launchpad.group, LaunchpadGroup::Reviewer, tr!("hosting-by-reviewer"));
                             ui.selectable_value(&mut self.launchpad.group, LaunchpadGroup::Flat, tr!("hosting-flat-list"));
                         });
                         let density = if self.launchpad.density == LaunchpadDensity::Compact { tr!("hosting-compact") } else { tr!("hosting-comfortable") };
-                        egui::ComboBox::from_id_salt("launchpad_density").selected_text(density).show_ui(ui, |ui| {
+                        crate::app::widgets::combo("launchpad_density").selected_text(density).show_ui(ui, |ui| {
                             ui.selectable_value(&mut self.launchpad.density, LaunchpadDensity::Comfortable, tr!("hosting-comfortable"));
                             ui.selectable_value(&mut self.launchpad.density, LaunchpadDensity::Compact, tr!("hosting-compact"));
                         });
@@ -2986,7 +2986,7 @@ impl App {
                     }
                     let disconnected = statuses.is_some() && connected.is_empty() && problems.is_empty();
                     if disconnected {
-                        egui::Frame::new().fill(c.panel).stroke(Stroke::new(1.0, c.white(0.1))).corner_radius(CornerRadius::same(4)).inner_margin(egui::Margin::same(16)).show(ui, |ui| {
+                        egui::Frame::new().fill(c.panel).stroke(Stroke::new(1.0, c.white(0.1))).corner_radius(CornerRadius::same(crate::app::theme::radius::LG)).inner_margin(egui::Margin::same(16)).show(ui, |ui| {
                             ui.horizontal_wrapped(|ui| {
                                 ui.label(egui::RichText::new(tr!("hosting-connect-a-hosting-or-issue-tracking")).size(13.0).color(c.fg2));
                                 if widgets::link(ui, tr!("hosting-open-accounts"), 13.0).clicked() {
@@ -3001,7 +3001,7 @@ impl App {
                         let busy = self.launchpad.checking_connections || self.launchpad.checking_provider.contains(service)
                             || self.launchpad.pages.get(service).is_some_and(|page| page.loading);
                         ui.add_space(7.0);
-                        egui::Frame::new().fill(c.panel).stroke(Stroke::new(1.0, c.white(0.10))).corner_radius(CornerRadius::same(4))
+                        egui::Frame::new().fill(c.panel).stroke(Stroke::new(1.0, c.white(0.10))).corner_radius(CornerRadius::same(crate::app::theme::radius::LG))
                             .inner_margin(egui::Margin::same(10)).show(ui, |ui| {
                                 ui.set_min_width(ui.available_width());
                                 ui.horizontal_wrapped(|ui| {
@@ -3025,7 +3025,7 @@ impl App {
                         ui.add_space(12.0);
                         ui.label(egui::RichText::new(format!("{title} ({})", rows.len())).font(super::fonts::semibold(12.0)).color(c.fg2));
                         ui.add_space(4.0);
-                        egui::Frame::new().fill(c.panel).stroke(Stroke::new(1.0, c.white(0.08))).corner_radius(CornerRadius::same(4)).show(ui, |ui| {
+                        egui::Frame::new().fill(c.panel).stroke(Stroke::new(1.0, c.white(0.08))).corner_radius(CornerRadius::same(crate::app::theme::radius::LG)).show(ui, |ui| {
                             ui.set_width(w);
                             ui.spacing_mut().item_spacing = Vec2::ZERO;
                             if rows.is_empty() {
@@ -3115,7 +3115,7 @@ impl App {
                                         let badge_resp = ui.interact(badge, resp.id.with("checks"),
                                             if check_url.is_some() { Sense::click() } else { Sense::hover() });
                                         let fill = if badge_resp.hovered() && check_url.is_some() { 0.24 } else { 0.12 };
-                                        ui.painter().rect_filled(badge, CornerRadius::same(4), check_tone.gamma_multiply(fill));
+                                        ui.painter().rect_filled(badge, CornerRadius::same(crate::app::theme::radius::SM), check_tone.gamma_multiply(fill));
                                         ui.painter().galley(badge.center() - caption.size() / 2.0, caption, check_tone);
                                         badge_resp.widget_info(|| egui::WidgetInfo::labeled(
                                             if check_url.is_some() { egui::Role::Button } else { egui::Role::Label }, true, checks));
@@ -3151,7 +3151,7 @@ impl App {
                                     let menu = ui.interact(menu_rect, resp.id.with("actions"), Sense::click()).tip(menu_label);
                                     menu.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, menu_label));
                                     if menu.hovered() {
-                                        ui.painter().rect_filled(menu_rect, CornerRadius::same(4), c.white(0.08));
+                                        ui.painter().rect_filled(menu_rect, CornerRadius::same(crate::app::theme::radius::SM), c.white(0.08));
                                     }
                                     icons::paint(ui, menu_rect, Icon::EllipsisVertical, 15.0, c.fg2);
                                     opened_menu = menu.clicked();

@@ -224,7 +224,7 @@ impl App {
 fn local_repo_card(ui: &mut Ui, tab: &super::Tab, repo: &RepoTab, overview: Option<&Overview>, error: Option<&str>, now: Instant, interval: Duration) -> bool {
     let c = p();
     let mut clicked = false;
-    egui::Frame::new().fill(c.panel).stroke(Stroke::new(1.0, c.white(0.10))).corner_radius(CornerRadius::same(5))
+    egui::Frame::new().fill(c.panel).stroke(Stroke::new(1.0, c.white(0.10))).corner_radius(CornerRadius::same(crate::app::theme::radius::LG))
         .inner_margin(egui::Margin::same(12)).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {

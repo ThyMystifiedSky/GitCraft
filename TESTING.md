@@ -69,7 +69,7 @@ The app is in [crates/gitcraft](crates/gitcraft), its back end in [crates/gitcra
 
 Use a disposable local repository with sample history, an edited file and no private data. The example runs the real interface with in-memory preferences. Input can edit files or trigger Git operations. Review scripts before running them. Automatic graph pull request lookups, avatars and auto-fetch are disabled for this run. A script can still explicitly start network operations.
 
-Screenshots capture the display and never save editor text. Save changes during replay if needed. Unsaved edits block switching file presets and cause a nonzero exit at shutdown. Pass `--discard-edits` immediately after the output directory to explicitly allow losing temporary edits at exit.
+Screenshots capture the display and never save editor text. Save changes during replay if needed. Unsaved edits block switching file presets and cause a nonzero exit at shutdown. Pass `--discard-edits` immediately after the output directory to explicitly allow losing temporary edits at exit. Pass `--theme light` (or `dark-hc`, `light-hc`) after that to capture another theme; the default is `dark`.
 
 ```sh
 cargo run --locked --example ui_shot -- ./demo ./pictures shot view:palette type:open wait:150 shot key:Escape view:split wait:500 shot

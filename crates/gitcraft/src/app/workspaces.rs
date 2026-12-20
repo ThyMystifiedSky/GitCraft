@@ -480,10 +480,10 @@ impl App {
                 response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, name));
                 let hovered = response.hovered() || ui.rect_contains_pointer(rect);
                 if selected {
-                    ui.painter().rect_filled(rect, CornerRadius::same(5), c.selrow);
+                    ui.painter().rect_filled(rect, CornerRadius::same(crate::app::theme::radius::MD), c.selrow);
                     ui.painter().rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), CornerRadius::ZERO, ACCENT);
                 } else if hovered {
-                    ui.painter().rect_filled(rect, CornerRadius::same(5), c.hoverrow);
+                    ui.painter().rect_filled(rect, CornerRadius::same(crate::app::theme::radius::MD), c.hoverrow);
                 }
                 let glyph = Rect::from_center_size(pos2(rect.left() + 18.0, rect.center().y), vec2(14.0, 14.0));
                 icons::paint(ui, glyph, Icon::Layers, 14.0, color_of(record));
@@ -535,7 +535,7 @@ impl App {
             let name = workspaces.iter().find(|record| record["id"].as_str() == Some(id.as_str()))
                 .and_then(|record| record["name"].as_str()).unwrap_or(tr!("workspaces-this-workspace")).to_owned();
             egui::Frame::new().fill(BAD.gamma_multiply(0.12)).stroke(Stroke::new(1.0, BAD.gamma_multiply(0.5)))
-                .corner_radius(CornerRadius::same(6)).inner_margin(14).show(ui, |ui| {
+                .corner_radius(CornerRadius::same(crate::app::theme::radius::LG)).inner_margin(14).show(ui, |ui| {
                     ui.set_width(ui.available_width().min(560.0));
                     ui.label(RichText::new(tr!("workspaces-delete-the-workspace", name = name)).size(14.0).color(c.fg));
                     ui.add_space(4.0);
@@ -569,7 +569,7 @@ impl App {
     fn workspace_edit_form(&mut self, ui: &mut Ui, form: &mut Editing, actions: &mut Actions) {
         let c = p();
         egui::Frame::new().fill(c.white(0.03)).stroke(Stroke::new(1.0, c.white(0.08)))
-            .corner_radius(CornerRadius::same(6)).inner_margin(14).show(ui, |ui| {
+            .corner_radius(CornerRadius::same(crate::app::theme::radius::LG)).inner_margin(14).show(ui, |ui| {
                 ui.set_width(ui.available_width().min(620.0));
                 ui.label(RichText::new(tr!("workspaces-edit-workspace")).size(14.0).color(c.fg));
                 ui.add_space(6.0);
@@ -609,7 +609,7 @@ impl App {
     fn workspace_create_form(&mut self, ui: &mut Ui, form: &mut Creating, actions: &mut Actions) {
         let c = p();
         egui::Frame::new().fill(c.white(0.03)).stroke(Stroke::new(1.0, c.white(0.08)))
-            .corner_radius(CornerRadius::same(6)).inner_margin(14).show(ui, |ui| {
+            .corner_radius(CornerRadius::same(crate::app::theme::radius::LG)).inner_margin(14).show(ui, |ui| {
                 ui.set_width(ui.available_width().min(620.0));
                 ui.label(RichText::new(tr!("workspaces-new-workspace")).size(14.0).color(c.fg));
                 ui.add_space(6.0);

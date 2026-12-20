@@ -4,10 +4,10 @@
 //! values entered. Folder fields browse with the system's folder picker (craft-dialogs).
 
 use super::icons::{self, Icon};
-use super::theme::{ACCENT, p};
+use super::theme::p;
 use super::widgets::{self, Kind, REMOVED, Tip};
 use super::App;
-use egui::{Align2, Color32, CornerRadius, FontId, Rect, RichText, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
+use egui::{Align2, Color32, CornerRadius, FontId, Rect, RichText, Sense, Stroke, Ui, Vec2, pos2, vec2};
 use gitcraft_core::actions::Action;
 use gitcraft_core::{hosting, publishing};
 use std::collections::HashMap;
@@ -875,7 +875,7 @@ impl App {
         let blocked = dialog.blocked();
         egui::Area::new(dialog_id).order(dialog_layer.order)
             .fixed_pos(pos2(left, top)).constrain(resizable_height.is_none()).show(ctx, |ui| {
-            let frame = egui::Frame::new().fill(c.panel).stroke(Stroke::new(1.0, c.white(0.12))).corner_radius(CornerRadius::same(6)).shadow(egui::Shadow { offset: [0, 8], blur: 32, spread: 0, color: Color32::from_black_alpha(110) });
+            let frame = egui::Frame::new().fill(c.panel).stroke(Stroke::new(1.0, c.white(0.12))).corner_radius(CornerRadius::same(crate::app::theme::radius::XL)).shadow(egui::Shadow { offset: [0, 8], blur: 32, spread: 0, color: Color32::from_black_alpha(110) });
             frame.show(ui, |ui| {
                 ui.set_width(width);
                 if resizable_height.is_none() {
@@ -893,10 +893,13 @@ impl App {
                 // Header.
                 let (head, _) = ui.allocate_exact_size(vec2(width, 40.0), Sense::hover());
                 ui.painter().line_segment([head.left_bottom(), head.right_bottom()], Stroke::new(1.0, c.line));
-                let title = widgets::fit(ui, &dialog.title, FontId::proportional(14.0), c.white(1.0), width - 56.0);
+                let title = widgets::fit(ui, &dialog.title, super::fonts::semibold(14.0), c.white(1.0), width - 56.0);
                 ui.painter().galley(pos2(head.left() + 16.0, head.center().y - title.size().y / 2.0), title, c.white(1.0));
                 let x = Rect::from_center_size(pos2(head.right() - 24.0, head.center().y), Vec2::splat(22.0));
                 let xr = ui.interact(x, ui.scope_id().with("close"), Sense::click());
+                if xr.hovered() {
+                    ui.painter().rect_filled(x, CornerRadius::same(crate::app::theme::radius::SM), c.white(0.09));
+                }
                 icons::paint(ui, x, Icon::X, 16.0, if xr.hovered() { c.white(1.0) } else { c.fg2 });
                 if xr.clicked() && dialog.busy.is_none() {
                     close = true;
@@ -1303,8 +1306,8 @@ fn body(ui: &mut Ui, dialog: &mut Dialog, browse: &mut Option<(String, String)>,
                             ui.horizontal(|ui| {
                                 let id = ui.scope_id().with(("field", &f.key));
                                 let focused = ui.memory(|m| m.has_focus(id));
-                                let (rect, _) = ui.allocate_exact_size(vec2((width - browse_w).max(16.0), 32.0), Sense::hover());
-                                ui.painter().rect(rect, CornerRadius::same(4), c.field, Stroke::new(1.0, if focused { ACCENT } else { c.white(0.1) }), StrokeKind::Inside);
+                                let (rect, _) = ui.allocate_exact_size(vec2((width - browse_w).max(16.0), crate::app::theme::size::CONTROL), Sense::hover());
+                                super::widgets::paint_field_frame(ui.painter(), rect, focused, false);
                                 let edit = egui::TextEdit::singleline(&mut text)
                                     .id(id)
                                     .password(matches!(f.kind, FieldKind::Password))
@@ -1332,7 +1335,7 @@ fn body(ui: &mut Ui, dialog: &mut Dialog, browse: &mut Option<(String, String)>,
                         }
                         FieldKind::Multiline(rows) => {
                             let mut text = values.text(&f.key);
-                            egui::Frame::new().fill(c.field).stroke(Stroke::new(1.0, c.white(0.1))).corner_radius(CornerRadius::same(4)).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
+                            egui::Frame::new().fill(c.field).stroke(Stroke::new(1.0, c.white(0.1))).corner_radius(CornerRadius::same(crate::app::theme::radius::MD)).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
                                 ui.add(egui::TextEdit::multiline(&mut text).frame(egui::Frame::NONE).font(FontId::monospace(12.0)).hint_text(RichText::new(&f.placeholder).color(c.fg3)).desired_rows(*rows).desired_width(width - 16.0));
                             });
                             values.0.insert(f.key.clone(), Value::Text(text));
@@ -1340,14 +1343,17 @@ fn body(ui: &mut Ui, dialog: &mut Dialog, browse: &mut Option<(String, String)>,
                         FieldKind::Check => {
                             let mut on = values.flag(&f.key);
                             let label = if grid { "" } else { f.label.as_str() };
-                            widgets::checkbox(ui, &mut on, label, 13.0);
+                            // One control line tall, so the box is level with the grid label beside it.
+                            ui.allocate_ui_with_layout(vec2(width, crate::app::theme::size::CONTROL), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                                widgets::checkbox(ui, &mut on, label, 13.0);
+                            });
                             values.0.insert(f.key.clone(), Value::Flag(on));
                         }
                         FieldKind::Select(options) => {
                             let mut current = values.text(&f.key);
                             let shown = options.iter().find(|(v, _)| *v == current).map(|(_, l)| l.clone()).unwrap_or_default();
                             // Long choices (branch names) can be cut off: the full text shows under the pointer.
-                            let combo = egui::ComboBox::from_id_salt(("select", &f.key)).selected_text(shown.clone()).width(width - 8.0).show_ui(ui, |ui| {
+                            let combo = crate::app::widgets::combo(("select", &f.key)).selected_text(shown.clone()).width(width - 8.0).show_ui(ui, |ui| {
                                 for (value, label) in options {
                                     ui.selectable_value(&mut current, value.clone(), label).on_hover_text(label);
                                 }
@@ -1381,7 +1387,7 @@ fn body(ui: &mut Ui, dialog: &mut Dialog, browse: &mut Option<(String, String)>,
                                 .unwrap_or_else(|error| error);
                             let display = if dir.trim().is_empty() { tr!("dialogs-choose-a-parent-folder") } else { &text };
                             let galley = widgets::fit_path(ui, display, FontId::proportional(12.5), c.fg2, width);
-                            let (rect, response) = ui.allocate_exact_size(vec2(width, 24.0), Sense::hover());
+                            let (rect, response) = ui.allocate_exact_size(vec2(width, crate::app::theme::size::CONTROL), Sense::hover());
                             ui.painter().galley(pos2(rect.left(), rect.center().y - galley.size().y / 2.0), galley, c.fg2);
                             response.tip(display);
                         }
@@ -1396,11 +1402,17 @@ fn body(ui: &mut Ui, dialog: &mut Dialog, browse: &mut Option<(String, String)>,
                 };
                 if grid {
                     ui.horizontal_top(|ui| {
-                        let (label_rect, _) = ui.allocate_exact_size(vec2(130.0, 32.0), Sense::hover());
+                        // The label is centred on the first control line; a wrapped label grows downwards.
                         let galley = ui.painter().layout(f.label.clone(), FontId::proportional(12.5), c.fg, 130.0);
-                        ui.painter().galley(pos2(label_rect.right() - galley.size().x, label_rect.center().y - galley.size().y / 2.0), galley, c.fg);
+                        let first_line = galley.rows.first().map_or(galley.size().y, |row| row.height());
+                        let top = ((crate::app::theme::size::CONTROL - first_line) / 2.0).max(0.0);
+                        let (label_rect, _) = ui.allocate_exact_size(vec2(130.0, (galley.size().y + top).max(crate::app::theme::size::CONTROL)), Sense::hover());
+                        ui.painter().galley(pos2(label_rect.right() - galley.size().x, label_rect.top() + top), galley, c.fg);
                         ui.add_space(12.0);
-                        ui.vertical(|ui| row(ui, &mut dialog.values));
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().interact_size.y = crate::app::theme::size::CONTROL;
+                            row(ui, &mut dialog.values);
+                        });
                     });
                 } else {
                     if !matches!(f.kind, FieldKind::Check) {

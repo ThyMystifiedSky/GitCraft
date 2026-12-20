@@ -829,7 +829,7 @@ impl App {
         let mut close_find = false;
         if let Some(f) = panel.find.as_mut() {
             let bar_rect = Rect::from_min_size(pos2(screen.right() - 300.0, screen.top() + 2.0), vec2(296.0, 28.0));
-            ui.painter().rect(bar_rect, CornerRadius::same(4), c.panel, Stroke::new(1.0, c.line), egui::StrokeKind::Inside);
+            ui.painter().rect(bar_rect, CornerRadius::same(crate::app::theme::radius::MD), c.panel, Stroke::new(1.0, c.line), egui::StrokeKind::Inside);
             let field = Rect::from_min_size(bar_rect.min + vec2(6.0, 4.0), vec2(if f.missing { 120.0 } else { 186.0 }, 20.0));
             ui.painter().rect_filled(field, CornerRadius::same(2), c.field);
             let edit = ui.put(
@@ -858,7 +858,7 @@ impl App {
                 let r = Rect::from_min_size(pos2(bar_rect.right() - 6.0 - (3.0 - i) * 24.0, bar_rect.top() + 3.0), Vec2::splat(22.0));
                 let resp = ui.interact(r, ui.scope_id().with(("term_find_button", i as u8)), Sense::click()).tip(tip);
                 if resp.hovered() {
-                    ui.painter().rect_filled(r, CornerRadius::same(3), c.white(0.08));
+                    ui.painter().rect_filled(r, CornerRadius::same(crate::app::theme::radius::SM), c.white(0.08));
                 }
                 icons::paint(ui, r, icon, 14.0, if resp.hovered() { c.white(1.0) } else { c.fg2 });
                 resp.clicked()

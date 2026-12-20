@@ -1,0 +1,1 @@
+Contributors have a design language guide, `docs/DESIGN_LANGUAGE.md`, that describes the interface's colours, spacing, shapes and shared components, and the `ui_shot` example takes `--theme` to capture the light and high-contrast themes.

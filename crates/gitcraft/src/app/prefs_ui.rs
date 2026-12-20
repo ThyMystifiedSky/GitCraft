@@ -6,7 +6,7 @@ use super::widgets::Tip;
 use super::App;
 use super::icons::{self, Icon};
 use super::repo::Loaded;
-use super::theme::{ACCENT, GOOD, WARN, p};
+use super::theme::{ACCENT, GOOD, WARN, p, radius, size, space};
 use super::widgets::{self, Kind, REMOVED};
 use egui::{Align2, Color32, CornerRadius, FontId, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use gitcraft_core::actions::Action;
@@ -615,9 +615,7 @@ impl App {
             egui::ScrollArea::vertical().id_salt("prefs_nav").auto_shrink([false, false]).show(&mut nui, |ui| {
                 ui.spacing_mut().item_spacing = Vec2::ZERO;
                 let (exit, resp) = ui.allocate_exact_size(vec2(250.0, 40.0), Sense::click());
-                if resp.hovered() {
-                    ui.painter().rect_filled(exit, CornerRadius::ZERO, c.hoverrow);
-                }
+                widgets::nav_row_bg(ui, exit, false, resp.hovered());
                 icons::paint(ui, Rect::from_min_size(pos2(exit.left() + 12.0, exit.center().y - 8.0), Vec2::splat(16.0)), Icon::ArrowLeft, 16.0, c.white(1.0));
                 ui.painter().text(pos2(exit.left() + 36.0, exit.center().y), Align2::LEFT_CENTER, tr!("prefs-exit-preferences"), FontId::proportional(15.0), c.white(1.0));
                 if resp.tip(tr!("prefs-exit-preferences-esc")).clicked() {
@@ -626,7 +624,7 @@ impl App {
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     ui.add_space(12.0);
-                    let search = widgets::field(ui, &mut pui.search, tr!("prefs-search-preferences"), 224.0, 30.0, 13.0);
+                    let search = widgets::field(ui, &mut pui.search, tr!("prefs-search-preferences"), 226.0, size::CONTROL, 13.0);
                     if search.has_focus() || search.lost_focus() {
                         enter = ctx.input(|input| input.key_pressed(egui::Key::Enter));
                         if !pui.search.is_empty() && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
@@ -646,18 +644,14 @@ impl App {
                 };
                 heading(ui, tr!("prefs-current-profile"), 4.0);
                 let (prow, _) = ui.allocate_exact_size(vec2(250.0, 32.0), Sense::hover());
-                ui.painter().rect_filled(prow, CornerRadius::ZERO, c.white(0.04));
+                ui.painter().rect_filled(prow.shrink2(vec2(6.0, 1.0)), CornerRadius::same(radius::MD), c.white(0.04));
                 icons::paint(ui, Rect::from_min_size(pos2(prow.left() + 16.0, prow.center().y - 7.5), Vec2::splat(15.0)), Icon::Users, 15.0, c.white(0.7));
                 ui.painter().text(pos2(prow.left() + 42.0, prow.center().y), Align2::LEFT_CENTER, self.settings.active_profile().0, FontId::proportional(13.0), c.white(1.0));
                 heading(ui, tr!("prefs-preferences"), 16.0);
                 let item = |ui: &mut Ui, id: &str, label: &str, icon: Icon, pui: &mut PrefsUi| {
                     let (r, resp) = ui.allocate_exact_size(vec2(250.0, 32.0), Sense::click());
                     let on = pui.section == id;
-                    if on {
-                        ui.painter().rect_filled(r, CornerRadius::ZERO, c.selrow);
-                    } else if resp.hovered() {
-                        ui.painter().rect_filled(r, CornerRadius::ZERO, c.hoverrow);
-                    }
+                    widgets::nav_row_bg(ui, r, on, resp.hovered());
                     icons::paint(ui, Rect::from_min_size(pos2(r.left() + 16.0, r.center().y - 7.5), Vec2::splat(15.0)), icon, 15.0, c.white(0.7));
                     ui.painter().text(pos2(r.left() + 42.0, r.center().y), Align2::LEFT_CENTER, label, FontId::proportional(13.0), if on { c.white(1.0) } else { c.fg });
                     if resp.clicked() {
@@ -671,9 +665,10 @@ impl App {
                 if tab_path.is_some() {
                     heading(ui, tr!("prefs-repo-specific-preferences"), 20.0);
                     ui.horizontal(|ui| {
-                        ui.add_space(12.0);
-                        let (r, _) = ui.allocate_exact_size(Vec2::splat(12.0), Sense::hover());
-                        icons::paint(ui, r, Icon::Folder, 12.0, c.fg2);
+                        ui.add_space(16.0);
+                        let (r, _) = ui.allocate_exact_size(Vec2::splat(15.0), Sense::hover());
+                        icons::paint(ui, r, Icon::Folder, 13.0, c.fg2);
+                        ui.add_space(space::SM);
                         ui.label(egui::RichText::new(tr!("prefs-repo", name = tab_title)).size(12.0).color(c.fg2));
                     });
                     ui.add_space(4.0);
@@ -818,9 +813,11 @@ fn row(ui: &mut Ui, label: &str, help: &str, warning: Option<&str>, error: Optio
         ui.vertical(|ui| {
             ui.set_width(cw);
             ui.horizontal_wrapped(|ui| {
-                ui.set_min_height(28.0);
+                ui.set_min_height(size::CONTROL);
                 ui.set_max_width(cw);
-                ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
+                ui.spacing_mut().item_spacing = vec2(space::SM, 6.0);
+                // Combo boxes and egui buttons take the form height, so they line up with the fields.
+                ui.spacing_mut().interact_size.y = size::CONTROL;
                 add(ui);
             });
             let tiny = |ui: &mut Ui, t: &str, color: Color32| {
@@ -838,8 +835,12 @@ fn row(ui: &mut Ui, label: &str, help: &str, warning: Option<&str>, error: Optio
             }
         });
     };
-    let label_galley = ui.painter().layout(label.to_owned(), FontId::proportional(13.0), c.fg, label_w - 10.0);
-    let label_h = if stacked { label_galley.size().y + 6.0 } else { (label_galley.size().y + 10.0).max(28.0) };
+    let label_font = FontId::proportional(13.0);
+    let line_h = ui.fonts_mut(|f| f.row_height(&label_font));
+    let label_galley = ui.painter().layout(label.to_owned(), label_font, c.fg, label_w - 10.0);
+    // The label's first line is centred on the first line of controls, which is one control tall.
+    let label_top = ((size::CONTROL - line_h) / 2.0).max(0.0);
+    let label_h = if stacked { label_galley.size().y + 6.0 } else { (label_galley.size().y + 2.0 * label_top).max(size::CONTROL) };
     if stacked {
         let (lr, _) = ui.allocate_exact_size(vec2(w, label_h), Sense::hover());
         ui.painter().galley(lr.left_top(), label_galley, c.fg);
@@ -850,7 +851,7 @@ fn row(ui: &mut Ui, label: &str, help: &str, warning: Option<&str>, error: Optio
             // the page (which would push every following row further right).
             ui.spacing_mut().item_spacing.x = 0.0;
             let (lr, _) = ui.allocate_exact_size(vec2(label_w, label_h), Sense::hover());
-            ui.painter().galley(pos2(lr.left(), lr.top() + 5.0), label_galley, c.fg);
+            ui.painter().galley(pos2(lr.left(), lr.top() + label_top), label_galley, c.fg);
             ui.add_space(16.0);
             controls(ui);
         });
@@ -869,6 +870,12 @@ fn field_before_button(ui: &Ui, icon: Option<Icon>, text: &str) -> f32 {
     if remaining >= 140.0 { remaining } else { available }
 }
 
+/// One control line, `size::CONTROL` tall, with its contents centred on it: a checkbox in a stacked
+/// column stays level with the row's label instead of rising to the top of the line.
+fn control_line<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.allocate_ui_with_layout(vec2(size::CHECK, size::CONTROL), egui::Layout::left_to_right(egui::Align::Center), add).inner
+}
+
 fn pbutton(ui: &mut Ui, text: &str, kind: Kind, enabled: bool) -> bool {
     widgets::button(ui, kind, None, text, 28.0, enabled).clicked()
 }
@@ -880,7 +887,7 @@ impl App {
             Value::String(s) => matches!(s.to_lowercase().as_str(), "true" | "yes" | "on" | "1"),
             _ => false,
         };
-        let resp = ui.add_enabled_ui(enabled, |ui| widgets::checkbox(ui, &mut on, "", 13.0)).inner;
+        let resp = control_line(ui, |ui| ui.add_enabled_ui(enabled, |ui| widgets::checkbox(ui, &mut on, "", 13.0)).inner);
         if resp.clicked() && enabled {
             let v = match &t {
                 Target::Config(..) => Value::String(if on { "true".into() } else { "false".into() }),
@@ -934,7 +941,7 @@ impl App {
         let buf = pui.buffers.entry(id.clone()).or_insert_with(|| current.clone());
         let mut lost = false;
         let mut focused = false;
-        egui::Frame::new().fill(c.field).stroke(Stroke::new(1.0, c.white(0.1))).corner_radius(CornerRadius::same(3)).inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
+        egui::Frame::new().fill(c.field).stroke(Stroke::new(1.0, c.white(0.11))).corner_radius(CornerRadius::same(radius::MD)).inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
             let font = if mono { FontId::monospace(12.5) } else { FontId::proportional(13.0) };
             let r = ui.add(egui::TextEdit::multiline(buf).id(egui::Id::NULL.with(("pref_area", &id))).frame(egui::Frame::NONE).font(font).hint_text(egui::RichText::new(placeholder).color(c.fg3)).desired_rows(rows).desired_width(f32::INFINITY));
             lost = r.lost_focus();
@@ -989,7 +996,7 @@ impl App {
         let shown = options.iter().find(|(v, _)| *v == current).map(|(_, l)| l.to_string()).unwrap_or_else(|| if current.is_empty() { options.first().map(|o| o.1.to_owned()).unwrap_or_default() } else { current.clone() });
         let mut chosen: Option<String> = None;
         let w = ui.available_width();
-        egui::ComboBox::from_id_salt(format!("{t:?}")).selected_text(shown).width(w - 8.0).show_ui(ui, |ui| {
+        crate::app::widgets::combo(format!("{t:?}")).selected_text(shown).width(w - 8.0).show_ui(ui, |ui| {
             for (v, l) in options {
                 if ui.selectable_label(*v == current, *l).clicked() {
                     chosen = Some(v.to_string());
@@ -1200,7 +1207,7 @@ impl App {
                     let smart = self.settings.flag("smartBranches", false);
                     let mut chosen = None;
                     let w = ui.available_width();
-                    egui::ComboBox::from_id_salt("smart").selected_text(if smart { tr!("prefs-smart-branch-visibility") } else { tr!("prefs-all") }).width(w - 8.0).show_ui(ui, |ui| {
+                    crate::app::widgets::combo("smart").selected_text(if smart { tr!("prefs-smart-branch-visibility") } else { tr!("prefs-all") }).width(w - 8.0).show_ui(ui, |ui| {
                         if ui.selectable_label(!smart, tr!("prefs-all")).clicked() {
                             chosen = Some(false);
                         }
@@ -1480,7 +1487,7 @@ impl App {
         h(ui, tr!("prefs-profiles"));
         note(ui, tr!("prefs-profiles-store-preferences-and-git-author"));
         self.want_account();
-        egui::Frame::new().fill(c.white(0.04)).corner_radius(CornerRadius::same(4)).inner_margin(egui::Margin::symmetric(16, 12)).show(ui, |ui| {
+        egui::Frame::new().fill(c.white(0.04)).corner_radius(CornerRadius::same(crate::app::theme::radius::SM)).inner_margin(egui::Margin::symmetric(16, 12)).show(ui, |ui| {
             ui.set_width(750.0_f32.min(ui.available_width()));
             ui.label(egui::RichText::new(tr!("prefs-my-profiles")).size(15.0).color(c.white(1.0)));
             ui.add_space(4.0);
@@ -1575,7 +1582,7 @@ impl App {
         let loading = matches!(self.prefs_data.statuses, Some(Loaded::Loading));
         ui.horizontal_top(|ui| {
             let (list, _) = ui.allocate_exact_size(vec2(230.0, 520.0), Sense::hover());
-            ui.painter().rect(list, CornerRadius::same(4), c.white(0.02), Stroke::new(1.0, c.white(0.08)), StrokeKind::Inside);
+            ui.painter().rect(list, CornerRadius::same(crate::app::theme::radius::MD), c.white(0.02), Stroke::new(1.0, c.white(0.08)), StrokeKind::Inside);
             let mut y = list.top() + 4.0;
             for kind in [true, false] {
                 ui.painter().text(pos2(list.left() + 12.0, y + 12.0), Align2::LEFT_CENTER, if kind { tr!("prefs-hosting-services-heading") } else { tr!("prefs-issue-trackers-heading") }, super::fonts::semibold(11.0), c.fg3);
@@ -1776,7 +1783,7 @@ impl App {
         row(ui, tr!("prefs-gpg-format"), "", None, None, false, |ui| {
             let mut chosen = None;
             let w = ui.available_width();
-            egui::ComboBox::from_id_salt("gpg_format").selected_text(if ssh { "SSH" } else { "OPENPGP" }).width(w - 8.0).show_ui(ui, |ui| {
+            crate::app::widgets::combo("gpg_format").selected_text(if ssh { "SSH" } else { "OPENPGP" }).width(w - 8.0).show_ui(ui, |ui| {
                 if ui.selectable_label(!ssh, "OPENPGP").clicked() {
                     chosen = Some("");
                 }
@@ -1803,7 +1810,7 @@ impl App {
                 let shown = options.iter().find(|(v, _)| *v == signing).map(|(_, l)| l.clone()).unwrap_or_default();
                 let mut chosen = None;
                 let w = ui.available_width() - 130.0;
-                egui::ComboBox::from_id_salt("signing_key").selected_text(shown).width(w).show_ui(ui, |ui| {
+                crate::app::widgets::combo("signing_key").selected_text(shown).width(w).show_ui(ui, |ui| {
                     for (v, l) in &options {
                         if ui.selectable_label(*v == signing, l).clicked() {
                             chosen = Some(v.clone());
@@ -1890,7 +1897,7 @@ impl App {
             ];
             let shown = options.iter().find(|(v, _)| *v == selected).map(|(_, l)| *l).unwrap_or("");
             let w = ui.available_width();
-            egui::ComboBox::from_id_salt("ai_provider").selected_text(shown).width(w.min(460.0) - 8.0).show_ui(ui, |ui| {
+            crate::app::widgets::combo("ai_provider").selected_text(shown).width(w.min(460.0) - 8.0).show_ui(ui, |ui| {
                 for (v, l) in options {
                     if ui.selectable_label(v == selected, l).clicked() && v != selected {
                         chosen = Some(if v == "custom" { self.last_endpoint() } else { v });
@@ -2132,7 +2139,7 @@ impl App {
             let shown = options.iter().find(|(v, _)| *v == current).map(|(_, l)| l.clone()).unwrap_or_default();
             let mut chosen = None;
             let w = ui.available_width() - 90.0;
-            egui::ComboBox::from_id_salt(format!("{t:?}")).selected_text(shown).width(w).show_ui(ui, |ui| {
+            crate::app::widgets::combo(format!("{t:?}")).selected_text(shown).width(w).show_ui(ui, |ui| {
                 for (v, l) in &options {
                     if ui.selectable_label(*v == current, l).clicked() {
                         chosen = Some(v.clone());
@@ -2377,7 +2384,7 @@ impl App {
                     ui.vertical(|ui| {
                         let mut override_value = self.repo_pref(&dir, "conflictDetection").and_then(|v| v.as_bool());
                         let mut on = override_value.unwrap_or(true);
-                        if ui.add_enabled_ui(global, |ui| widgets::checkbox(ui, &mut on, "", 13.0)).inner.clicked() && global {
+                        if control_line(ui, |ui| ui.add_enabled_ui(global, |ui| widgets::checkbox(ui, &mut on, "", 13.0)).inner).clicked() && global {
                             self.set_pref(&rp("conflictDetection"), json!(on));
                             override_value = Some(on);
                         }
@@ -2403,7 +2410,7 @@ impl App {
                     let shown = kinds.iter().find(|(v, _)| *v == kind).map(|(_, l)| *l).unwrap_or("");
                     let mut chosen = None;
                     let w = ui.available_width();
-                    egui::ComboBox::from_id_salt("tracker").selected_text(shown).width(w - 8.0).show_ui(ui, |ui| {
+                    crate::app::widgets::combo("tracker").selected_text(shown).width(w - 8.0).show_ui(ui, |ui| {
                         for (v, l) in kinds {
                             if ui.selectable_label(v == kind, l).clicked() {
                                 chosen = Some(v);
@@ -2547,7 +2554,7 @@ fn theme_preview(ui: &mut Ui, preview: &mut Option<super::theme::Theme>) {
     ui.add_space(6.0);
     ui.horizontal_wrapped(|ui| {
         ui.label(egui::RichText::new(tr!("prefs-theme-preview")).strong());
-        egui::ComboBox::from_id_salt("theme-preview").selected_text(preview.map_or(tr!("prefs-current-theme"), Theme::label))
+        crate::app::widgets::combo("theme-preview").selected_text(preview.map_or(tr!("prefs-current-theme"), Theme::label))
             .show_ui(ui, |ui| {
                 ui.selectable_value(preview, None, tr!("prefs-current-theme"));
                 for theme in [Theme::Dark, Theme::Light, Theme::DarkHc, Theme::LightHc] {
@@ -2557,10 +2564,10 @@ fn theme_preview(ui: &mut Ui, preview: &mut Option<super::theme::Theme>) {
     });
     let c = preview.map_or_else(p, Palette::of);
     egui::Frame::new().fill(c.panel).stroke(Stroke::new(1.0, c.line2))
-        .corner_radius(CornerRadius::same(6)).inner_margin(egui::Margin::same(8))
+        .corner_radius(CornerRadius::same(crate::app::theme::radius::LG)).inner_margin(egui::Margin::same(8))
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
-            egui::Frame::new().fill(c.selrow).corner_radius(CornerRadius::same(4))
+            egui::Frame::new().fill(c.selrow).corner_radius(CornerRadius::same(crate::app::theme::radius::SM))
                 .inner_margin(egui::Margin::symmetric(8, 5)).show(ui, |ui| {
                     ui.set_min_width(ui.available_width());
                     ui.horizontal_wrapped(|ui| {
@@ -2573,7 +2580,7 @@ fn theme_preview(ui: &mut Ui, preview: &mut Option<super::theme::Theme>) {
                 let (warning, _) = ui.allocate_exact_size(Vec2::splat(15.0), Sense::hover());
                 icons::paint(ui, warning, Icon::AlertTriangle, 15.0, WARN);
                 ui.label(egui::RichText::new(tr!("prefs-conflicts-need-attention")).color(c.fg).size(12.0));
-                egui::Frame::new().stroke(Stroke::new(1.0, REMOVED)).corner_radius(CornerRadius::same(4))
+                egui::Frame::new().stroke(Stroke::new(1.0, REMOVED)).corner_radius(CornerRadius::same(crate::app::theme::radius::SM))
                     .inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
                         ui.label(egui::RichText::new(tr!("prefs-discard-changes")).color(c.fg).size(12.0));
                     });
@@ -2591,10 +2598,10 @@ enum TextVisibility {
 /// A one-line field in the preferences' look.
 fn field(ui: &mut Ui, text: &mut String, hint: &str, width: f32, visibility: TextVisibility, font: FontId, id: &str) -> egui::Response {
     let c = p();
-    let (rect, _) = ui.allocate_exact_size(vec2(width.max(40.0), 28.0), Sense::hover());
+    let (rect, frame) = ui.allocate_exact_size(vec2(width.max(40.0), size::CONTROL), Sense::hover());
     let eid = egui::Id::NULL.with(("pref_field", id));
     let focused = ui.memory(|m| m.has_focus(eid));
-    ui.painter().rect(rect, CornerRadius::same(3), c.field, Stroke::new(1.0, if focused { ACCENT } else { c.white(0.1) }), StrokeKind::Inside);
+    widgets::paint_field_frame(ui.painter(), rect, focused, frame.hovered());
     let edit = egui::TextEdit::singleline(text).id(eid).password(visibility == TextVisibility::Masked).frame(egui::Frame::NONE).font(font).hint_text(egui::RichText::new(hint).color(c.fg3)).align(Align2::LEFT_CENTER).desired_width(rect.width() - 16.0);
     ui.put(rect.shrink2(vec2(8.0, 0.0)), edit)
 }

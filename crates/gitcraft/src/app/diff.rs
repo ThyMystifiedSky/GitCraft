@@ -323,7 +323,7 @@ fn lfs_file_details(ui: &mut Ui, tab: u64, target: &DiffTarget, file: &FileVersi
         None => (tr!("diff-git-lfs-status-unavailable"), super::theme::WARN),
     };
     ui.add_space(8.0);
-    egui::Frame::new().fill(c.panel).corner_radius(CornerRadius::same(5)).inner_margin(egui::Margin::same(11))
+    egui::Frame::new().fill(c.panel).corner_radius(CornerRadius::same(crate::app::theme::radius::LG)).inner_margin(egui::Margin::same(11))
         .outer_margin(egui::Margin::symmetric(8, 0)).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
@@ -365,7 +365,7 @@ fn lfs_file_details(ui: &mut Ui, tab: u64, target: &DiffTarget, file: &FileVersi
 fn binary_file_details(ui: &mut Ui, tab: u64, target: &DiffTarget, file: &FileVersions, allow_large: &mut bool, later: &mut Vec<Later>) {
     let c = p();
     ui.add_space(8.0);
-    egui::Frame::new().fill(c.panel).corner_radius(CornerRadius::same(5)).inner_margin(egui::Margin::same(11))
+    egui::Frame::new().fill(c.panel).corner_radius(CornerRadius::same(crate::app::theme::radius::LG)).inner_margin(egui::Margin::same(11))
         .outer_margin(egui::Margin::symmetric(8, 0)).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             let title = if file.too_large {
@@ -959,13 +959,15 @@ impl App {
         let compact = w < 550.0;
         let popup_was_open = egui::Popup::is_any_open(ui.ctx());
         let toggle = |ui: &mut Ui, icon: Icon, tip: &str, on: bool| -> bool {
-            let (rect, resp) = ui.allocate_exact_size(vec2(24.0, 22.0), Sense::click());
+            let (rect, resp) = ui.allocate_exact_size(Vec2::splat(super::theme::size::CONTROL_SM), Sense::click());
             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), on, tip));
+            let corner = CornerRadius::same(super::theme::radius::MD);
             if on {
-                ui.painter().rect_filled(rect, CornerRadius::same(3), ACCENT.gamma_multiply(0.3));
+                ui.painter().rect(rect, corner, ACCENT.gamma_multiply(0.22), Stroke::new(1.0, ACCENT.gamma_multiply(0.7)), egui::StrokeKind::Inside);
             } else if resp.hovered() {
-                ui.painter().rect_filled(rect, CornerRadius::same(3), c.white(0.1));
+                ui.painter().rect_filled(rect, corner, c.white(0.09));
             }
+            widgets::focus_ring(ui, &resp, rect, corner);
             icons::paint(ui, rect, icon, 14.0, if on || resp.hovered() { c.white(1.0) } else { c.fg2 });
             resp.tip(tip).clicked()
         };
@@ -986,8 +988,10 @@ impl App {
                     let next_tip = tip("repo:nextChange", tr!("diff-next-change"), |keys| tr!("diff-next-change-shortcut", shortcut = keys));
                     let prev = show_diff_controls && toggle(ui, Icon::ArrowUp, &previous_tip, false);
                     let next = show_diff_controls && toggle(ui, Icon::ArrowDown, &next_tip, false);
-                    for (label, file_view) in [(tr!("diff-file-view"), true), (tr!("diff-diff-view"), false)] {
-                        if ui.selectable_label(r.diff_ui.file_view == file_view, label).clicked() && r.diff_ui.file_view != file_view {
+                    let views = [(None, tr!("diff-file-view")), (None, tr!("diff-diff-view"))];
+                    if let Some(i) = widgets::segmented(ui, ui.scope_id().with("file_or_diff"), None, super::theme::size::CONTROL_SM, &views, usize::from(!r.diff_ui.file_view)) {
+                        let file_view = i == 0;
+                        if r.diff_ui.file_view != file_view {
                             r.diff_ui.find.source_changed();
                             r.diff_ui.file_view = file_view;
                         }
@@ -996,7 +1000,7 @@ impl App {
                     let modes = if decoded { &modes[1..] } else { &modes[..] };
                     let selected_mode = if decoded { mode } else { requested_mode.as_str() };
                     if compact {
-                        let display = widgets::button(ui, Kind::Default, Some(Icon::Settings2), tr!("diff-display"), 22.0, true).tip(tr!("diff-diff-display-settings"));
+                        let display = widgets::button(ui, Kind::Default, Some(Icon::Settings2), tr!("diff-display"), super::theme::size::CONTROL_SM, true).tip(tr!("diff-diff-display-settings"));
                         egui::Popup::menu(&display).show(|ui| {
                             if ui.selectable_label(wrap, tr!("diff-word-wrap")).clicked() {
                                 later.push(Box::new(move |app| app.settings.set("wordWrap", !wrap)));
@@ -1033,9 +1037,9 @@ impl App {
                             let changed = options != DiffOptions::default();
                             button.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), changed, tr!("diff-diff-options")));
                             if changed {
-                                ui.painter().rect_filled(rect, CornerRadius::same(3), ACCENT.gamma_multiply(0.3));
+                                ui.painter().rect_filled(rect, CornerRadius::same(crate::app::theme::radius::SM), ACCENT.gamma_multiply(0.3));
                             } else if button.hovered() {
-                                ui.painter().rect_filled(rect, CornerRadius::same(3), c.white(0.1));
+                                ui.painter().rect_filled(rect, CornerRadius::same(crate::app::theme::radius::SM), c.white(0.1));
                             }
                             icons::paint(ui, rect, Icon::Pilcrow, 14.0, if changed || button.hovered() { c.white(1.0) } else { c.fg2 });
                             let button = button.tip(tr!("diff-diff-options"));
@@ -1064,7 +1068,7 @@ impl App {
                 }).inner;
                 ui.horizontal_wrapped(|ui| {
                     if r.diff_ui.file_view && v.is_some_and(|v| !v.binary && !v.too_large)
-                        && ui.selectable_label(r.diff_ui.outline.open, tr!("diff-outline")).clicked()
+                        && widgets::toggle_chip(ui, r.diff_ui.outline.open, None, tr!("diff-outline"), super::theme::size::CONTROL_SM).clicked()
                     {
                         r.diff_ui.outline.open = !r.diff_ui.outline.open;
                         r.diff_ui.md_preview = false;
@@ -1114,7 +1118,7 @@ impl App {
                     }
                     if editable && !r.diff_ui.editing {
                         let label = if target.source == DiffSource::Staged { tr!("diff-edit-in-working-directory") } else { tr!("diff-edit-this-file") };
-                        if widgets::button(ui, Kind::Primary, Some(Icon::Pencil), label, 22.0, true).tip(tr!("diff-edit-the-working-folder-copy-of")).clicked() {
+                        if widgets::button(ui, Kind::Primary, Some(Icon::Pencil), label, super::theme::size::CONTROL_SM, true).tip(tr!("diff-edit-the-working-folder-copy-of")).clicked() {
                             r.diff_ui.token = v.and_then(|v| v.new_token.clone());
                             r.diff_ui.editor = super::unique_id();
                             r.diff_ui.cursors.clear();
@@ -1127,12 +1131,12 @@ impl App {
                         }
                     }
                     if r.diff_ui.editing && !self.update.installing() {
-                        if widgets::button(ui, Kind::Success, Some(Icon::Save), tr!("diff-save-changes"), 22.0, r.diff_ui.draft.is_some()).tip(tr!("diff-save-ctrl-s")).clicked() {
+                        if widgets::button(ui, Kind::Success, Some(Icon::Save), tr!("diff-save-changes"), super::theme::size::CONTROL_SM, r.diff_ui.draft.is_some()).tip(tr!("diff-save-ctrl-s")).clicked() {
                             later.push(Box::new(move |app| {
                                 app.save_draft(tab, false);
                             }));
                         }
-                        if widgets::button(ui, Kind::Default, None, tr!("diff-cancel"), 22.0, true).clicked() {
+                        if widgets::button(ui, Kind::Default, None, tr!("diff-cancel"), super::theme::size::CONTROL_SM, true).clicked() {
                             if r.diff_ui.draft.is_none() {
                                 r.diff_ui.recovery = Default::default();
                                 r.diff_ui.editing = false;
@@ -1146,7 +1150,7 @@ impl App {
                     // Format tools can replace the draft. Wait for the recovery decision first.
                     if r.diff_ui.editing && !self.update.installing() && r.diff_ui.recovery.ready() {
                         if !self.settings.string("formatterPath", "").is_empty()
-                            && widgets::button(ui, Kind::Default, None, tr!("diff-format-buffer"), 22.0, !r.diff_ui.saving && r.diff_ui.formatting_editor != Some(r.diff_ui.editor)).clicked()
+                            && widgets::button(ui, Kind::Default, None, tr!("diff-format-buffer"), super::theme::size::CONTROL_SM, !r.diff_ui.saving && r.diff_ui.formatting_editor != Some(r.diff_ui.editor)).clicked()
                             && let Some(source) = r.diff_ui.draft.as_ref().or_else(|| v.and_then(|v| v.new.as_ref()))
                         {
                             let (source, editor, edits) = (source.clone(), r.diff_ui.editor, r.diff_ui.edits);
@@ -1160,13 +1164,14 @@ impl App {
                         }
                     }
                     let src = source_label(&target.source);
-                    ui.label(egui::RichText::new(src).size(12.0).monospace().color(c.fg2));
+                    ui.label(egui::RichText::new(src).size(12.0).color(c.fg3));
                     ui.add_space(6.0);
                     if !target.untracked && !matches!(target.source, DiffSource::Staged)
                         && (r.diff_ui.file_view || mode != "hunk")
                         && v.is_some_and(|v| !v.binary && !v.too_large && v.new.is_some())
+                        && widgets::toggle_chip(ui, r.diff_ui.inline_blame.enabled, None, tr!("diff-inline-blame"), super::theme::size::CONTROL_SM).clicked()
                     {
-                        ui.toggle_value(&mut r.diff_ui.inline_blame.enabled, tr!("diff-inline-blame"));
+                        r.diff_ui.inline_blame.enabled = !r.diff_ui.inline_blame.enabled;
                     }
                     if !r.diff_ui.editing {
                         let historical = match &target.source {
@@ -1689,7 +1694,7 @@ impl App {
                             }
                             let response = ui.interact(pill, ui.scope_id().with(("moved", hi, li)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
                             super::ctxmenu::attach(&response, later, || hunk_menu(tab, target, actions, options, &expected, hi, &hunks[hi], &mine, original(li)));
-                            painter.rect_filled(pill, CornerRadius::same(4), if response.hovered() { c.panel2 } else { c.panel });
+                            painter.rect_filled(pill, CornerRadius::same(crate::app::theme::radius::SM), if response.hovered() { c.panel2 } else { c.panel });
                             painter.galley(pill.min + vec2(5.0, 2.0), galley, c.link);
                             if response.clicked() {
                                 go_to = Some(line);
@@ -1942,7 +1947,7 @@ fn hunk_menu(tab: u64, target: &DiffTarget, actions: bool, options: DiffOptions,
 /// unchanged lines surround each change. They apply to every diff view.
 fn diff_options_menu(ui: &mut Ui, options: DiffOptions, mut characters:bool, later: &mut Vec<Later>) {
     let heading = |ui: &mut Ui, text: &str| ui.label(egui::RichText::new(text).size(11.0).color(p().fg3));
-    if ui.checkbox(&mut characters,tr!("diff-character-marks")).changed() {
+    if widgets::checkbox(ui, &mut characters, tr!("diff-character-marks"), 13.0).changed() {
         later.push(Box::new(move|app|app.settings.set("diffCharacters",characters)));
     }
     heading(ui, tr!("diff-whitespace"));
@@ -2646,7 +2651,7 @@ pub(super) fn compare_view(ui: &mut Ui, id: egui::Id, revision: (u64, Matching),
                     return;
                 }
                 let response = ui.interact(pill, id.with(("moved", old, i)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-                painter.rect_filled(pill, CornerRadius::same(4), if response.hovered() { c.panel2 } else { c.panel });
+                painter.rect_filled(pill, CornerRadius::same(crate::app::theme::radius::SM), if response.hovered() { c.panel2 } else { c.panel });
                 painter.galley(pill.min + vec2(5.0, 2.0), galley, c.link);
                 if response.clicked() {
                     go_to = Some((!old, line));
@@ -3551,7 +3556,7 @@ fn image_diff(ui: &mut Ui, tab: u64, key: &str, images: &[Option<ImageSide>; 2])
                 }
             }
         }
-        painter.rect_stroke(rect, CornerRadius::same(4), Stroke::new(1.0, p().white(0.1)), StrokeKind::Inside);
+        painter.rect_stroke(rect, CornerRadius::same(crate::app::theme::radius::SM), Stroke::new(1.0, p().white(0.1)), StrokeKind::Inside);
     }
     ui.data_mut(|data| data.insert_temp(id, view));
 }

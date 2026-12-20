@@ -103,10 +103,10 @@ pub fn attach_row(ui: &mut egui::Ui, row: &egui::Response, selected: bool, later
     let focused = button.has_focus();
     if selected || focused || row.hovered() || button.hovered() || egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&button)) {
         if button.hovered() {
-            ui.painter().rect_filled(rect, egui::CornerRadius::same(3), c.white(0.1));
+            ui.painter().rect_filled(rect, egui::CornerRadius::same(crate::app::theme::radius::SM), c.white(0.1));
         }
         if focused {
-            ui.painter().rect_stroke(rect, egui::CornerRadius::same(3), egui::Stroke::new(1.0, ACCENT), egui::StrokeKind::Inside);
+            ui.painter().rect_stroke(rect, egui::CornerRadius::same(crate::app::theme::radius::SM), egui::Stroke::new(1.0, ACCENT), egui::StrokeKind::Inside);
         }
         icons::paint(ui, rect, Icon::EllipsisVertical, 14.0, if button.hovered() || focused { c.white(1.0) } else { c.fg2 });
     }

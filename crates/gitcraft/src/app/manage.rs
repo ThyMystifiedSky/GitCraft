@@ -350,7 +350,7 @@ impl App {
                     widgets::field(ui, &mut days, "", 56.0, 28.0, 12.5);
                     days.retain(|ch| ch.is_ascii_digit());
                     ui.label(egui::RichText::new(tr!("workspaces-merge-status")).size(12.5).color(c.fg2));
-                    egui::ComboBox::from_id_salt("cleanup_merge").selected_text(match merge {
+                    crate::app::widgets::combo("cleanup_merge").selected_text(match merge {
                         "any" => tr!("workspaces-any"),
                         "merged" => tr!("workspaces-merged"),
                         _ => tr!("workspaces-not-merged"),
@@ -360,7 +360,7 @@ impl App {
                         }
                     });
                     ui.label(egui::RichText::new(tr!("workspaces-remote-status")).size(12.5).color(c.fg2));
-                    egui::ComboBox::from_id_salt("cleanup_up").selected_text(match up {
+                    crate::app::widgets::combo("cleanup_up").selected_text(match up {
                         "any" => tr!("workspaces-any"),
                         "has" => tr!("workspaces-has-upstream"),
                         "none" => tr!("workspaces-doesnt-have-upstream"),
@@ -424,7 +424,7 @@ impl App {
                     }
                 }
                 ui.add_space(8.0);
-                egui::Frame::new().stroke(egui::Stroke::new(1.0, c.white(0.05))).corner_radius(CornerRadius::same(4)).show(ui, |ui| {
+                egui::Frame::new().stroke(egui::Stroke::new(1.0, c.white(0.05))).corner_radius(CornerRadius::same(crate::app::theme::radius::SM)).show(ui, |ui| {
                     ui.set_min_width(ui.available_width());
                     ui.spacing_mut().item_spacing = Vec2::ZERO;
                     if let Some(Err(error)) = &review {
@@ -672,7 +672,7 @@ impl App {
                         let (row, resp) = ui.allocate_exact_size(vec2(w, 46.0), Sense::hover());
                         let hovered = resp.hovered() || ui.rect_contains_pointer(row);
                         if hovered {
-                            ui.painter().rect_filled(row, CornerRadius::same(4), c.hoverrow);
+                            ui.painter().rect_filled(row, CornerRadius::same(crate::app::theme::radius::SM), c.hoverrow);
                         }
                         let fav = favorites.iter().any(|f| super::same_folder(f, path));
                         let star = Rect::from_min_size(pos2(row.left() + 20.0, row.center().y - 7.0), Vec2::splat(14.0));
@@ -771,7 +771,7 @@ impl App {
                                 {
                                     let g = widgets::fit(ui, b, FontId::proportional(11.5), c.white(0.85), x - branch_left - 12.0);
                                     let br = Rect::from_min_size(pos2(x - g.size().x - 12.0, status_y - 9.0), vec2(g.size().x + 12.0, 18.0));
-                                    branch_painter.rect_filled(br, CornerRadius::same(3), c.white(0.08));
+                                    branch_painter.rect_filled(br, CornerRadius::same(crate::app::theme::radius::SM), c.white(0.08));
                                     branch_painter.galley(pos2(br.left() + 6.0, br.center().y - g.size().y / 2.0), g, c.white(0.85));
                                     ui.interact(br, ui.scope_id().with(("branch", title, path)), Sense::hover()).tip(b);
                                 }
@@ -939,7 +939,7 @@ impl App {
         let draw = move |app: &mut App, ui: &mut Ui| {
             let c = p();
             ui.horizontal_wrapped(|ui| {
-                egui::ComboBox::from_id_salt("activity_repo_filter")
+                crate::app::widgets::combo("activity_repo_filter")
                     .selected_text(repository.as_deref().map_or(tr!("workspaces-all-repositories"), activity_repo_label))
                     .width(150.0)
                     .show_ui(ui, |ui| {
@@ -948,7 +948,7 @@ impl App {
                             ui.selectable_value(&mut repository, Some(path.clone()), activity_repo_label(path)).on_hover_text(path);
                         }
                     });
-                egui::ComboBox::from_id_salt("activity_operation_filter")
+                crate::app::widgets::combo("activity_operation_filter")
                     .selected_text(operation.map_or(tr!("workspaces-all-operations"), gitcraft_l10n::text))
                     .width(122.0)
                     .show_ui(ui, |ui| {
@@ -957,7 +957,7 @@ impl App {
                             ui.selectable_value(&mut operation, Some(*category), gitcraft_l10n::text(category));
                         }
                     });
-                egui::ComboBox::from_id_salt("activity_result_filter")
+                crate::app::widgets::combo("activity_result_filter")
                     .selected_text(match result { None => tr!("workspaces-any-result"), Some(true) => tr!("workspaces-succeeded"), Some(false) => tr!("workspaces-failed") })
                     .width(92.0)
                     .show_ui(ui, |ui| {

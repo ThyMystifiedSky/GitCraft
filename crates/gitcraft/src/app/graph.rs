@@ -182,7 +182,7 @@ fn ref_picker(ui: &Ui, trigger: &egui::Response, groups: &[(&GitRef, Option<&Git
                 let rect = ui.allocate_space(vec2(width, ROW)).1;
                 let response = commit_row_target(ui, rect, ui.scope_id().with(&reference.full), &reference.name, selected).tip(&reference.name);
                 if selected || response.hovered() {
-                    ui.painter().rect_filled(rect.shrink(2.0), CornerRadius::same(4), if selected { c.selrow } else { c.hoverrow });
+                    ui.painter().rect_filled(rect.shrink(2.0), CornerRadius::same(crate::app::theme::radius::SM), if selected { c.selrow } else { c.hoverrow });
                 }
                 let icon = match reference.kind {
                     RefKind::Local => Icon::Laptop,
@@ -747,7 +747,7 @@ impl App {
             let layer = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::NULL.with("dragged_ref")));
             let g = layer.layout_no_wrap(dragged.name().to_owned(), FontId::proportional(12.5), c.white(1.0));
             let r = Rect::from_min_size(at + vec2(14.0, 6.0), g.size() + vec2(14.0, 6.0));
-            layer.rect_filled(r, CornerRadius::same(3), ACCENT.gamma_multiply(0.85));
+            layer.rect_filled(r, CornerRadius::same(crate::app::theme::radius::SM), ACCENT.gamma_multiply(0.85));
             layer.galley(r.min + vec2(7.0, 3.0), g, c.white(1.0));
         }
         let widths = &presentation.widths;
@@ -1219,7 +1219,7 @@ impl App {
                     let box_rect = Rect::from_min_size(pos2(left + 3.0, rect.center().y - 11.0), vec2(box_w, 22.0));
                     let id = ui.scope_id().with(("wip_input", tab));
                     let focused = ui.memory(|mem| mem.has_focus(id));
-                    painter.rect(box_rect, CornerRadius::same(3), c.field, Stroke::new(1.0, if focused { ACCENT } else { c.line2 }), StrokeKind::Inside);
+                    super::widgets::paint_field_frame(&painter, box_rect, focused, false);
                     let edit = egui::TextEdit::singleline(&mut text).id(id).frame(egui::Frame::NONE).font(font).hint_text(egui::RichText::new(tr!("graph-wip-hint")).color(c.fg3)).align(Align2::LEFT_CENTER).desired_width(box_w - 12.0);
                     let er = ui.put(box_rect.shrink2(vec2(6.0, 0.0)), edit);
                     if er.gained_focus() {
@@ -1330,7 +1330,7 @@ impl App {
                             lresp.dnd_set_drag_payload(BranchDrag::new(tab, first));
                         }
                         if lresp.dnd_hover_payload::<BranchDrag>().is_some_and(|source| source.accepts(tab, first)) {
-                            painter.rect_stroke(label_rect.expand(2.0), CornerRadius::same(4), Stroke::new(2.0, ACCENT), StrokeKind::Outside);
+                            painter.rect_stroke(label_rect.expand(2.0), CornerRadius::same(crate::app::theme::radius::SM), Stroke::new(2.0, ACCENT), StrokeKind::Outside);
                         }
                         if let Some(source) = lresp.dnd_release_payload::<BranchDrag>().filter(|source| source.accepts(tab, first)) {
                             let target = first.clone();
@@ -1418,7 +1418,7 @@ impl App {
                                 let label = format!("✎ {changes}");
                                 let g2 = ui.painter().layout_no_wrap(label, FontId::proportional(11.0), c.white(0.95));
                                 let pill = Rect::from_min_size(pos2(end_x + 4.0, rect.center().y - INNER / 2.0), vec2(g2.size().x + 10.0, INNER));
-                                painter.rect(pill, CornerRadius::same(3), WARN.gamma_multiply(0.25), Stroke::new(1.0, WARN.gamma_multiply(0.8)), StrokeKind::Inside);
+                                painter.rect(pill, CornerRadius::same(crate::app::theme::radius::MD), WARN.gamma_multiply(0.25), Stroke::new(1.0, WARN.gamma_multiply(0.8)), StrokeKind::Inside);
                                 painter.galley(pos2(pill.left() + 5.0, pill.center().y - g2.size().y / 2.0), g2, c.white(0.95));
                                 let presp = ui.interact(pill, ui.scope_id().with(("wt_wip", &wt.path)), Sense::click());
                                 if presp.tip(tr!("graph-worktree-uncommitted-changes", count = changes, path = wt.path)).clicked() {
@@ -1512,7 +1512,7 @@ impl App {
                         if let Some(g) = ghost {
                             let galley = widgets::fit(ui, &g.name, FontId::proportional(12.5), c.fg.gamma_multiply(0.6), zone.width() - REF_MARGIN - 20.0);
                             let gr2 = Rect::from_min_size(pos2(end_x, rect.center().y - INNER / 2.0), vec2(galley.size().x + 10.0, INNER));
-                            painter.rect_stroke(gr2, CornerRadius::same(3), Stroke::new(1.0, color.gamma_multiply(0.6)), StrokeKind::Inside);
+                            painter.rect_stroke(gr2, CornerRadius::same(crate::app::theme::radius::SM), Stroke::new(1.0, color.gamma_multiply(0.6)), StrokeKind::Inside);
                             painter.galley(pos2(gr2.left() + 5.0, gr2.center().y - galley.size().y / 2.0), galley, c.fg);
                             end_x = gr2.right();
                         }
@@ -1708,7 +1708,7 @@ impl App {
                     if stash_of.contains_key(commit.sha.as_str()) {
                         // A stash: a dashed box with the stash icon.
                         let b = Rect::from_center_size(pos2(x, yc), Vec2::splat(NODE - 4.0));
-                        gp.rect_filled(b, CornerRadius::same(3), c.app);
+                        gp.rect_filled(b, CornerRadius::same(crate::app::theme::radius::SM), c.app);
                         let corners = [b.left_top(), b.right_top(), b.right_bottom(), b.left_bottom(), b.left_top()];
                         gp.extend(egui::Shape::dashed_line(&corners, Stroke::new(1.5, color.gamma_multiply(fade)), 3.0, 2.0));
                         icons::paint(ui, Rect::from_center_size(pos2(x, yc), Vec2::splat(11.0)), Icon::Archive, 11.0, color.gamma_multiply(fade));
@@ -1863,7 +1863,7 @@ impl App {
                         let id = ui.scope_id().with(("search", tab));
                         let (rect, _) = ui.allocate_exact_size(vec2(w, 24.0), Sense::hover());
                         let focused = ui.memory(|m| m.has_focus(id));
-                        ui.painter().rect(rect, CornerRadius::same(3), c.field, Stroke::new(1.0, if focused { ACCENT } else { c.white(0.1) }), StrokeKind::Inside);
+                        super::widgets::paint_field_frame(ui.painter(), rect, focused, false);
                         let edit = egui::TextEdit::singleline(&mut r.ui.search).id(id).frame(egui::Frame::NONE).font(FontId::proportional(12.5)).hint_text(egui::RichText::new(tr!("graph-search-commits-by-message-author-or")).color(c.fg3)).align(Align2::LEFT_CENTER).desired_width(w - 12.0);
                         let escape = !super::dialog_open(ui.ctx()) && !egui::Popup::is_any_open(ui.ctx())
                             && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));

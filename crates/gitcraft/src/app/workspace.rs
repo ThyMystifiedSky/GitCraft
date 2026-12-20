@@ -1003,7 +1003,7 @@ fn workspace_row(ui: &mut Ui, repo: &WorkspaceRepo, status: Option<&Status>) -> 
     let (rect, response) = ui.allocate_exact_size(vec2(width, 56.0), Sense::click());
     let hovered = response.hovered() || ui.rect_contains_pointer(rect);
     if hovered {
-        ui.painter().rect_filled(rect, CornerRadius::same(6), c.hoverrow);
+        ui.painter().rect_filled(rect, CornerRadius::same(crate::app::theme::radius::LG), c.hoverrow);
     }
     let local = repo.is_local();
     let status_text = if repo.path.is_empty() {
@@ -1078,7 +1078,7 @@ fn workspace_row(ui: &mut Ui, repo: &WorkspaceRepo, status: Option<&Status>) -> 
             let clone = Rect::from_min_size(pos2(right - 56.0, rect.center().y - 12.0), vec2(56.0, 24.0));
             let hit = ui.interact(clone, ui.scope_id().with(("workspace_clone", &identity)), Sense::click()).tip(tr!("repo-clone-this-repository"));
             let fill = ACCENT.gamma_multiply(if hit.hovered() { 0.32 } else { 0.2 });
-            ui.painter().rect(clone, CornerRadius::same(4), fill, Stroke::new(1.0, ACCENT), StrokeKind::Inside);
+            ui.painter().rect(clone, CornerRadius::same(crate::app::theme::radius::MD), fill, Stroke::new(1.0, ACCENT), StrokeKind::Inside);
             ui.painter().text(clone.center(), egui::Align2::CENTER_CENTER, tr!("repo-clone"), FontId::proportional(11.5), c.white(1.0));
             if hit.clicked() {
                 action = Some(RowAction::Clone(identity.clone()));
@@ -1121,7 +1121,7 @@ fn workspace_row(ui: &mut Ui, repo: &WorkspaceRepo, status: Option<&Status>) -> 
             let chip = galley.size().x + 26.0;
             if x - chip > stats.left() {
                 let area = Rect::from_min_size(pos2(x - chip, rect.center().y - 10.0), vec2(chip, 20.0));
-                painter.rect_filled(area, CornerRadius::same(4), c.white(0.08));
+                painter.rect_filled(area, CornerRadius::same(crate::app::theme::radius::SM), c.white(0.08));
                 icons::paint(ui, Rect::from_center_size(pos2(area.left() + 11.0, area.center().y), vec2(11.0, 11.0)), Icon::GitBranch, 11.0, c.fg2);
                 painter.galley(pos2(area.left() + 19.0, area.center().y - galley.size().y / 2.0), galley, c.white(0.85));
             }

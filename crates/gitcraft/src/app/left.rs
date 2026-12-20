@@ -311,29 +311,12 @@ impl App {
             }
             ui.add_space(9.0);
             let w = ui.available_width() - 11.0;
-            let (sw, _) = ui.allocate_exact_size(vec2(w, 24.0), Sense::hover());
-            ui.painter().rect_stroke(sw, CornerRadius::same(3), Stroke::new(1.0, c.white(0.1)), StrokeKind::Inside);
             let parts: Vec<(&str, Icon, &str)> = if agents_on { vec![("list", Icon::List, tr!("panels-list")), ("agents", Icon::Bot, tr!("panels-agents"))] } else { vec![("list", Icon::List, tr!("panels-list"))] };
-            let pw = sw.width() / parts.len() as f32;
-            for (i, (id, icon, label)) in parts.iter().enumerate() {
-                let pr = Rect::from_min_size(pos2(sw.left() + i as f32 * pw, sw.top()), vec2(pw, sw.height()));
-                let on = view == *id || (!agents_on && *id == "list");
-                let resp = ui.interact(pr, ui.scope_id().with(("leftview", id)), Sense::click());
-                if on {
-                    ui.painter().rect(pr, CornerRadius::same(3), ACCENT.gamma_multiply(0.25), Stroke::new(1.0, ACCENT.gamma_multiply(0.7)), StrokeKind::Inside);
-                } else {
-                    ui.painter().rect_filled(pr.shrink(1.0), CornerRadius::ZERO, c.white(0.05));
-                }
-                let ink = if on || resp.hovered() { c.white(1.0) } else { c.fg2 };
-                let g = ui.painter().layout_no_wrap(label.to_string(), FontId::proportional(13.0), ink);
-                let total = 14.0 + 6.0 + g.size().x;
-                let x0 = pr.center().x - total / 2.0;
-                icons::paint(ui, Rect::from_min_size(pos2(x0, pr.center().y - 7.0), Vec2::splat(14.0)), *icon, 14.0, ink);
-                ui.painter().galley(pos2(x0 + 20.0, pr.center().y - g.size().y / 2.0), g, ink);
-                if resp.clicked() {
-                    let id = id.to_string();
-                    later.push(Box::new(move |app| app.settings.set("leftView", id)));
-                }
+            let items: Vec<(Option<Icon>, &str)> = parts.iter().map(|(_, icon, label)| (Some(*icon), *label)).collect();
+            let selected = parts.iter().position(|(id, ..)| view == *id).filter(|_| agents_on).unwrap_or(0);
+            if let Some(i) = widgets::segmented(ui, ui.scope_id().with("leftview"), Some(w), super::theme::size::CONTROL_SM, &items, selected) {
+                let id = parts[i].0.to_string();
+                later.push(Box::new(move |app| app.settings.set("leftView", id)));
             }
         });
         if view == "agents" && agents_on {
@@ -373,10 +356,10 @@ impl App {
         ui.horizontal(|ui| {
             ui.add_space(9.0);
             let w = ui.available_width() - 9.0;
-            let (fr, _) = ui.allocate_exact_size(vec2(w, 22.0), Sense::hover());
+            let (fr, _) = ui.allocate_exact_size(vec2(w, super::theme::size::CONTROL_SM), Sense::hover());
             let id = ui.scope_id().with(("left_filter_edit", tab));
             let focused = ui.memory(|m| m.has_focus(id));
-            ui.painter().rect(fr, CornerRadius::same(3), c.field, Stroke::new(1.0, if focused { ACCENT } else { c.white(0.1) }), StrokeKind::Inside);
+            super::widgets::paint_field_frame(ui.painter(), fr, focused, false);
             icons::paint(ui, Rect::from_min_size(pos2(fr.right() - 19.0, fr.center().y - 7.0), Vec2::splat(14.0)), Icon::Search, 14.0, c.white(0.7));
             let resp = ui.put(
                 Rect::from_min_max(fr.min + vec2(5.0, 0.0), pos2(fr.right() - 22.0, fr.bottom())),
@@ -874,15 +857,15 @@ impl App {
         if resp.drag_started() {
             resp.dnd_set_drag_payload(BranchDrag::new(tab, r));
         }
+        let pill = rect.shrink2(vec2(4.0, 1.0));
+        let corner = CornerRadius::same(super::theme::radius::MD);
         if is_head {
-            ui.painter().rect_filled(rect, CornerRadius::ZERO, GOOD.gamma_multiply(0.2));
-        } else if selected {
-            ui.painter().rect_filled(rect, CornerRadius::ZERO, c.selrow);
-        } else if resp.hovered() {
-            ui.painter().rect_filled(rect, CornerRadius::ZERO, c.hoverrow);
+            ui.painter().rect_filled(pill, corner, GOOD.gamma_multiply(0.2));
+        } else {
+            widgets::sidebar_row_bg(ui, rect, selected, resp.hovered());
         }
         if resp.dnd_hover_payload::<BranchDrag>().is_some_and(|source| source.accepts(tab, r)) {
-            ui.painter().rect_stroke(rect, CornerRadius::ZERO, Stroke::new(2.0, ACCENT), StrokeKind::Inside);
+            ui.painter().rect_stroke(pill, corner, Stroke::new(2.0, ACCENT), StrokeKind::Inside);
         }
         if let Some(source) = resp.dnd_release_payload::<BranchDrag>().filter(|source| source.accepts(tab, r)) {
             let target = r.clone();
@@ -919,7 +902,7 @@ impl App {
             if compact {
                 icons::paint(ui, br, Icon::TriangleAlert, 14.0, WARN);
             } else {
-                ui.painter().rect_filled(br, CornerRadius::same(3), c.white(0.1));
+                ui.painter().rect_filled(br, CornerRadius::same(crate::app::theme::radius::SM), c.white(0.1));
                 ui.painter().galley(br.center() - gone.size() / 2.0, gone, c.fg2);
             }
             x += gone_w + 4.0;
@@ -927,7 +910,7 @@ impl App {
         for b in &badges {
             let w = b.chars().count() as f32 * 6.5 + 6.0;
             let br = Rect::from_min_size(pos2(x, rect.center().y - 7.5), vec2(w, 15.0));
-            ui.painter().rect_filled(br, CornerRadius::same(3), c.white(0.1));
+            ui.painter().rect_filled(br, CornerRadius::same(crate::app::theme::radius::SM), c.white(0.1));
             ui.painter().text(br.center(), Align2::CENTER_CENTER, b, FontId::proportional(10.5), c.fg2);
             x += w + 4.0;
         }
@@ -1201,10 +1184,10 @@ fn section_inner(ui: &mut Ui, title: &str, icon: Icon, count: Option<usize>, ope
         let aresp = ui.interact(ar, ui.scope_id().with(("section_action", title)), Sense::click());
         if hovered || aresp.has_focus() {
             if aresp.hovered() {
-                ui.painter().rect_filled(ar, CornerRadius::same(3), c.white(0.1));
+                ui.painter().rect_filled(ar, CornerRadius::same(crate::app::theme::radius::SM), c.white(0.1));
             }
             if aresp.has_focus() {
-                ui.painter().rect_stroke(ar, CornerRadius::same(3), Stroke::new(1.0, ACCENT), StrokeKind::Inside);
+                ui.painter().rect_stroke(ar, CornerRadius::same(crate::app::theme::radius::SM), Stroke::new(1.0, ACCENT), StrokeKind::Inside);
             }
             icons::paint(ui, ar, icon, 13.0, if aresp.hovered() { c.white(1.0) } else { c.white(0.7) });
         }
@@ -1221,10 +1204,10 @@ fn section_inner(ui: &mut Ui, title: &str, icon: Icon, count: Option<usize>, ope
         button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
         if focused || hovered || button.has_focus() {
             if button.hovered() || focused {
-                ui.painter().rect_filled(rect, CornerRadius::same(3), if focused { ACCENT.gamma_multiply(0.22) } else { c.white(0.1) });
+                ui.painter().rect_filled(rect, CornerRadius::same(crate::app::theme::radius::SM), if focused { ACCENT.gamma_multiply(0.22) } else { c.white(0.1) });
             }
             if button.has_focus() {
-                ui.painter().rect_stroke(rect, CornerRadius::same(3), Stroke::new(1.0, ACCENT), StrokeKind::Inside);
+                ui.painter().rect_stroke(rect, CornerRadius::same(crate::app::theme::radius::SM), Stroke::new(1.0, ACCENT), StrokeKind::Inside);
             }
             icons::paint(ui, rect, if focused { Icon::X } else { Icon::ScanLine }, 13.0, if focused { c.white(1.0) } else { c.white(0.7) });
         }
@@ -1245,11 +1228,9 @@ fn remote_row(ui: &mut Ui, indent: usize, open: bool, label: &str, icon: Icon, a
     let (rect, resp) = ui.allocate_exact_size(vec2(width, 24.0), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::DisclosureTriangle, true, label));
     ui.ctx().accesskit_node_builder(resp.id, |node| node.set_expanded(open));
-    if resp.hovered() || resp.has_focus() {
-        ui.painter().rect_filled(rect, CornerRadius::ZERO, c.hoverrow);
-    }
+    widgets::sidebar_row_bg(ui, rect, false, resp.hovered() || resp.has_focus());
     if resp.has_focus() {
-        ui.painter().rect_stroke(rect, CornerRadius::ZERO, Stroke::new(1.0, ACCENT), StrokeKind::Inside);
+        ui.painter().rect_stroke(rect.shrink2(vec2(4.0, 1.0)), CornerRadius::same(super::theme::radius::MD), Stroke::new(1.0, ACCENT), StrokeKind::Inside);
     }
     let ink = c.fg.gamma_multiply(0.6);
     let mut x = rect.left() + 12.0 + indent as f32 * 16.0;
@@ -1272,9 +1253,7 @@ fn selectable_row(ui: &mut Ui, indent: usize, icon: Icon, label: &str, note: Opt
     let c = p();
     let width = ui.available_width();
     let (rect, resp) = ui.allocate_exact_size(vec2(width, 24.0), Sense::click());
-    if selected || resp.hovered() {
-        ui.painter().rect_filled(rect, CornerRadius::ZERO, if selected { c.selrow } else { c.hoverrow });
-    }
+    widgets::sidebar_row_bg(ui, rect, selected, resp.hovered());
     let mut x = rect.left() + 12.0 + indent as f32 * 16.0;
     icons::paint(ui, Rect::from_min_size(pos2(x, rect.center().y - 6.5), Vec2::splat(13.0)), icon, 13.0, icon_color.unwrap_or(c.fg.gamma_multiply(0.6)));
     x += 20.0;

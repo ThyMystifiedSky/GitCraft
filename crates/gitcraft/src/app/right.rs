@@ -220,7 +220,7 @@ fn stash_recovery_panel(ui: &mut Ui, recovery: &StashRecovery, view: &gitcraft_c
     let mut review = false;
     let mut dismiss = false;
     egui::Frame::new().fill(tone.gamma_multiply(0.10)).stroke(Stroke::new(1.0, tone.gamma_multiply(0.5)))
-        .corner_radius(CornerRadius::same(4)).outer_margin(egui::Margin::symmetric(8, 4))
+        .corner_radius(CornerRadius::same(crate::app::theme::radius::SM)).outer_margin(egui::Margin::symmetric(8, 4))
         .inner_margin(egui::Margin::symmetric(9, 7)).show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
             ui.label(egui::RichText::new(if unresolved > 0 { title } else if other_conflicts { tr!("panels-other-conflicts-remain") } else { tr!("panels-stash-conflicts-resolved") }).strong().color(c.fg));
@@ -658,7 +658,7 @@ impl App {
         let response = ui.interact(button, ui.scope_id().with("move_right_panel"), Sense::click());
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
         let ink = if response.hovered() { c.white(1.0) } else { c.fg2 };
-        ui.painter().rect(button, CornerRadius::same(3), c.white(if response.hovered() { 0.15 } else { 0.05 }), Stroke::new(1.0, c.white(0.4)), StrokeKind::Inside);
+        ui.painter().rect(button, CornerRadius::same(crate::app::theme::radius::MD), c.white(if response.hovered() { 0.15 } else { 0.05 }), Stroke::new(1.0, c.white(0.4)), StrokeKind::Inside);
         icons::paint(ui, button, if bottom { Icon::ArrowBigRight } else { Icon::ArrowBigDown }, 13.0, ink);
         if response.tip(tip).clicked() {
             later.push(Box::new(move |app| app.settings.set("rightPanelBottom", !bottom)));
@@ -713,7 +713,7 @@ impl App {
     fn ai_button(ui: &mut Ui, tip: &str) -> egui::Response {
         let c = p();
         let (rect, resp) = ui.allocate_exact_size(vec2(26.0, 24.0), Sense::click());
-        ui.painter().rect(rect, CornerRadius::same(3), AI.gamma_multiply(if resp.hovered() { 0.25 } else { 0.15 }), Stroke::new(1.0, AI.gamma_multiply(0.8)), StrokeKind::Inside);
+        ui.painter().rect(rect, CornerRadius::same(crate::app::theme::radius::MD), AI.gamma_multiply(if resp.hovered() { 0.25 } else { 0.15 }), Stroke::new(1.0, AI.gamma_multiply(0.8)), StrokeKind::Inside);
         icons::paint(ui, rect, Icon::Sparkles, 13.0, c.white(0.8));
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
         resp.tip(tip)
@@ -739,19 +739,17 @@ impl App {
             later.push(Box::new(move |app| app.settings.set("fileSort", if by_status { "path" } else { "status" })));
         }
         let tree = self.settings.string("fileView", "tree") == "tree";
-        let sw = Rect::from_center_size(rect.center(), vec2(150.0, 24.0));
-        ui.painter().rect_stroke(sw, CornerRadius::same(3), Stroke::new(1.0, c.white(0.1)), StrokeKind::Inside);
-        for (i, (id, icon, label)) in [("path", Icon::List, tr!("panels-path")), ("tree", Icon::FolderTree, tr!("panels-tree"))].into_iter().enumerate() {
-            let pr = Rect::from_min_size(pos2(sw.left() + i as f32 * 75.0, sw.top()), vec2(75.0, 24.0));
-            let on = (id == "tree") == tree;
-            let resp = ui.interact(pr, ui.scope_id().with(("fileview", id)), Sense::click());
-            ui.painter().rect_filled(pr.shrink(1.0), CornerRadius::ZERO, if on { c.white(0.15) } else { c.white(0.05) });
-            let ink = if on || resp.hovered() { c.white(1.0) } else { c.fg2 };
-            icons::paint(ui, Rect::from_min_size(pos2(pr.left() + 12.0, pr.center().y - 7.0), Vec2::splat(14.0)), icon, 14.0, ink);
-            ui.painter().text(pos2(pr.left() + 32.0, pr.center().y), Align2::LEFT_CENTER, label, FontId::proportional(13.0), ink);
-            if resp.clicked() {
-                later.push(Box::new(move |app| app.settings.set("fileView", id)));
-            }
+        // The switch sits centred in the row, as wide as its labels need and never under the sort button.
+        let items = [(Some(Icon::List), tr!("panels-path")), (Some(Icon::FolderTree), tr!("panels-tree"))];
+        let natural = items.iter().map(|(_, label)| widgets::button_width(ui, Some(Icon::List), label, super::theme::size::CONTROL_SM) + 4.0).fold(0.0_f32, f32::max) * 2.0;
+        let sw_w = natural.max(150.0).min(rect.width() - 2.0 * 36.0);
+        let sw = Rect::from_center_size(rect.center(), vec2(sw_w, super::theme::size::CONTROL_SM));
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(sw));
+        if let Some(i) = widgets::segmented(&mut child, ui.scope_id().with("fileview"), Some(sw.width()), sw.height(), &items, usize::from(tree)) {
+            // The `fileView` setting's values, in the order of the segments.
+            const VIEWS: [&str; 2] = ["path", "tree"];
+            let id = VIEWS[i];
+            later.push(Box::new(move |app| app.settings.set("fileView", id)));
         }
     }
 
@@ -817,7 +815,7 @@ impl App {
         Self::panel_header(ui, |ui| {
             let (rect, resp) = ui.allocate_exact_size(vec2(22.0, 20.0), if total > 0 { Sense::click() } else { Sense::hover() });
             let fade = if total == 0 { 0.3 } else { 1.0 };
-            ui.painter().rect(rect, CornerRadius::same(3), if resp.hovered() { BAD.gamma_multiply(0.15) } else { egui::Color32::TRANSPARENT }, Stroke::new(1.0, BAD.gamma_multiply(fade)), StrokeKind::Inside);
+            ui.painter().rect(rect, CornerRadius::same(crate::app::theme::radius::MD), if resp.hovered() { BAD.gamma_multiply(0.15) } else { egui::Color32::TRANSPARENT }, Stroke::new(1.0, BAD.gamma_multiply(fade)), StrokeKind::Inside);
             icons::paint(ui, rect, Icon::Trash2, 12.0, REMOVED.gamma_multiply(fade));
             if resp.tip(tr!("panels-discard-all-changes-2")).clicked() {
                 later.push(Box::new(move |app| app.confirm_discard_all(tab)));
@@ -832,7 +830,7 @@ impl App {
             let x0 = area.center().x - all / 2.0;
             ui.painter().galley(pos2(x0, area.center().y - g.size().y / 2.0), g.clone(), c.white(0.9));
             let pill = Rect::from_min_size(pos2(x0 + g.size().x + 6.0, area.center().y - 10.0), vec2(bg.size().x + 12.0, 20.0));
-            ui.painter().rect_filled(pill, CornerRadius::same(3), widgets::mix(SELECTED_BRANCH, 0.45));
+            ui.painter().rect_filled(pill, CornerRadius::same(crate::app::theme::radius::SM), widgets::mix(SELECTED_BRANCH, 0.45));
             ui.painter().galley(pos2(pill.left() + 6.0, pill.center().y - bg.size().y / 2.0), bg, c.white(1.0));
             if self.ai_on() && Self::ai_button(ui, tr!("panels-compose-commits-with-ai")).clicked() {
                 later.push(Box::new(move |app| app.compose_commits(tab)));
@@ -861,7 +859,7 @@ impl App {
                 r.stash_recovery = None;
             }
             if !conflicted.is_empty() || v.data.state_note.is_some() {
-                egui::Frame::new().fill(BAD.gamma_multiply(0.1)).stroke(Stroke::new(1.0, BAD.gamma_multiply(0.5))).corner_radius(CornerRadius::same(3)).outer_margin(egui::Margin { left: 8, right: 8, top: 4, bottom: 8 }).show(ui, |ui| {
+                egui::Frame::new().fill(BAD.gamma_multiply(0.1)).stroke(Stroke::new(1.0, BAD.gamma_multiply(0.5))).corner_radius(CornerRadius::same(crate::app::theme::radius::SM)).outer_margin(egui::Margin { left: 8, right: 8, top: 4, bottom: 8 }).show(ui, |ui| {
                     ui.spacing_mut().item_spacing = Vec2::ZERO;
                     if !showing_recovery {
                         egui::Frame::new().inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
@@ -1136,8 +1134,8 @@ impl App {
                             gitcraft_l10n::Language::French => spelling::Language::French,
                             _ => spelling::Language::English,
                         });
-                        let border = if focused { ACCENT.gamma_multiply(0.7) } else { c.white(0.1) };
-                        egui::Frame::new().fill(c.field).stroke(Stroke::new(1.0, border)).corner_radius(CornerRadius::same(3)).show(ui, |ui| {
+                        let border = if focused { ACCENT } else { c.white(0.11) };
+                        egui::Frame::new().fill(c.field).stroke(Stroke::new(1.0, border)).corner_radius(CornerRadius::same(super::theme::radius::MD)).show(ui, |ui| {
                             ui.spacing_mut().item_spacing = Vec2::ZERO;
                             ui.horizontal(|ui| {
                                 ui.add_space(10.0);
@@ -1193,7 +1191,7 @@ impl App {
                         }
                     }
                     WorkTab::Patch => {
-                        egui::Frame::new().fill(c.field).stroke(Stroke::new(1.0, c.white(0.1))).corner_radius(CornerRadius::same(3)).inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
+                        egui::Frame::new().fill(c.field).stroke(Stroke::new(1.0, c.white(0.1))).corner_radius(CornerRadius::same(crate::app::theme::radius::MD)).inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             ui.set_min_height(ui.available_height());
                             ui.add(egui::Label::new(egui::RichText::new(tr!("panels-share-your-uncommitted-changes-as-a")).size(12.5).color(c.fg2)).wrap());
@@ -1204,7 +1202,7 @@ impl App {
                         });
                     }
                     WorkTab::Stash => {
-                        egui::Frame::new().fill(c.field).stroke(Stroke::new(1.0, c.white(0.1))).corner_radius(CornerRadius::same(3)).show(ui, |ui| {
+                        egui::Frame::new().fill(c.field).stroke(Stroke::new(1.0, c.white(0.1))).corner_radius(CornerRadius::same(crate::app::theme::radius::MD)).show(ui, |ui| {
                             ui.spacing_mut().item_spacing = Vec2::ZERO;
                             ui.set_min_height(ui.available_height());
                             ui.horizontal(|ui| {
@@ -1322,7 +1320,7 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(tr!("panels-scope")).size(11.5).color(c.fg3));
                     let current = wu.stash_scope;
-                    egui::ComboBox::from_id_salt(("stash_scope", tab)).selected_text(current.label()).width(164.0)
+                    crate::app::widgets::combo(("stash_scope", tab)).selected_text(current.label()).width(164.0)
                         .show_ui(ui, |ui| {
                             for scope in StashScope::CHOICES {
                                 ui.selectable_value(&mut wu.stash_scope, scope, scope.label()).tip(scope.hint());
@@ -1364,7 +1362,7 @@ impl App {
             } else {
                 (GOOD.gamma_multiply(0.1), GOOD.gamma_multiply(0.25), c.white(0.45))
             };
-            ui.painter().rect(rect, CornerRadius::same(3), fill, Stroke::new(1.0, stroke), StrokeKind::Inside);
+            ui.painter().rect(rect, CornerRadius::same(crate::app::theme::radius::MD), fill, Stroke::new(1.0, stroke), StrokeKind::Inside);
             let resp = resp.tip(&label);
             let g = widgets::fit(ui, &label, super::fonts::semibold(13.5), ink, (w - 36.0).max(0.0));
             let x0 = rect.center().x - (g.size().x + 23.0) / 2.0;
@@ -1541,7 +1539,7 @@ impl App {
                 let resp = ui.interact(rect, ui.scope_id().with((path, &entry.kind)), if enabled { Sense::click() } else { Sense::hover() });
                 resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, if folder { open } else { active }, &entry.name));
                 if active || resp.hovered() {
-                    ui.painter().rect_filled(rect.shrink2(vec2(4.0, 0.0)), CornerRadius::same(3), if active { ACCENT.gamma_multiply(0.30) } else { c.white(0.07) });
+                    ui.painter().rect_filled(rect.shrink2(vec2(4.0, 0.0)), CornerRadius::same(crate::app::theme::radius::SM), if active { ACCENT.gamma_multiply(0.30) } else { c.white(0.07) });
                 }
                 let icon = |x| Rect::from_center_size(pos2(x, rect.center().y), Vec2::splat(16.0));
                 if folder {
@@ -1654,7 +1652,7 @@ impl App {
                     _ => None,
                 };
                 if let Some(label) = label {
-                    egui::Frame::new().fill(c.white(0.08)).corner_radius(CornerRadius::same(3)).inner_margin(egui::Margin::symmetric(6, 2)).show(ui, |ui| {
+                    egui::Frame::new().fill(c.white(0.08)).corner_radius(CornerRadius::same(crate::app::theme::radius::SM)).inner_margin(egui::Margin::symmetric(6, 2)).show(ui, |ui| {
                         ui.label(egui::RichText::new(label).size(11.5).color(if code == "G" { GOOD } else { super::theme::WARN }));
                     });
                 }
@@ -1737,7 +1735,7 @@ impl App {
             ui.horizontal_wrapped(|ui| {
                 ui.add_space(12.0);
                 ui.label(egui::RichText::new(tr!("panels-compare-with-2")).size(11.5).color(c.fg3));
-                egui::ComboBox::from_id_salt(("merge_diff_parent", tab))
+                crate::app::widgets::combo(("merge_diff_parent", tab))
                     .selected_text(tr!("panels-parent-2", number = index + 1, sha = short))
                     .width(132.0)
                     .show_ui(ui, |ui| {
@@ -1821,7 +1819,7 @@ impl App {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(egui::RichText::new(tr!("panels-files")).font(super::fonts::semibold(13.0)).color(c.fg));
                     ui.add_space(6.0);
-                    ui.checkbox(&mut r.commit_tree.browsing, tr!("panels-include-unchanged-files"))
+                    widgets::checkbox(ui, &mut r.commit_tree.browsing, tr!("panels-include-unchanged-files"), 12.5)
                         .tip(tr!("panels-browse-every-file-in-this-commit"));
                 });
             });

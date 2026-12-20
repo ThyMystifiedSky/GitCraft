@@ -237,7 +237,7 @@ impl App {
                             let text = badge;
                             let w = (text.len() as f32 * 6.0 + 6.0).max(14.0);
                             let br = egui::Rect::from_min_size(egui::pos2(bell.rect.right() - w - 1.0, bell.rect.top() + 3.0), egui::vec2(w, 14.0));
-                            ui.painter().rect_filled(br, egui::CornerRadius::same(7), egui::Color32::from_rgb(0x2f, 0x81, 0xf7));
+                            ui.painter().rect_filled(br, egui::CornerRadius::same(crate::app::theme::radius::LG), egui::Color32::from_rgb(0x2f, 0x81, 0xf7));
                             ui.painter().text(br.center(), egui::Align2::CENTER_CENTER, text, super::fonts::bold(9.0), egui::Color32::WHITE);
                         }
                         self.notifications(ui, &bell);
@@ -373,7 +373,7 @@ impl App {
         close_response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr!("app-close-2", title = tab.title)));
         if active || hovered || close_response.hovered() {
             if close_response.hovered() {
-                ui.painter().rect_filled(close, CornerRadius::same(4), c.white(0.15));
+                ui.painter().rect_filled(close, CornerRadius::same(crate::app::theme::radius::SM), c.white(0.15));
             }
             icons::paint(ui, close, Icon::X, 13.0, ink);
         }
