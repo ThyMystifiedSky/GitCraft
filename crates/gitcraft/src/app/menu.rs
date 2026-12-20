@@ -2,6 +2,7 @@
 //! shortcuts. Items run the same commands as the keys and the command palette (see `keys.rs`).
 
 use super::App;
+use super::icons::Icon;
 use craft_menu::{CommandRef, Gate, Item, ItemRole, LayoutOptions, Menu, MenuBar, MenuBarUi, MenuRole, Node, Target};
 
 pub const MOD: &str = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl" };
@@ -140,7 +141,10 @@ impl App {
                 let target = if cfg!(windows) { Target::Windows } else { Target::Linux };
                 let bar = craft_menu::desktop_layout(&self.menus(), target, &layout_options()).bar;
                 let gate = Gate { modal: self.dialog.is_some(), recording_shortcut: self.recording.is_some(), text_editing: ctx.egui_wants_keyboard_input() };
-                let shown = MenuBarUi::new(&bar).style(bar_style(ui.style())).gate(gate).shrink_to_fit(f32::INFINITY).show(ui);
+                let rows = row_icons(&bar);
+                let painted = painted_shapes(&ctx);
+                let shown = MenuBarUi::new(&bar).style(bar_style(ui)).gate(gate).shrink_to_fit(f32::INFINITY).show(ui);
+                paint_row_icons(&ctx, &painted, &rows);
                 (shown, ui.min_rect())
             })
             .inner;
@@ -215,13 +219,161 @@ impl App {
     }
 }
 
-/// The menu bar's look. craft-menu writes a check item's mark into its label, so it is a character
-/// rather than an icon: the heavy check (from the bundled DejaVu Sans) reads better at menu size
-/// than the thin one.
-fn bar_style(style: &egui::Style) -> craft_menu::BarStyle {
-    let mut bar = craft_menu::BarStyle::from_style(style);
-    bar.check_mark = "✔".to_owned();
+/// Where a row's label starts, from the start of its text: after the one column that holds an
+/// item's icon or, for a check item that is on, its check mark, and a gap, as in the other menus
+/// (`widgets::menu_row`).
+const LABEL_X: f32 = super::theme::size::CHECK + 6.0;
+
+/// The mark craft-menu writes before a check item's label when it is on. craft-menu draws marks as
+/// text, so the mark is a space that only tells the row apart ([`paint_row_icons`] paints the
+/// accent check icon over it, as the other menus show it); labels never start with a space.
+const CHECK_MARK: char = ' ';
+
+/// The menu bar's look. Every row keeps a mark column as wide as the widest mark, so the radio mark
+/// (the menus have no radio items) is padded to reserve room for the icons and check marks.
+fn bar_style(ui: &egui::Ui) -> craft_menu::BarStyle {
+    let mut bar = craft_menu::BarStyle::from_style(ui.style());
+    bar.check_mark = CHECK_MARK.to_string();
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let width = |s: &str| ui.painter().layout_no_wrap(format!("{s} "), font.clone(), egui::Color32::PLACEHOLDER).size().x;
+    let mut radio = "•".to_owned();
+    while width(&radio) < LABEL_X && radio.len() < 64 {
+        radio.push(' ');
+    }
+    bar.radio_mark = radio;
     bar
+}
+
+/// What a row shows in its leading column.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Lead {
+    /// A File, Edit or Help item's icon.
+    Icon(Icon),
+    /// A check item's mark, shown while it is on.
+    Check,
+}
+
+/// The icon before a File, Edit or Help item.
+fn item_icon(command: &str) -> Option<Icon> {
+    Some(match command {
+        "nav:newTab" => Icon::Plus,
+        "nav:closeTab" => Icon::X,
+        "nav:reopenTab" => Icon::RotateCcw,
+        "nav:clone" => Icon::Download,
+        "nav:init" => Icon::SquarePlus,
+        "nav:openRepo" => Icon::FolderOpen,
+        "app.window" => Icon::AppWindow,
+        "nav:repoManagement" => Icon::FolderTree,
+        "nav:workspaceManager" => Icon::Layers,
+        "repo:openInEditor" => Icon::Code,
+        "repo:terminal" => Icon::SquareTerminal,
+        "repo:fileManager" => Icon::Folder,
+        "repo:history" => Icon::History,
+        "ui:settings" => Icon::Settings,
+        "app.update" => Icon::CloudDownload,
+        "app.sign_out" => Icon::LogOut,
+        "app.exit" => Icon::Power,
+        "repo:undo" => Icon::Undo2,
+        "repo:redo" => Icon::Redo2,
+        "palette:toggle" => Icon::Zap,
+        "ui:shortcuts" => Icon::Keyboard,
+        "help.guided_demo" => Icon::Play,
+        "help.plan" => Icon::Map,
+        "help.diagnostics" => Icon::Copy,
+        "ui:activityLog" => Icon::List,
+        "help.release_notes" => Icon::Gift,
+        "help.discord" => Icon::MessageSquare,
+        "help.about" => Icon::Info,
+        _ => return None,
+    })
+}
+
+/// The labels of the menu bar's items and what each shows in the leading column: File, Edit and
+/// Help items their icons, check items (View's) the check mark while on.
+fn row_icons(bar: &MenuBar) -> Vec<(String, Lead)> {
+    fn walk(nodes: &[Node], icons: bool, out: &mut Vec<(String, Lead)>) {
+        for node in nodes {
+            match node {
+                Node::Item(it) => {
+                    let lead = match it.kind.checked() {
+                        Some(_) => Some(Lead::Check),
+                        None => item_icon(&it.command.id).filter(|_| icons).map(Lead::Icon),
+                    };
+                    out.extend(lead.map(|lead| (it.label.clone(), lead)));
+                }
+                Node::Submenu { children, .. } => walk(children, icons, out),
+                _ => {}
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for menu in &bar.menus {
+        walk(&menu.children, matches!(menu.role, MenuRole::File | MenuRole::Edit | MenuRole::Help), &mut out);
+    }
+    out
+}
+
+/// How many shapes each layer held before the menus were drawn, so that only the menus' own text
+/// is looked at after.
+fn painted_shapes(ctx: &egui::Context) -> Vec<(egui::LayerId, usize)> {
+    let layers: Vec<egui::LayerId> = ctx.memory(|m| m.layer_ids().filter(|l| l.order == egui::Order::Foreground).collect());
+    ctx.graphics(|g| layers.into_iter().map(|l| (l, g.get(l).map_or(0, |list| list.all_entries().len()))).collect())
+}
+
+/// Whether `shown`, a row's text as craft-menu wrote it, is the row of `label`, and whether it
+/// carries the check mark. The text may also carry a mnemonic in brackets ("開く(O)…") that the label
+/// lacks.
+fn row_of(shown: &str, label: &str) -> Option<bool> {
+    let (marked, shown) = match shown.strip_prefix(CHECK_MARK) {
+        Some(rest) => (true, rest),
+        None => (false, shown),
+    };
+    if shown == label {
+        return Some(marked);
+    }
+    let chars: Vec<char> = shown.chars().collect();
+    let at = chars.windows(3).position(|w| w[0] == '(' && w[1].is_ascii_alphanumeric() && w[2] == ')')?;
+    (chars[..at].iter().chain(&chars[at + 3..]).collect::<String>() == label).then_some(marked)
+}
+
+/// Paint the items' icons and check marks in the column craft-menu leaves before the labels
+/// ([`bar_style`]). craft-menu draws a row's text alone, so the rows are found by their text among
+/// the shapes the menus painted. Icons take the text's colour (dimmed when the item is disabled, lit
+/// when it is hovered); check marks are the accent check icon, as in the other menus.
+fn paint_row_icons(ctx: &egui::Context, before: &[(egui::LayerId, usize)], rows: &[(String, Lead)]) {
+    fn texts(shape: &egui::Shape, clip: egui::Rect, out: &mut Vec<(egui::epaint::TextShape, egui::Rect)>) {
+        match shape {
+            egui::Shape::Text(text) => out.push((text.clone(), clip)),
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| texts(s, clip, out)),
+            _ => {}
+        }
+    }
+    let layers: Vec<egui::LayerId> = ctx.memory(|m| m.layer_ids().filter(|l| l.order == egui::Order::Foreground).collect());
+    for layer in layers {
+        let skip = before.iter().find(|(l, _)| *l == layer).map_or(0, |(_, n)| *n);
+        let mut found = Vec::new();
+        ctx.graphics(|g| {
+            if let Some(list) = g.get(layer) {
+                list.all_entries().skip(skip).for_each(|c| texts(&c.shape, c.clip_rect, &mut found));
+            }
+        });
+        for (text, clip) in found {
+            let Some((lead, marked)) = rows.iter().find_map(|(label, lead)| Some((*lead, row_of(text.galley.text(), label)?))) else { continue };
+            let ink = text.override_text_color.unwrap_or(text.fallback_color);
+            let (icon, color) = match lead {
+                Lead::Icon(icon) => (icon, ink),
+                Lead::Check if marked => (Icon::Check, super::theme::ACCENT.gamma_multiply(ink.a() as f32 / 255.0)),
+                Lead::Check => continue,
+            };
+            let color = color.gamma_multiply(text.opacity_factor);
+            let y = text.pos.y + text.galley.rect.center().y;
+            let size = super::theme::size::CHECK;
+            let rect = egui::Rect::from_min_size(egui::pos2(text.pos.x, y - size / 2.0), egui::vec2(size, size));
+            let mut ui = egui::Ui::new(ctx.clone(), egui::Id::unique(("menu_icon", layer)), egui::UiBuilder::new().layer_id(layer).max_rect(clip));
+            ui.set_clip_rect(clip);
+            super::icons::paint(&ui, rect, icon, super::theme::size::ICON, color);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -255,5 +407,40 @@ mod tests {
         assert_eq!(file_menu_labels(Target::Linux).last().map(String::as_str), Some("Quit"));
         assert_eq!(file_menu_labels(Target::Windows).last().map(String::as_str), Some("Exit"));
         set_language(before);
+    }
+
+    #[test]
+    fn every_file_edit_and_help_item_has_an_icon() {
+        let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let app = App::new(&cc, crate::app::StartOptions::default(), crate::settings::Store::in_memory());
+        let bar = craft_menu::desktop_layout(&app.menus(), Target::Linux, &layout_options()).bar;
+        for menu in bar.menus.iter().filter(|m| matches!(m.role, MenuRole::File | MenuRole::Edit | MenuRole::Help)) {
+            for node in &menu.children {
+                if let Node::Item(it) = node {
+                    assert!(item_icon(&it.command.id).is_some(), "{} has no icon", it.command.id);
+                }
+            }
+        }
+        assert!(!row_icons(&bar).is_empty());
+    }
+
+    #[test]
+    fn a_row_is_found_by_its_label_with_a_check_mark_or_a_mnemonic() {
+        assert_eq!(row_of("Undo", "Undo"), Some(false));
+        assert_eq!(row_of(" Show Left Panel", "Show Left Panel"), Some(true));
+        assert_eq!(row_of("開く(O)…", "開く…"), Some(false));
+        assert_eq!(row_of("文件(F)", "文件"), Some(false));
+        assert_eq!(row_of("Undo all", "Undo"), None);
+        assert_eq!(row_of("Ctrl+Z", "Undo"), None);
+    }
+
+    #[test]
+    fn view_items_show_the_check_mark_in_the_icon_column() {
+        let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let app = App::new(&cc, crate::app::StartOptions::default(), crate::settings::Store::in_memory());
+        let bar = craft_menu::desktop_layout(&app.menus(), Target::Linux, &layout_options()).bar;
+        let rows = row_icons(&bar);
+        assert!(rows.contains(&(tr!("app-show-left-panel").to_owned(), Lead::Check)));
+        assert!(rows.contains(&(tr!("app-undo").to_owned(), Lead::Icon(Icon::Undo2))));
     }
 }

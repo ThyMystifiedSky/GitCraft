@@ -228,6 +228,8 @@ app-open-tabs = Open Tabs
 app-closed-recently = Closed Recently
 # The heading of the profile menu in the tab bar.
 app-profiles-heading = PROFILES
+# A badge after the name of the profile in use, in the profile menu.
+app-profile-in-use-badge = In Use
 app-manage-profiles = Manage profiles...
 app-accounts = Accounts...
 

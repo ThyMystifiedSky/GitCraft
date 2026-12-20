@@ -467,6 +467,12 @@ pub enum MenuLead<'a> {
 /// check items keeps its label at the same x), the lead, and the label. `checked` is `Some` for a row
 /// that is a choice; its tick shows while `Some(true)`, before the lead, as macOS and Windows 11 put it.
 pub fn menu_row(ui: &mut Ui, lead: MenuLead<'_>, label: &str, checked: Option<bool>, column: bool) -> Response {
+    menu_row_tagged(ui, lead, label, None, checked, column)
+}
+
+/// A [`menu_row`] with a [`badge`] after the label, such as the "In Use" beside the active profile.
+/// The label is cut short before the badge is.
+pub fn menu_row_tagged(ui: &mut Ui, lead: MenuLead<'_>, label: &str, tag: Option<&str>, checked: Option<bool>, column: bool) -> Response {
     let c = p();
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), super::theme::MENU_ROW), Sense::click());
     response.widget_info(|| match checked {
@@ -494,17 +500,50 @@ pub fn menu_row(ui: &mut Ui, lead: MenuLead<'_>, label: &str, checked: Option<bo
         MenuLead::Paint(paint) => paint(ui, slot),
     }
     let text_x = if has_lead { slot.right() + space::SM } else { x };
-    let text = fit(ui, label, FontId::proportional(13.0), ink, rect.right() - 8.0 - text_x);
+    let tag = tag.map(|tag| badge_galley(ui, tag));
+    let tag_room = tag.as_ref().map_or(0.0, |tag| space::SM + badge_width(tag));
+    let text = fit(ui, label, FontId::proportional(13.0), ink, rect.right() - 8.0 - text_x - tag_room);
+    let text_right = text_x + text.size().x;
     ui.painter().galley(pos2(text_x, rect.center().y - text.size().y / 2.0), text, ink);
+    if let Some(tag) = tag {
+        paint_badge(ui.painter(), pos2(text_right + space::SM, rect.center().y), tag);
+    }
     response
+}
+
+/// A badge's padding beside its text, and its height.
+const BADGE_PAD: f32 = 6.0;
+const BADGE_HEIGHT: f32 = 16.0;
+
+/// A badge's text: small and semibold in the accent colour (the darker accent in light
+/// themes, for contrast on the pale tint).
+fn badge_galley(ui: &Ui, text: &str) -> std::sync::Arc<egui::Galley> {
+    let ink = if p().dark { ACCENT } else { ACCENT_FILL };
+    ui.painter().layout_no_wrap(text.to_owned(), super::fonts::semibold(10.5), ink)
+}
+
+fn badge_width(galley: &egui::Galley) -> f32 {
+    galley.size().x + 2.0 * BADGE_PAD
+}
+
+/// Paint a badge: `galley` (from [`badge_galley`]) on a rounded accent tint with a faint accent edge,
+/// its left edge at `left_center`. Returns its rectangle.
+fn paint_badge(painter: &egui::Painter, left_center: egui::Pos2, galley: std::sync::Arc<egui::Galley>) -> Rect {
+    let rect = Rect::from_min_size(pos2(left_center.x, left_center.y - BADGE_HEIGHT / 2.0), vec2(badge_width(&galley), BADGE_HEIGHT));
+    let corner = CornerRadius::same((BADGE_HEIGHT / 2.0) as u8);
+    painter.rect(rect, corner, ACCENT.gamma_multiply(0.16), Stroke::new(1.0, ACCENT.gamma_multiply(0.35)), StrokeKind::Inside);
+    painter.galley(pos2(rect.left() + BADGE_PAD, rect.center().y - galley.size().y / 2.0), galley, ACCENT);
+    rect
 }
 
 /// The width a pop-up menu of [`menu_row`]s needs for `labels`, at least `min`. Pop-ups grow to whatever
 /// they are given, so set it with `ui.set_width` before adding rows.
-pub fn menu_width(ui: &Ui, labels: impl IntoIterator<Item = impl AsRef<str>>, min: f32) -> f32 {
+/// `column` is whether the rows keep the tick column ([`menu_row`]'s `column`).
+pub fn menu_width(ui: &Ui, labels: impl IntoIterator<Item = impl AsRef<str>>, column: bool, min: f32) -> f32 {
     let widest = labels.into_iter().map(|label| ui.painter().layout_no_wrap(label.as_ref().to_owned(), FontId::proportional(13.0), Color32::WHITE).size().x).fold(0.0, f32::max);
+    let tick = if column { 16.0 + space::XS } else { 0.0 };
     // The tick column, the lead slot, their gaps and the row's own padding.
-    (8.0 + 16.0 + space::XS + 16.0 + space::SM + widest + 8.0).max(min).ceil()
+    (8.0 + tick + 16.0 + space::SM + widest + 8.0).max(min).ceil()
 }
 
 /// A caption over a group of rows in a pop-up menu, lined up with the rows' labels.

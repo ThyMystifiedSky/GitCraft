@@ -216,7 +216,7 @@ impl App {
                 // As wide as the longest branch row (within limits), with the field spanning the menu so its
                 // edges line up with the rows below it.
                 let names = v.data.refs.iter().filter(|r| r.kind == RefKind::Local).map(|r| r.name.as_str());
-                let width = widgets::menu_width(ui, names.chain([tr!("app-filter-branches")]), BRANCH_MENU_WIDTH).min(BRANCH_MENU_MAX_WIDTH);
+                let width = widgets::menu_width(ui, names.chain([tr!("app-filter-branches")]), true, BRANCH_MENU_WIDTH).min(BRANCH_MENU_MAX_WIDTH);
                 ui.set_width(width);
                 let field = widgets::field(ui, &mut filter, tr!("app-filter-branches"), width, super::theme::size::CONTROL_SM, 13.0);
                 ui.add_space(4.0);

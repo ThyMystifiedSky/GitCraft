@@ -103,7 +103,7 @@ impl App {
                         egui::Popup::menu(&zr).show(|ui| {
                             let steps = super::App::zoom_steps();
                             let labels: Vec<String> = steps.iter().map(|z| super::App::zoom_label(*z)).collect();
-                            ui.set_width(widgets::menu_width(ui, labels.iter().map(String::as_str).chain([tr!("app-reset-zoom")]), 140.0));
+                            ui.set_width(widgets::menu_width(ui, labels.iter().map(String::as_str).chain([tr!("app-reset-zoom")]), true, 140.0));
                             ui.spacing_mut().item_spacing.y = 0.0;
                             for (z, label) in steps.into_iter().zip(&labels) {
                                 if widgets::menu_row(ui, widgets::MenuLead::None, label, Some(super::App::is_zoom(now, z)), true).clicked() {

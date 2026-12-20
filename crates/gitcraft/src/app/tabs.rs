@@ -618,15 +618,24 @@ impl App {
                 (Icon::Plug, tr!("app-accounts"), Some("integrations")),
                 (Icon::Settings, tr!("app-preferences"), None),
             ];
-            let labels = profiles.iter().map(|(name, _)| name.as_str()).chain(actions.iter().map(|(_, label, _)| *label));
-            ui.set_width(widgets::menu_width(ui, labels, PROFILE_MENU_WIDTH).min(PROFILE_MENU_MAX_WIDTH));
+            let active = self.settings.active_profile_index();
+            // The active profile is told by its "In Use" badge rather than a tick, so the menu keeps the
+            // one icon column of the other menus.
+            let in_use = tr!("app-profile-in-use-badge");
+            let labels = profiles
+                .iter()
+                .enumerate()
+                // The badge's text is smaller than a label, but with its padding about as wide as written out.
+                .map(|(i, (name, _))| if i == active { format!("{name}  {in_use}  ") } else { name.clone() })
+                .chain(actions.iter().map(|(_, label, _)| (*label).to_owned()));
+            ui.set_width(widgets::menu_width(ui, labels, false, PROFILE_MENU_WIDTH).min(PROFILE_MENU_MAX_WIDTH));
             ui.spacing_mut().item_spacing.y = 0.0;
             widgets::menu_heading(ui, tr!("app-profiles-heading"));
-            let active = self.settings.active_profile_index();
             for (i, (profile, icon)) in profiles.into_iter().enumerate() {
                 let color = PROFILE_COLORS[icon % PROFILE_COLORS.len()];
                 let mark = move |ui: &Ui, rect: Rect| profile_mark(ui, rect, color);
-                if widgets::menu_row(ui, widgets::MenuLead::Paint(&mark), &profile, Some(i == active), true).clicked() {
+                let tag = (i == active).then_some(in_use);
+                if widgets::menu_row_tagged(ui, widgets::MenuLead::Paint(&mark), &profile, tag, Some(i == active), false).clicked() {
                     if i != active {
                         self.switch_profile(i);
                     }
@@ -637,7 +646,7 @@ impl App {
             ui.separator();
             ui.add_space(2.0);
             for (icon, label, section) in actions {
-                if widgets::menu_row(ui, widgets::MenuLead::Icon(icon), label, None, true).clicked() {
+                if widgets::menu_row(ui, widgets::MenuLead::Icon(icon), label, None, false).clicked() {
                     self.open_prefs(section);
                     ui.close();
                 }
