@@ -626,7 +626,7 @@ impl App {
             for (i, (profile, icon)) in profiles.into_iter().enumerate() {
                 let color = PROFILE_COLORS[icon % PROFILE_COLORS.len()];
                 let mark = move |ui: &Ui, rect: Rect| profile_mark(ui, rect, color);
-                if widgets::menu_row(ui, widgets::MenuLead::Paint(&mark), &profile, Some(i == active)).clicked() {
+                if widgets::menu_row(ui, widgets::MenuLead::Paint(&mark), &profile, Some(i == active), true).clicked() {
                     if i != active {
                         self.switch_profile(i);
                     }
@@ -637,7 +637,7 @@ impl App {
             ui.separator();
             ui.add_space(2.0);
             for (icon, label, section) in actions {
-                if widgets::menu_row(ui, widgets::MenuLead::Icon(icon), label, None).clicked() {
+                if widgets::menu_row(ui, widgets::MenuLead::Icon(icon), label, None, true).clicked() {
                     self.open_prefs(section);
                     ui.close();
                 }

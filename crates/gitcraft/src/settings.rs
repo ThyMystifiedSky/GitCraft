@@ -25,8 +25,8 @@ const RETRY_AFTER: Duration = Duration::from_secs(10);
 /// How often to look whether another window changed the file.
 const CHECK_EVERY: Duration = Duration::from_secs(1);
 
-/// The zoom steps offered by View > Increase and Decrease Zoom (metrics `zoom_factors`).
-pub const ZOOM_FACTORS: [f32; 12] = [3.0, 2.5, 2.0, 1.75, 1.5, 1.4, 1.3, 1.2, 1.1, 1.0, 0.9, 0.8];
+/// The zoom steps offered by View > Increase and Decrease Zoom, the status bar and the UI Scale preference.
+pub const ZOOM_FACTORS: [f32; 11] = gitcraft_core::metrics::ZOOM_FACTORS;
 
 pub struct Store {
     /// `None` for picture-taking runs, which must neither read nor change the user's file.

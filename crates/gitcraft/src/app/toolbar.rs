@@ -1,7 +1,7 @@
 //! The 50 px toolbar under the tabs: repository and branch pickers on the left, the main Git
 //! buttons centred in the window, Actions and Search at the right edge.
 
-use super::widgets::Tip;
+use super::widgets::{self, Tip};
 use super::App;
 use super::ctxmenu::{self, Entry, Later, item};
 use super::icons::{self, Icon};
@@ -124,6 +124,11 @@ fn tb(ui: &mut Ui, rect: Rect, icon: Icon, label: &str, labels: bool, tip: &str,
     if tip.is_empty() { resp.tip(label) } else { resp.tip(tip) }
 }
 
+/// The narrowest the branch menu is.
+const BRANCH_MENU_WIDTH: f32 = 260.0;
+/// The widest it gets: longer branch names end in an ellipsis.
+const BRANCH_MENU_MAX_WIDTH: f32 = 420.0;
+
 impl App {
     pub(crate) fn toolbar(&self, ui: &mut Ui, tab: u64, r: Option<&RepoTab>, later: &mut Vec<Later>) {
         let c = p();
@@ -208,7 +213,13 @@ impl App {
             let opening = resp.clicked();
             egui::Popup::menu(&resp).show(|ui| {
                 let mut filter = if opening { String::new() } else { ui.data_mut(|data| data.get_temp::<String>(filter_id)).unwrap_or_default() };
-                let field = ui.add(egui::TextEdit::singleline(&mut filter).hint_text(tr!("app-filter-branches")).desired_width(230.0));
+                // As wide as the longest branch row (within limits), with the field spanning the menu so its
+                // edges line up with the rows below it.
+                let names = v.data.refs.iter().filter(|r| r.kind == RefKind::Local).map(|r| r.name.as_str());
+                let width = widgets::menu_width(ui, names.chain([tr!("app-filter-branches")]), BRANCH_MENU_WIDTH).min(BRANCH_MENU_MAX_WIDTH);
+                ui.set_width(width);
+                let field = widgets::field(ui, &mut filter, tr!("app-filter-branches"), width, super::theme::size::CONTROL_SM, 13.0);
+                ui.add_space(4.0);
                 if opening {
                     field.request_focus();
                 }
@@ -229,14 +240,13 @@ impl App {
                 for b in matches {
                     let is_head = Some(&b.name) == v.data.head_branch.as_ref();
                     let name = b.name.clone();
-                    let label = if is_head {
-                        format!("✓ {name}")
-                    } else if super::repo::other_worktree(v, &name).is_some() {
+                    let label = if !is_head && super::repo::other_worktree(v, &name).is_some() {
                         tr!("app-open-worktree", name = name)
                     } else {
                         name.clone()
                     };
-                    entries.push(item(label, move |app| {
+                    // The checked-out branch carries the tick.
+                    entries.push(ctxmenu::check(label, is_head, move |app| {
                         if !is_head {
                             app.act(tab, Action::Checkout { target: name, changes: gitcraft_core::actions::CheckoutChanges::Ask, branch: true });
                         }

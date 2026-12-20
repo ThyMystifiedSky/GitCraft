@@ -1,0 +1,1 @@
+Checked items in menus show a blue check icon in their own column before the label, so labels line up: in the graph's column menu, the branch list, the coding agent list, graph presets, the profile menu and the zoom menu. The menu bar's View menu uses a bolder check mark.

@@ -17,6 +17,8 @@ app-report-a-problem-or-ask-for = Report a problem or ask for help
 app-support = Support
 app-zoom = Zoom
 app-reset-zoom = Reset zoom
+# A zoom level or UI scale, such as 125%.
+app-zoom-percent = { $percent }%
 app-whats-new-release-notes = What's new (release notes)
 app-feature-plan = Feature plan
 app-keyboard-shortcuts = Keyboard shortcuts

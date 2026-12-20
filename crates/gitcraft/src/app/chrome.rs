@@ -1,7 +1,7 @@
 //! The status bar, the screen of the tab in front (start screen, repository, Launchpad) and
 //! the toasts.
 
-use super::widgets::{Kind, Tip};
+use super::widgets::{self, Kind, Tip};
 use super::dialogs::{Body, Dialog};
 use super::icons::{self, Icon};
 use super::menu::RELEASES_URL;
@@ -95,23 +95,28 @@ impl App {
                             self.open_url(&RELEASES_URL.replace("/releases", "/issues"));
                         }
                         ui.add_space(12.0);
-                        let zoom = format!("{}%", (self.settings.zoom() * 100.0).round());
+                        let zoom = super::App::zoom_label(self.settings.zoom());
                         // The zoom level opens a list of presets.
                         let zr = status_button(ui, Icon::ZoomIn, Some(&zoom), tr!("app-zoom"));
                         let now = self.settings.zoom();
                         let mut pick = None;
                         egui::Popup::menu(&zr).show(|ui| {
-                            let mut factors = crate::settings::ZOOM_FACTORS;
-                            factors.sort_by(f32::total_cmp);
-                            for z in factors {
-                                let label = format!("{}{}%", if (z - now).abs() < 0.001 { "✓ " } else { "   " }, (z * 100.0).round());
-                                if ui.button(label).clicked() {
+                            let steps = super::App::zoom_steps();
+                            let labels: Vec<String> = steps.iter().map(|z| super::App::zoom_label(*z)).collect();
+                            ui.set_width(widgets::menu_width(ui, labels.iter().map(String::as_str).chain([tr!("app-reset-zoom")]), 140.0));
+                            ui.spacing_mut().item_spacing.y = 0.0;
+                            for (z, label) in steps.into_iter().zip(&labels) {
+                                if widgets::menu_row(ui, widgets::MenuLead::None, label, Some(super::App::is_zoom(now, z)), true).clicked() {
                                     pick = Some(z);
+                                    ui.close();
                                 }
                             }
+                            ui.add_space(2.0);
                             ui.separator();
-                            if ui.button(tr!("app-reset-zoom")).clicked() {
+                            ui.add_space(2.0);
+                            if widgets::menu_row(ui, widgets::MenuLead::None, tr!("app-reset-zoom"), None, true).clicked() {
                                 pick = Some(1.0);
+                                ui.close();
                             }
                         });
                         if let Some(z) = pick {

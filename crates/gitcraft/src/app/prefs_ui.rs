@@ -1167,6 +1167,28 @@ impl App {
                 let themes: Vec<(&str, &str)> = super::theme::Theme::ALL.iter().map(|t| (t.id(), t.label())).collect();
                 row(ui, tr!("prefs-theme"), "", None, None, false, |ui| self.select(ui, s("theme"), &themes));
                 theme_preview(ui, &mut pui.theme_preview);
+                // The same setting as View > Increase and Decrease Zoom and the zoom level in the status bar.
+                row(ui, tr!("prefs-ui-scale"), tr!("prefs-ui-scale-help"), None, None, false, |ui| {
+                    let now = self.settings.zoom();
+                    let steps = super::App::zoom_steps();
+                    let shown = if steps.iter().any(|z| super::App::is_zoom(now, *z)) {
+                        super::App::zoom_label(now)
+                    } else {
+                        tr!("prefs-ui-scale-custom", percent = (now * 100.0).round() as i64)
+                    };
+                    let mut pick = None;
+                    crate::app::widgets::combo("ui_scale").selected_text(shown).width(ui.available_width().min(220.0)).show_ui(ui, |ui| {
+                        for z in steps {
+                            if ui.selectable_label(super::App::is_zoom(now, z), super::App::zoom_label(z)).clicked() {
+                                pick = Some(z);
+                            }
+                        }
+                    });
+                    if let Some(z) = pick {
+                        let ctx = ui.ctx().clone();
+                        self.set_zoom(&ctx, z);
+                    }
+                });
                 if self.vs_themes.entries.is_none() {
                     self.scan_vs_themes();
                 }

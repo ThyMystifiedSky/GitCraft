@@ -880,7 +880,7 @@ impl App {
             let mut entries = vec![Entry::Heading(tr!("graph-columns").into())];
             for (key, label, on) in [("refs", tr!("graph-branch-tag"), cols.refs), ("graph", tr!("graph-graph"), cols.graph), ("description", tr!("graph-commit-description"), cols.description), ("author", tr!("graph-author"), cols.author), ("date", tr!("graph-commit-date-time"), cols.date), ("sha", tr!("graph-sha"), cols.sha), ("changes", tr!("graph-changes"), cols.changes)] {
                 let path = layout_path.clone();
-                entries.push(item(format!("{}{label}", if on { "✓ " } else { "   " }), move |app| {
+                entries.push(ctxmenu::check(label, on, move |app| {
                     app.change_graph_presentation(&path, |layout| {
                         match key {
                             "refs" => layout.columns.refs = !on,
@@ -926,9 +926,9 @@ impl App {
             }
             presets.push(item(tr!("graph-save-current-layout"), move |app| app.save_graph_preset(tab)));
             for (name, preset) in &layouts.named {
-                let label = if layouts.active.as_ref() == Some(preset) { format!("✓ {name}") } else { name.clone() };
+                let active = layouts.active.as_ref() == Some(preset);
                 let name = name.clone();
-                presets.push(item(label, move |app| app.choose_graph_preset(tab, Some(&name))));
+                presets.push(ctxmenu::check(name.clone(), active, move |app| app.choose_graph_preset(tab, Some(&name))));
             }
             if layouts.active.is_some() {
                 presets.push(Entry::Separator);
@@ -936,7 +936,7 @@ impl App {
             }
             entries.push(ctxmenu::sub(tr!("graph-repository-graph-presets"), presets));
             entries.push(Entry::Separator);
-            entries.push(item(format!("{}{}", if lazy { "✓ " } else { "   " }, tr!("graph-lazy-load-commits")), move |app| app.settings.set("lazyLoad", !lazy)));
+            entries.push(ctxmenu::check(tr!("graph-lazy-load-commits"), lazy, move |app| app.settings.set("lazyLoad", !lazy)));
             ctxmenu::show(ui, entries, later);
         });
         if tx - 22.0 >= msg_left + 4.0 {

@@ -85,6 +85,10 @@ prefs-connect-a-hosting-account-github-gitlab = Connect a hosting account, GitHu
 prefs-integrations = Integrations
 prefs-commit-signing = Commit Signing
 prefs-sign-commits-gpg-keys-ssh-signing = Sign commits, GPG keys, SSH signing key, verified signatures
+prefs-ui-scale = UI Scale
+prefs-ui-scale-help = Makes everything in the window larger or smaller, including editor text. Increase Zoom, Decrease Zoom and the zoom level in the status bar change the same setting.
+# A saved UI scale that isn't one of the listed sizes, such as 120%.
+prefs-ui-scale-custom = { $percent }% (custom)
 prefs-theme-zoom-title-bar-menus-graph = Theme, zoom, title bar menus, graph columns, toolbar labels, avatars, worktree tabs
 prefs-ui-customization = UI Customization
 prefs-desktop-notifications-success-toasts-notificatio = Desktop notifications, success toasts, notification location

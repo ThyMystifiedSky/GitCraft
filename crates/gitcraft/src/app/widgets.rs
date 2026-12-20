@@ -454,16 +454,19 @@ fn list_row_bg(ui: &Ui, pill: Rect, selected: bool, hovered: bool) {
     }
 }
 
-/// What leads a [`menu_row`]: an icon, or a painted mark such as a profile figure.
+/// What leads a [`menu_row`]: nothing (the column stays, so labels line up), an icon, or a painted mark
+/// such as a profile figure.
 pub enum MenuLead<'a> {
+    None,
     Icon(Icon),
     Paint(&'a dyn Fn(&Ui, Rect)),
 }
 
 /// A row in a hand-built pop-up menu, drawn as `theme::MenuRows` draws egui's: `MENU_ROW` tall, a rounded
-/// neutral highlight under the pointer, a leading icon column so labels line up, and a tick at the end of
-/// the `checked` row.
-pub fn menu_row(ui: &mut Ui, lead: MenuLead<'_>, label: &str, checked: Option<bool>) -> Response {
+/// neutral highlight under the pointer, then a tick column (when `column`, so every row of a menu with
+/// check items keeps its label at the same x), the lead, and the label. `checked` is `Some` for a row
+/// that is a choice; its tick shows while `Some(true)`, before the lead, as macOS and Windows 11 put it.
+pub fn menu_row(ui: &mut Ui, lead: MenuLead<'_>, label: &str, checked: Option<bool>, column: bool) -> Response {
     let c = p();
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), super::theme::MENU_ROW), Sense::click());
     response.widget_info(|| match checked {
@@ -475,22 +478,24 @@ pub fn menu_row(ui: &mut Ui, lead: MenuLead<'_>, label: &str, checked: Option<bo
         ui.painter().rect_filled(rect, CornerRadius::same(radius::SM), c.white(if response.is_pointer_button_down_on() { 0.06 } else { 0.09 }));
     }
     let ink = if hover { c.white(1.0) } else { c.fg };
-    let slot = Rect::from_min_size(pos2(rect.left() + 8.0, rect.center().y - 8.0), Vec2::splat(16.0));
+    let mut x = rect.left() + 8.0;
+    if column {
+        if checked == Some(true) {
+            let tick = Rect::from_min_size(pos2(x, rect.center().y - 8.0), Vec2::splat(16.0));
+            icons::paint(ui, tick, Icon::Check, sizes::ICON, ACCENT);
+        }
+        x += 16.0 + space::XS;
+    }
+    let slot = Rect::from_min_size(pos2(x, rect.center().y - 8.0), Vec2::splat(16.0));
+    let has_lead = !matches!(lead, MenuLead::None);
     match lead {
+        MenuLead::None => {}
         MenuLead::Icon(icon) => icons::paint(ui, slot, icon, sizes::ICON, if hover { ink } else { c.fg2 }),
         MenuLead::Paint(paint) => paint(ui, slot),
     }
-    let text_x = slot.right() + space::SM;
-    let tick_w = if checked.is_some() { 16.0 + space::SM } else { 0.0 };
-    let text = fit(ui, label, FontId::proportional(13.0), ink, rect.right() - 8.0 - tick_w - text_x);
+    let text_x = if has_lead { slot.right() + space::SM } else { x };
+    let text = fit(ui, label, FontId::proportional(13.0), ink, rect.right() - 8.0 - text_x);
     ui.painter().galley(pos2(text_x, rect.center().y - text.size().y / 2.0), text, ink);
-    if checked == Some(true) {
-        let tick = Rect::from_min_size(pos2(rect.right() - 8.0 - 16.0, rect.center().y - 8.0), Vec2::splat(16.0));
-        icons::paint(ui, tick, Icon::Check, sizes::ICON, ACCENT);
-    }
-    if response.hovered() {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::Default);
-    }
     response
 }
 
@@ -498,15 +503,16 @@ pub fn menu_row(ui: &mut Ui, lead: MenuLead<'_>, label: &str, checked: Option<bo
 /// they are given, so set it with `ui.set_width` before adding rows.
 pub fn menu_width(ui: &Ui, labels: impl IntoIterator<Item = impl AsRef<str>>, min: f32) -> f32 {
     let widest = labels.into_iter().map(|label| ui.painter().layout_no_wrap(label.as_ref().to_owned(), FontId::proportional(13.0), Color32::WHITE).size().x).fold(0.0, f32::max);
-    // Leading slot, gaps, the tick column and the row's own padding.
-    (8.0 + 16.0 + space::SM + widest + space::SM + 16.0 + 8.0).max(min).ceil()
+    // The tick column, the lead slot, their gaps and the row's own padding.
+    (8.0 + 16.0 + space::XS + 16.0 + space::SM + widest + 8.0).max(min).ceil()
 }
 
 /// A caption over a group of rows in a pop-up menu, lined up with the rows' labels.
 pub fn menu_heading(ui: &mut Ui, text: &str) {
     let c = p();
     let galley = ui.painter().layout_no_wrap(text.to_owned(), super::fonts::semibold(11.5), c.fg3);
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), galley.size().y + 8.0), Sense::hover());
+    // Only as wide as the caption: a pop-up grows to whatever its rows ask for.
+    let (rect, _) = ui.allocate_exact_size(vec2(8.0 + galley.size().x, galley.size().y + 8.0), Sense::hover());
     ui.painter().galley(pos2(rect.left() + 8.0, rect.bottom() - 2.0 - galley.size().y), galley, c.fg3);
 }
 

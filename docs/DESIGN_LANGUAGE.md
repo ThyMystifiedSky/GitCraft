@@ -164,7 +164,13 @@ Menus come from craft-menu and pop-ups and combo lists from `egui::Popup`. All o
 - The row under the pointer gets a neutral fill (`white(0.09)`); the current choice in a combo list gets a soft accent tint (`ACCENT` at 20 %, 30 % under the pointer) with normal text, not an outline.
 - Shortcuts stay right-aligned in the secondary colour, groups are divided by separators, and a destructive item keeps its red text.
 
-Build menus with `ctxmenu::item` and craft-menu entries, and combo lists with `selectable_value`, so they get these rows; don't paint menu rows by hand. A menu that needs icons, marks or a tick, such as the profile menu, uses `widgets::menu_row` (with `widgets::menu_heading` over a group and `widgets::menu_width` to size the pop-up), which draws the same rows with a leading 16 px column so labels line up. Mark the current choice with the trailing tick, not with a `✓` typed into the label. Tooltips use `.tip(text)` from `widgets::Tip`, never `on_hover_text`. Keep them to one sentence, and name the shortcut when there is one.
+Build menus with `ctxmenu::item` and craft-menu entries, and combo lists with `selectable_value`, so they get these rows; don't paint menu rows by hand. **Check marks.** A choice that is on, such as a shown column, the chosen agent, the checked-out branch or the current zoom, gets an accent check icon in a 16 px column at the start of the row, as on macOS and Windows 11. Every row of that menu keeps the column so labels line up. Never type a `✓` into a label:
+
+- In right-click and pop-up menus built with `ctxmenu`, use `ctxmenu::check(label, on, run)`. It draws the tick and tells screen readers the row is a check item.
+- In a hand-built menu that needs icons or marks, such as the profile menu, use `widgets::menu_row` with `column: true`, `widgets::menu_heading` over a group, and `widgets::menu_width` to size the pop-up.
+- craft-menu (the menu bar) writes its mark into the label as text, so it uses the heavy check character `✔` from the bundled DejaVu Sans, set in `menu.rs`.
+
+Tooltips use `.tip(text)` from `widgets::Tip`, never `on_hover_text`. Keep them to one sentence, and name the shortcut when there is one.
 
 ### Dialogs: `dialogs::Dialog`
 

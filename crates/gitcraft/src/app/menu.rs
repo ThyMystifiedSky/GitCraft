@@ -140,7 +140,7 @@ impl App {
                 let target = if cfg!(windows) { Target::Windows } else { Target::Linux };
                 let bar = craft_menu::desktop_layout(&self.menus(), target, &layout_options()).bar;
                 let gate = Gate { modal: self.dialog.is_some(), recording_shortcut: self.recording.is_some(), text_editing: ctx.egui_wants_keyboard_input() };
-                let shown = MenuBarUi::new(&bar).style(craft_menu::BarStyle::from_style(ui.style())).gate(gate).shrink_to_fit(f32::INFINITY).show(ui);
+                let shown = MenuBarUi::new(&bar).style(bar_style(ui.style())).gate(gate).shrink_to_fit(f32::INFINITY).show(ui);
                 (shown, ui.min_rect())
             })
             .inner;
@@ -213,6 +213,15 @@ impl App {
         };
         self.dialog = Some(super::dialogs::Dialog::new(tr!("app-about-gitcraft"), super::dialogs::Body::Custom(Box::new(draw))).width(380.0).no_cancel());
     }
+}
+
+/// The menu bar's look. craft-menu writes a check item's mark into its label, so it is a character
+/// rather than an icon: the heavy check (from the bundled DejaVu Sans) reads better at menu size
+/// than the thin one.
+fn bar_style(style: &egui::Style) -> craft_menu::BarStyle {
+    let mut bar = craft_menu::BarStyle::from_style(style);
+    bar.check_mark = "✔".to_owned();
+    bar
 }
 
 #[cfg(test)]

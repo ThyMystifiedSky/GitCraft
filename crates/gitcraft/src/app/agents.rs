@@ -375,8 +375,7 @@ impl App {
         let agent_items = || -> Vec<ctxmenu::Entry> {
             let mut out = vec![ctxmenu::Entry::Heading(tr!("agents-coding-agent").into())];
             for (k, name) in AGENT_LABEL {
-                let mark = if agent == k { "✓ " } else { "" };
-                out.push(item(format!("{mark}{name}"), move |app| app.settings.set("codingAgent", k)));
+                out.push(ctxmenu::check(name, agent == k, move |app| app.settings.set("codingAgent", k)));
             }
             out
         };
