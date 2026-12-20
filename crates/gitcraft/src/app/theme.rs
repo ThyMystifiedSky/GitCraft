@@ -373,8 +373,57 @@ impl egui::theme::StyleProvider<egui::widget_style::TextEditStyle> for FieldBord
     }
 }
 
+/// The height of a row in a menu, a context menu or a combo box list.
+pub const MENU_ROW: f32 = 26.0;
+
+/// Rows in menus, context menus and combo box lists: rounded, borderless highlights with room on both
+/// sides, a neutral fill under the pointer and a soft accent tint on the current choice, as macOS and
+/// Windows 11 draw them. Buttons anywhere else keep egui's look.
+struct MenuRows;
+
+impl egui::theme::StyleProvider<egui::widget_style::ButtonStyle> for MenuRows {
+    fn style(&mut self, args: &egui::widget_style::StyleArgs<'_>) -> egui::widget_style::ButtonStyle {
+        use egui::theme::StyleProvider;
+        use egui::class::HasClasses as _;
+        use egui::widget_style::{TextVisuals, WidgetState};
+        let mut style: egui::widget_style::ButtonStyle = StyleProvider::style(&mut egui::theme::DefaultStyle, args);
+        if !in_menu(args.stack) || args.classes.has_class(&egui::ComboBox::CLASS_OPEN) {
+            return style;
+        }
+        let c = p();
+        let selected = args.classes.has_class(&egui::Button::CLASS_SELECTED);
+        let fill = match (args.state, selected) {
+            (WidgetState::Hovered, true) => alpha(ACCENT, 0.3),
+            (_, true) => alpha(ACCENT, 0.2),
+            (WidgetState::Hovered, false) => c.white(0.09),
+            (WidgetState::Active, false) => c.white(0.06),
+            _ => Color32::TRANSPARENT,
+        };
+        let ink = if selected || args.state == WidgetState::Hovered { c.white(1.0) } else { c.fg };
+        let layout = &mut style.atom_layout;
+        layout.frame = egui::Frame::new().fill(fill).corner_radius(CornerRadius::same(radius::SM)).inner_margin(egui::Margin::symmetric(8, 0));
+        layout.min_size.y = layout.min_size.y.max(MENU_ROW);
+        layout.text_style = TextVisuals::new(args.style, TextStyle::Body, ink);
+        layout.image_tint = Color32::WHITE;
+        style
+    }
+}
+
+/// Whether a widget is in a pop-up menu rather than on a menu bar, as `egui::menu::is_in_menu` decides.
+/// A menu bar is the one horizontal menu.
+fn in_menu(stack: &egui::UiStack) -> bool {
+    for frame in stack.iter() {
+        let tagged = frame.info.tags.contains(egui::containers::menu::MenuConfig::MENU_CONFIG_TAG);
+        if tagged || matches!(frame.kind(), Some(egui::UiKind::Popup | egui::UiKind::Menu)) {
+            return !(tagged && frame.layout_direction.is_horizontal());
+        }
+    }
+    false
+}
+
 pub fn apply_style(ctx: &egui::Context) {
     ctx.add_widget_theme::<egui::widget_style::TextEditStyle>(FieldBorder);
+    ctx.add_widget_theme::<egui::widget_style::ButtonStyle>(MenuRows);
     let c = p();
     let mut style = (*ctx.global_style()).clone();
     style.text_styles = [
@@ -403,7 +452,8 @@ pub fn apply_style(ctx: &egui::Context) {
     let mut v = if c.dark { egui::Visuals::dark() } else { egui::Visuals::light() };
     v.dark_mode = c.dark;
     v.panel_fill = c.app;
-    v.window_fill = c.panel;
+    // Menus, combo lists and pop-ups float on the raised menu surface.
+    v.window_fill = c.menu_bg;
     v.extreme_bg_color = c.field;
     v.faint_bg_color = c.panel2;
     v.code_bg_color = c.field;

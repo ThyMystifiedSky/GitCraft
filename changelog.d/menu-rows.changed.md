@@ -1,0 +1,1 @@
+Menus, right-click menus and drop-down lists sit on a raised surface with roomier rows, a rounded highlight under the pointer and a soft tint on the current choice instead of an outline. The profile menu lists the profile in use with its figure and a tick, and gives its actions icons.

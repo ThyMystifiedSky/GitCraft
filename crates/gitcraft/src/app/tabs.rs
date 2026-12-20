@@ -2,7 +2,7 @@
 //! title, drag to reorder, drag the right edge to resize a repository tab), New Tab, the tabs
 //! list, notifications, preferences and the profile menu.
 
-use super::widgets::Tip;
+use super::widgets::{self, Tip};
 use super::icons::{self, Icon};
 use super::theme::{ACCENT, p};
 use super::{App, Tab, TabKind, folder_name};
@@ -25,6 +25,10 @@ const PROFILE_PADDING: f32 = 8.0;
 const PROFILE_MARK: f32 = 18.0;
 const PROFILE_GAP: f32 = 6.0;
 const PROFILE_CHEVRON: f32 = 13.0;
+/// The narrowest the profile menu is, so short profile names don't leave a cramped menu.
+const PROFILE_MENU_WIDTH: f32 = 220.0;
+/// The widest it gets: longer profile names end in an ellipsis.
+const PROFILE_MENU_MAX_WIDTH: f32 = 360.0;
 
 pub(super) fn tabs_list_id() -> Id {
     Id::unique("tabs_list")
@@ -608,23 +612,35 @@ impl App {
         let chevron = pos2(x, rect.center().y - PROFILE_CHEVRON / 2.0);
         icons::paint(ui, Rect::from_min_size(chevron, Vec2::splat(PROFILE_CHEVRON)), Icon::ChevronDown, PROFILE_CHEVRON, c.white(0.9));
         egui::Popup::menu(&response).align(egui::RectAlign::BOTTOM_END).show(|ui| {
-            ui.label(egui::RichText::new(tr!("app-profiles-heading")).size(11.0).color(c.fg2));
+            let profiles = self.settings.profile_entries();
+            let actions = [
+                (Icon::Users, tr!("app-manage-profiles"), Some("profiles")),
+                (Icon::Plug, tr!("app-accounts"), Some("integrations")),
+                (Icon::Settings, tr!("app-preferences"), None),
+            ];
+            let labels = profiles.iter().map(|(name, _)| name.as_str()).chain(actions.iter().map(|(_, label, _)| *label));
+            ui.set_width(widgets::menu_width(ui, labels, PROFILE_MENU_WIDTH).min(PROFILE_MENU_MAX_WIDTH));
+            ui.spacing_mut().item_spacing.y = 0.0;
+            widgets::menu_heading(ui, tr!("app-profiles-heading"));
             let active = self.settings.active_profile_index();
-            for (i, profile) in self.settings.profile_names().into_iter().enumerate() {
-                let mark = if i == active { "✓ " } else { "   " };
-                if ui.button(format!("{mark}{profile}")).clicked() && i != active {
-                    self.switch_profile(i);
+            for (i, (profile, icon)) in profiles.into_iter().enumerate() {
+                let color = PROFILE_COLORS[icon % PROFILE_COLORS.len()];
+                let mark = move |ui: &Ui, rect: Rect| profile_mark(ui, rect, color);
+                if widgets::menu_row(ui, widgets::MenuLead::Paint(&mark), &profile, Some(i == active)).clicked() {
+                    if i != active {
+                        self.switch_profile(i);
+                    }
+                    ui.close();
                 }
             }
+            ui.add_space(2.0);
             ui.separator();
-            if ui.button(tr!("app-manage-profiles")).clicked() {
-                self.open_prefs(Some("profiles"));
-            }
-            if ui.button(tr!("app-accounts")).clicked() {
-                self.open_prefs(Some("integrations"));
-            }
-            if ui.button(tr!("app-preferences")).clicked() {
-                self.open_prefs(None);
+            ui.add_space(2.0);
+            for (icon, label, section) in actions {
+                if widgets::menu_row(ui, widgets::MenuLead::Icon(icon), label, None).clicked() {
+                    self.open_prefs(section);
+                    ui.close();
+                }
             }
         });
     }

@@ -82,7 +82,7 @@ Use one radius per kind of element from `theme::radius`, larger for larger surfa
 | `XS` | 3 | Marks inside a row: file status marks, counters, progress bars. |
 | `SM` | 4 | Parts of a control: checkboxes, chips, branch labels, the thumb of a segmented control, icon-button hover. |
 | `MD` | 6 | Controls: buttons, fields, combo boxes, segmented controls, tooltips, selected sidebar rows. |
-| `LG` | 8 | Raised surfaces: menus, pop-ups, cards, the command palette. |
+| `LG` | 8 | Raised surfaces: menus, pop-ups, combo lists, cards, the command palette. |
 | `XL` | 10 | Dialogs and other window-sized surfaces. |
 
 Full-width structural areas such as panels, toolbars and table rows stay square.
@@ -158,7 +158,13 @@ A collapsible header with a chevron, title and optional trailing actions. Action
 
 ### Menus, pop-ups and tooltips
 
-Menus come from craft-menu and pop-ups from `egui::Popup`, and both take the `LG` radius and the raised shadow from the global style. Tooltips use `.tip(text)` from `widgets::Tip`, never `on_hover_text`. They are short (one sentence) and name the shortcut when there is one.
+Menus come from craft-menu and pop-ups and combo lists from `egui::Popup`. All of them float on the raised `menu_bg` surface with an `LG` radius, a `line2` edge and the raised shadow from the global style. Their rows are styled in one place, `MenuRows` in `theme.rs`, which applies to every egui button inside a pop-up menu but not to the menu bar:
+
+- Rows are `theme::MENU_ROW` (26 px) tall with 8 px of room on each side, and their highlight has an `SM` radius and no border.
+- The row under the pointer gets a neutral fill (`white(0.09)`); the current choice in a combo list gets a soft accent tint (`ACCENT` at 20 %, 30 % under the pointer) with normal text, not an outline.
+- Shortcuts stay right-aligned in the secondary colour, groups are divided by separators, and a destructive item keeps its red text.
+
+Build menus with `ctxmenu::item` and craft-menu entries, and combo lists with `selectable_value`, so they get these rows; don't paint menu rows by hand. A menu that needs icons, marks or a tick, such as the profile menu, uses `widgets::menu_row` (with `widgets::menu_heading` over a group and `widgets::menu_width` to size the pop-up), which draws the same rows with a leading 16 px column so labels line up. Mark the current choice with the trailing tick, not with a `✓` typed into the label. Tooltips use `.tip(text)` from `widgets::Tip`, never `on_hover_text`. Keep them to one sentence, and name the shortcut when there is one.
 
 ### Dialogs: `dialogs::Dialog`
 

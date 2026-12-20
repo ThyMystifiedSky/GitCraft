@@ -288,6 +288,15 @@ impl Store {
         self.profiles().iter().filter_map(|p| p.get("name")?.as_str().map(str::to_owned)).collect()
     }
 
+    /// Each profile's name and mark colour index, for the profile menu. Before any profile is saved this
+    /// is the one active profile, so the menu always lists the profile the window is using.
+    pub fn profile_entries(&self) -> Vec<(String, usize)> {
+        let saved: Vec<(String, usize)> = self.profiles().iter().filter_map(|p| {
+            Some((p.get("name")?.as_str()?.to_owned(), p.get("icon").and_then(Value::as_u64).unwrap_or(0) as usize))
+        }).collect();
+        if saved.is_empty() { vec![self.active_profile()] } else { saved }
+    }
+
     pub fn active_profile_index(&self) -> usize {
         let active = self.doc.get("activeProfile");
         self.profiles().iter().position(|p| p.get("id") == active).unwrap_or(0)
