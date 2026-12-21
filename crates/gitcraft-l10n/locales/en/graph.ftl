@@ -89,6 +89,8 @@ graph-bisect-skip-the-checked-out-commit = Skip the checked-out commit, which ca
 graph-no-commits-yet-make-the-first = No commits yet — make the first one on the right.
 # Placeholder in the summary box of the uncommitted changes row. WIP means work in progress.
 graph-wip-hint = // WIP
+# The accessible name of the uncommitted changes row at the top of the graph.
+graph-working-changes-row = Working changes
 graph-could-not-load-history-retry = Could not load history. Retry
 graph-load-more-commits = Load more commits
 graph-loading-more-commits = Loading more commits…

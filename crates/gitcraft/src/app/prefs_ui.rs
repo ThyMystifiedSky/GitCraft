@@ -2633,13 +2633,7 @@ enum TextVisibility {
 
 /// A one-line field in the preferences' look.
 fn field(ui: &mut Ui, text: &mut String, hint: &str, width: f32, visibility: TextVisibility, font: FontId, id: &str) -> egui::Response {
-    let c = p();
-    let (rect, frame) = ui.allocate_exact_size(vec2(width.max(40.0), size::CONTROL), Sense::hover());
-    let eid = egui::Id::NULL.with(("pref_field", id));
-    let focused = ui.memory(|m| m.has_focus(eid));
-    widgets::paint_field_frame(ui.painter(), rect, focused, frame.hovered());
-    let edit = egui::TextEdit::singleline(text).id(eid).password(visibility == TextVisibility::Masked).frame(egui::Frame::NONE).font(font).hint_text(egui::RichText::new(hint).color(c.fg3)).align(Align2::LEFT_CENTER).desired_width(rect.width() - 16.0);
-    ui.put(rect.shrink2(vec2(8.0, 0.0)), edit)
+    widgets::field_with_font(ui, egui::Id::NULL.with(("pref_field", id)), text, hint, width.max(40.0), size::CONTROL, font, visibility == TextVisibility::Masked)
 }
 
 use chrono::TimeZone;

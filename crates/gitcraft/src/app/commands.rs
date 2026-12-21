@@ -740,7 +740,7 @@ impl App {
                         }
                         ui.add_space(crate::app::theme::space::SM);
                     }
-                    ui.separator();
+                    ui.add_space(crate::app::theme::space::LG);
                     ui.label(egui::RichText::new(tr!("commands-tracking-branches")).font(crate::app::fonts::semibold(text::BODY)));
                     if upstreams.is_empty() {
                         ui.label(egui::RichText::new(tr!("commands-no-local-branches-track-this-remote")).color(c.fg3));

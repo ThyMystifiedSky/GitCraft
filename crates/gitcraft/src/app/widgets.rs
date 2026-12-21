@@ -461,6 +461,18 @@ fn field_frame_shapes(rect: Rect, focused: bool, hovered: bool) -> Vec<egui::Sha
     shapes
 }
 
+/// A field's frame around `add`, for a field that holds more than a text edit, such as the commit
+/// summary with its AI button: the field colour, an edge that brightens under the pointer, and the
+/// accent edge and soft ring while `focused`. Put a `TextEdit` with `Frame::NONE` inside.
+pub fn field_box<R>(ui: &mut Ui, focused: bool, add: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<R> {
+    // Painted under the content once its size is known.
+    let background = ui.painter().add(egui::Shape::Noop);
+    let inner = egui::Frame::new().corner_radius(CornerRadius::same(radius::MD)).show(ui, add);
+    let rect = inner.response.rect;
+    ui.painter().set(background, egui::Shape::Vec(field_frame_shapes(rect, focused, ui.rect_contains_pointer(rect))));
+    egui::InnerResponse::new(inner.inner, inner.response)
+}
+
 /// A single-line field with the app's look: field colour, accent border while focused. It follows
 /// `ui.is_enabled()`.
 pub fn field(ui: &mut Ui, text: &mut String, hint: &str, width: f32, height: f32, font: f32) -> Response {
@@ -476,6 +488,12 @@ pub fn field_with_id(ui: &mut Ui, id: egui::Id, text: &mut String, hint: &str, w
 /// A [`field_with_id`] that shows dots in place of the text while `masked`, for passwords and tokens.
 #[allow(clippy::too_many_arguments)]
 pub fn masked_field(ui: &mut Ui, id: egui::Id, text: &mut String, hint: &str, width: f32, height: f32, font: f32, masked: bool) -> Response {
+    field_with_font(ui, id, text, hint, width, height, FontId::proportional(font), masked)
+}
+
+/// A single-line field in any font, such as monospace for a key or a path; the other fields build on it.
+#[allow(clippy::too_many_arguments)]
+pub fn field_with_font(ui: &mut Ui, id: egui::Id, text: &mut String, hint: &str, width: f32, height: f32, font: FontId, masked: bool) -> Response {
     let c = p();
     let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
     let focused = ui.memory(|m| m.has_focus(id));
@@ -489,7 +507,7 @@ pub fn masked_field(ui: &mut Ui, id: egui::Id, text: &mut String, hint: &str, wi
         .password(masked)
         .frame(egui::Frame::NONE)
         .hint_text(egui::RichText::new(hint).color(c.fg3))
-        .font(FontId::proportional(font))
+        .font(font)
         .align(Align2::LEFT_CENTER)
         .desired_width(rect.width() - 2.0 * space::SM);
     ui.put(rect.shrink2(vec2(space::SM, 0.0)), edit)
@@ -716,6 +734,34 @@ pub fn badge_width(galley: &egui::Galley) -> f32 {
     galley.size().x + 2.0 * space::CHIP.x
 }
 
+/// A full-width status bar across the top of a pane, such as "Merging x into y" or the graph's
+/// filters: `size::BAR` tall, a tint of `ink` (or the plain panel with `None`) and a line under it.
+/// `add` lays its text and `CONTROL_XS` buttons out left to right, centred on the bar's line.
+pub fn banner(ui: &mut Ui, ink: Option<Color32>, add: impl FnOnce(&mut Ui)) {
+    let c = p();
+    let w = ui.available_width();
+    let (rect, _) = ui.allocate_exact_size(vec2(w, sizes::BAR), Sense::hover());
+    ui.painter().rect_filled(rect, CornerRadius::ZERO, ink.map_or(c.panel, |ink| ink.gamma_multiply(0.12)));
+    ui.painter().line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, c.line));
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::left_to_right(egui::Align::Center)));
+    child.spacing_mut().item_spacing.x = space::SM;
+    child.spacing_mut().interact_size.y = sizes::CONTROL_XS;
+    add(&mut child);
+}
+
+/// An inset card that tells the user something inside a pane, such as a stopped stash or an operation
+/// in progress: a tint of `ink` with an edge in it, or a neutral well with `None`, an `MD` radius and
+/// `MD` × `SM` padding. Show it with `.show(ui, …)`; add an outer margin where the pane needs one.
+pub fn callout(ink: Option<Color32>) -> egui::Frame {
+    let c = p();
+    let (fill, edge) = match ink {
+        Some(ink) => (ink.gamma_multiply(0.10), ink.gamma_multiply(0.5)),
+        None => (c.field, c.line),
+    };
+    egui::Frame::new().fill(fill).stroke(Stroke::new(1.0, edge)).corner_radius(CornerRadius::same(radius::MD))
+        .inner_margin(egui::Margin::symmetric(space::MD as i8, space::SM as i8))
+}
+
 /// A notification count over the top-right corner of an icon: white `text` on an `ACCENT_FILL`
 /// pill, with its right edge at `right_top.x` and its top at `right_top.y`. Returns its rectangle.
 pub fn paint_count(painter: &egui::Painter, right_top: egui::Pos2, text: &str) -> Rect {
@@ -832,6 +878,16 @@ pub fn icon_toggle(ui: &mut Ui, on: bool, icon: Icon, tip: &str, height: f32) ->
 
 /// A combo box in the app's look: egui's, with GitCraft's chevron in place of the triangle. Its height
 /// follows `interact_size.y` like a button beside it.
+/// Undo egui's menu style inside `ui`, for a control such as a [`combo`] placed in a pop-up: menus clear
+/// the frame of the widgets in them and cut their padding to 2 px. Call it in a `ui.scope` around the
+/// control.
+pub fn control_style_in_popup(ui: &mut Ui) {
+    let global = ui.ctx().global_style();
+    let style = ui.style_mut();
+    style.visuals.widgets = global.visuals.widgets.clone();
+    style.spacing.button_padding = global.spacing.button_padding;
+}
+
 pub fn combo(id_salt: impl egui::AsIdSalt) -> egui::ComboBox<'static> {
     egui::ComboBox::from_id_salt(id_salt).icon(|ui, rect, visuals, open| {
         let r = Rect::from_center_size(rect.center(), Vec2::splat(sizes::ICON));

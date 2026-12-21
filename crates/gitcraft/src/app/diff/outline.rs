@@ -187,18 +187,8 @@ impl Outline {
                 |ui, range| {
                     for &index in &self.filtered[range] {
                         let symbol = &symbols[index];
-                        if ui
-                            .add(
-                                egui::Button::new(tr!(
-                                    "diff-outline-entry",
-                                    line = symbol.line + 1,
-                                    label = symbol.label.as_str()
-                                ))
-                                .truncate()
-                                .frame(false),
-                            )
-                            .clicked()
-                        {
+                        let label = tr!("diff-outline-entry", line = symbol.line + 1, label = symbol.label.as_str());
+                        if outline_row(ui, index, &label).clicked() {
                             jump = Some((symbol.line, symbol.column));
                         }
                     }
@@ -207,6 +197,21 @@ impl Outline {
         self.selected = jump;
         jump.map(|(line, _)| line)
     }
+}
+
+/// A row of the outline: a list row with the sidebar highlight and focus ring, its text cut short
+/// to fit, and the full text as its tooltip.
+fn outline_row(ui: &mut Ui, index: usize, label: &str) -> egui::Response {
+    use crate::app::widgets::{self, Tip};
+    let c = crate::app::theme::p();
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), ui.spacing().interact_size.y), egui::Sense::hover());
+    // The highlight goes under the focus ring that `clickable` draws.
+    widgets::sidebar_row_bg(ui, rect, false, ui.rect_contains_pointer(rect));
+    let response = widgets::clickable(ui, rect, ui.scope_id().with(("outline_row", index)), egui::Role::Button, label, egui::CornerRadius::same(crate::app::theme::radius::SM));
+    let x = rect.left() + crate::app::theme::space::SM;
+    let galley = widgets::fit(ui, label, egui::FontId::proportional(crate::app::theme::text::BODY), c.fg, rect.right() - crate::app::theme::space::SM - x);
+    ui.painter().galley(egui::pos2(x, rect.center().y - galley.size().y / 2.0), galley, c.fg);
+    response.tip(label)
 }
 
 #[cfg(test)]

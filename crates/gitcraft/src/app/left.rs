@@ -220,7 +220,7 @@ impl App {
                         }
                     });
                 });
-                ui.separator();
+                ui.add_space(crate::app::theme::space::XS);
             }
             if let Some((index, next)) = reorder {
                 layout.order.swap(index, next);
@@ -861,7 +861,7 @@ impl App {
             let target = r.clone();
             later.push(Box::new(move |app| app.branch_dragged(tab, &source, target)));
         }
-        let mut x = rect.left() + 12.0 + indent as f32 * 16.0;
+        let mut x = rect.left() + child_indent(indent);
         let icon = if is_head { Icon::Check } else if r.kind == RefKind::Local { Icon::Laptop } else { Icon::Cloud };
         icons::paint(ui, Rect::from_min_size(pos2(x, rect.center().y - 6.5), Vec2::splat(13.0)), icon, 13.0, if is_head { GOOD } else { c.fg.gamma_multiply(0.6) });
         x += 20.0;
@@ -1217,6 +1217,15 @@ fn row(ui: &mut Ui, indent: usize, icon: Icon, label: &str, note: Option<&str>, 
     selectable_row(ui, indent, icon, label, note, bold, icon_color, false)
 }
 
+/// Where a sidebar row's content (its icon) starts, from the panel's left edge, at tree depth `indent`.
+/// Controls placed among the rows, such as a filter, start here too so that they line up.
+pub(crate) fn child_indent(indent: usize) -> f32 {
+    12.0 + indent as f32 * 16.0
+}
+
+/// The room a sidebar row keeps at its right end, before any row actions.
+pub(crate) const ROW_PAD: f32 = 12.0;
+
 /// A 24 px row in a section that runs an action, such as opening a dialog. Its label is cut short
 /// to fit, with the full text as its tooltip. It follows `ui.is_enabled()`.
 fn action_row(ui: &mut Ui, indent: usize, icon: Icon, label: &str) -> egui::Response {
@@ -1228,11 +1237,11 @@ fn action_row(ui: &mut Ui, indent: usize, icon: Icon, label: &str) -> egui::Resp
     widgets::sidebar_row_bg(ui, rect, false, enabled && resp.hovered());
     widgets::focus_ring(ui, &resp, rect.shrink2(vec2(6.0, 3.0)), CornerRadius::same(super::theme::radius::SM));
     let fade = if enabled { 1.0 } else { widgets::DISABLED };
-    let mut x = rect.left() + 12.0 + indent as f32 * 16.0;
+    let mut x = rect.left() + child_indent(indent);
     icons::paint(ui, Rect::from_min_size(pos2(x, rect.center().y - 6.5), Vec2::splat(13.0)), icon, 13.0, c.fg.gamma_multiply(0.6 * fade));
     x += 20.0;
     let ink = c.fg.gamma_multiply(fade);
-    let g = widgets::fit(ui, label, FontId::proportional(text::BODY), ink, rect.right() - 12.0 - x);
+    let g = widgets::fit(ui, label, FontId::proportional(text::BODY), ink, rect.right() - ROW_PAD - x);
     ui.painter().galley(pos2(x, rect.center().y - g.size().y / 2.0), g, ink);
     resp.tip(label)
 }
@@ -1251,7 +1260,7 @@ fn remote_row(ui: &mut Ui, indent: usize, open: bool, label: &str, icon: Icon, a
     widgets::sidebar_row_bg(ui, rect, false, resp.hovered());
     widgets::focus_ring(ui, &resp, rect.shrink2(vec2(6.0, 3.0)), CornerRadius::same(super::theme::radius::SM));
     let ink = c.fg.gamma_multiply(0.6);
-    let mut x = rect.left() + 12.0 + indent as f32 * 16.0;
+    let mut x = rect.left() + child_indent(indent);
     widgets::chevron(ui, Rect::from_min_size(pos2(x, rect.center().y - 6.5), Vec2::splat(13.0)), open, 13.0, ink);
     x += 16.0;
     if let Some(picture) = avatar {
@@ -1260,7 +1269,7 @@ fn remote_row(ui: &mut Ui, indent: usize, open: bool, label: &str, icon: Icon, a
         icons::paint(ui, Rect::from_min_size(pos2(x, rect.center().y - 6.5), Vec2::splat(13.0)), icon, 13.0, ink);
     }
     x += 20.0;
-    let right = rect.right() - 12.0 - ctxmenu::ROW_ACTIONS_W;
+    let right = rect.right() - ROW_PAD - ctxmenu::ROW_ACTIONS_W;
     let g = widgets::fit(ui, label, super::fonts::semibold(text::BODY), c.white(1.0), right - x);
     ui.painter().galley(pos2(x, rect.center().y - g.size().y / 2.0), g, c.white(1.0));
     resp
@@ -1274,11 +1283,11 @@ fn selectable_row(ui: &mut Ui, indent: usize, icon: Icon, label: &str, note: Opt
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListItem, true, selected, label));
     widgets::sidebar_row_bg(ui, rect, selected, resp.hovered());
     widgets::focus_ring(ui, &resp, rect.shrink2(vec2(6.0, 3.0)), CornerRadius::same(super::theme::radius::SM));
-    let mut x = rect.left() + 12.0 + indent as f32 * 16.0;
+    let mut x = rect.left() + child_indent(indent);
     icons::paint(ui, Rect::from_min_size(pos2(x, rect.center().y - 6.5), Vec2::splat(13.0)), icon, 13.0, icon_color.unwrap_or(c.fg.gamma_multiply(0.6)));
     x += 20.0;
     // Keep the right end free for the row's actions button.
-    let right = rect.right() - 12.0 - ctxmenu::ROW_ACTIONS_W;
+    let right = rect.right() - ROW_PAD - ctxmenu::ROW_ACTIONS_W;
     let note_w = note.map_or(0.0, |_| (rect.right() - x) * 0.4);
     let font = if bold { super::fonts::semibold(text::BODY) } else { FontId::proportional(text::BODY) };
     let g = widgets::fit(ui, label, font, if bold { c.white(1.0) } else { c.fg }, right - x - note_w - if note.is_some() { 7.0 } else { 0.0 });
@@ -1342,6 +1351,28 @@ mod tests {
         for action in later {
             action(app);
         }
+    }
+
+    #[test]
+    fn child_controls_line_up_with_the_rows_icons() {
+        let ctx = egui::Context::default();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            ui.allocate_ui(egui::vec2(240.0, 100.0), |ui| {
+                ui.set_width(240.0);
+                super::action_row(ui, 1, super::Icon::FileDown, "Row");
+            });
+        });
+        output.textures_delta.clear();
+        let left = ctx.content_rect().left();
+        // The icon is the row's first image; it starts where a child control starts.
+        let icon_left = output.shapes.iter().find_map(|s| match &s.shape {
+            egui::Shape::Mesh(m) if m.texture_id != egui::TextureId::default() => Some(m.calc_bounds().left()),
+            _ => None,
+        });
+        if let Some(x) = icon_left {
+            assert!((x - (left + super::child_indent(1))).abs() < 1.0, "icon at {x}");
+        }
+        assert_eq!(super::child_indent(1), 28.0);
     }
 
     #[test]

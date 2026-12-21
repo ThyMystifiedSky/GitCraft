@@ -7,7 +7,7 @@ use super::icons::{self, Icon};
 use super::theme::p;
 use super::widgets::{self, Kind, REMOVED, Tip};
 use super::App;
-use egui::{Align2, Color32, CornerRadius, FontId, Rect, RichText, Sense, Stroke, Ui, Vec2, pos2, vec2};
+use egui::{Color32, CornerRadius, FontId, Rect, RichText, Sense, Stroke, Ui, Vec2, pos2, vec2};
 use gitcraft_core::actions::Action;
 use gitcraft_core::{hosting, publishing};
 use std::collections::HashMap;
@@ -1308,18 +1308,7 @@ fn body(ui: &mut Ui, dialog: &mut Dialog, browse: &mut Option<(String, String)>,
                             let browse_w = if matches!(f.kind, FieldKind::Folder) { 78.0 } else { 0.0 };
                             ui.horizontal(|ui| {
                                 let id = ui.scope_id().with(("field", &f.key));
-                                let focused = ui.memory(|m| m.has_focus(id));
-                                let (rect, _) = ui.allocate_exact_size(vec2((width - browse_w).max(16.0), crate::app::theme::size::CONTROL), Sense::hover());
-                                super::widgets::paint_field_frame(ui.painter(), rect, focused, ui.rect_contains_pointer(rect));
-                                let edit = egui::TextEdit::singleline(&mut text)
-                                    .id(id)
-                                    .password(matches!(f.kind, FieldKind::Password))
-                                    .frame(egui::Frame::NONE)
-                                    .font(FontId::proportional(text::BODY))
-                                    .hint_text(RichText::new(&f.placeholder).color(c.fg3))
-                                    .align(Align2::LEFT_CENTER)
-                                    .desired_width(rect.width() - 16.0);
-                                let r = ui.put(rect.shrink2(vec2(8.0, 0.0)), edit);
+                                let r = widgets::masked_field(ui, id, &mut text, &f.placeholder, (width - browse_w).max(16.0), crate::app::theme::size::CONTROL, text::BODY, matches!(f.kind, FieldKind::Password));
                                 if matches!(f.kind, FieldKind::Folder) && !text.is_empty() {
                                     r.clone().tip(&text);
                                 }

@@ -537,8 +537,7 @@ impl App {
         if let Some(id) = state.delete.clone() {
             let name = workspaces.iter().find(|record| record["id"].as_str() == Some(id.as_str()))
                 .and_then(|record| record["name"].as_str()).unwrap_or(tr!("workspaces-this-workspace")).to_owned();
-            egui::Frame::new().fill(BAD.gamma_multiply(0.12)).stroke(Stroke::new(1.0, BAD.gamma_multiply(0.5)))
-                .corner_radius(CornerRadius::same(crate::app::theme::radius::LG)).inner_margin(crate::app::theme::space::LG as i8).show(ui, |ui| {
+            widgets::callout(Some(BAD)).inner_margin(crate::app::theme::space::LG as i8).show(ui, |ui| {
                     ui.set_width(ui.available_width().min(560.0));
                     ui.label(RichText::new(tr!("workspaces-delete-the-workspace", name = name)).font(crate::app::fonts::semibold(text::TITLE)).color(c.fg));
                     ui.add_space(crate::app::theme::space::XS);

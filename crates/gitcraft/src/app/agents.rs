@@ -459,8 +459,7 @@ impl App {
                 }
                 if au.live_loaded && hook_reports.is_empty() {
                     let pad = crate::app::theme::space::SM;
-                    egui::Frame::new().fill(c.field).stroke(Stroke::new(1.0, c.line)).corner_radius(CornerRadius::same(crate::app::theme::radius::MD))
-                        .inner_margin(egui::Margin::same(pad as i8)).show(ui, |ui| {
+                    super::widgets::callout(None).inner_margin(pad as i8).show(ui, |ui| {
                             // As wide as the worktree cards under it, so it follows the panel's width
                             // instead of its text's.
                             ui.set_width((w - 2.0 * pad - 2.0).max(0.0));

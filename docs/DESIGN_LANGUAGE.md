@@ -196,11 +196,15 @@ The field colour, an `MD` radius, an edge that brightens under the pointer, and 
 - `text_area` is the multi-line field. Pass `code` for monospace.
 - Custom fields, such as a search box with an icon, paint their frame with `paint_field_frame`, passing whether the pointer is over it, and put a `TextEdit` with `Frame::NONE` inside.
 
-Don't add a bare `egui::TextEdit` with egui's frame.
+- `field_with_font` is the single-line field in any font, such as monospace for a key; the other single-line fields build on it.
+- `text_area_with_id` is `text_area` with an id that other code focuses or reads.
+- `field_box` is the frame of a field that holds more than a text edit, such as the commit summary with its AI button, or the stash message: put a `TextEdit` with `Frame::NONE` and the buttons inside. It shows the hover edge, the focus edge and the soft ring like the other fields.
+
+Don't add a bare `egui::TextEdit` with egui's frame, and don't frame a field with `Frame::new().fill(c.field)`: use `field_box` or `paint_field_frame`.
 
 ### Combo boxes: `widgets::combo`
 
-egui's combo box with GitCraft's chevron. It takes its height from `interact_size.y`, which forms raise to `size::CONTROL`, so it lines up with fields beside it. Fill it with `selectable_value`. Don't use `egui::ComboBox` directly.
+egui's combo box with GitCraft's chevron. It takes its height from `interact_size.y`, which forms raise to `size::CONTROL`, so it lines up with fields beside it. Fill it with `selectable_value`, or with `selectable_label` when choosing runs an action instead of setting a value: both draw the same combo-list row. Don't use `egui::ComboBox` directly.
 
 ### Links: `widgets::link`, `link_strong`
 
@@ -215,7 +219,7 @@ A short tag after a name, such as "In Use", "Private", "Locked", an ahead/behind
 - **Neutral:** plain facts: private, counts, partially staged.
 - **Merged:** a merged pull request.
 
-In a layout, use `badge`. In a painted row, measure with `badge_galley` and `badge_width`, then draw with `paint_badge`. A badge whose colour is a status, such as an AI confidence, an agent's state or a pull request's checks, uses `status_badge`, or `paint_badge_frame` in a painted row. Don't paint a pill with a `Frame` or `rect`.
+In a layout, use `badge`; `badge_size` measures one before it is placed. In a painted row, measure with `badge_galley` and `badge_width`, then draw with `paint_badge`. A badge whose colour is a status, such as an AI confidence, an agent's state or a pull request's checks, uses `status_badge`, or `paint_badge_frame` in a painted row. Don't paint a pill with a `Frame` or `rect`.
 
 A notification count over an icon, such as on the bell or a toolbar button, uses `widgets::paint_count`: white bold text on an `ACCENT_FILL` pill, 14 px tall.
 
@@ -227,6 +231,13 @@ A notification count over an icon, such as on the bell or a toolbar button, uses
 
 A painted row or mark that no component fits uses `widgets::clickable(ui, rect, id, role, label, corner)`. It senses the click, reports the role and label, and shows the focus ring; you paint the content yourself, using the response for the hover and pressed states. If you need drag as well, use `ui.interact` and add `widget_info` and `focus_ring` yourself.
 
+### Banners and callouts: `widgets::banner`, `callout`
+
+- **`banner`** is a full-width status bar across the top of a pane, such as "Merging x into y", soloed branches, a bisect in progress or the graph's filters. It is `size::BAR` tall, a 12 % tint of its status colour (or the plain panel for `None`), with a `line` under it. Its text is `SMALL`, and its actions are `CONTROL_XS` or `small` buttons laid out left to right; when they don't fit, gather them under one `small` button with a menu, as the graph's Recovery button does.
+- **`callout`** is an inset card inside a pane that explains a state and offers its actions, such as a stopped stash, an operation in progress, a delete confirmation or an empty list's hint. It is a 10 % tint with an edge at 50 % in its status colour, or a neutral well (`field` and `line`) for `None`, with an `MD` radius and `MD` × `SM` padding. It returns an `egui::Frame`: add an outer margin where the pane needs one, or a larger inner margin for a confirmation card.
+
+Use the status colours by meaning (`BAD` for conflicts and deletion, `WARN` or `MODIFIED` for something in progress, `GOOD` for done), and don't paint a tinted `Frame` by hand.
+
 ### Section headers: `widgets::section_head`, and the sidebar's
 
 A collapsible header with a chevron, a `BODY` title and optional trailing actions. The actions are `small` buttons. Check the room with `section_head_fits`, and use a shorter label, an icon or a menu when the title would be cut. Use it instead of `egui::CollapsingHeader`, in panes such as the commit panel's file lists.
@@ -236,6 +247,7 @@ The left sidebar has its own header, `left::section_head` (and `section_inner` i
 - 30 px tall, with a chevron, the section's 14 px icon, a semibold `SMALL` title and its count on the right.
 - Its actions are 18 px icons (`header_icon`) left of the count: Refresh, the section's own action such as "+", and Focus. They are drawn only while the header is hovered or the action is focused, but they are always there for the keyboard. Refresh stays visible and fades to `DISABLED` while its list loads, with a tooltip that says so.
 - Rows under it are `section_row` for items, and `action_row` for commands such as "Apply a patch file…": an icon and a label that ends with an ellipsis when the sidebar is narrow, with the full text as the tooltip. Don't put links or a row of buttons with a fixed indent in a sidebar section: they can't shrink.
+- A control among the rows, such as the Pull Requests state filter, is a child too. Put `space::XS` above and below it, start it at `left::child_indent(depth)` (where the rows' icons start: 12 px plus 16 per level), end it `left::ROW_PAD` (12 px) before the right edge, and raise `interact_size.y` to `CONTROL_SM`. Rows that paint themselves take their indent and right padding from the same two values, so nothing drifts out of line.
 
 ### Row actions: `ctxmenu::attach_row`
 
@@ -243,11 +255,17 @@ A row with a context menu also gets a "⋮" button at its right end (`ROW_ACTION
 
 ### Menus
 
-Menus come from craft-menu, and pop-ups and combo lists from `egui::Popup`. They all float on the raised surface (see [Elevation](#elevation)). Their rows are styled in one place, `MenuRows` in `theme.rs`, which applies to every egui button inside a pop-up but not to the menu bar:
+Menus come from craft-menu, and pop-ups and combo lists from `egui::Popup`. They all float on the raised surface (see [Elevation](#elevation)). Their rows are styled in one place, `MenuRows` in `theme.rs`, which applies to every egui button inside a pop-up but not to the menu bar, nor to a combo box placed in a pop-up, such as the notification filter, which keeps the look of the other combo boxes. egui's menus also clear the frame of the widgets inside them and cut their padding to 2 px, so draw such a combo box in a `ui.scope` that calls `widgets::control_style_in_popup`, as `notification_menu` does:
 
 - Rows are `MENU_ROW` tall, with 8 px of room on each side and an `SM` highlight with no border.
 - The row under the pointer or with keyboard focus gets a neutral fill. The current choice in a combo list gets a soft accent tint (`ACCENT` at 20 %, or 30 % under the pointer) with normal text, not an outline.
 - Shortcuts stay right-aligned in the secondary colour, groups are divided by separators, and a destructive item keeps its red text.
+
+**Context menus** are built as a list of `ctxmenu::Entry` and shown with `ctxmenu::show` (at least 220 px wide), or attached to a response with `ctxmenu::attach` (right click) or `ctxmenu::attach_row` (right click and the "⋮" button):
+
+- `item(label, run)` is a command; `danger(label, run)` is a destructive one, in red; `off(entry, enabled)` disables an entry; `sub(label, entries)` opens a submenu; `Entry::Heading` and `Entry::Separator` group entries.
+- `act(tab, action)` makes the `run` of an item that only performs a Git action on a tab.
+- `check_column(on)` is the leading column of a hand-built row, with the tick when `on`.
 
 **One leading column.** A menu row has at most one column before its label. That column holds an icon, or a tick in a menu of choices without icons, never both. Every row of a menu keeps the column so that the labels line up. Never type a `✓` into a label.
 
@@ -255,6 +273,17 @@ Menus come from craft-menu, and pop-ups and combo lists from `egui::Popup`. They
 - **Hand-built menus of one-of-a-set choices**, such as the zoom presets: `widgets::menu_row` with a `MenuLead` and `column: true`, which screen readers hear as a radio item. Size the pop-up with `widgets::menu_width`, and put `widgets::menu_heading` (semibold `CAPTION`) over a group.
 - **When the rows already have icons**, mark the current one with a badge after its label using `widgets::menu_row_tagged`, as the profile menu does with "In Use".
 - **The menu bar:** craft-menu only draws text, so `menu.rs` keeps one leading column free in every row and paints into it after the menus are drawn. A check item that is on gets the accent tick; craft-menu's own mark is a space that only tells the row apart. Each File, Edit and Help item gets an icon. When you add an item to one of those menus, give its command an icon in `item_icon`; a test fails until you do. The test checks each menu's own items, not those in submenus.
+
+### Window chrome
+
+The window's own bars have controls of their own, each in one place; reuse them for a new item in the same bar instead of painting another:
+
+- **Toolbar buttons** (`toolbar.rs`, `tb`): an icon over an optional `CAPTION` label, with the notification count (`paint_count`) and the activity indicator.
+- **Tab bar slots** (`icons::slot`): a bare icon in the tab bar, such as the bell or the tabs list, with the focus ring.
+- **Status bar buttons** (`chrome.rs`, `status_button`): a small icon with an optional label, such as the activity log or the zoom.
+- **The AI button** (`right.rs`, `ai_button`): the AI action inside a field, tinted in `AI`.
+- **The right panel's header** (`right.rs`, `panel_header`): a `size::BAR` row with the panel's actions.
+- **Start screen buttons** (`chrome.rs`, `big_button`): 40 px buttons with `TITLE` text. They put the external-link icon after the label on purpose, to mark that it opens a web page.
 
 ### Tooltips
 
@@ -268,7 +297,8 @@ Reach for these before painting your own:
 - `status_mark`: the 14 px file-status mark.
 - `counts`: the "✎ n + n − n" change counts.
 - `paint_avatar_source` and `paint_avatar_url`: a round author picture, or initials on the author's colour (`author_color`, `initials`).
-- `lane_color` and `mix`: graph lane colours, and a colour blended over the background.
+- `lane_color`, `mix` and `mix_over`: graph lane colours, and a colour blended over the app background or a given one.
+- `avatar_url`: the picture address for an author, used with `paint_avatar_url`.
 - `splitter`: a draggable divider between panes.
 - `format_date` and `timeline`: dates and "n days ago".
 

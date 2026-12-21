@@ -220,9 +220,7 @@ fn stash_recovery_panel(ui: &mut Ui, recovery: &StashRecovery, view: &gitcraft_c
     let tone = if unresolved > 0 || other_conflicts { MODIFIED } else { GOOD };
     let mut review = false;
     let mut dismiss = false;
-    egui::Frame::new().fill(tone.gamma_multiply(0.10)).stroke(Stroke::new(1.0, tone.gamma_multiply(0.5)))
-        .corner_radius(CornerRadius::same(crate::app::theme::radius::SM)).outer_margin(egui::Margin::symmetric(8, 4))
-        .inner_margin(egui::Margin::symmetric(9, 7)).show(ui, |ui| {
+    widgets::callout(Some(tone)).outer_margin(egui::Margin::symmetric(crate::app::theme::space::SM as i8, crate::app::theme::space::XS as i8)).show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(crate::app::theme::space::XS, crate::app::theme::space::XS);
             ui.label(egui::RichText::new(if unresolved > 0 { title } else if other_conflicts { tr!("panels-other-conflicts-remain") } else { tr!("panels-stash-conflicts-resolved") }).font(crate::app::fonts::semibold(text::BODY)).color(c.fg));
             let paths = recovery.paths.len();
@@ -477,6 +475,7 @@ impl App {
                 true => egui::WidgetInfo::selected(egui::Role::Button, true, true, &name),
                 false => egui::WidgetInfo::labeled(egui::Role::Button, true, &name),
             });
+            widgets::focus_ring(ui, &resp, rect.shrink(2.0), CornerRadius::same(crate::app::theme::radius::SM));
             if partial {
                 tip.push_str(tr!("panels-partially-staged-this-file-has-staged"));
             }
@@ -577,6 +576,10 @@ impl App {
                 // Named after the folder, not the row it is on: an open menu is kept by this id, and a
                 // refresh must not hand it to whichever folder moves into the row.
                 let resp = ui.interact(rect, id.with((self.active, &d.path)), Sense::click());
+                let is_open = !closed.contains(&d.path);
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::DisclosureTriangle, true, &d.name));
+                ui.ctx().accesskit_node_builder(resp.id, |node| node.set_expanded(is_open));
+                widgets::focus_ring(ui, &resp, rect.shrink(2.0), CornerRadius::same(crate::app::theme::radius::SM));
                 if resp.hovered() {
                     ui.painter().rect_filled(rect, CornerRadius::ZERO, c.hoverrow);
                 }
@@ -843,7 +846,7 @@ impl App {
                 r.stash_recovery = None;
             }
             if !conflicted.is_empty() || v.data.state_note.is_some() {
-                egui::Frame::new().fill(BAD.gamma_multiply(0.1)).stroke(Stroke::new(1.0, BAD.gamma_multiply(0.5))).corner_radius(CornerRadius::same(crate::app::theme::radius::SM)).outer_margin(egui::Margin { left: 8, right: 8, top: 4, bottom: 8 }).show(ui, |ui| {
+                widgets::callout(Some(BAD)).inner_margin(0).outer_margin(egui::Margin { left: 8, right: 8, top: 4, bottom: 8 }).show(ui, |ui| {
                     ui.spacing_mut().item_spacing = Vec2::ZERO;
                     if !showing_recovery {
                         egui::Frame::new().inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
@@ -1123,8 +1126,7 @@ impl App {
                             gitcraft_l10n::Language::French => spelling::Language::French,
                             _ => spelling::Language::English,
                         });
-                        let border = if focused { ACCENT } else { c.white(0.11) };
-                        egui::Frame::new().fill(c.field).stroke(Stroke::new(1.0, border)).corner_radius(CornerRadius::same(super::theme::radius::MD)).show(ui, |ui| {
+                        widgets::field_box(ui, focused, |ui| {
                             ui.spacing_mut().item_spacing = Vec2::ZERO;
                             ui.horizontal(|ui| {
                                 ui.add_space(crate::app::theme::space::SM);
@@ -1183,7 +1185,7 @@ impl App {
                         }
                     }
                     WorkTab::Patch => {
-                        egui::Frame::new().fill(c.field).stroke(Stroke::new(1.0, c.white(0.1))).corner_radius(CornerRadius::same(crate::app::theme::radius::MD)).inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
+                        widgets::callout(None).show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             ui.set_min_height(ui.available_height());
                             ui.add(egui::Label::new(egui::RichText::new(tr!("panels-share-your-uncommitted-changes-as-a")).size(text::ROW).color(c.fg2)).wrap());
@@ -1194,14 +1196,16 @@ impl App {
                         });
                     }
                     WorkTab::Stash => {
-                        egui::Frame::new().fill(c.field).stroke(Stroke::new(1.0, c.white(0.1))).corner_radius(CornerRadius::same(crate::app::theme::radius::MD)).show(ui, |ui| {
+                        let stash_id = ui.scope_id().with(("stash_message", tab));
+                        let stash_focused = ui.memory(|m| m.has_focus(stash_id));
+                        widgets::field_box(ui, stash_focused, |ui| {
                             ui.spacing_mut().item_spacing = Vec2::ZERO;
                             ui.set_min_height(ui.available_height());
                             ui.horizontal(|ui| {
                                 ui.add_space(crate::app::theme::space::SM);
                                 let ai_on = self.ai_on();
                                 let w = ui.available_width() - if ai_on { 26.0 } else { 0.0 } - 8.0;
-                                ui.add_sized([w, 34.0], egui::TextEdit::singleline(&mut wu.stash_message).frame(egui::Frame::NONE).font(FontId::proportional(text::TITLE)).hint_text(egui::RichText::new(tr!("panels-stash-title")).color(c.white(0.7))).align(Align2::LEFT_CENTER));
+                                ui.add_sized([w, 34.0], egui::TextEdit::singleline(&mut wu.stash_message).id(stash_id).frame(egui::Frame::NONE).font(FontId::proportional(text::TITLE)).hint_text(egui::RichText::new(tr!("panels-stash-title")).color(c.white(0.7))).align(Align2::LEFT_CENTER));
                                 if ai_on && Self::ai_button(ui, tr!("panels-name-the-stash-with-ai")).clicked() {
                                     later.push(Box::new(move |app| app.ai_stash_title(tab)));
                                 }
@@ -1702,7 +1706,8 @@ impl App {
                     ui.label(egui::RichText::new(format!("({branch})")).size(text::CAPTION).color(c.fg3));
                 }
                 if parents.len() > 1 {
-                    ui.menu_button(tr!("panels-more-parents", count = parents.len() - 1), |ui| {
+                    let more = widgets::button(ui, widgets::Kind::Default, None, &tr!("panels-more-parents", count = parents.len() - 1), crate::app::theme::size::CONTROL_XS, true);
+                    egui::Popup::menu(&more).show(|ui| {
                         for parent in &parents[1..] {
                             if widgets::link(ui, &parent.chars().take(6).collect::<String>(), text::SMALL).tip(parent).clicked() {
                                 r.ui.select(Selection::Commit(parent.clone()));

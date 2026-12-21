@@ -408,7 +408,10 @@ impl egui::theme::StyleProvider<egui::widget_style::ButtonStyle> for MenuRows {
         use egui::class::HasClasses as _;
         use egui::widget_style::{TextVisuals, WidgetState};
         let mut style: egui::widget_style::ButtonStyle = StyleProvider::style(&mut egui::theme::DefaultStyle, args);
-        if !in_menu(args.stack) || args.classes.has_class(&egui::ComboBox::CLASS_OPEN) {
+        // A combo box placed in a pop-up, such as the notification filter, stays a combo box, open or
+        // closed: styling it as a menu row made it look unlike the others and shift when opened.
+        // The rows of its list are not combo buttons and still get the menu-row look.
+        if !in_menu(args.stack) || args.classes.has_class(&egui::ComboBox::CLASS) {
             return style;
         }
         let c = p();
@@ -584,6 +587,55 @@ mod tests {
             assert_eq!(Theme::from_id(theme.id()), theme);
         }
         assert_eq!(Theme::from_id("solarized"), Theme::System);
+    }
+
+    /// A combo box inside a pop-up keeps its own look: the button padding around its text, a height
+    /// under a menu row's, and opening it doesn't move or resize it.
+    #[test]
+    fn a_combo_box_in_a_pop_up_stays_put_when_opened() {
+        let ctx = egui::Context::default();
+        super::apply_style(&ctx);
+        let mut choice = 0;
+        // The combo box's rectangle and where its selected text starts. The first frame sizes the
+        // pop-up without painting it.
+        let mut frame = |events: Vec<egui::Event>| -> (egui::Rect, Option<f32>) {
+            let mut rect = None;
+            let mut output = ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| {
+                egui::Popup::new(egui::Id::NULL.with("test_popup"), ui.ctx().clone(), egui::pos2(20.0, 20.0), egui::LayerId::new(egui::Order::Foreground, egui::Id::NULL.with("test_layer")))
+                    // Styled as the bell's menu is (`Popup::menu`).
+                    .kind(egui::PopupKind::Menu)
+                    .style(egui::containers::menu::menu_style)
+                    .open(true)
+                    .show(|ui| {
+                        crate::app::widgets::control_style_in_popup(ui);
+                        let response = crate::app::widgets::combo("test_combo").selected_text("All").show_ui(ui, |ui| {
+                            for (i, label) in ["All", "Read", "Unread"].into_iter().enumerate() {
+                                ui.selectable_value(&mut choice, i, label);
+                            }
+                        }).response;
+                        rect = Some(response.rect);
+                    });
+            });
+            output.textures_delta.clear();
+            let rect = rect.expect("the combo box was drawn");
+            let text = output.shapes.iter().find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.text() == "All" && rect.contains(t.pos + egui::vec2(1.0, 1.0)) => Some(t.pos.x),
+                _ => None,
+            });
+            (rect, text)
+        };
+        frame(vec![]);
+        let (closed, text) = frame(vec![]);
+        let text = text.expect("the selected text was painted");
+        let padding = ctx.global_style().spacing.button_padding.x;
+        assert!(text - closed.left() >= padding - 0.5, "the text is {} px from the edge", text - closed.left());
+        assert!(closed.height() < super::MENU_ROW, "the combo box is {} px tall, like a menu row", closed.height());
+        let at = closed.center();
+        let press = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+        frame(vec![egui::Event::PointerMoved(at), press(true)]);
+        frame(vec![press(false)]);
+        let (open, _) = frame(vec![]);
+        assert_eq!(closed, open, "the combo box moved or resized when its list opened");
     }
 
     #[test]

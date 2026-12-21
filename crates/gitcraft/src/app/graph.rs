@@ -1031,7 +1031,7 @@ impl App {
             None
         };
         if let Some(f) = &r.ui.history_filter {
-            bar(ui, 28.0, c.panel, |ui| {
+            widgets::banner(ui, None, |ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.add_space(crate::app::theme::space::MD);
                     if widgets::button(ui, widgets::Kind::Default, None, tr!("graph-clear-filters"), crate::app::theme::size::CONTROL_XS, true).clicked() {
@@ -1058,7 +1058,7 @@ impl App {
             });
         }
         if !solo.is_empty() {
-            bar(ui, 28.0, WARN.gamma_multiply(0.2), |ui| {
+            widgets::banner(ui, Some(WARN), |ui| {
                 ui.add_space(crate::app::theme::space::MD);
                 let names: Vec<String> = solo.iter().map(|f| f.trim_start_matches("refs/heads/").trim_start_matches("refs/remotes/").trim_start_matches("refs/tags/").to_owned()).collect();
                 ui.label(egui::RichText::new(tr!("graph-soloing-branches", count = solo.len(), names = names.join(", "))).size(text::SMALL).color(c.fg));
@@ -1071,7 +1071,7 @@ impl App {
             });
         }
         if let Some(b) = &v.data.bisect {
-            bar(ui, 30.0, WARN.gamma_multiply(0.1), |ui| {
+            widgets::banner(ui, Some(WARN), |ui| {
                 ui.add_space(crate::app::theme::space::MD);
                 let text = match &b.first_bad {
                     Some(bad) => tr!("graph-first-bad-commit", sha = &bad[..10.min(bad.len())]),
@@ -1202,11 +1202,13 @@ impl App {
                 if d < off {
                     let sel = matches!(r.ui.selection(), Selection::Wip) && r.ui.multi.is_empty();
                     let resp = ui.interact(rect, ui.scope_id().with(("wip_row", tab)), Sense::click());
+                    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, sel, tr!("graph-working-changes-row")));
                     if sel {
                         painter.rect_filled(rect, CornerRadius::ZERO, c.selrow);
                     } else if resp.hovered() {
-                        painter.rect_filled(rect, CornerRadius::ZERO, c.white(0.03));
+                        painter.rect_filled(rect, CornerRadius::ZERO, c.hoverrow);
                     }
+                    widgets::focus_ring(ui, &resp, rect.shrink(2.0), CornerRadius::same(crate::app::theme::radius::SM));
                     if resp.clicked() {
                         clicked_row = Some((d, egui::Modifiers::NONE));
                     }
@@ -2155,16 +2157,6 @@ fn ref_label(ui: &mut Ui, painter: &egui::Painter, left_center: Pos2, max_w: f32
 }
 
 /// A full-width bar of `height` with a fill, its contents laid out left to right.
-fn bar(ui: &mut Ui, height: f32, fill: Color32, add: impl FnOnce(&mut Ui)) {
-    let c = p();
-    let w = ui.available_width();
-    let (rect, _) = ui.allocate_exact_size(vec2(w, height), Sense::hover());
-    ui.painter().rect_filled(rect, CornerRadius::ZERO, fill);
-    ui.painter().line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, c.black(0.3)));
-    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::left_to_right(egui::Align::Center)));
-    add(&mut child);
-}
-
 /// "Merging x into y" / "Rebasing …" with Skip, Continue and Abort.
 fn state_banner(ui: &mut Ui, tab: u64, v: &RepoView, note: &str, later: &mut Vec<Later>) {
     let c = p();
@@ -2193,7 +2185,7 @@ fn state_banner(ui: &mut Ui, tab: u64, v: &RepoView, note: &str, later: &mut Vec
             None => Action::ContinueRebase,
         }
     };
-    bar(ui, 34.0, WARN.gamma_multiply(0.25), |ui| {
+    widgets::banner(ui, Some(WARN), |ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add_space(crate::app::theme::space::SM);
             ui.spacing_mut().item_spacing.x = crate::app::theme::space::SM;
@@ -2202,13 +2194,15 @@ fn state_banner(ui: &mut Ui, tab: u64, v: &RepoView, note: &str, later: &mut Vec
             let proceed = tr!("graph-continue-operation", operation = operation);
             let more_actions = rebasing || sequencer.is_some();
             let (abort_clicked, continue_clicked, skip_clicked) = if ui.available_width() < if more_actions { 340.0 } else { 140.0 } {
-                ui.menu_button(tr!("graph-recovery"), |ui| {
+                // A narrow banner gathers the recovery actions under one button.
+                let recovery_button = widgets::small(ui, Kind::Default, tr!("graph-recovery"));
+                egui::Popup::menu(&recovery_button).show(|ui| {
                     let abort_clicked = widgets::small(ui, Kind::Danger, &abort).clicked();
                     let continue_clicked = more_actions && !v.data.empty_pick && widgets::small(ui, Kind::Success, &proceed).clicked();
                     let skip_clicked = more_actions && widgets::small(ui, Kind::Default, tr!("graph-skip-commit")).clicked();
                     if abort_clicked || continue_clicked || skip_clicked { ui.close(); }
                     (abort_clicked, continue_clicked, skip_clicked)
-                }).inner.unwrap_or_default()
+                }).map(|shown| shown.inner).unwrap_or_default()
             } else {
                 let abort_clicked = widgets::small(ui, Kind::Danger, &abort).clicked();
                 let continue_clicked = more_actions && !v.data.empty_pick && widgets::small(ui, Kind::Success, &proceed).clicked();

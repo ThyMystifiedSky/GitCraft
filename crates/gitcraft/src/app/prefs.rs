@@ -312,7 +312,7 @@ impl App {
                         {
                             ui.label(egui::RichText::new(tr!("prefs-repository-root", root = crate::plain_path(root))).size(text::CAPTION).color(c.fg3));
                         }
-                        ui.separator();
+                        ui.add_space(crate::app::theme::space::XS);
                     });
                 }
             });
@@ -463,16 +463,21 @@ impl App {
             ui.spacing_mut().interact_size.y = crate::app::theme::size::CONTROL_SM;
             // The open list counts as inside the notification menu, so a click in it doesn't close the menu.
             let mut list = None;
-            crate::app::widgets::combo("notice_filter")
-                .selected_text(filter.label())
-                .show_ui(ui, |ui| {
-                    for choice in [NoticeFilter::All, NoticeFilter::Read, NoticeFilter::Unread] {
-                        ui.selectable_value(&mut filter, choice, choice.label());
-                    }
-                    list = Some(ui.max_rect().expand(ui.spacing().menu_margin.sum().max_elem()));
-                })
-                .response
-                .tip(tr!("prefs-filter-notifications"));
+            // egui's menus drop the frame and padding of the widgets in them; the filter keeps the
+            // look every other combo box has.
+            ui.scope(|ui| {
+                crate::app::widgets::control_style_in_popup(ui);
+                crate::app::widgets::combo("notice_filter")
+                    .selected_text(filter.label())
+                    .show_ui(ui, |ui| {
+                        for choice in [NoticeFilter::All, NoticeFilter::Read, NoticeFilter::Unread] {
+                            ui.selectable_value(&mut filter, choice, choice.label());
+                        }
+                        list = Some(ui.max_rect().expand(ui.spacing().menu_margin.sum().max_elem()));
+                    })
+                    .response
+                    .tip(tr!("prefs-filter-notifications"));
+            });
             drops.extend(list);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let more = crate::app::widgets::icon_button(ui, crate::app::icons::Icon::EllipsisVertical, crate::app::theme::size::ICON, tr!("prefs-notification-options"));

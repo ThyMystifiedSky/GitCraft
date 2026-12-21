@@ -935,7 +935,8 @@ impl App {
 
     fn launchpad_view_menu(&mut self, ui: &mut Ui) -> Option<LaunchpadViewAction> {
         let mut action = None;
-        ui.menu_button(tr!("hosting-saved-views"), |ui| {
+        let views = widgets::small(ui, widgets::Kind::Default, tr!("hosting-saved-views"));
+        egui::Popup::menu(&views).show(|ui| {
             let saved = self.named_launchpad_views();
             let selected = saved.iter().find(|view| self.launchpad.selected_view.as_ref() == Some(&view.name));
             let current = self.launchpad.view();
@@ -1421,19 +1422,22 @@ impl App {
             }
             if open {
                 if on {
+                    // A child of the section: a gap under the header, the rows' indent and height.
+                    ui.add_space(crate::app::theme::space::XS);
                     ui.horizontal(|ui| {
-                        ui.add_space(crate::app::theme::space::MD);
+                        ui.spacing_mut().interact_size.y = crate::app::theme::size::CONTROL_SM;
+                        ui.add_space(super::left::child_indent(1));
                         let current = h.map(|h| h.filter.clone()).filter(|f| !f.is_empty()).unwrap_or_else(|| "open".into());
                         let options = [("open", tr!("hosting-open")), ("closed", tr!("hosting-closed")), ("merged", tr!("hosting-merged-2")), ("mine", tr!("hosting-created-by-me")), ("reviewRequested", tr!("hosting-review-requested"))];
                         let shown = options.iter().find(|(v, _)| *v == current).map_or(tr!("hosting-open"), |(_, l)| *l);
-                        let mut chosen = None;
-                        crate::app::widgets::combo(("pr_filter", tab)).selected_text(shown).width(ui.available_width() - 24.0).show_ui(ui, |ui| {
+                        let mut selected = current.clone();
+                        let width = (ui.available_width() - super::left::ROW_PAD).max(80.0);
+                        crate::app::widgets::combo(("pr_filter", tab)).selected_text(shown).width(width).show_ui(ui, |ui| {
                             for (v, l) in options {
-                                if ui.selectable_label(v == current, l).clicked() {
-                                    chosen = Some(v.to_owned());
-                                }
+                                ui.selectable_value(&mut selected, v.to_owned(), l);
                             }
                         });
+                        let chosen = (selected != current).then_some(selected);
                         if let Some(f) = chosen {
                             later.push(Box::new(move |app| {
                                 let h = app.hosted_mut(tab);

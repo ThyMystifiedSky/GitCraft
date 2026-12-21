@@ -1045,7 +1045,7 @@ impl App {
                     }).inner {
                         return true;
                     }
-                    ui.separator();
+                    ui.add_space(crate::app::theme::space::SM);
                 }
                 false
             }).inner
