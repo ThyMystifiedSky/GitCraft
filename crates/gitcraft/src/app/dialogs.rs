@@ -432,18 +432,18 @@ impl App {
         let folder = self.settings.string("defaultCloneFolder", "");
         let fields = vec![
             Field::new("dir", tr!("dialogs-where-to-clone-to"), FieldKind::Folder).placeholder(if cfg!(windows) { "C:\\Users\\you\\Projects" } else { "~/Projects" }),
-            Field::new("url", tr!("dialogs-url"), FieldKind::Text).placeholder("https://github.com/owner/project.git"),
-            Field::new("folder", tr!("dialogs-folder-name"), FieldKind::Text).placeholder(tr!("dialogs-suggested-from-the-repository-url")),
-            Field::new("cloneFull", tr!("dialogs-destination"), FieldKind::Destination { suggest_from_url: true }),
-            Field::new("submodules", tr!("dialogs-initialize-submodules"), FieldKind::Check),
-            Field::new("shallow", tr!("dialogs-shallow-clone"), FieldKind::Check),
+            Field::new("url", tr!("dialogs-url"), FieldKind::Text).placeholder("https://github.com/owner/project.git").help(tr!("dialogs-clone-url-help")),
+            Field::new("folder", tr!("dialogs-folder-name"), FieldKind::Text).placeholder(tr!("dialogs-suggested-from-the-repository-url")).help(tr!("dialogs-clone-folder-name-help")),
+            Field::new("cloneFull", tr!("dialogs-destination"), FieldKind::Destination { suggest_from_url: true }).help(tr!("dialogs-clone-destination-help")),
+            Field::new("submodules", tr!("dialogs-initialize-submodules"), FieldKind::Check).help(tr!("dialogs-clone-submodules-help")),
+            Field::new("shallow", tr!("dialogs-shallow-clone"), FieldKind::Check).help(tr!("dialogs-clone-shallow-help")),
             Field::new("limit", tr!("dialogs-limit-history-by"), FieldKind::Select(vec![("depth".into(), tr!("dialogs-commit-depth").into()), ("since".into(), tr!("dialogs-since-date").into())])).when("shallow"),
             Field::new("depth", tr!("dialogs-depth"), FieldKind::Text).help(tr!("dialogs-how-many-commits-to-clone-from")).when("shallow"),
             Field::new("since", tr!("dialogs-since-date"), FieldKind::Text).placeholder("YYYY-MM-DD").help(tr!("dialogs-commits-older-than-this-date-will")).when("shallow"),
             Field::new("branch", tr!("dialogs-branch-to-clone"), FieldKind::Text).placeholder(tr!("dialogs-default-branch")).help(tr!("dialogs-the-default-branch-is-usually-main")).when("shallow"),
             Field::new("flags", tr!("dialogs-custom-flags"), FieldKind::Text).help(tr!("dialogs-any-additional-flags-for-git-clone")).when("shallow"),
             Field::new("blobless", tr!("dialogs-blobless-clone"), FieldKind::Check).help(tr!("dialogs-fetch-file-contents-as-git-needs")),
-            Field::new("sparse", tr!("dialogs-sparse-checkout"), FieldKind::Check),
+            Field::new("sparse", tr!("dialogs-sparse-checkout"), FieldKind::Check).help(tr!("dialogs-clone-sparse-help")),
             Field::new("paths", tr!("dialogs-paths-to-include"), FieldKind::Multiline(5)).placeholder(tr!("dialogs-sparse-paths-example")).help(tr!("dialogs-one-path-per-line-only-these")).when("sparse"),
         ];
         let mut sources: Vec<(String, String, bool)> = vec![("url".into(), tr!("dialogs-clone-with-url").into(), true)];
@@ -907,7 +907,11 @@ impl App {
                 }
                 let body_height = (max_height - 40.0 - footer_height - 32.0).max(0.0);
                 let sidebar_width = if stacked { width } else { 195.0 };
-                let sidebar_height = if stacked { (body_height / 3.0).min(100.0) } else { body_height.min(320.0) };
+                // Beside the form, the source list runs its full height: as tall as the form was last
+                // frame, at least 320 px, and never taller than the dialog has room for.
+                let body_height_id = egui::Id::NULL.with(("dialog_body_height", token));
+                let last_body = ui.data(|data| data.get_temp::<f32>(body_height_id)).unwrap_or(0.0);
+                let sidebar_height = if stacked { (body_height / 3.0).min(100.0) } else { last_body.max(320.0).min(body_height) };
                 let body_width = if dialog.sidebar.is_some() && !stacked {
                     width - sidebar_width - ui.spacing().item_spacing.x
                 } else {
@@ -952,7 +956,7 @@ impl App {
                             });
                         });
                     }
-                    ui.vertical(|ui| {
+                    let body_rect = ui.vertical(|ui| {
                         ui.set_width(body_width);
                         let margin = if resizable_height.is_some() { 12 } else { 16 };
                         egui::Frame::new().inner_margin(egui::Margin::same(margin)).show(ui, |ui| {
@@ -1027,7 +1031,9 @@ impl App {
                                 egui::ScrollArea::vertical().id_salt(("body", token)).min_scrolled_height(0.0).max_height(body_height).auto_shrink([false, true]).show(ui, draw_body);
                             }
                         });
-                    });
+                    }).response.rect;
+                    // The source list matches the form's height on the next frame.
+                    ui.data_mut(|data| data.insert_temp(body_height_id, body_rect.height()));
                 });
                 // Footer.
                 if has_footer {
@@ -1289,6 +1295,7 @@ fn body(ui: &mut Ui, dialog: &mut Dialog, browse: &mut Option<(String, String)>,
                 fields.splice(1..1, hosted_fields);
             }
             let mut focus_done = !first;
+            let mut options_labelled = false;
             for f in &fields {
                 if let Some(when) = &f.when
                     && !dialog.values.flag(when)
@@ -1305,8 +1312,15 @@ fn body(ui: &mut Ui, dialog: &mut Dialog, browse: &mut Option<(String, String)>,
                     match &f.kind {
                         FieldKind::Text | FieldKind::Password | FieldKind::Folder => {
                             let mut text = values.text(&f.key);
-                            let browse_w = if matches!(f.kind, FieldKind::Folder) { 78.0 } else { 0.0 };
+                            // Browse sits a gap after the field, and the pair ends where the other fields end.
+                            let gap = crate::app::theme::space::SM;
+                            let browse_w = if matches!(f.kind, FieldKind::Folder) {
+                                widgets::button_width(ui, Some(Icon::FolderOpen), tr!("dialogs-browse"), crate::app::theme::size::CONTROL) + gap
+                            } else {
+                                0.0
+                            };
                             ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = gap;
                                 let id = ui.scope_id().with(("field", &f.key));
                                 let r = widgets::masked_field(ui, id, &mut text, &f.placeholder, (width - browse_w).max(16.0), crate::app::theme::size::CONTROL, text::BODY, matches!(f.kind, FieldKind::Password));
                                 if matches!(f.kind, FieldKind::Folder) && !text.is_empty() {
@@ -1319,7 +1333,10 @@ fn body(ui: &mut Ui, dialog: &mut Dialog, browse: &mut Option<(String, String)>,
                                 if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                                     submit = true;
                                 }
-                                if browse_w > 0.0 && widgets::button(ui, Kind::Default, None, tr!("dialogs-browse"), crate::app::theme::size::CONTROL, true).clicked() {
+                                // Flush with the right edge of the fields above and below.
+                                if browse_w > 0.0 && ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    widgets::button(ui, Kind::Default, Some(Icon::FolderOpen), tr!("dialogs-browse"), crate::app::theme::size::CONTROL, true).tip(tr!("dialogs-browse-for-a-folder"))
+                                }).inner.clicked() {
                                     *browse = Some((f.key.clone(), f.label.clone()));
                                 }
                             });
@@ -1332,10 +1349,13 @@ widgets::text_area(ui, &mut text, &f.placeholder, width, *rows, true);
                         }
                         FieldKind::Check => {
                             let mut on = values.flag(&f.key);
-                            let label = if grid { "" } else { f.label.as_str() };
                             // One control line tall, so the box is level with the grid label beside it.
+                            // In a grid the checks are one Options group, each named beside its box.
                             ui.allocate_ui_with_layout(vec2(width, crate::app::theme::size::CONTROL), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                                widgets::checkbox(ui, &mut on, label, crate::app::theme::text::BODY);
+                                let r = widgets::checkbox(ui, &mut on, &f.label, crate::app::theme::text::BODY);
+                                if !f.help.is_empty() {
+                                    r.tip(&f.help);
+                                }
                             });
                             values.0.insert(f.key.clone(), Value::Flag(on));
                         }
@@ -1343,7 +1363,7 @@ widgets::text_area(ui, &mut text, &f.placeholder, width, *rows, true);
                             let mut current = values.text(&f.key);
                             let shown = options.iter().find(|(v, _)| *v == current).map(|(_, l)| l.clone()).unwrap_or_default();
                             // Long choices (branch names) can be cut off: the full text shows under the pointer.
-                            let combo = crate::app::widgets::combo(("select", &f.key)).selected_text(shown.clone()).width(width - 8.0).show_ui(ui, |ui| {
+                            let combo = crate::app::widgets::combo(("select", &f.key)).selected_text(shown.clone()).width(width).show_ui(ui, |ui| {
                                 for (value, label) in options {
                                     ui.selectable_value(&mut current, value.clone(), label).tip(label);
                                 }
@@ -1375,10 +1395,27 @@ widgets::text_area(ui, &mut text, &f.placeholder, width, *rows, true);
                             };
                             let text = folder.map(|folder| std::path::Path::new(&dir).join(folder).to_string_lossy().into_owned())
                                 .unwrap_or_else(|error| error);
-                            let display = if dir.trim().is_empty() { tr!("dialogs-choose-a-parent-folder") } else { &text };
-                            let galley = widgets::fit_path(ui, display, FontId::proportional(text::SMALL), c.fg2, width);
+                            // A read-only well: where the repository will be, with a folder mark. It is
+                            // the path the person checks before cloning, so it reads as data, not a note.
+                            let empty = dir.trim().is_empty();
+                            // One separator throughout, as the system writes paths.
+                            let text = if cfg!(windows) { text.replace('/', "\\") } else { text };
+                            let display = if empty { tr!("dialogs-choose-a-parent-folder") } else { &text };
                             let (rect, response) = ui.allocate_exact_size(vec2(width, crate::app::theme::size::CONTROL), Sense::hover());
-                            ui.painter().galley(pos2(rect.left(), rect.center().y - galley.size().y / 2.0), galley, c.fg2);
+                            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, display));
+                            ui.painter().rect(rect, CornerRadius::same(crate::app::theme::radius::MD), c.white(0.04), Stroke::new(1.0, c.line), egui::StrokeKind::Inside);
+                            let pad = crate::app::theme::space::SM;
+                            let icon_size = crate::app::theme::size::ICON;
+                            let icon_rect = Rect::from_min_size(pos2(rect.left() + pad, rect.center().y - icon_size / 2.0), Vec2::splat(icon_size));
+                            icons::paint(ui, icon_rect, Icon::Folder, icon_size, if empty { c.fg3 } else { crate::app::theme::ACCENT });
+                            let x = icon_rect.right() + pad;
+                            let room = rect.right() - pad - x;
+                            let galley = if empty {
+                                widgets::fit(ui, display, FontId::proportional(text::BODY), c.fg3, room)
+                            } else {
+                                widgets::fit_path(ui, display, FontId::monospace(text::CODE), c.fg, room)
+                            };
+                            ui.painter().galley(pos2(x, rect.center().y - galley.size().y / 2.0), galley, c.fg);
                             response.tip(display);
                         }
                     }
@@ -1387,13 +1424,25 @@ widgets::text_area(ui, &mut text, &f.placeholder, width, *rows, true);
                         ui.label(RichText::new(tr!("dialogs-enter-a-commit-depth-of-at")).size(text::CAPTION).color(REMOVED));
                     } else if !f.help.is_empty() {
                         ui.add_space(2.0);
-                        ui.label(RichText::new(&f.help).size(text::CAPTION).color(c.fg3));
+                        ui.horizontal(|ui| {
+                            // Under a check, the help starts where its label starts.
+                            if matches!(f.kind, FieldKind::Check) {
+                                ui.add_space(crate::app::theme::size::CHECK + ui.spacing().icon_spacing);
+                            }
+                            ui.add(egui::Label::new(RichText::new(&f.help).size(text::CAPTION).color(c.fg3)).wrap());
+                        });
                     }
+                };
+                // The checks share one grid label, Options, over the first of them.
+                let grid_label = match &f.kind {
+                    FieldKind::Check if std::mem::replace(&mut options_labelled, true) => String::new(),
+                    FieldKind::Check => tr!("dialogs-options").to_owned(),
+                    _ => f.label.clone(),
                 };
                 if grid {
                     ui.horizontal_top(|ui| {
                         // The label is centred on the first control line; a wrapped label grows downwards.
-                        let galley = ui.painter().layout(f.label.clone(), FontId::proportional(text::SMALL), c.fg, 130.0);
+                        let galley = ui.painter().layout(grid_label, FontId::proportional(text::SMALL), c.fg, 130.0);
                         let first_line = galley.rows.first().map_or(galley.size().y, |row| row.height());
                         let top = ((crate::app::theme::size::CONTROL - first_line) / 2.0).max(0.0);
                         let (label_rect, _) = ui.allocate_exact_size(vec2(130.0, (galley.size().y + top).max(crate::app::theme::size::CONTROL)), Sense::hover());
