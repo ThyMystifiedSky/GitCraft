@@ -9,6 +9,7 @@ use std::sync::Mutex;
 
 mod pull_guard;
 mod push;
+pub use push::MissingUpstream;
 mod submodule_paths;
 pub(crate) mod branch_deletion;
 pub use branch_deletion::RemoteBranch;
@@ -308,9 +309,9 @@ pub enum Action {
     PushBranch { branch: String },
     /// Force push a branch that is not checked out, after its rejected push was reviewed.
     ForcePushBranch { review: PushReview },
-    /// Create a branch's configured upstream on its remote, after the window showed `upstream`
-    /// (such as `origin/feature`) as missing and the person confirmed.
-    CreateMissingUpstream { branch: String, upstream: String },
+    /// Create a branch's configured upstream on its remote, after the window showed it as
+    /// missing and the person confirmed.
+    CreateMissingUpstream { reviewed: MissingUpstream },
     PullBranch { branch: String },
     Stash { message: String },
     StashTracked { message: String },
@@ -462,6 +463,9 @@ pub enum DesktopActionResult {
     StashConflicts { result: ActionResult, recovery: StashRecovery },
     Rebased { result: ActionResult, review: RebaseReview },
     PushRejected { result: ActionResult, review: PushReview },
+    /// The push stopped because the branch's upstream isn't on the remote yet. The window
+    /// can offer to create it.
+    UpstreamMissing { result: ActionResult, offer: MissingUpstream },
     OpenWorktree { path: String, action: Option<Action> },
 }
 
@@ -1499,6 +1503,13 @@ impl Engine {
             Action::Checkout { changes: CheckoutChanges::Ask | CheckoutChanges::Carry, .. }
             | Action::CheckoutRemote { changes: CheckoutChanges::Ask | CheckoutChanges::Carry, stash_if_needed: false, .. });
         let retry_target = check_again.then(|| action.clone());
+        // The branch a push names, read before it runs, so an offer to create its missing
+        // upstream describes the branch that failed even if HEAD moves afterwards.
+        let pushed_branch = match &action {
+            Action::Push { force: false, .. } => Some(self.branch_ref(dir).strip_prefix("refs/heads/").unwrap_or_default().to_owned()),
+            Action::PushBranch { branch } => Some(branch.clone()),
+            _ => None,
+        }.filter(|branch| !branch.is_empty());
         let push = match &action {
             Action::Push { force: false, .. } if git::run(dir, &["rev-parse", "--verify", "@{upstream}"]).ok => {
                 push_target(dir).ok().map(|target| (None, target))
@@ -1557,6 +1568,12 @@ impl Engine {
         if !result.ok {
             if let Some(review) = push.and_then(|(branch, target)| rejected_push_review(dir, branch.as_deref(), target, &result.message)) {
                 return DesktopActionResult::PushRejected { result, review };
+            }
+            let offer = pushed_branch
+                .filter(|_| gitcraft_l10n::mentions!(&result.message, "core-git-push-remote-branch-missing", upstream))
+                .and_then(|branch| push::missing_upstream(dir, &branch));
+            if let Some(offer) = offer {
+                return DesktopActionResult::UpstreamMissing { result, offer };
             }
             if let Some(path) = retry_target.and_then(|action| self.checkout_worktree(dir, &action)) {
                 return DesktopActionResult::OpenWorktree { path, action: None };
@@ -2142,8 +2159,8 @@ impl Engine {
                 let name=review.branch.strip_prefix("refs/heads/").unwrap_or(&review.branch);
                 done(out,&tr!("core-git-force-pushed", name = name))
             }
-            Action::CreateMissingUpstream { branch, upstream } => {
-                done(self.create_missing_upstream(repo, dir, &branch, &upstream), &tr!("core-git-pushed-2", branch = branch))
+            Action::CreateMissingUpstream { reviewed } => {
+                done(self.create_missing_upstream(repo, dir, &reviewed), &tr!("core-git-pushed-2", branch = reviewed.branch))
             }
             Action::PushBranch { branch } => {
                 let source = format!("refs/heads/{branch}");

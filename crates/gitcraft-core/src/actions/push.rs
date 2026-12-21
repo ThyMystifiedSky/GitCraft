@@ -1,20 +1,28 @@
 //! A branch-menu push can target a fork while the branch continues to pull from upstream.
 use super::{config_value, git, push_merge_ref, push_remote, valid_undo_oid, Engine, PushReview, RemoteBranch};
+use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 /// A configured upstream branch that has no remote-tracking branch yet, such as
 /// `origin/feature` for a new local branch. Pushing can create it on the remote.
-#[derive(Debug, PartialEq, Eq)]
-pub(super) struct MissingUpstream {
+/// The window shows it for confirmation; creating it checks that every field still holds.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MissingUpstream {
+    /// The local branch, without `refs/heads/`.
+    pub branch: String,
     pub remote: String,
+    /// The upstream branch on the remote, such as `refs/heads/feature`.
     pub merge: String,
     /// The upstream as Git shows it, such as `origin/feature`.
     pub name: String,
+    /// The remote's only URL, used both to fetch and to push.
+    pub url: String,
 }
 
 /// The branch's upstream when it is a single branch on the remote the branch pushes to,
-/// and Git has no remote-tracking branch for it. Otherwise `None`: the push goes elsewhere,
-/// the configuration is unusual, or the upstream exists.
+/// Git has no remote-tracking branch for it, and the remote has one URL for fetching and
+/// pushing. Otherwise `None`: the push goes elsewhere or to several places, the
+/// configuration is unusual, or the upstream exists.
 pub(super) fn missing_upstream(dir: &Path, branch: &str) -> Option<MissingUpstream> {
     let remote = config_value(dir, &format!("branch.{branch}.remote"));
     let merge = push_merge_ref(dir, branch).ok()?;
@@ -24,9 +32,19 @@ pub(super) fn missing_upstream(dir: &Path, branch: &str) -> Option<MissingUpstre
     if git::run(dir, &["rev-parse", "--verify", "--quiet", "--end-of-options", &format!("refs/heads/{branch}@{{upstream}}")]).ok {
         return None;
     }
+    // Git pushes to every push URL. Creating the branch in only some of them, or in a
+    // repository the remote doesn't fetch from, would leave a misleading upstream.
+    let urls = git::run(dir, &["remote", "get-url", "--push", "--all", "--", &remote]);
+    let mut lines = urls.stdout.lines();
+    let (Some(url), None) = (lines.next(), lines.next()) else { return None };
+    if !urls.ok || !matches_fetch_url(dir, &remote, url) {
+        return None;
+    }
     let name = git::run(dir, &["for-each-ref", "--format=%(upstream:short)", "--", &format!("refs/heads/{branch}")]);
     let name = name.stdout.trim();
-    (name.lines().count() == 1).then(|| MissingUpstream { remote, merge, name: name.to_owned() })
+    (!name.is_empty() && name.lines().count() == 1).then(|| MissingUpstream {
+        branch: branch.to_owned(), remote, merge, name: name.to_owned(), url: url.to_owned(),
+    })
 }
 
 /// The error for a push whose upstream is missing. When pushing can create it,
@@ -55,13 +73,13 @@ pub(super) fn branch_destination<'a>(dir: &Path, branch: &str, remote: &str, mer
 impl Engine {
     /// Create the reviewed missing upstream from the local branch. The lease with an empty
     /// expected value makes the remote refuse the push if the branch exists there after all.
-    pub(super) fn create_missing_upstream(&self, repo: &str, dir: &Path, branch: &str, upstream: &str) -> git::GitOut {
-        let Some(missing) = missing_upstream(dir, branch).filter(|missing| missing.name == upstream) else {
+    pub(super) fn create_missing_upstream(&self, repo: &str, dir: &Path, reviewed: &MissingUpstream) -> git::GitOut {
+        if missing_upstream(dir, &reviewed.branch).as_ref() != Some(reviewed) {
             return git::GitOut::failed(tr!("core-git-the-upstream-changed-review-push-again"));
-        };
-        let lease = format!("--force-with-lease={}:", missing.merge);
-        let refspec = format!("refs/heads/{branch}:{}", missing.merge);
-        self.job(repo, "push", dir, &["push", "--no-follow-tags", "--progress", &lease, "--", &missing.remote, &refspec])
+        }
+        let lease = format!("--force-with-lease={}:", reviewed.merge);
+        let refspec = format!("refs/heads/{}:{}", reviewed.branch, reviewed.merge);
+        self.job(repo, "push", dir, &["push", "--no-follow-tags", "--progress", &lease, "--", &reviewed.remote, &refspec])
     }
 
     pub(super) fn push_reviewed(&self, repo: &str, dir: &Path, review: &PushReview) -> git::GitOut {

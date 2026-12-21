@@ -1459,20 +1459,15 @@ impl App {
 
     /// A new local branch whose upstream (such as `origin/feature`) isn't on the remote yet.
     /// Offer to create it there instead of leaving the person to work out the configuration.
-    pub(super) fn offer_missing_upstream(&mut self, tab: u64, branch: String) -> bool {
-        if self.active != tab || self.dialog.is_some() {
+    pub(super) fn offer_missing_upstream(&mut self, tab: u64, path: &str, offer: gitcraft_core::actions::MissingUpstream) -> bool {
+        if self.active != tab || self.dialog.is_some() || self.repo(tab).is_none_or(|r| r.path != path || !r.queue.is_empty()) {
             return false;
         }
-        let Some(upstream) = self.repo(tab).and_then(|r| {
-            r.view.as_ref()?.data.refs.iter().find(|x| x.kind == git::RefKind::Local && x.name == branch).map(|x| x.upstream.clone())
-        }).filter(|upstream| !upstream.is_empty()) else {
-            return false;
-        };
         use super::dialogs::{Body, Dialog};
         use super::widgets::Kind;
-        let text = tr!("repo-remote-branch-doesnt-exist-create-it", upstream = upstream, branch = branch);
+        let text = tr!("repo-remote-branch-doesnt-exist-create-it", upstream = offer.name, branch = offer.branch);
         self.dialog = Some(Dialog::new(tr!("repo-create-remote-branch"), Body::Text(text))
-            .choice(tr!("repo-create-and-push"), Kind::Primary, move |app, _| app.act(tab, Action::CreateMissingUpstream { branch, upstream })));
+            .choice(tr!("repo-create-and-push"), Kind::Primary, move |app, _| app.act(tab, Action::CreateMissingUpstream { reviewed: offer })));
         true
     }
 
@@ -1620,13 +1615,6 @@ impl App {
                     super::dialogs::Then::AddRemote(tab),
                 ));
                 true
-            }
-            Action::Push { force: false, .. } | Action::PushBranch { .. } if !quiet && gitcraft_l10n::mentions!(msg, "core-git-push-remote-branch-missing", upstream) => {
-                let branch = match action {
-                    Action::PushBranch { branch } => Some(branch.clone()),
-                    _ => self.repo(tab).and_then(|r| r.view.as_ref()?.data.head_branch.clone()),
-                };
-                branch.is_some_and(|branch| self.offer_missing_upstream(tab, branch))
             }
             Action::Push { .. } | Action::ForcePushBranch { .. } | Action::CreateMissingUpstream { .. } if !quiet && self.active == tab && self.dialog.is_none()
                 && (push_destination_changed() || push_rejected()) => {
