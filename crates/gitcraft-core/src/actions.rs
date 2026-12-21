@@ -5154,7 +5154,8 @@ mod tests {
             assert!(r.ok, "{}", r.message);
             assert!(r.message.starts_with('⟦') && r.message.ends_with('⟧'), "{}", r.message);
         }
-        assert_eq!(fs::read_to_string(d.join("f.txt")).unwrap(), "a\nb\n");
+        // Line endings may become CRLF on Windows (core.autocrlf); compare without them.
+        assert_eq!(fs::read_to_string(d.join("f.txt")).unwrap().replace("\r\n", "\n"), "a\nb\n");
         let _ = fs::remove_dir_all(&d);
     }
 
