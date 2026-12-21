@@ -658,27 +658,17 @@ impl App {
                             toggled = Some("patches");
                         }
                         if expansion.section("patches") {
-                            ui.horizontal(|ui| {
-                                ui.add_space(44.0);
-                                ui.spacing_mut().item_spacing.x = crate::app::theme::space::SM;
-                                if widgets::link(ui, tr!("panels-save-uncommitted-changes-as-a-patch"), crate::app::theme::text::SMALL).clicked() {
-                                    let name = super::patches::patch_name(v.data.head_branch.as_deref().unwrap_or("changes"));
-                                    later.push(Box::new(move |app| app.save_patch(tab, Vec::new(), &name)));
-                                }
-                            });
-                            ui.horizontal(|ui| {
-                                ui.add_space(44.0);
-                                if widgets::link(ui, tr!("panels-apply-a-patch-file"), crate::app::theme::text::SMALL).clicked() {
-                                    later.push(Box::new(move |app| app.apply_patch(tab)));
-                                }
-                            });
-                            ui.horizontal(|ui| {
-                                ui.add_space(44.0);
-                                if widgets::link(ui, tr!("panels-share-a-private-patch"), crate::app::theme::text::SMALL).clicked() {
-                                    let name = super::patches::patch_name(v.data.head_branch.as_deref().unwrap_or("changes"));
-                                    later.push(Box::new(move |app| app.share_private_patch(tab, Vec::new(), &name)));
-                                }
-                            });
+                            if action_row(ui, 1, Icon::FileDown, tr!("panels-save-uncommitted-changes-as-a-patch")).clicked() {
+                                let name = super::patches::patch_name(v.data.head_branch.as_deref().unwrap_or("changes"));
+                                later.push(Box::new(move |app| app.save_patch(tab, Vec::new(), &name)));
+                            }
+                            if action_row(ui, 1, Icon::FileUp, tr!("panels-apply-a-patch-file")).clicked() {
+                                later.push(Box::new(move |app| app.apply_patch(tab)));
+                            }
+                            if action_row(ui, 1, Icon::Lock, tr!("panels-share-a-private-patch")).clicked() {
+                                let name = super::patches::patch_name(v.data.head_branch.as_deref().unwrap_or("changes"));
+                                later.push(Box::new(move |app| app.share_private_patch(tab, Vec::new(), &name)));
+                            }
                             ui.add_space(crate::app::theme::space::XS);
                         }
                     }
@@ -1226,6 +1216,23 @@ fn row(ui: &mut Ui, indent: usize, icon: Icon, label: &str, note: Option<&str>, 
     selectable_row(ui, indent, icon, label, note, bold, icon_color, false)
 }
 
+/// A 24 px row in a section that runs an action, such as opening a dialog. Its label is cut short
+/// to fit, with the full text as its tooltip.
+fn action_row(ui: &mut Ui, indent: usize, icon: Icon, label: &str) -> egui::Response {
+    let c = p();
+    let width = ui.available_width();
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, super::theme::size::ROW), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    widgets::sidebar_row_bg(ui, rect, false, resp.hovered());
+    widgets::focus_ring(ui, &resp, rect.shrink2(vec2(6.0, 3.0)), CornerRadius::same(super::theme::radius::SM));
+    let mut x = rect.left() + 12.0 + indent as f32 * 16.0;
+    icons::paint(ui, Rect::from_min_size(pos2(x, rect.center().y - 6.5), Vec2::splat(13.0)), icon, 13.0, c.fg.gamma_multiply(0.6));
+    x += 20.0;
+    let g = widgets::fit(ui, label, FontId::proportional(text::BODY), c.fg, rect.right() - 12.0 - x);
+    ui.painter().galley(pos2(x, rect.center().y - g.size().y / 2.0), g, c.fg);
+    resp.tip(label)
+}
+
 /// A remote's group row: a chevron that folds its branches, its owner picture or service icon, then its name.
 fn remote_row(ui: &mut Ui, indent: usize, open: bool, label: &str, icon: Icon, avatar: Option<&egui::TextureHandle>) -> egui::Response {
     let c = p();
@@ -1327,6 +1334,29 @@ mod tests {
         for action in later {
             action(app);
         }
+    }
+
+    #[test]
+    fn patch_action_rows_fit_a_narrow_sidebar() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let label = "Save uncommitted changes as a patch…";
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            ui.allocate_ui(egui::vec2(120.0, 100.0), |ui| {
+                ui.set_width(120.0);
+                super::action_row(ui, 1, super::Icon::FileDown, label);
+            });
+        });
+        output.textures_delta.clear();
+        let tree = output.platform_output.accesskit_update.expect("accessibility tree").nodes;
+        let (_, row) = tree.iter().find(|(_, node)| node.label() == Some(label)).expect("named action row");
+        assert_eq!(row.role(), egui::accesskit::Role::Button);
+        let bounds = row.bounds().expect("row bounds");
+        assert!(bounds.x1 - bounds.x0 <= 120.0 + 0.5, "row is {} px wide", bounds.x1 - bounds.x0);
+        let texts: Vec<_> = output.shapes.iter().filter_map(|s| match &s.shape { egui::Shape::Text(t) => Some(t.clone()), _ => None }).collect();
+        let shown = texts.iter().find(|t| t.galley.text().starts_with("Save")).expect("painted label");
+        assert!(shown.galley.elided || shown.galley.text() != label, "label was not shortened");
+        assert!(shown.pos.x + shown.galley.size().x <= bounds.x1 as f32 + 0.5, "label runs past the row");
     }
 
     #[test]
