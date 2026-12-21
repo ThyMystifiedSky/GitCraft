@@ -1555,22 +1555,30 @@ impl App {
             let color = super::tabs::profile_color(prof["icon"].as_u64().unwrap_or(0) as usize);
             super::tabs::profile_mark(ui, Rect::from_min_size(pos2(x, r.center().y - 9.0), Vec2::splat(18.0)), color);
             let name = prof["name"].as_str().unwrap_or(tr!("prefs-profile")).to_owned();
-            let ng = ui.painter().layout_no_wrap(name.clone(), FontId::proportional(text::BODY), c.fg);
+            // Each cell ends with an ellipsis inside its column, so long names and emails never run into
+            // the next column or the options button.
+            let gap = crate::app::theme::space::MD;
+            let badge = is_active.then(|| crate::app::widgets::badge_galley(ui, tr!("app-profile-in-use-badge"), crate::app::widgets::Tone::Accent));
+            let badge_w = badge.as_ref().map_or(0.0, |b| crate::app::widgets::badge_width(b) + crate::app::theme::space::SM);
+            let name_x = x + 24.0;
+            let ng = crate::app::widgets::fit(ui, &name, FontId::proportional(text::BODY), c.fg, (x + cols[0] - gap - badge_w - name_x).max(0.0));
             let nw = ng.size().x;
-            ui.painter().galley(pos2(x + 24.0, r.center().y - ng.size().y / 2.0), ng, c.fg);
-            if is_active {
-                let badge = crate::app::widgets::badge_galley(ui, tr!("app-profile-in-use-badge"), crate::app::widgets::Tone::Accent);
-                crate::app::widgets::paint_badge(ui.painter(), pos2(x + 24.0 + nw + crate::app::theme::space::SM, r.center().y), badge, crate::app::widgets::Tone::Accent);
+            ui.painter().galley(pos2(name_x, r.center().y - ng.size().y / 2.0), ng, c.fg);
+            if let Some(badge) = badge {
+                crate::app::widgets::paint_badge(ui.painter(), pos2(name_x + nw + crate::app::theme::space::SM, r.center().y), badge, crate::app::widgets::Tone::Accent);
             }
             x += cols[0];
             let (gn, ge) = if is_active && account.is_some() { account.clone().unwrap_or_default() } else { (prof["gitName"].as_str().unwrap_or("").to_owned(), prof["gitEmail"].as_str().unwrap_or("").to_owned()) };
-            ui.painter().text(pos2(x, r.center().y), Align2::LEFT_CENTER, gn, FontId::proportional(text::BODY), c.fg2);
+            let g = crate::app::widgets::fit(ui, &gn, FontId::proportional(text::BODY), c.fg2, (cols[1] - gap).max(0.0));
+            ui.painter().galley(pos2(x, r.center().y - g.size().y / 2.0), g, c.fg2);
             x += cols[1];
-            ui.painter().text(pos2(x, r.center().y), Align2::LEFT_CENTER, ge, FontId::proportional(text::BODY), c.fg2);
+            let email_right = r.right() - 32.0 - crate::app::theme::space::SM;
+            let g = crate::app::widgets::fit(ui, &ge, FontId::proportional(text::BODY), c.fg2, (email_right - x).max(0.0));
+            ui.painter().galley(pos2(x, r.center().y - g.size().y / 2.0), g, c.fg2);
             let mr = Rect::from_min_size(pos2(r.right() - 32.0, r.center().y - 12.0), Vec2::splat(24.0));
-            let m = ui.scope_builder(egui::UiBuilder::new().max_rect(mr).id_salt(("profile_menu", index)), |ui| {
-                crate::app::widgets::icon_button(ui, Icon::EllipsisVertical, crate::app::theme::size::ICON, tr!("prefs-profile-options"))
-            }).inner;
+            // A detached child, so the button doesn't move the table's cursor and the next row starts below this one.
+            let mut menu_ui = ui.new_child(egui::UiBuilder::new().max_rect(mr).id_salt(("profile_menu", index)));
+            let m = crate::app::widgets::icon_button(&mut menu_ui, Icon::EllipsisVertical, crate::app::theme::size::ICON, tr!("prefs-profile-options"));
             egui::Popup::menu(&m).show(|ui| {
                 if ui.button(tr!("prefs-edit-profile")).clicked() {
                     self.edit_profile_dialog(index);

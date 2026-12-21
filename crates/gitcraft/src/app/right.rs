@@ -1518,11 +1518,9 @@ impl App {
                     CommitTreeRow::Entry(entry, path) => (entry, path),
                     CommitTreeRow::Failed { folder, error } => {
                         let button = Rect::from_min_max(pos2(x, rect.top()), rect.right_bottom());
-                        let retry_button = ui
-                            .scope_builder(egui::UiBuilder::new().max_rect(button).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
-                                widgets::small(ui, widgets::Kind::Default, tr!("panels-retry-folder-load"))
-                            })
-                            .inner;
+                        // A detached child, so the button doesn't move the list's cursor past this row.
+                        let mut button_ui = ui.new_child(egui::UiBuilder::new().max_rect(button).layout(egui::Layout::left_to_right(egui::Align::Center)));
+                        let retry_button = widgets::small(&mut button_ui, widgets::Kind::Default, tr!("panels-retry-folder-load"));
                         if retry_button.tip(*error).clicked() {
                             retry = Some(folder.clone());
                         }
