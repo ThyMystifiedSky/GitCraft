@@ -7,6 +7,14 @@ fn run(dir: &Path, args: &[&str]) -> String {
     out.stdout.trim().into()
 }
 
+/// Don't inherit settings that change the result: a contributor's tag signing would fail
+/// first, and another comment character would keep the `#` lines even without the fix.
+fn isolate(dir: &Path) {
+    for (key, value) in [("tag.gpgSign", "false"), ("tag.forceSignAnnotated", "false"), ("core.commentChar", "#")] {
+        run(dir, &["config", key, value]);
+    }
+}
+
 fn tag_message(dir: &Path, tag: &str) -> String {
     run(dir, &["for-each-ref", "--format=%(contents)", &format!("refs/tags/{tag}")])
 }
@@ -15,6 +23,7 @@ fn tag_message(dir: &Path, tag: &str) -> String {
 fn tag_message_keeps_lines_that_start_with_the_comment_character() {
     let repo = fixture("gitcraft-tag-hash-");
     let dir = repo.path();
+    isolate(dir);
     let engine = Engine::default();
     let path = dir.to_string_lossy();
     for (name, message) in [("v1", "#42 Release notes\n#43 Follow-up"), ("v2", "#123")] {
@@ -29,6 +38,7 @@ fn tag_message_keeps_lines_that_start_with_the_comment_character() {
 fn gitflow_release_tag_message_keeps_lines_that_start_with_the_comment_character() {
     let repo = fixture("gitcraft-flow-tag-hash-");
     let dir = repo.path();
+    isolate(dir);
     assert!(manage::gitflow_init(dir, &manage::gitflow_config(dir), &|args| git::run(dir, args)).ok);
     assert!(manage::gitflow_start(dir, "release", "1", &|args| git::run(dir, args)).ok);
     run(dir, &["commit", "--allow-empty", "-qm", "release"]);
