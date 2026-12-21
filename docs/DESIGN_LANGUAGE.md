@@ -238,6 +238,13 @@ A painted row or mark that no component fits uses `widgets::clickable(ui, rect, 
 
 Use the status colours by meaning (`BAD` for conflicts and deletion, `WARN` or `MODIFIED` for something in progress, `GOOD` for done), and don't paint a tinted `Frame` by hand.
 
+### Plan stage cards: `widgets::stage_card`
+
+A card for one stage of a plan or roadmap, such as the Feature Plan dialog's: a `panel2` card with an `LG` radius, a round 24 px mark, a semibold `TITLE` heading with a status badge after it, and the stage's items as a wrapped `SMALL` caption. Lay the cards one under another, `space::SM` apart, inside a dialog or pane.
+
+- **The mark** is the stage's number in `fonts::bold(CAPTION)` on a faint neutral fill, or, once the stage is done, a tick on a `GOOD` tint with an edge at 35 %. Its tooltip and accessible name name the stage ("Stage 2").
+- **The badge** tells how far along the stage is: `status_badge` in its status colour (`GOOD` for done, `WARN` for in progress), or a neutral `badge` for a stage that hasn't started.
+
 ### Section headers: `widgets::section_head`, and the sidebar's
 
 A collapsible header with a chevron, a `BODY` title and optional trailing actions. The actions are `small` buttons. Check the room with `section_head_fits`, and use a shorter label, an icon or a menu when the title would be cut. Use it instead of `egui::CollapsingHeader`, in panes such as the commit panel's file lists.

@@ -762,6 +762,42 @@ pub fn callout(ink: Option<Color32>) -> egui::Frame {
         .inner_margin(egui::Margin::symmetric(space::MD as i8, space::SM as i8))
 }
 
+/// One stage of a plan as a card, such as the Feature Plan dialog's: a round mark with the stage's
+/// number, or a tick on a `GOOD` tint when `done`, a semibold `TITLE` heading, a status badge after
+/// it (`Some` ink for a status colour, `None` for a neutral badge) and the stage's items as a wrapped
+/// `SMALL` caption. `mark_tip` names the mark ("Stage 2") to the pointer and screen readers. Lay the
+/// cards out one under another, `space::SM` apart, inside a dialog or pane.
+pub fn stage_card(ui: &mut Ui, number: u32, done: bool, mark_tip: &str, title: &str, status: (&str, Option<Color32>), items: &str) {
+    let c = p();
+    egui::Frame::new().fill(c.panel2).stroke(Stroke::new(1.0, c.line)).corner_radius(CornerRadius::same(radius::LG))
+        .inner_margin(egui::Margin::same(space::MD as i8))
+        .show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.horizontal(|ui| {
+                let mark = 24.0;
+                let (rect, response) = ui.allocate_exact_size(vec2(mark, mark), Sense::hover());
+                response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, mark_tip));
+                response.tip(mark_tip);
+                let ink = if done { GOOD } else { c.fg2 };
+                let tint = if done { GOOD.gamma_multiply(0.16) } else { c.white(0.08) };
+                ui.painter().rect(rect, CornerRadius::same(radius::pill(mark)), tint, Stroke::new(1.0, ink.gamma_multiply(0.35)), StrokeKind::Inside);
+                if done {
+                    icons::paint(ui, rect, Icon::Check, 13.0, ink);
+                } else {
+                    ui.painter().text(rect.center(), Align2::CENTER_CENTER, number.to_string(), super::fonts::bold(text::CAPTION), ink);
+                }
+                ui.add_space(space::SM);
+                ui.add(egui::Label::new(egui::RichText::new(title).font(super::fonts::semibold(text::TITLE)).color(c.white(1.0))).truncate());
+                match status.1 {
+                    Some(ink) => { status_badge(ui, status.0, ink); }
+                    None => { badge(ui, status.0, Tone::Neutral); }
+                }
+            });
+            ui.add_space(space::XS);
+            ui.add(egui::Label::new(egui::RichText::new(items).size(text::SMALL).color(c.fg2)).wrap());
+        });
+}
+
 /// A notification count over the top-right corner of an icon: white `text` on an `ACCENT_FILL`
 /// pill, with its right edge at `right_top.x` and its top at `right_top.y`. Returns its rectangle.
 pub fn paint_count(painter: &egui::Painter, right_top: egui::Pos2, text: &str) -> Rect {

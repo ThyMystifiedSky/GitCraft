@@ -7,7 +7,7 @@ use super::dialogs::{Body, Dialog, Field, FieldKind, Pick};
 use super::icons::{self, Icon};
 use super::theme::{GOOD, WARN, p};
 use super::widgets::{self, Kind, REMOVED};
-use egui::{CornerRadius, FontId, Rect, Sense, Ui, Vec2, pos2, vec2};
+use egui::{Color32, CornerRadius, FontId, Rect, Sense, Ui, Vec2, pos2, vec2};
 use gitcraft_core::actions::Action;
 use gitcraft_core::manage::{CleanupBranch, CleanupExclusion, CleanupReview};
 use std::collections::{HashMap, HashSet};
@@ -1054,16 +1054,52 @@ impl App {
     }
 
     pub(crate) fn plan_dialog(&mut self) {
-        let stages: [(&str, &str, &str); 6] = [
-            (tr!("workspaces-stage-1"), tr!("workspaces-main-window-and-everyday-git-done"), tr!("workspaces-tabs-toolbar-panels-commit-graph-stage")),
-            (tr!("workspaces-stage-2"), tr!("workspaces-deeper-graph-and-diffs-done"), tr!("workspaces-hunk-inline-split-diffs-line-staging")),
-            (tr!("workspaces-stage-3"), tr!("workspaces-rewriting-history-and-conflicts"), tr!("workspaces-interactive-rebase-merge-conflict-tool-reword")),
-            (tr!("workspaces-stage-4"), tr!("workspaces-repository-management-and-accounts"), tr!("workspaces-remotes-worktrees-submodules-gitflow-lfs-credent")),
-            (tr!("workspaces-stage-5"), tr!("workspaces-productivity"), tr!("workspaces-command-palette-built-in-terminal-workspaces")),
-            (tr!("workspaces-stage-6"), tr!("workspaces-online-services-ai-and-shipping"), tr!("workspaces-pull-requests-issues-launchpad-cloud-patches")),
-        ];
-        let rows = stages.iter().map(|(n, t, items)| (format!("{n} · {t}"), items.to_string())).collect();
-        self.dialog = Some(Dialog::new(tr!("workspaces-gitcraft-feature-plan"), Body::List(rows)).width(560.0).cancel_label(tr!("workspaces-close")));
+        /// How far along a stage is.
+        #[derive(Clone, Copy)]
+        enum Progress {
+            Done,
+            InProgress,
+            /// No stage is planned yet; keep the badge for the stages to come.
+            #[allow(dead_code)]
+            Planned,
+        }
+        impl Progress {
+            fn done(self) -> bool {
+                matches!(self, Progress::Done)
+            }
+            /// The badge's ink, or `None` for a neutral badge.
+            fn ink(self) -> Option<Color32> {
+                match self {
+                    Progress::Done => Some(GOOD),
+                    Progress::InProgress => Some(WARN),
+                    Progress::Planned => None,
+                }
+            }
+            fn badge(self) -> &'static str {
+                match self {
+                    Progress::Done => tr!("workspaces-plan-done"),
+                    Progress::InProgress => tr!("workspaces-plan-in-progress"),
+                    Progress::Planned => tr!("workspaces-plan-planned"),
+                }
+            }
+        }
+        let draw = move |_app: &mut App, ui: &mut Ui| {
+            // (number, the mark's name, title, how far along, its features)
+            let stages: [(u32, &str, &str, Progress, &str); 6] = [
+                (1, tr!("workspaces-stage-1"), tr!("workspaces-plan-main-window"), Progress::Done, tr!("workspaces-tabs-toolbar-panels-commit-graph-stage")),
+                (2, tr!("workspaces-stage-2"), tr!("workspaces-plan-deeper-graph-and-diffs"), Progress::Done, tr!("workspaces-hunk-inline-split-diffs-line-staging")),
+                (3, tr!("workspaces-stage-3"), tr!("workspaces-rewriting-history-and-conflicts"), Progress::Done, tr!("workspaces-interactive-rebase-merge-conflict-tool-reword")),
+                (4, tr!("workspaces-stage-4"), tr!("workspaces-repository-management-and-accounts"), Progress::Done, tr!("workspaces-remotes-worktrees-submodules-gitflow-lfs-credent")),
+                (5, tr!("workspaces-stage-5"), tr!("workspaces-productivity"), Progress::Done, tr!("workspaces-command-palette-built-in-terminal-workspaces")),
+                (6, tr!("workspaces-stage-6"), tr!("workspaces-online-services-ai-and-shipping"), Progress::InProgress, tr!("workspaces-pull-requests-issues-launchpad-cloud-patches")),
+            ];
+            for (number, mark, title, progress, items) in stages {
+                widgets::stage_card(ui, number, progress.done(), mark, title, (progress.badge(), progress.ink()), items);
+                ui.add_space(crate::app::theme::space::SM);
+            }
+            false
+        };
+        self.dialog = Some(Dialog::new(tr!("workspaces-gitcraft-feature-plan"), Body::Custom(Box::new(draw))).width(600.0).cancel_label(tr!("workspaces-close")));
     }
 }
 

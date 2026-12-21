@@ -106,8 +106,6 @@ pub enum Body {
     Form { intro: String, fields: Vec<Field>, grid: bool },
     /// Read-only text the person can select and copy.
     Info(String),
-    /// Lines of text in a scrolling list (activity log).
-    List(Vec<(String, String)>),
     /// Rows with a button each, and a filter over them (reflog).
     Pick { hint: String, filter: String, rows: Vec<(String, String)>, button: String, on_pick: std::rc::Rc<dyn Fn(&mut App, usize)> },
     /// Monospace text to read and copy (range diff).
@@ -1246,15 +1244,6 @@ fn body(ui: &mut Ui, dialog: &mut Dialog, browse: &mut Option<(String, String)>,
             let mut t = text.clone();
             ui.add(egui::TextEdit::multiline(&mut t).font(FontId::proportional(text::BODY)).frame(egui::Frame::NONE).desired_width(f32::INFINITY).interactive(true));
         }
-        Body::List(rows) => {
-            for (left, right) in rows {
-                ui.horizontal(|ui| {
-                    ui.set_min_height(22.0);
-                    ui.label(RichText::new(left).size(text::CODE_SM).color(c.fg3).monospace());
-                    ui.add(egui::Label::new(RichText::new(right).size(text::SMALL).color(c.fg)).wrap());
-                });
-            }
-        }
         Body::Form { intro, fields, grid } => {
             if !intro.is_empty() {
                 ui.label(RichText::new(intro).font(crate::app::fonts::semibold(text::TITLE)).color(c.white(1.0)));
@@ -1665,7 +1654,6 @@ fn headless_short_dialog_does_not_constrain_the_next_body() {
     };
     let bodies = [
         Body::Form { intro: "Fixture content".into(), fields: vec![Field::new("fixture", "Notes", FieldKind::Multiline(6))], grid: false },
-        Body::List(vec![("Today".into(), "Fixture content".into())]),
         Body::Info("Fixture content".into()),
         Body::Mono("Fixture content".into()),
         Body::Pick { hint: "Filter".into(), filter: String::new(), rows: vec![("Fixture content".into(), "Details".into())], button: "Open".into(), on_pick: std::rc::Rc::new(|_, _| {}) },

@@ -1711,7 +1711,7 @@ impl App {
                 });
                 ui.horizontal(|ui| {
                     ui.add_space(controls_indent(ui.available_width()));
-                    if ui.add_enabled(ready, egui::Label::new(egui::RichText::new(tr!("prefs-generate-a-token-here")).size(text::SMALL).color(c.link)).sense(Sense::click())).clicked() {
+                    if ui.add_enabled_ui(ready, |ui| widgets::link(ui, tr!("prefs-generate-a-token-here"), text::SMALL)).inner.clicked() {
                         self.open_url(&url);
                     }
                 });
