@@ -179,22 +179,26 @@ impl App {
                 ui.vertical_centered(|ui| {
                     ui.spacing_mut().item_spacing.y = 12.0;
                     ui.label(egui::RichText::new(if filtered { tr!("app-history-filters-could-not-be-applied") } else { tr!("app-this-repository-could-not-be-opened") }).font(crate::app::fonts::semibold(text::TITLE)).color(c.white(1.0)));
-                    if filtered && widgets::link(ui, tr!("app-clear-history-filters"), crate::app::theme::text::BODY).clicked() {
+                    if filtered && widgets::button(ui, widgets::Kind::Default, None, tr!("app-clear-history-filters"), crate::app::theme::size::CONTROL, true).clicked() {
                         later.push(Box::new(move |app| app.set_history_filter(tab, None)));
                     }
                     ui.add(egui::Label::new(egui::RichText::new(&e).size(text::SMALL).color(c.fg2)).wrap());
                     ui.label(egui::RichText::new(&r.path).size(text::SMALL).color(c.fg3));
                     ui.horizontal(|ui| {
-                        let w = 270.0;
-                        ui.add_space((ui.available_width() - w) / 2.0);
-                        ui.spacing_mut().item_spacing.x = 16.0;
-                        if widgets::link(ui, tr!("app-try-again"), crate::app::theme::text::BODY).clicked() {
+                        let height = crate::app::theme::size::CONTROL;
+                        let gap = crate::app::theme::space::SM;
+                        let labels = [tr!("app-try-again"), tr!("app-locate-folder"), tr!("app-close-tab-2")];
+                        // Centre the buttons by their measured widths, which follow the translation.
+                        let w: f32 = labels.iter().map(|l| widgets::button_width(ui, None, l, height)).sum::<f32>() + gap * (labels.len() - 1) as f32;
+                        ui.add_space(((ui.available_width() - w) / 2.0).max(0.0));
+                        ui.spacing_mut().item_spacing.x = gap;
+                        if widgets::button(ui, widgets::Kind::Primary, None, labels[0], height, true).clicked() {
                             later.push(Box::new(move |app| app.load_repo(tab)));
                         }
-                        if widgets::link(ui, tr!("app-locate-folder"), crate::app::theme::text::BODY).clicked() {
+                        if widgets::button(ui, widgets::Kind::Default, None, labels[1], height, true).clicked() {
                             later.push(Box::new(move |app| app.pick_folder(tr!("app-locate-the-repository-folder"), super::dialogs::Pick::Locate(tab))));
                         }
-                        if widgets::link(ui, tr!("app-close-tab-2"), crate::app::theme::text::BODY).clicked() {
+                        if widgets::button(ui, widgets::Kind::Default, None, labels[2], height, true).clicked() {
                             later.push(Box::new(move |app| app.close_tab(tab)));
                         }
                     });

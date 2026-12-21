@@ -6,7 +6,7 @@ use super::icons::{self, Icon};
 use super::manage::{CheckedRepository, RepositoryReads};
 use super::theme::{ACCENT, BAD, GOOD, WARN, p};
 use super::widgets::{self, Kind, Tip};
-use egui::{Align, CornerRadius, FontId, Layout, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+use egui::{Align, CornerRadius, FontId, Layout, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 use gitcraft_core::hosting_api::HostedRepo;
 use gitcraft_core::workspace::{self, WorkspaceRepo};
 use std::collections::{HashMap, HashSet};
@@ -645,7 +645,7 @@ impl App {
                 open_all = true;
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if cloneable > 0 && widgets::button(ui, Kind::Primary, Some(Icon::Download), tr!("repo-clone-missing"), crate::app::theme::size::CONTROL_SM, true).tip(tr!("repo-clone-the-missing-repositories-that-have")).clicked() {
+                if cloneable > 0 && widgets::button(ui, Kind::Default, Some(Icon::Download), tr!("repo-clone-missing"), crate::app::theme::size::CONTROL_SM, true).tip(tr!("repo-clone-the-missing-repositories-that-have")).clicked() {
                     clone_missing = true;
                 }
             });
@@ -1046,6 +1046,12 @@ fn workspace_row(ui: &mut Ui, repo: &WorkspaceRepo, status: Option<&Status>) -> 
 
     let mut action = None;
     let mut right = rect.right() - 10.0;
+    // A shared control placed in the row, ending at `right` and centred on the row's line.
+    let put = |ui: &mut Ui, right: f32, width: f32, add: &mut dyn FnMut(&mut Ui) -> egui::Response| {
+        let area = Rect::from_min_max(pos2(right - width, rect.top()), pos2(right, rect.bottom()));
+        add(&mut ui.new_child(egui::UiBuilder::new().max_rect(area).layout(Layout::right_to_left(Align::Center))))
+    };
+    let icon_w = crate::app::theme::size::CONTROL_SM;
     if local {
         let buttons = [
             (Icon::FolderOpen, tr!("repo-open-repository"), 0_u8),
@@ -1055,9 +1061,7 @@ fn workspace_row(ui: &mut Ui, repo: &WorkspaceRepo, status: Option<&Status>) -> 
             (Icon::Trash2, tr!("repo-remove-from-workspace"), 4),
         ];
         for (icon, tip, what) in buttons {
-            let area = Rect::from_center_size(pos2(right - 11.0, rect.center().y), vec2(24.0, 24.0));
-            let hit = widgets::clickable(ui, area, ui.scope_id().with(("workspace_action", &repo.path, what)), egui::Role::Button, tip, CornerRadius::same(crate::app::theme::radius::SM)).tip(tip);
-            icons::paint(ui, area, icon, 14.0, if hit.hovered() { c.white(1.0) } else { c.fg2 });
+            let hit = put(ui, right, icon_w, &mut |ui| ui.push_id(("workspace_action", &repo.path, what), |ui| widgets::icon_button(ui, icon, crate::app::theme::size::ICON, tip)).inner);
             if hit.clicked() {
                 action = Some(match what {
                     0 => RowAction::Open(repo.path.clone()),
@@ -1067,35 +1071,30 @@ fn workspace_row(ui: &mut Ui, repo: &WorkspaceRepo, status: Option<&Status>) -> 
                     _ => RowAction::Remove(repo.path.clone()),
                 });
             }
-            right -= 26.0;
+            right -= icon_w + crate::app::theme::space::XS;
         }
     } else {
         let identity = repo_identity(repo);
-        let remove = Rect::from_center_size(pos2(right - 11.0, rect.center().y), vec2(24.0, 24.0));
-        let hit = widgets::clickable(ui, remove, ui.scope_id().with(("workspace_remove", &identity)), egui::Role::Button, tr!("repo-remove-from-workspace"), CornerRadius::same(crate::app::theme::radius::SM)).tip(tr!("repo-remove-from-workspace"));
-        icons::paint(ui, remove, Icon::Trash2, 14.0, if hit.hovered() { c.white(1.0) } else { c.fg2 });
+        let hit = put(ui, right, icon_w, &mut |ui| ui.push_id(("workspace_remove", &identity), |ui| widgets::icon_button(ui, Icon::Trash2, crate::app::theme::size::ICON, tr!("repo-remove-from-workspace"))).inner);
         if hit.clicked() {
             action = Some(RowAction::Remove(if repo.path.is_empty() { identity.clone() } else { repo.path.clone() }));
         }
-        right -= 28.0;
+        right -= icon_w + crate::app::theme::space::XS;
+        let gap = crate::app::theme::space::SM;
         if !repo.remote.is_empty() {
-            let clone = Rect::from_min_size(pos2(right - 56.0, rect.center().y - 12.0), vec2(56.0, 24.0));
-            let hit = widgets::clickable(ui, clone, ui.scope_id().with(("workspace_clone", &identity)), egui::Role::Button, tr!("repo-clone"), CornerRadius::same(crate::app::theme::radius::MD)).tip(tr!("repo-clone-this-repository"));
-            let fill = ACCENT.gamma_multiply(if hit.hovered() { 0.32 } else { 0.2 });
-            ui.painter().rect(clone, CornerRadius::same(crate::app::theme::radius::MD), fill, Stroke::new(1.0, ACCENT), StrokeKind::Inside);
-            ui.painter().text(clone.center(), egui::Align2::CENTER_CENTER, tr!("repo-clone"), FontId::proportional(text::CAPTION), c.white(1.0));
+            let w = widgets::button_width(ui, None, tr!("repo-clone"), crate::app::theme::size::CONTROL_SM);
+            let hit = put(ui, right, w, &mut |ui| ui.push_id(("workspace_clone", &identity), |ui| widgets::small(ui, Kind::Default, tr!("repo-clone"))).inner).tip(tr!("repo-clone-this-repository"));
             if hit.clicked() {
                 action = Some(RowAction::Clone(identity.clone()));
             }
-            right -= 62.0;
+            right -= w + gap;
         }
-        let locate = Rect::from_min_size(pos2(right - 58.0, rect.center().y - 12.0), vec2(58.0, 24.0));
-        let hit = widgets::clickable(ui, locate, ui.scope_id().with(("workspace_locate", &identity)), egui::Role::Button, tr!("repo-locate"), CornerRadius::same(crate::app::theme::radius::SM)).tip(tr!("repo-use-a-folder-that-already-has"));
-        ui.painter().text(locate.center(), egui::Align2::CENTER_CENTER, tr!("repo-locate"), FontId::proportional(text::CAPTION), if hit.hovered() { c.white(1.0) } else { c.link });
+        let w = widgets::button_width(ui, None, tr!("repo-locate"), crate::app::theme::size::CONTROL_SM);
+        let hit = put(ui, right, w, &mut |ui| ui.push_id(("workspace_locate", &identity), |ui| widgets::small(ui, Kind::Default, tr!("repo-locate"))).inner).tip(tr!("repo-use-a-folder-that-already-has"));
         if hit.clicked() {
             action = Some(RowAction::Locate(identity));
         }
-        right -= 64.0;
+        right -= w + gap;
     }
 
     if local && response.double_clicked() {

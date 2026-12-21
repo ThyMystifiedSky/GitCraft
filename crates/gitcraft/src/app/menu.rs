@@ -207,7 +207,7 @@ impl App {
                 ui.add_space(crate::app::theme::space::SM);
                 ui.add(egui::Image::from_bytes("bytes://gitcraft-mark.png", APP_MARK).fit_to_exact_size(egui::vec2(48.0, 48.0)));
                 ui.add_space(crate::app::theme::space::SM);
-                ui.label(egui::RichText::new("GitCraft").font(super::fonts::bold(18.0)).color(c.white(1.0)));
+                ui.label(egui::RichText::new("GitCraft").font(super::fonts::bold(text::PAGE)).color(c.white(1.0)));
                 ui.add_space(crate::app::theme::space::SM);
                 ui.label(egui::RichText::new(tr!("app-version-stage-6", version = super::VERSION)).size(text::SMALL).color(c.fg2));
                 ui.add_space(crate::app::theme::space::LG);

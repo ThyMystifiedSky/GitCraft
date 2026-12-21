@@ -28,9 +28,11 @@ Take colours from the palette, `theme::p()`; never write raw hex values in a scr
 | `line`, `line2` | Separators, and edges that need to read more strongly. |
 | `fg`, `fg2`, `fg3` | Body text; secondary text such as help and captions; placeholder and quiet meta text. |
 | `selrow`, `hoverrow` | Selected and hovered rows. |
-| `link` | Text that opens something. |
+| `link` | Text that opens something: a web page, a file, a folder or another view. |
 
 `p().white(a)` and `p().black(a)` are the theme's ink and shade at an opacity. Ink is white in dark themes and near-black in light ones, so `c.white(0.08)` is a faint fill in every theme. This also means **`c.white(1.0)` is not white in a light theme**: on a solid accent or colour fill, use `Color32::WHITE`.
+
+An installed VS Code colour theme can replace the palette and the selection colour (`vs_themes::palette`, called from `theme::choose`). Screens never need to know: they read `p()` as usual. The contrast test checks only the built-in themes.
 
 | Constant | Use |
 | --- | --- |
@@ -38,7 +40,7 @@ Take colours from the palette, `theme::p()`; never write raw hex values in a scr
 | `ACCENT_FILL`, `ACCENT_FILL_HOVER` | Solid fills under white text: primary buttons, checked checkboxes, the selected command, notification counts. They keep at least 4.5:1 contrast with white, and a test checks it. |
 | `GOOD`, `BAD`, `WARN`, `AI` | Status: success or added, danger or error, warning, AI. |
 | `widgets::MODIFIED`, `widgets::REMOVED` | Modified files (the same as `WARN`) and removed lines or files: a softer red that reads as text. |
-| `MERGED` | Merged pull requests, in the hosting services' purple. |
+| `MERGED`, `MERGED_INK` | Merged pull requests, in the hosting services' purple; `MERGED_INK` is its darker text colour on a tint in light themes. |
 | `MATCH` | Search hits, in the graph and the diff minimap. |
 | `widgets::SELECTED_BRANCH`, `widgets::LANE_COLORS` | Graph lanes and the checked-out branch. |
 | `SCRIM` | The dimmed window behind a dialog or the command palette. |
@@ -70,7 +72,7 @@ GitCraft uses the bundled proportional and monospace fonts from [fonts.rs](../cr
 egui's text styles follow the same scale: `Heading` is `TITLE`, `Body` and `Button` are `BODY`, `Small` is `CAPTION`, and `Monospace` is `CODE`.
 
 - Use monospace only for text that is code or Git data. Labels, statuses such as "Unstaged" and button text are proportional.
-- Emphasise with weight (`fonts::semibold`) or colour, not with `RichText::strong` or with small size jumps.
+- Emphasise with weight (`fonts::semibold`, or `fonts::bold` for single letters and counts that must read at a small size) or colour, not with `RichText::strong` or with small size jumps. Both take a token from `theme::text`.
 - Use sentence or title case as the English catalog already does. Don't upper-case text in code: translations decide their own case.
 
 ### Space
@@ -108,13 +110,13 @@ Full-width structural areas such as panels, toolbars and table rows stay square.
 | `size::CONTROL_XS` | 20 | Actions inside a list row or a hunk header, where a compact control doesn't fit. |
 | `size::CONTROL_SM` | 24 | Compact controls: panel headers, pane toolbars, search fields over lists. |
 | `size::CONTROL` | 28 | Forms: preferences, dialogs, setup screens. |
-| `size::CONTROL_LG` | 32 | The main action at the bottom of a panel or dialog, the start screen's buttons, the palette's field. |
+| `size::CONTROL_LG` | 32 | The main action at the bottom of a panel or dialog, and the start screen's buttons. |
 | `size::ROW` | 24 | A row of a list or tree: files, branches, remotes. |
 | `size::BAR` | 30 | A panel header or a toolbar inside a pane. |
 | `size::NAV_ROW` | 32 | A row of a navigation sidebar, such as the preference sections or the clone dialog's sources. |
 | `MENU_ROW` | 26 | A row of a menu, a context menu or a combo list. |
 | `size::CHECK` | 16 | A checkbox's box, and the tick column of menus. |
-| `size::ICON` | 14 | Icons beside text, and icon buttons; 16 for icons that stand alone. |
+| `size::ICON` | 14 | Icons beside text, and icon buttons; 16 for icons that stand alone. Rows of the left sidebar and their header actions use 13, to sit inside a 24 px row. |
 
 egui's own widgets (labels, combo boxes, sliders) keep a 22 px `interact_size.y` so that dense panels keep their rows. Where a row mixes them with GitCraft's controls, raise the height for that row with `ui.spacing_mut().interact_size.y = size::CONTROL_SM`, or `size::CONTROL` in a form as the preferences and dialogs do.
 
@@ -136,18 +138,22 @@ Every component paints these states the same way, and a custom one must match th
 | --- | --- | --- | --- |
 | Default button, toggle chip off | fill 0.07, edge 0.11 | fill 0.11, edge 0.16 | fill 0.05 |
 | Primary button | `ACCENT_FILL` | `ACCENT_FILL_HOVER` | `ACCENT_FILL` |
-| Success, Ai, Danger button | tint 0.18 (Danger 0.06) | tint 0.28 (Danger 0.16) | as at rest |
+| Success, Ai, Danger button | tint 0.18 (Danger 0.06), edge in the colour | tint 0.28 (Danger 0.16) | as hover |
 | Toggle chip and icon toggle on | `ACCENT` 0.22, edge 0.7 | `ACCENT` 0.30 | `ACCENT` 0.18 |
 | Icon button, icon toggle off, menu row | bare | fill 0.09 | fill 0.06 |
 | egui widgets (global style) | fill 0.08 | fill 0.13 | fill 0.06 |
 | Segment that isn't chosen | bare | fill 0.05 | fill 0.03 |
 | List and sidebar row | bare | `hoverrow` | `hoverrow` |
+| Text field | `field`, edge 0.11 | edge 0.18 | focused: `ACCENT` edge and a 2 px ring at `ACCENT` 30 % |
+| Checkbox off | `field`, edge 0.38 | edge 0.55 | — |
+| Checkbox on | `ACCENT_FILL` | `ACCENT_FILL_HOVER` | — |
+| Sidebar section action | hidden until the header is hovered or the action focused | fill 0.1 | — |
 
 - **Focus:** keyboard focus shows a 2 px ring, `ACCENT` at 80 %, just outside the control (`widgets::focus_ring`). Every clickable shows it; a focused field shows an `ACCENT` edge with a soft second ring instead. In menus, the focused row is highlighted like the row under the pointer.
-- **Disabled:** the whole control fades to `widgets::DISABLED` (40 %), ignores the pointer, and reports itself as disabled. Components follow `ui.is_enabled()`, so wrap a disabled group in `ui.add_enabled_ui(false, …)` rather than passing a flag to each control.
+- **Disabled:** the whole control fades to `widgets::DISABLED` (40 %), ignores the pointer, and reports itself as disabled. Its tooltip still shows, so use it to say why the control can't be used yet. Components follow `ui.is_enabled()`, so wrap a disabled group in `ui.add_enabled_ui(false, …)` rather than passing a flag to each control.
 - **Selected:** `selrow` for rows, the raised thumb for segments, an accent tick in menus, `ACCENT_FILL` for checks.
 - **Pointer:** the pointing hand appears only on links: `widgets::link`, and text styled like one in `c.link`, such as the moved-line pills of a diff. Buttons, rows and toggles keep the arrow, as on macOS and Windows 11.
-- **Motion:** none beyond egui's defaults. State changes are immediate.
+- **Motion:** none beyond egui's defaults. State changes are immediate. The one exception is the activity indicator: a toolbar button whose job is running and the status bar show a turning arc while background work runs. Everywhere else, show waiting as text ("Loading…") or as a disabled control with a tooltip that says what it waits for. Don't use `ui.spinner`; a test checks it.
 
 ## Components
 
@@ -158,13 +164,17 @@ Each of these paints its states, shows the focus ring and reports its role to sc
 Pick a `Kind` by meaning:
 
 - **Default:** a neutral raised fill with a faint edge, for most actions.
-- **Primary:** a solid accent fill with white text, for the one main action of a dialog or form, such as Clone, Create Branch or Save. Use at most one per view, and never to show which choice is current: that is what a segmented control or a toggle chip is for.
+- **Primary:** a solid accent fill with white text, for the one main action of a dialog or form, such as Clone, Create Branch or Save. Use at most one per view, counting every pane that is visible at once, such as a list beside its detail, and never on every row of a list or to show which choice is current: that is what a segmented control or a toggle chip is for.
 - **Success** and **Ai:** a tint with a coloured edge, for the main action of the commit panel and for AI actions.
-- **Danger:** a red tint with red text, for destructive actions. Confirm them in a dialog.
+- **Danger:** a red tint with red text, for destructive actions. Confirm them in a dialog. An action that can simply be redone, such as Unstage, is Default.
+
+A form that isn't in a dialog, such as an inline edit card, ends like a dialog footer: its actions on the right, Cancel first and the Primary or Danger action last.
 
 Pass a height from `theme::size`; the text size and padding follow from it (see [Type](#type)). `small` is a `CONTROL_SM` button. Put an icon before the text, not after it. An icon-only button, such as the AI button, uses `button_labeled` with empty text and an accessible name.
 
-`icon_button` is a bare icon that shows a fill under the pointer. Its target is at least 20 × 20 px, and its tooltip is also its accessible name.
+`icon_button` is a bare icon that shows a fill under the pointer. Its target is at least 20 × 20 px, and its tooltip is also its accessible name. In a painted row or bar, use `icon_button_at` with the rectangle: it is always there for the keyboard, and with `shown` false it stays invisible until the row is hovered or the button focused. `button_wide` is a button of a given width, such as the commit button across the bottom of the commit panel. `widgets::put` lays any of these out inside a painted rectangle.
+
+A command is a button, never a link: Refresh, Retry, Load more, Clear, Select all and Cancel are `small` buttons (or `icon_button`s where a familiar icon says it, such as Refresh), even inside a banner or a list.
 
 ### Toggles: `widgets::toggle_chip`, `icon_toggle`, `segmented`
 
@@ -180,7 +190,7 @@ A 16 px rounded box. Unchecked, it is an outlined field; checked, it is an `ACCE
 
 The field colour, an `MD` radius, an edge that brightens under the pointer, and an `ACCENT` edge with a soft outer ring while focused. The placeholder is `fg3`, and it says what to type rather than what the field is called.
 
-- `field` is single-line, and its text size follows its height: `SMALL` at `CONTROL_SM`, `BODY` above.
+- `field` is single-line. Pass the text size that goes with its height: `SMALL` at `CONTROL_SM`, `BODY` above.
 - Use `field_with_id` when other code focuses the field or checks its focus.
 - `masked_field` hides a password or token.
 - `text_area` is the multi-line field. Pass `code` for monospace.
@@ -194,17 +204,20 @@ egui's combo box with GitCraft's chevron. It takes its height from `interact_siz
 
 ### Links: `widgets::link`, `link_strong`
 
-Link-coloured text that underlines under the pointer and shows the pointing hand. It reports the Link role. `link_strong` is the semibold version for the start screen. Don't use `ui.link` or `ui.hyperlink`.
+Link-coloured text that underlines under the pointer and shows the pointing hand. It reports the Link role. Use it only for text that opens something: a web page, a file or folder, a pull request, another view. A command that changes or reloads something is a button (see [Buttons](#buttons-widgetsbutton-button_labeled-small-icon_button)). `link_strong` is the semibold version, for the start screen and a toast's one action. Don't use `ui.link` or `ui.hyperlink`.
 
 ### Badges: `widgets::badge`, `paint_badge`
 
-A short tag after a name, such as "In Use", "Private", "Locked", an ahead/behind count, or "partially staged". It is semibold `MICRO` text in a 16 px pill (`space::CHIP` padding, a 16 % tint, and an edge at 35 %) in one `Tone`:
+A short tag after a name, such as "In Use", "Private", "Locked", an ahead/behind count, or "partially staged". It is semibold `MICRO` text in a 16 px pill (`space::CHIP` padding, a 16 % tint of the tone, or `white(0.08)` for Neutral, and an edge at 35 %) in one `Tone`:
 
 - **Accent:** what is current or in use. Light themes use the darker `ACCENT_FILL` for contrast.
 - **Warn:** something that needs attention: locked, upstream gone.
 - **Neutral:** plain facts: private, counts, partially staged.
+- **Merged:** a merged pull request.
 
-In a layout, use `badge`. In a painted row, measure with `badge_galley` and `badge_width`, then draw with `paint_badge`.
+In a layout, use `badge`. In a painted row, measure with `badge_galley` and `badge_width`, then draw with `paint_badge`. A badge whose colour is a status, such as an AI confidence, an agent's state or a pull request's checks, uses `status_badge`, or `paint_badge_frame` in a painted row. Don't paint a pill with a `Frame` or `rect`.
+
+A notification count over an icon, such as on the bell or a toolbar button, uses `widgets::paint_count`: white bold text on an `ACCENT_FILL` pill, 14 px tall.
 
 ### Rows and navigation: `widgets::nav_row_bg`, `sidebar_row_bg`, `clickable`
 
@@ -214,9 +227,19 @@ In a layout, use `badge`. In a painted row, measure with `badge_galley` and `bad
 
 A painted row or mark that no component fits uses `widgets::clickable(ui, rect, id, role, label, corner)`. It senses the click, reports the role and label, and shows the focus ring; you paint the content yourself, using the response for the hover and pressed states. If you need drag as well, use `ui.interact` and add `widget_info` and `focus_ring` yourself.
 
-### Section headers: `widgets::section_head`
+### Section headers: `widgets::section_head`, and the sidebar's
 
-A collapsible header with a chevron, a `BODY` title and optional trailing actions. The actions are `small` buttons. Check the room with `section_head_fits`, and drop to an icon or a menu when the title would be cut. Use it instead of `egui::CollapsingHeader`.
+A collapsible header with a chevron, a `BODY` title and optional trailing actions. The actions are `small` buttons. Check the room with `section_head_fits`, and use a shorter label, an icon or a menu when the title would be cut. Use it instead of `egui::CollapsingHeader`, in panes such as the commit panel's file lists.
+
+The left sidebar has its own header, `left::section_head` (and `section_inner` inside `left.rs`), so that many sections stack compactly:
+
+- 30 px tall, with a chevron, the section's 14 px icon, a semibold `SMALL` title and its count on the right.
+- Its actions are 18 px icons (`header_icon`) left of the count: Refresh, the section's own action such as "+", and Focus. They are drawn only while the header is hovered or the action is focused, but they are always there for the keyboard. Refresh stays visible and fades to `DISABLED` while its list loads, with a tooltip that says so.
+- Rows under it are `section_row` for items, and `action_row` for commands such as "Apply a patch file…": an icon and a label that ends with an ellipsis when the sidebar is narrow, with the full text as the tooltip. Don't put links or a row of buttons with a fixed indent in a sidebar section: they can't shrink.
+
+### Row actions: `ctxmenu::attach_row`
+
+A row with a context menu also gets a "⋮" button at its right end (`ROW_ACTIONS_W` wide) that opens the same menu, so that the menu is reachable without a right click. Leave that room free when you lay out the row.
 
 ### Menus
 
@@ -231,11 +254,23 @@ Menus come from craft-menu, and pop-ups and combo lists from `egui::Popup`. They
 - **On/off options and choices in `ctxmenu` menus:** `ctxmenu::check(label, on, run)` for an entry, or `ctxmenu::check_row(ui, label, on, choice)` in a hand-built pop-up. A row with `on: None` keeps the column empty, and `ctxmenu::check_sub` opens a submenu from such a row. Screen readers hear a check item, or with `choice` a radio item.
 - **Hand-built menus of one-of-a-set choices**, such as the zoom presets: `widgets::menu_row` with a `MenuLead` and `column: true`, which screen readers hear as a radio item. Size the pop-up with `widgets::menu_width`, and put `widgets::menu_heading` (semibold `CAPTION`) over a group.
 - **When the rows already have icons**, mark the current one with a badge after its label using `widgets::menu_row_tagged`, as the profile menu does with "In Use".
-- **The menu bar:** craft-menu only draws text, so `menu.rs` keeps one leading column free in every row and paints into it after the menus are drawn. A check item that is on gets the accent tick; craft-menu's own mark is a space that only tells the row apart. Each File, Edit and Help item gets an icon. When you add an item to one of those menus, give its command an icon in `item_icon`; a test fails until you do.
+- **The menu bar:** craft-menu only draws text, so `menu.rs` keeps one leading column free in every row and paints into it after the menus are drawn. A check item that is on gets the accent tick; craft-menu's own mark is a space that only tells the row apart. Each File, Edit and Help item gets an icon. When you add an item to one of those menus, give its command an icon in `item_icon`; a test fails until you do. The test checks each menu's own items, not those in submenus.
 
 ### Tooltips
 
 Use `.tip(text)` from `widgets::Tip`, never `on_hover_text`. It draws the themed tooltip surface. Keep a tooltip to one sentence, and name the shortcut when there is one.
+
+### Other shared pieces
+
+Reach for these before painting your own:
+
+- `chevron`: the disclosure chevron of trees and headers.
+- `status_mark`: the 14 px file-status mark.
+- `counts`: the "✎ n + n − n" change counts.
+- `paint_avatar_source` and `paint_avatar_url`: a round author picture, or initials on the author's colour (`author_color`, `initials`).
+- `lane_color` and `mix`: graph lane colours, and a colour blended over the background.
+- `splitter`: a draggable divider between panes.
+- `format_date` and `timeline`: dates and "n days ago".
 
 ### Notifications
 
@@ -279,12 +314,14 @@ These are the only places where a value doesn't come from a token. Name the reas
 - **Fixed text sizes.** These keep their own sizes, written as literals next to a comment:
   - avatar initials, which scale with the picture;
   - the 10 px file-status glyph inside its 14 px mark;
-  - the count under an icon in the collapsed sidebar strip (9.5);
+  - the count under an icon in the collapsed sidebar strip, and the count in `paint_count` (9.5);
   - the initials in the graph's small avatars (7.5);
-  - the window title (13.5), the branch name in the toolbar (15) and the commit summary (15);
-  - the markdown heading ramp, set relative to `BODY`;
+  - the window title (13.5), and the repository and branch names in the toolbar (15);
+  - the markdown heading ramp (20, 17, 15, 14, then `BODY`);
   - the user's editor and terminal font preferences.
 - **Field padding of 6 above and below a text area**, which centres its first line as in a 28 px field.
+- **The command palette** has a 38 px field and a deeper shadow than other pop-ups, because it is the window's main overlay.
+- **The terminal** keeps its own ANSI colour table, as terminal programs expect.
 
 ## Accessibility
 
@@ -299,7 +336,7 @@ Every string a person reads comes from the Fluent catalogs; see [TRANSLATING.md]
 
 ## Checking a change
 
-1. Use the tokens and components above. A raw number in a painter or font call is a smell: if no token fits, add one here or list the value under [Exceptions](#exceptions). The tests check that the type table matches `theme::text`, and that no screen uses `on_hover_text`, `toggle_value` or a literal proportional font size.
+1. Use the tokens and components above. A raw number in a painter or font call is a smell: if no token fits, add one here or list the value under [Exceptions](#exceptions). The tests check that the type table matches `theme::text`, and that no screen uses `on_hover_text`, `toggle_value`, `ui.spinner` or a literal font size in `FontId`, `fonts::semibold`, `fonts::bold` or `.size`.
 2. Take screenshots in the dark and light themes, and in the high-contrast themes for anything with edges or secondary text:
 
    ```sh

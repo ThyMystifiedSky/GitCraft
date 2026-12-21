@@ -176,6 +176,7 @@ fn icon_tab(ui: &mut Ui, icon: Icon, tip: &str, active: bool) -> egui::Response 
     let c = p();
     let (rect, response) = ui.allocate_exact_size(vec2(ICON_TAB, HEIGHT), Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
+    widgets::focus_ring(ui, &response, response.rect.shrink(3.0), CornerRadius::same(crate::app::theme::radius::SM));
     if active {
         ui.painter().rect_filled(rect, CornerRadius::ZERO, c.toolbar);
     }
@@ -236,18 +237,16 @@ impl App {
                         let label = if unread > 0 { tr!("app-notifications-unread", badge = badge) } else { tr!("app-notifications").to_owned() };
                         let bell = icons::slot(ui, SLOT_WIDTH, Icon::Bell, 15.0, c.white(0.8), c.white(1.0));
                         bell.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+                        widgets::focus_ring(ui, &bell, bell.rect.shrink(3.0), CornerRadius::same(crate::app::theme::radius::SM));
                         let bell = bell.tip(label);
                         if unread > 0 {
-                            let text = badge;
-                            let w = (text.len() as f32 * 6.0 + 6.0).max(14.0);
-                            let br = egui::Rect::from_min_size(egui::pos2(bell.rect.right() - w - 1.0, bell.rect.top() + 3.0), egui::vec2(w, 14.0));
-                            ui.painter().rect_filled(br, egui::CornerRadius::same(crate::app::theme::radius::pill(br.height())), crate::app::theme::ACCENT_FILL);
-                            ui.painter().text(br.center(), egui::Align2::CENTER_CENTER, text, super::fonts::bold(9.0), egui::Color32::WHITE);
+                            super::widgets::paint_count(ui.painter(), egui::pos2(bell.rect.right() - 1.0, bell.rect.top() + 3.0), &badge);
                         }
                         self.notifications(ui, &bell);
                         let list = icons::slot(ui, SLOT_WIDTH, Icon::ChevronDown, 16.0, c.white(0.8), c.white(1.0));
                         let list_tip = self.keys_of("nav:tabsList").map_or_else(|| tr!("app-tabs-list").to_owned(), |key| tr!("app-tabs-list-2", shortcut = super::keys::label(&key)));
                         list.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &list_tip));
+                        widgets::focus_ring(ui, &list, list.rect.shrink(3.0), CornerRadius::same(crate::app::theme::radius::SM));
                         let list = list.tip(list_tip);
                         egui::Popup::menu(&list).id(tabs_list_id()).align(egui::RectAlign::BOTTOM_END).show(|ui| self.tabs_list(ui));
                     });
@@ -360,6 +359,7 @@ impl App {
         let active = id == self.active;
         let (rect, response) = ui.allocate_exact_size(vec2(width, HEIGHT), Sense::click_and_drag());
         response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, active, &tab.title));
+        widgets::focus_ring(ui, &response, response.rect.shrink(3.0), CornerRadius::same(crate::app::theme::radius::SM));
         let dragging = self.tab_drag.as_ref().is_some_and(|d| d.id == id);
         if dragging {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
@@ -375,6 +375,7 @@ impl App {
         let close = tab_close_rect(rect);
         let close_response = ui.interact(close, Id::NULL.with(("tab_close", id)), Sense::click());
         close_response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr!("app-close-2", title = tab.title)));
+        widgets::focus_ring(ui, &close_response, close_response.rect.shrink(3.0), CornerRadius::same(crate::app::theme::radius::SM));
         if active || hovered || close_response.hovered() {
             if close_response.hovered() {
                 ui.painter().rect_filled(close, CornerRadius::same(crate::app::theme::radius::SM), c.white(0.15));
@@ -599,6 +600,8 @@ impl App {
         let font = FontId::proportional(PROFILE_FONT_SIZE);
         let galley = ui.painter().layout_no_wrap(name, font, c.white(0.9));
         let (rect, response) = ui.allocate_exact_size(vec2(width, HEIGHT), Sense::click());
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr!("app-profile-menu")));
+        widgets::focus_ring(ui, &response, rect.shrink(3.0), CornerRadius::same(crate::app::theme::radius::SM));
         if response.hovered() {
             ui.painter().rect_filled(rect, CornerRadius::ZERO, c.white(0.05));
         }

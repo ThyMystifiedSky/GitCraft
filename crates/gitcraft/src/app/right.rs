@@ -160,8 +160,8 @@ const COMMIT_BODY_MIN: f32 = 44.0;
 const COMMIT_BODY_DEFAULT: f32 = 120.0;
 const COMMIT_BODY_MAX: f32 = 600.0;
 /// The space the details panel keeps under the description: grip, checks, author row, parent
-/// link, files header, view switch and two changed-file rows.
-const COMMIT_BODY_ROOM: f32 = 300.0;
+/// link, files header, view switch, the tree's Collapse All button and two changed-file rows.
+const COMMIT_BODY_ROOM: f32 = 304.0;
 const COMMIT_BODY_HEIGHT: &str = "commitDescriptionHeight";
 
 /// Files changed in the index and the working folder, counted once.
@@ -542,7 +542,7 @@ impl App {
             let any_open = all_dirs.iter().any(|d| !closed.contains(d));
             ui.horizontal(|ui| {
                 ui.add_space(crate::app::theme::space::MD);
-                let resp = ui.add(egui::Label::new(egui::RichText::new(if any_open { tr!("panels-collapse-all") } else { tr!("panels-expand-all") }).size(text::CAPTION).color(c.fg2)).sense(Sense::click()));
+                let resp = widgets::button(ui, widgets::Kind::Default, None, if any_open { tr!("panels-collapse-all") } else { tr!("panels-expand-all") }, crate::app::theme::size::CONTROL_XS, true);
                 if resp.clicked() {
                     if any_open {
                         closed.extend(all_dirs.iter().cloned());
@@ -652,13 +652,9 @@ impl App {
         }
         let bottom = self.settings.flag("rightPanelBottom", false);
         let tip = if bottom { tr!("panels-move-to-right") } else { tr!("panels-move-to-bottom") };
-        let button = Rect::from_min_size(pos2(rect.right() - 30.0, ui.cursor().top() + 3.0), Vec2::splat(22.0));
-        let response = ui.interact(button, ui.scope_id().with("move_right_panel"), Sense::click());
-        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
-        let ink = if response.hovered() { c.white(1.0) } else { c.fg2 };
-        ui.painter().rect(button, CornerRadius::same(crate::app::theme::radius::MD), c.white(if response.hovered() { 0.15 } else { 0.05 }), Stroke::new(1.0, c.white(0.4)), StrokeKind::Inside);
-        icons::paint(ui, button, if bottom { Icon::ArrowBigRight } else { Icon::ArrowBigDown }, 13.0, ink);
-        if response.tip(tip).clicked() {
+        let button = Rect::from_min_size(pos2(rect.right() - 30.0, ui.cursor().top() + 3.0), Vec2::splat(crate::app::theme::size::CONTROL_SM));
+        let response = widgets::put(ui, button, "move_right_panel", |ui| widgets::icon_button(ui, if bottom { Icon::ArrowBigRight } else { Icon::ArrowBigDown }, crate::app::theme::size::ICON, tip));
+        if response.clicked() {
             later.push(Box::new(move |app| app.settings.set("rightPanelBottom", !bottom)));
         }
         if let Some(from) = r.ui.compare_workdir.clone() {
@@ -704,7 +700,7 @@ impl App {
         ui.painter().line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, c.black(0.2)));
         let content = Rect::from_min_max(pos2(rect.left() + 8.0, rect.top()), pos2((rect.right() - 38.0).max(rect.left() + 8.0), rect.bottom()));
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(content).layout(egui::Layout::left_to_right(egui::Align::Center)));
-        child.spacing_mut().item_spacing.x = 8.0;
+        child.spacing_mut().item_spacing.x = crate::app::theme::space::SM;
         add(&mut child);
     }
 
@@ -721,14 +717,12 @@ impl App {
 
     /// Path / Tree switch and the sort button.
     fn view_switch(&self, ui: &mut Ui, later: &mut Vec<Later>) {
-        let c = p();
         let w = ui.available_width();
         let (rect, _) = ui.allocate_exact_size(vec2(w, 38.0), Sense::hover());
         let by_status = self.settings.string("fileSort", "path") == "status";
-        let sort = Rect::from_min_size(pos2(rect.left() + 8.0, rect.center().y - 8.0), Vec2::splat(16.0));
-        let resp = ui.interact(sort, ui.scope_id().with("sort"), Sense::click());
-        icons::paint(ui, sort, Icon::ArrowDownAZ, 16.0, if resp.hovered() { c.white(1.0) } else { c.white(0.75) });
-        if resp.tip(if by_status { tr!("panels-sorted-by-status-click-to-sort") } else { tr!("panels-sorted-by-path-click-to-sort") }).clicked() {
+        let sort = Rect::from_min_size(pos2(rect.left() + crate::app::theme::space::XS, rect.center().y - crate::app::theme::size::CONTROL_SM / 2.0), Vec2::splat(crate::app::theme::size::CONTROL_SM));
+        let sort_tip = if by_status { tr!("panels-sorted-by-status-click-to-sort") } else { tr!("panels-sorted-by-path-click-to-sort") };
+        if widgets::put(ui, sort, "sort", |ui| widgets::icon_button(ui, Icon::ArrowDownAZ, crate::app::theme::size::ICON, sort_tip)).clicked() {
             later.push(Box::new(move |app| app.settings.set("fileSort", if by_status { "path" } else { "status" })));
         }
         let tree = self.settings.string("fileView", "tree") == "tree";
@@ -806,11 +800,9 @@ impl App {
             }
         }
         Self::panel_header(ui, |ui| {
-            let (rect, resp) = ui.allocate_exact_size(vec2(22.0, 20.0), if total > 0 { Sense::click() } else { Sense::hover() });
-            let fade = if total == 0 { 0.3 } else { 1.0 };
-            ui.painter().rect(rect, CornerRadius::same(crate::app::theme::radius::MD), if resp.hovered() { BAD.gamma_multiply(0.15) } else { egui::Color32::TRANSPARENT }, Stroke::new(1.0, BAD.gamma_multiply(fade)), StrokeKind::Inside);
-            icons::paint(ui, rect, Icon::Trash2, 12.0, REMOVED.gamma_multiply(fade));
-            if resp.tip(tr!("panels-discard-all-changes-2")).clicked() {
+            let tip = tr!("panels-discard-all-changes-2");
+            let resp = widgets::button_labeled(ui, Kind::Danger, Some(Icon::Trash2), "", tip, crate::app::theme::size::CONTROL_XS, total > 0).tip(tip);
+            if resp.clicked() {
                 later.push(Box::new(move |app| app.confirm_discard_all(tab)));
             }
             let right_w = 26.0;
@@ -939,9 +931,9 @@ impl App {
             if total > 1 || !wu.file_filter.is_empty() {
                 egui::Frame::new().inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        let width = (ui.available_width() - 52.0).max(30.0);
+                        let width = (ui.available_width() - crate::app::theme::size::CONTROL_SM - crate::app::theme::space::SM).max(30.0);
                         widgets::field(ui, &mut wu.file_filter, tr!("panels-filter-changed-files"), width, crate::app::theme::size::CONTROL_SM, text::SMALL);
-                        if !wu.file_filter.is_empty() && widgets::link(ui, tr!("panels-clear"), text::SMALL).clicked() {
+                        if !wu.file_filter.is_empty() && widgets::icon_button(ui, Icon::X, crate::app::theme::size::ICON, tr!("panels-clear")).clicked() {
                             wu.file_filter.clear();
                         }
                     });
@@ -1070,22 +1062,25 @@ impl App {
         let w = ui.available_width();
         let (tabs, _) = ui.allocate_exact_size(vec2(w, crate::app::theme::size::BAR), Sense::hover());
         ui.painter().line_segment([tabs.left_bottom(), tabs.right_bottom()], Stroke::new(1.0, c.white(0.1)));
-        let mut tx = tabs.left() + 8.0;
+        let mut tx = tabs.left() + crate::app::theme::space::SM;
+        let (pad, icon_size, gap) = (crate::app::theme::space::MD, crate::app::theme::size::ICON, crate::app::theme::space::XS);
         for (t, icon, label) in [(WorkTab::Commit, Icon::GitCommitHorizontal, tr!("panels-commit")), (WorkTab::Stash, Icon::Download, tr!("panels-stash")), (WorkTab::Patch, Icon::FileDown, tr!("panels-patch"))] {
             let on = wu.tab == t;
             let show_label = on || t == WorkTab::Commit;
-            let g = ui.painter().layout_no_wrap(label.to_owned(), FontId::proportional(text::TITLE), c.white(1.0));
-            let tw = 20.0 + 15.0 + if show_label { 6.0 + g.size().x } else { 0.0 };
-            let tr = Rect::from_min_size(pos2(tx, tabs.top()), vec2(tw, 30.0));
+            let g = ui.painter().layout_no_wrap(label.to_owned(), FontId::proportional(text::BODY), c.white(1.0));
+            let tw = pad * 2.0 + icon_size + if show_label { gap + g.size().x } else { 0.0 };
+            let tr = Rect::from_min_size(pos2(tx, tabs.top()), vec2(tw, tabs.height()));
             let resp = ui.interact(tr, ui.scope_id().with(("worktab", label)), Sense::click());
+            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, label));
+            widgets::focus_ring(ui, &resp, tr.shrink(3.0), CornerRadius::same(crate::app::theme::radius::SM));
             if on {
                 ui.painter().rect(tr, CornerRadius { nw: crate::app::theme::radius::SM, ne: crate::app::theme::radius::SM, sw: 0, se: 0 }, c.field, Stroke::new(1.0, c.white(0.1)), StrokeKind::Inside);
                 ui.painter().line_segment([tr.left_bottom() + vec2(1.0, 0.0), tr.right_bottom() - vec2(1.0, 0.0)], Stroke::new(1.0, c.field));
             }
             let ink = if on || resp.hovered() { c.white(1.0) } else { c.white(0.7) };
-            icons::paint(ui, Rect::from_min_size(pos2(tr.left() + 10.0, tr.center().y - 7.5), Vec2::splat(15.0)), icon, 15.0, ink);
+            icons::paint(ui, Rect::from_min_size(pos2(tr.left() + pad, tr.center().y - icon_size / 2.0), Vec2::splat(icon_size)), icon, icon_size, ink);
             if show_label {
-                ui.painter().text(pos2(tr.left() + 31.0, tr.center().y), Align2::LEFT_CENTER, label, FontId::proportional(text::TITLE), ink);
+                ui.painter().galley(pos2(tr.left() + pad + icon_size + gap, tr.center().y - g.size().y / 2.0), g, ink);
             }
             if resp.tip(label).clicked() {
                 wu.tab = t;
@@ -1193,7 +1188,7 @@ impl App {
                             ui.set_min_height(ui.available_height());
                             ui.add(egui::Label::new(egui::RichText::new(tr!("panels-share-your-uncommitted-changes-as-a")).size(text::ROW).color(c.fg2)).wrap());
                             ui.add_space(crate::app::theme::space::SM);
-                            if widgets::link(ui, tr!("panels-apply-a-patch-file"), crate::app::theme::text::SMALL).clicked() {
+                            if widgets::button(ui, widgets::Kind::Default, None, tr!("panels-apply-a-patch-file"), crate::app::theme::size::CONTROL_SM, true).clicked() {
                                 later.push(Box::new(move |app| app.apply_patch(tab)));
                             }
                         });
@@ -1355,19 +1350,9 @@ impl App {
                 _ if push => (tr!("panels-commit-changes-to-files-and-push", count = staged_count), true),
                 _ => (tr!("panels-commit-changes-to-files", count = staged_count), true),
             };
+            // The panel's main action; while it can't run, its label says why.
             let w = ui.available_width();
-            let (rect, resp) = ui.allocate_exact_size(vec2(w, 40.0), if enabled { Sense::click() } else { Sense::hover() });
-            let (fill, stroke, ink) = if enabled {
-                (GOOD.gamma_multiply(if resp.hovered() { 0.35 } else { 0.25 }), GOOD, c.white(1.0))
-            } else {
-                (GOOD.gamma_multiply(0.1), GOOD.gamma_multiply(0.25), c.white(0.45))
-            };
-            ui.painter().rect(rect, CornerRadius::same(crate::app::theme::radius::MD), fill, Stroke::new(1.0, stroke), StrokeKind::Inside);
-            let resp = resp.tip(&label);
-            let g = widgets::fit(ui, &label, super::fonts::semibold(text::BODY), ink, (w - 36.0).max(0.0));
-            let x0 = rect.center().x - (g.size().x + 23.0) / 2.0;
-            icons::paint(ui, Rect::from_min_size(pos2(x0, rect.center().y - 7.5), Vec2::splat(15.0)), Icon::GitCommitHorizontal, 15.0, ink);
-            ui.painter().galley(pos2(x0 + 23.0, rect.center().y - g.size().y / 2.0), g, ink);
+            let resp = widgets::button_wide(ui, Kind::Success, Some(Icon::GitCommitHorizontal), &label, crate::app::theme::size::CONTROL_LG, w, enabled).tip(&label);
             if resp.clicked() {
                 match wu.tab {
                     WorkTab::Patch => {
@@ -2065,7 +2050,7 @@ impl App {
             });
         });
         if !combined {
-            egui::Frame::new().inner_margin(egui::Margin::same(12)).show(ui, |ui| {
+            egui::Frame::new().inner_margin(egui::Margin::same(crate::app::theme::space::MD as i8)).show(ui, |ui| {
                 ui.add(egui::Label::new(egui::RichText::new(tr!("panels-select-consecutive-commits-to-see-their")).size(text::SMALL).color(c.fg3)).wrap());
             });
         } else {
@@ -2694,7 +2679,7 @@ mod tests {
 
     #[test]
     fn a_resized_description_leaves_room_for_the_changed_files() {
-        assert_eq!(description_max_height(365.0), 65.0);
+        assert_eq!(description_max_height(365.0), 61.0);
         assert_eq!(description_max_height(2000.0), COMMIT_BODY_MAX);
         assert_eq!(description_max_height(300.0), COMMIT_BODY_MIN);
     }

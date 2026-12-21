@@ -300,7 +300,7 @@ impl App {
     fn profile_preference_details(&mut self, ui: &mut Ui, key: &str, value: &str) {
         let source = self.profile_preference_source(key);
         effective_preference(ui, value, source);
-        if self.profile_sets(key) && widgets::link(ui, tr!("prefs-use-application-default"), crate::app::theme::text::CAPTION).clicked() {
+        if self.profile_sets(key) && widgets::button(ui, widgets::Kind::Default, None, tr!("prefs-use-application-default"), crate::app::theme::size::CONTROL_XS, true).clicked() {
             self.settings.clear(key);
         }
     }
@@ -583,7 +583,7 @@ impl App {
                             app.editor_samples.push(sample);
                         });
                 }
-                if widgets::link(ui, tr!("prefs-check-again"), crate::app::theme::text::SMALL).clicked() {
+                if widgets::button(ui, widgets::Kind::Default, None, tr!("prefs-check-again"), crate::app::theme::size::CONTROL_SM, true).clicked() {
                     prefs.editor_launcher = None;
                 }
             });
@@ -619,7 +619,8 @@ impl App {
                 let resp = widgets::clickable(ui, exit.shrink2(vec2(6.0, 1.0)), ui.auto_id_with("prefs_exit"), egui::Role::Button, tr!("prefs-exit-preferences"), CornerRadius::same(radius::MD));
                 widgets::nav_row_bg(ui, exit, false, resp.hovered());
                 icons::paint(ui, Rect::from_min_size(pos2(exit.left() + 12.0, exit.center().y - 8.0), Vec2::splat(16.0)), Icon::ArrowLeft, 16.0, c.white(1.0));
-                ui.painter().text(pos2(exit.left() + 36.0, exit.center().y), Align2::LEFT_CENTER, tr!("prefs-exit-preferences"), FontId::proportional(text::TITLE), c.white(1.0));
+                let g = widgets::fit(ui, tr!("prefs-exit-preferences"), FontId::proportional(text::TITLE), c.white(1.0), exit.right() - crate::app::theme::space::MD - (exit.left() + 36.0));
+                ui.painter().galley(pos2(exit.left() + 36.0, exit.center().y - g.size().y / 2.0), g, c.white(1.0));
                 if resp.tip(tr!("prefs-exit-preferences-esc")).clicked() {
                     close = true;
                 }
@@ -648,7 +649,8 @@ impl App {
                 let (prow, _) = ui.allocate_exact_size(vec2(250.0, 32.0), Sense::hover());
                 ui.painter().rect_filled(prow.shrink2(vec2(6.0, 1.0)), CornerRadius::same(radius::MD), c.white(0.04));
                 icons::paint(ui, Rect::from_min_size(pos2(prow.left() + 16.0, prow.center().y - 7.5), Vec2::splat(15.0)), Icon::Users, 15.0, c.white(0.7));
-                ui.painter().text(pos2(prow.left() + 42.0, prow.center().y), Align2::LEFT_CENTER, self.settings.active_profile().0, FontId::proportional(text::BODY), c.white(1.0));
+                let g = widgets::fit(ui, &self.settings.active_profile().0, FontId::proportional(text::BODY), c.white(1.0), prow.right() - crate::app::theme::space::MD - (prow.left() + 42.0));
+                ui.painter().galley(pos2(prow.left() + 42.0, prow.center().y - g.size().y / 2.0), g, c.white(1.0));
                 heading(ui, tr!("prefs-preferences"), 16.0);
                 let item = |ui: &mut Ui, id: &str, label: &str, icon: Icon, pui: &mut PrefsUi| {
                     let (r, resp) = ui.allocate_exact_size(vec2(250.0, 32.0), Sense::click());
@@ -657,7 +659,9 @@ impl App {
                     widgets::nav_row_bg(ui, r, on, resp.hovered());
                     widgets::focus_ring(ui, &resp, r.shrink2(vec2(8.0, 3.0)), CornerRadius::same(radius::SM));
                     icons::paint(ui, Rect::from_min_size(pos2(r.left() + 16.0, r.center().y - 7.5), Vec2::splat(15.0)), icon, 15.0, c.white(0.7));
-                    ui.painter().text(pos2(r.left() + 42.0, r.center().y), Align2::LEFT_CENTER, label, FontId::proportional(text::BODY), if on { c.white(1.0) } else { c.fg });
+                    let ink = if on { c.white(1.0) } else { c.fg };
+                    let g = widgets::fit(ui, label, FontId::proportional(text::BODY), ink, r.right() - crate::app::theme::space::MD - (r.left() + 42.0));
+                    ui.painter().galley(pos2(r.left() + 42.0, r.center().y - g.size().y / 2.0), g, ink);
                     if resp.clicked() {
                         pui.section = id.to_owned();
                         pui.search.clear();
@@ -717,7 +721,7 @@ impl App {
                                 jump = Some(section.id);
                             }
                             egui::Frame::new().fill(c.panel).stroke(Stroke::new(1.0, c.line))
-                                .corner_radius(crate::app::theme::radius::LG).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
+                                .corner_radius(crate::app::theme::radius::LG).inner_margin(egui::Margin::same(crate::app::theme::space::MD as i8)).show(ui, |ui| {
                                     ui.horizontal_wrapped(|ui| {
                                         if widgets::link(ui, gitcraft_l10n::text(section.label), crate::app::theme::text::TITLE).clicked() {
                                             jump = Some(section.id);
@@ -2101,7 +2105,7 @@ impl App {
         };
         row(ui, tr!("prefs-connection"), &help, None, err, true, |ui| {
             let testing = self.prefs_data.busy.iter().any(|b| b == "test");
-            if pbutton(ui, if testing { tr!("prefs-testing") } else { tr!("prefs-test-connection") }, Kind::Primary, !testing && ai.enabled) {
+            if pbutton(ui, if testing { tr!("prefs-testing") } else { tr!("prefs-test-connection") }, Kind::Default, !testing && ai.enabled) {
                 let config = self.ai_config();
                 let sig = signature.clone();
                 self.prefs_task("test", move || Ok(gitcraft_core::ai::with_config(config, gitcraft_core::ai::test_connection)), move |app, r: Result<String, String>| {
@@ -2423,7 +2427,7 @@ impl App {
                         let source = if global && override_value.is_some() { tr!("prefs-repository-override") }
                             else { self.profile_preference_source("conflictDetection") };
                         effective_preference(ui, enabled_label(global && on), source);
-                        if override_value.is_some() && widgets::link(ui, tr!("prefs-use-profile-default"), crate::app::theme::text::CAPTION).clicked() {
+                        if override_value.is_some() && widgets::button(ui, widgets::Kind::Default, None, tr!("prefs-use-profile-default"), crate::app::theme::size::CONTROL_XS, true).clicked() {
                             self.set_pref(&rp("conflictDetection"), Value::Null);
                         }
                     });
@@ -2596,7 +2600,7 @@ fn theme_preview(ui: &mut Ui, preview: &mut Option<super::theme::Theme>) {
     });
     let c = preview.map_or_else(p, Palette::of);
     egui::Frame::new().fill(c.panel).stroke(Stroke::new(1.0, c.line2))
-        .corner_radius(CornerRadius::same(crate::app::theme::radius::LG)).inner_margin(egui::Margin::same(8))
+        .corner_radius(CornerRadius::same(crate::app::theme::radius::LG)).inner_margin(egui::Margin::same(crate::app::theme::space::SM as i8))
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             egui::Frame::new().fill(c.selrow).corner_radius(CornerRadius::same(crate::app::theme::radius::SM))

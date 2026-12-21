@@ -162,14 +162,14 @@ pub fn attach_row(ui: &mut egui::Ui, row: &egui::Response, selected: bool, later
     button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr!("commands-more-actions")));
     let button = button.tip(tr!("commands-more-actions"));
     let focused = button.has_focus();
+    let corner = egui::CornerRadius::same(crate::app::theme::radius::SM);
+    // Drawn as `widgets::icon_button` is: bare, a fill under the pointer, and the shared focus ring.
+    super::widgets::focus_ring(ui, &button, rect, corner);
     if selected || focused || row.hovered() || button.hovered() || egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&button)) {
         if button.hovered() {
-            ui.painter().rect_filled(rect, egui::CornerRadius::same(crate::app::theme::radius::SM), c.white(0.1));
+            ui.painter().rect_filled(rect, corner, c.white(if button.is_pointer_button_down_on() { 0.06 } else { 0.09 }));
         }
-        if focused {
-            ui.painter().rect_stroke(rect, egui::CornerRadius::same(crate::app::theme::radius::SM), egui::Stroke::new(1.0, ACCENT), egui::StrokeKind::Inside);
-        }
-        icons::paint(ui, rect, Icon::EllipsisVertical, 14.0, if button.hovered() || focused { c.white(1.0) } else { c.fg2 });
+        icons::paint(ui, rect, Icon::EllipsisVertical, crate::app::theme::size::ICON, if button.hovered() || focused { c.white(1.0) } else { c.fg2 });
     }
     // Build the menu once, whichever trigger opens it.
     let build = std::cell::RefCell::new(Some(build));

@@ -99,6 +99,8 @@ pub const WARN: Color32 = Color32::from_rgb(0xde, 0x9b, 0x43);
 pub const AI: Color32 = Color32::from_rgb(0x7b, 0x00, 0xff);
 /// Merged pull requests, as the hosting services show them.
 pub const MERGED: Color32 = Color32::from_rgb(0x8f, 0x6f, 0xe0);
+/// `MERGED` darkened for text on a pale tint in light themes, as `ACCENT_FILL` is for the accent.
+pub const MERGED_INK: Color32 = Color32::from_rgb(0x6e, 0x4c, 0xc4);
 /// Search hits, in the graph and in the diff minimap.
 pub const MATCH: Color32 = Color32::from_rgb(0xf2, 0xca, 0x33);
 /// The dimmed window behind a dialog or the command palette.
@@ -113,7 +115,7 @@ pub mod text {
     pub const MICRO: f32 = 10.5;
     /// Help under a control, captions, timestamps and other meta; group captions in semibold.
     pub const CAPTION: f32 = 11.5;
-    /// Secondary text, links, checkbox labels, compact controls and search fields.
+    /// Secondary text, links, compact controls and their fields, and checkbox labels outside forms.
     pub const SMALL: f32 = 12.0;
     /// Rows of dense data lists: the graph, history, file and repository lists.
     pub const ROW: f32 = 12.5;
@@ -152,7 +154,7 @@ pub mod radius {
 pub mod size {
     /// Actions inside a list row or a hunk header, where a compact control would not fit.
     pub const CONTROL_XS: f32 = 20.0;
-    /// Compact controls: panel headers, toolbars inside a pane, list-row actions.
+    /// Compact controls: panel headers, toolbars inside a pane, search fields over lists.
     pub const CONTROL_SM: f32 = 24.0;
     /// Standard controls: forms, preferences, dialogs.
     pub const CONTROL: f32 = 28.0;
@@ -615,17 +617,19 @@ mod tests {
     }
 
     /// Screens use the shared components and the type scale, so the guide's rules hold: no
-    /// `on_hover_text` (use `.tip`), no `toggle_value` (use `widgets::toggle_chip`), and no literal font
-    /// size outside the exceptions the guide lists.
+    /// `on_hover_text` (use `.tip`), no `toggle_value` (use `widgets::toggle_chip`), no `ui.spinner`
+    /// (the guide allows motion only for the activity indicator), and no literal font size outside the
+    /// exceptions the guide lists.
     #[test]
     fn screens_follow_the_design_guide() {
         // The literal sizes the guide lists under Exceptions, by file.
-        const EXCEPTIONS: [(&str, &str); 5] = [
+        const EXCEPTIONS: [(&str, &str); 6] = [
             ("frame.rs", "13.5"),
             ("toolbar.rs", "15.0"),
             ("left.rs", "9.5"),
             ("graph.rs", "7.5"),
             ("widgets.rs", "10.0"),
+            ("widgets.rs", "9.5"),
         ];
         fn walk(dir: &std::path::Path, files: &mut Vec<std::path::PathBuf>) {
             for entry in std::fs::read_dir(dir).unwrap().flatten() {
@@ -652,13 +656,17 @@ mod tests {
             let code = source.split("#[cfg(test)]").next().unwrap_or_default();
             for (n, line) in code.lines().enumerate() {
                 let line = line.split("//").next().unwrap_or_default();
-                for banned in ["on_hover_text(", "toggle_value("] {
+                for banned in ["on_hover_text(", "toggle_value(", ".spinner("] {
                     if line.contains(banned) {
                         found.push(format!("{name}:{}: {banned}", n + 1));
                     }
                 }
-                for call in ["FontId::proportional(", "FontId::monospace(", "semibold(", ".size("] {
+                for call in ["FontId::proportional(", "FontId::monospace(", "semibold(", "bold(", ".size("] {
                     for (at, _) in line.match_indices(call) {
+                        // `semibold(` is checked on its own.
+                        if call == "bold(" && line[..at].ends_with("semi") {
+                            continue;
+                        }
                         let arg: String = line[at + call.len()..].chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
                         if !arg.is_empty() && !EXCEPTIONS.contains(&(name.as_str(), arg.as_str())) {
                             found.push(format!("{name}:{}: {call}{arg})", n + 1));

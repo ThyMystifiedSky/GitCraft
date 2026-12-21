@@ -555,7 +555,7 @@ impl App {
                     }
                     let (r, _) = ui.allocate_exact_size(Vec2::splat(13.0), Sense::hover());
                     icons::paint(ui, r, Icon::GitBranch, 13.0, c.fg2);
-                    let name = if wt.branch.is_empty() { "(detached HEAD)" } else { wt.branch.as_str() };
+                    let name = if wt.branch.is_empty() { tr!("agents-detached-head") } else { wt.branch.as_str() };
                     let resp = ui.add(egui::Label::new(RichText::new(name).font(super::fonts::semibold(text::TITLE)).color(c.white(0.9))).truncate().sense(Sense::click())).tip(if current { tr!("agents-view-working-changes") } else { tr!("agents-open-worktree") });
                     if resp.clicked() {
                         later.push(Box::new(open.clone()));
@@ -627,9 +627,7 @@ impl App {
                 };
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = vec2(crate::app::theme::space::XS, crate::app::theme::space::XS);
-                    egui::Frame::new().fill(color.gamma_multiply(0.2)).stroke(Stroke::new(1.0, color)).corner_radius(CornerRadius::same(crate::app::theme::radius::LG)).inner_margin(egui::Margin::symmetric(7, 1)).show(ui, |ui| {
-                        ui.label(RichText::new(format!("{} · {label}", agent_label(&state.agent).unwrap_or(tr!("agents-agent")))).size(text::CAPTION).color(c.white(0.95)));
-                    });
+                    super::widgets::status_badge(ui, &format!("{} · {label}", agent_label(&state.agent).unwrap_or(tr!("agents-agent"))), color);
                     if let Ok(timestamp) = i64::try_from(state.time) {
                         let (when, _) = super::history::time_since(timestamp, chrono::Local::now().timestamp());
                         let recorded = widgets::format_date(timestamp, "MM/DD/YYYY @ h:mm A");
@@ -693,14 +691,12 @@ impl App {
                 widgets::focus_ring(ui, &resp, row.shrink(3.0), CornerRadius::same(crate::app::theme::radius::SM));
                 ui.painter().line_segment([row.left_top(), row.right_top()], Stroke::new(1.0, c.white(0.05)));
                 icons::paint(ui, Rect::from_min_size(pos2(row.left() + 10.0, row.top() + 9.0), Vec2::splat(13.0)), Icon::Bot, 13.0, c.fg2);
-                let resume_rect = Rect::from_min_size(pos2(row.right() - 54.0, row.top() + 6.0), vec2(46.0, 18.0));
+                let resume_h = crate::app::theme::size::CONTROL_XS;
+                let resume_w = widgets::button_width(ui, None, tr!("agents-resume"), resume_h);
+                let resume_rect = Rect::from_min_size(pos2(row.right() - crate::app::theme::space::SM - resume_w, row.top() + 15.5 - resume_h / 2.0), vec2(resume_w, resume_h));
                 let title = widgets::fit(ui, &a.title, egui::FontId::proportional(text::SMALL), c.white(0.9), resume_rect.left() - row.left() - 34.0);
                 ui.painter().galley(pos2(row.left() + 28.0, row.top() + 15.5 - title.size().y / 2.0), title, c.white(0.9));
-                let rr = widgets::clickable(ui, resume_rect, ui.scope_id().with(("resume", &a.agent, &a.id)), egui::Role::Link, tr!("agents-resume"), egui::CornerRadius::same(crate::app::theme::radius::SM));
-                ui.painter().text(resume_rect.right_center(), egui::Align2::RIGHT_CENTER, tr!("agents-resume"), egui::FontId::proportional(text::CAPTION), c.link);
-                if rr.hovered() {
-                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                }
+                let rr = widgets::put(ui, resume_rect, ("resume", &a.agent, &a.id), |ui| widgets::button(ui, widgets::Kind::Default, None, tr!("agents-resume"), resume_h, true));
                 let (time, color) = super::history::time_since(a.modified, now);
                 let mut job = egui::text::LayoutJob::default();
                 let small = |color| egui::TextFormat::simple(egui::FontId::proportional(text::MICRO), color);

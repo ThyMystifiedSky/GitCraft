@@ -849,9 +849,7 @@ impl App {
                 && lay.graph >= 48.0
             {
                 let pin = Rect::from_min_size(pos2(rect.right() - 22.0, rect.top()), vec2(20.0, HEADER));
-                let pr = ui.interact(pin, ui.scope_id().with("pinned_jump"), Sense::click());
-                icons::paint(ui, pin, Icon::Pin, 12.0, if pr.hovered() { c.white(1.0) } else { ACCENT });
-                if pr.tip(tr!("graph-go-to-the-pinned-branch")).clicked() {
+                if widgets::put(ui, pin, "pinned_jump", |ui| widgets::icon_button(ui, Icon::Pin, crate::app::theme::size::ICON, tr!("graph-go-to-the-pinned-branch"))).clicked() {
                     later.push(Box::new(move |app| {
                         if let Some(r) = app.repo_mut(tab) {
                             r.ui.select(Selection::Commit(sha));
@@ -875,9 +873,7 @@ impl App {
         let mut tx = tools_right;
         let gear = Rect::from_min_size(pos2(tx - 22.0, head_rect.top()), vec2(22.0, HEADER));
         tx -= 22.0;
-        let gear_resp = ui.interact(gear, ui.scope_id().with("columns_menu"), Sense::click());
-        icons::paint(ui, gear, Icon::Settings2, 13.0, if gear_resp.hovered() { c.white(1.0) } else { c.white(0.7) });
-        let gear_resp = gear_resp.tip(tr!("graph-column-settings"));
+        let gear_resp = widgets::put(ui, gear, "columns_menu", |ui| widgets::icon_button(ui, Icon::Settings2, crate::app::theme::size::ICON, tr!("graph-column-settings")));
         egui::Popup::menu(&gear_resp).show(|ui| {
             let mut entries = vec![Entry::Heading(tr!("graph-columns").into())];
             for (key, label, on) in [("refs", tr!("graph-branch-tag"), cols.refs), ("graph", tr!("graph-graph"), cols.graph), ("description", tr!("graph-commit-description"), cols.description), ("author", tr!("graph-author"), cols.author), ("date", tr!("graph-commit-date-time"), cols.date), ("sha", tr!("graph-sha"), cols.sha), ("changes", tr!("graph-changes"), cols.changes)] {
@@ -921,7 +917,7 @@ impl App {
                 }));
             } else {
                 let path = layout_path.clone();
-                presets.push(item(if presentation.smart { tr!("graph-smart-branch-visibility") } else { tr!("graph-smart-branch-visibility-2") }, move |app| {
+                presets.push(ctxmenu::check(tr!("graph-smart-branch-visibility-2"), presentation.smart, move |app| {
                     app.change_graph_presentation(&path, |layout| layout.smart = !layout.smart);
                     app.load_repo(tab);
                 }));
@@ -944,8 +940,8 @@ impl App {
         if tx - 22.0 >= msg_left + 4.0 {
             let desc = Rect::from_min_size(pos2(tx - 22.0, head_rect.top()), vec2(22.0, HEADER));
             tx -= 22.0;
-            let desc_resp = ui.interact(desc, ui.scope_id().with("desc_toggle"), Sense::click()).tip(tr!("graph-show-commit-description-in-graph"));
-            icons::paint(ui, desc, Icon::MessageSquare, 13.0, if cols.description || desc_resp.hovered() { c.white(1.0) } else { c.white(0.5) });
+            // An icon toggle, so that "on" shows as a tint and is reported, not only as a brighter icon.
+            let desc_resp = widgets::put(ui, desc, "desc_toggle", |ui| widgets::icon_toggle(ui, cols.description, Icon::MessageSquare, tr!("graph-show-commit-description-in-graph"), crate::app::theme::size::CONTROL_XS));
             if desc_resp.clicked() {
                 let path = layout_path.clone();
                 later.push(Box::new(move |app| app.change_graph_presentation(&path, |layout| {
@@ -959,7 +955,10 @@ impl App {
             let w = 30.0 + label.len() as f32 * 6.0;
             if tx - w >= msg_left + 4.0 {
                 let eye = Rect::from_min_size(pos2(tx - w, head_rect.top()), vec2(w, HEADER));
-                let eye_resp = ui.interact(eye, ui.scope_id().with("hidden_menu"), Sense::click()).tip(tr!("graph-hidden-branches-tags"));
+                let eye_resp = widgets::clickable(ui, eye.shrink2(vec2(0.0, 3.0)), ui.scope_id().with("hidden_menu"), egui::Role::Button, tr!("graph-hidden-branches-tags"), CornerRadius::same(crate::app::theme::radius::SM)).tip(tr!("graph-hidden-branches-tags"));
+                if eye_resp.hovered() {
+                    ui.painter().rect_filled(eye.shrink2(vec2(0.0, 3.0)), CornerRadius::same(crate::app::theme::radius::SM), c.white(0.09));
+                }
                 let ink = if eye_resp.hovered() { c.white(1.0) } else { WARN };
                 icons::paint(ui, Rect::from_min_size(pos2(eye.left() + 4.0, eye.center().y - 6.5), Vec2::splat(13.0)), Icon::EyeOff, 13.0, ink);
                 ui.painter().text(pos2(eye.left() + 21.0, eye.center().y), Align2::LEFT_CENTER, label, FontId::proportional(text::CAPTION), ink);
@@ -1035,10 +1034,10 @@ impl App {
             bar(ui, 28.0, c.panel, |ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.add_space(crate::app::theme::space::MD);
-                    if widgets::link(ui, tr!("graph-clear-filters"), crate::app::theme::text::SMALL).clicked() {
+                    if widgets::button(ui, widgets::Kind::Default, None, tr!("graph-clear-filters"), crate::app::theme::size::CONTROL_XS, true).clicked() {
                         later.push(Box::new(move |app| app.set_history_filter(tab, None)));
                     }
-                    if widgets::link(ui, tr!("graph-edit"), crate::app::theme::text::SMALL).clicked() {
+                    if widgets::button(ui, widgets::Kind::Default, None, tr!("graph-edit"), crate::app::theme::size::CONTROL_XS, true).clicked() {
                         later.push(Box::new(move |app| app.edit_history_filter(tab)));
                     }
                     let authors = f.author.as_deref().unwrap_or_default().lines().collect::<Vec<_>>().join(", ");
@@ -1081,15 +1080,19 @@ impl App {
                 ui.label(egui::RichText::new(text).size(text::SMALL).color(c.fg));
                 ui.add_space(crate::app::theme::space::SM);
                 if b.first_bad.is_none() {
-                    for mode in ["good", "bad", "skip"] {
-                        let label = format!("{}{}", mode[..1].to_uppercase(), &mode[1..]);
-                        if widgets::link(ui, &label, crate::app::theme::text::SMALL).clicked() {
+                    let marks = [
+                        ("good", tr!("graph-bisect-good"), tr!("graph-bisect-mark-the-checked-out-commit-good")),
+                        ("bad", tr!("graph-bisect-bad"), tr!("graph-bisect-mark-the-checked-out-commit-bad")),
+                        ("skip", tr!("graph-bisect-skip"), tr!("graph-bisect-skip-the-checked-out-commit")),
+                    ];
+                    for (mode, label, tip) in marks {
+                        if widgets::button(ui, Kind::Default, None, label, crate::app::theme::size::CONTROL_XS, true).tip(tip).clicked() {
                             let head = v.data.head_sha.clone();
                             later.push(Box::new(move |app| app.run_bisect(tab, mode, Some(head), None)));
                         }
                     }
                 }
-                if widgets::link(ui, tr!("graph-reset-bisect"), crate::app::theme::text::SMALL).clicked() {
+                if widgets::button(ui, Kind::Default, None, tr!("graph-reset-bisect"), crate::app::theme::size::CONTROL_XS, true).clicked() {
                     later.push(Box::new(move |app| app.run_bisect(tab, "reset", None, None)));
                 }
             });
@@ -1245,12 +1248,12 @@ impl App {
                         let center = rect.center_top() + vec2(0.0, ROW / 2.0);
                         let center = pos2(origin.x + viewport.center().x, center.y);
                         if let Some(err) = &r.page_error {
-                            let resp = ui.put(Rect::from_center_size(center, vec2(220.0, ROW)), egui::Label::new(egui::RichText::new(tr!("graph-could-not-load-history-retry")).size(text::SMALL).color(c.link)).sense(Sense::click())).tip(err);
+                            let resp = graph_row_button(ui, center, tr!("graph-could-not-load-history-retry")).tip(err);
                             if resp.clicked() {
                                 want_more = true;
                             }
                         } else if !lazy {
-                            let resp = ui.put(Rect::from_center_size(center, vec2(220.0, ROW)), egui::Label::new(egui::RichText::new(tr!("graph-load-more-commits")).size(text::SMALL).color(c.link)).sense(Sense::click()));
+                            let resp = graph_row_button(ui, center, tr!("graph-load-more-commits"));
                             if resp.clicked() {
                                 want_more = true;
                             }
@@ -1418,11 +1421,11 @@ impl App {
                                     continue;
                                 }
                                 let label = format!("✎ {changes}");
-                                let g2 = ui.painter().layout_no_wrap(label, FontId::proportional(text::CAPTION), c.white(0.95));
-                                let pill = Rect::from_min_size(pos2(end_x + 4.0, rect.center().y - INNER / 2.0), vec2(g2.size().x + 10.0, INNER));
-                                painter.rect(pill, CornerRadius::same(crate::app::theme::radius::MD), WARN.gamma_multiply(0.25), Stroke::new(1.0, WARN.gamma_multiply(0.8)), StrokeKind::Inside);
-                                painter.galley(pos2(pill.left() + 5.0, pill.center().y - g2.size().y / 2.0), g2, c.white(0.95));
-                                let presp = ui.interact(pill, ui.scope_id().with(("wt_wip", &wt.path)), Sense::click());
+                                // A Warn badge with the worktree's uncommitted changes; it opens the worktree.
+                                let g2 = widgets::badge_galley(ui, &label, widgets::Tone::Warn);
+                                let pill = Rect::from_min_size(pos2(end_x + 4.0, rect.center().y - 8.0), vec2(widgets::badge_width(&g2), 16.0));
+                                let presp = widgets::clickable(ui, pill, ui.scope_id().with(("wt_wip", &wt.path)), egui::Role::Button, &label, CornerRadius::same(crate::app::theme::radius::pill(pill.height())));
+                                widgets::paint_badge(&painter, pill.left_center(), g2, widgets::Tone::Warn);
                                 if presp.tip(tr!("graph-worktree-uncommitted-changes", count = changes, path = wt.path)).clicked() {
                                     let p = wt.path.clone();
                                     later.push(Box::new(move |app| app.open_repo(&p)));
@@ -1853,7 +1856,7 @@ impl App {
         };
         let graph = ui.max_rect();
         let width = (graph.width() - 16.0).clamp(140.0, 426.0);
-        let margin = egui::Margin::same(8);
+        let margin = egui::Margin::same(crate::app::theme::space::SM as i8);
         egui::Area::new(ui.scope_id().with(("commit_search_overlay", tab)))
             .order(egui::Order::Foreground)
             .fixed_pos(pos2(graph.right() - width - 8.0, ui.cursor().top() + 6.0))
@@ -1906,7 +1909,7 @@ impl App {
                             if r.ui.search_advance.is_some() && (r.page_loading || r.loading) {
                                 ui.label(egui::RichText::new(tr!("graph-searching-older-commits")).size(text::CAPTION).color(c.fg2));
                             } else if v.data.has_more && search_match(matches, current, true, true).is_none()
-                                && widgets::link(ui, tr!("graph-search-older-commits"), crate::app::theme::text::CAPTION).clicked()
+                                && widgets::button(ui, widgets::Kind::Default, None, tr!("graph-search-older-commits"), crate::app::theme::size::CONTROL_XS, true).clicked()
                             {
                                 jump = Some(true);
                             }
@@ -2193,7 +2196,7 @@ fn state_banner(ui: &mut Ui, tab: u64, v: &RepoView, note: &str, later: &mut Vec
     bar(ui, 34.0, WARN.gamma_multiply(0.25), |ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add_space(crate::app::theme::space::SM);
-            ui.spacing_mut().item_spacing.x = 8.0;
+            ui.spacing_mut().item_spacing.x = crate::app::theme::space::SM;
             let operation = if v.data.interactive_pick { "cherry-pick" } else { sequencer.unwrap_or("rebase") };
             let abort = if merging { tr!("graph-abort-merge").to_owned() } else { tr!("graph-abort-operation", operation = operation) };
             let proceed = tr!("graph-continue-operation", operation = operation);
@@ -2577,6 +2580,14 @@ impl WipLanes {
     }
 }
 
+/// A compact button centred on `center`, for the row after the last loaded commit.
+fn graph_row_button(ui: &mut Ui, center: egui::Pos2, label: &str) -> egui::Response {
+    let height = crate::app::theme::size::CONTROL_XS;
+    let width = widgets::button_width(ui, None, label, height);
+    let area = Rect::from_center_size(center, vec2(width, height));
+    widgets::put(ui, area, ("graph_row_button", label), |ui| widgets::button(ui, widgets::Kind::Default, None, label, height, true))
+}
+
 #[cfg(test)]
 mod wip_lane_tests {
     use super::WipLanes;
@@ -2607,3 +2618,4 @@ mod wip_lane_tests {
         assert_eq!((top.extra(), top.row(1, 0), top.row(0, 0)), (0, 0, 1));
     }
 }
+

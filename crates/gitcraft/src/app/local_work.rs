@@ -225,7 +225,7 @@ fn local_repo_card(ui: &mut Ui, tab: &super::Tab, repo: &RepoTab, overview: Opti
     let c = p();
     let mut clicked = false;
     egui::Frame::new().fill(c.panel).stroke(Stroke::new(1.0, c.white(0.10))).corner_radius(CornerRadius::same(crate::app::theme::radius::LG))
-        .inner_margin(egui::Margin::same(12)).show(ui, |ui| {
+        .inner_margin(egui::Margin::same(crate::app::theme::space::MD as i8)).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
                 ui.add(egui::Label::new(RichText::new(&tab.title).font(super::fonts::semibold(text::TITLE))).truncate());

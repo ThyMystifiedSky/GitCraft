@@ -517,7 +517,7 @@ impl App {
                 if !installing {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let label = if ready { tr!("prefs-restart") } else { tr!("prefs-update-now") };
-                        let link = ui.add_enabled(ready, egui::Label::new(egui::RichText::new(label).size(text::SMALL).color(c.link).underline()).sense(egui::Sense::click()));
+                        let link = super::widgets::button(ui, super::widgets::Kind::Default, None, label, crate::app::theme::size::CONTROL_SM, ready);
                         if link.clicked() {
                             self.install_update();
                             *close = true;
@@ -567,7 +567,7 @@ impl App {
                         NoticeCategory::Updates => Some(tr!("prefs-check-for-updates")),
                         NoticeCategory::Other => None,
                     };
-                    if let Some(label) = label && widgets::link(ui, label, crate::app::theme::text::CAPTION).clicked() {
+                    if let Some(label) = label && widgets::button(ui, widgets::Kind::Default, None, label, crate::app::theme::size::CONTROL_XS, true).clicked() {
                         n.read = true;
                         follow = Some(n.category);
                     }
@@ -604,11 +604,7 @@ impl App {
 }
 
 fn notice_button(ui: &mut egui::Ui, icon: Icon, label: &str) -> egui::Response {
-    let c = p();
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::click());
-    icons::paint(ui, rect, icon, 13.0, if response.hovered() || response.has_focus() { c.fg } else { c.fg2 });
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-    response.tip(label)
+    super::widgets::icon_button(ui, icon, crate::app::theme::size::ICON, label)
 }
 
 #[cfg(test)]

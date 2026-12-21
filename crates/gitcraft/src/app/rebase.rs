@@ -453,8 +453,7 @@ impl App {
         let g = widgets::fit(ui, &detail, FontId::proportional(text::ROW), c.fg2, bar.right() - title.right() - 50.0);
         ui.painter().galley(pos2(title.right() + 8.0, bar.center().y - g.size().y / 2.0), g, c.fg2);
         let xr = Rect::from_min_size(pos2(bar.right() - 32.0, bar.center().y - 12.0), Vec2::splat(24.0));
-        let xresp = widgets::clickable(ui, xr, ui.scope_id().with("rebase_close"), egui::Role::Button, tr!("repo-cancel-esc"), CornerRadius::same(crate::app::theme::radius::SM)).tip(tr!("repo-cancel-esc"));
-        icons::paint(ui, xr, Icon::X, 16.0, if xresp.hovered() { c.white(1.0) } else { c.fg2 });
+        let xresp = widgets::icon_button_at(ui, xr, ui.scope_id().with("rebase_close"), Icon::X, tr!("repo-cancel-esc"), true);
         if xresp.clicked() {
             close = true;
         }
@@ -513,22 +512,28 @@ impl App {
                     let on = it.action == *step;
                     let step_label = format!("{} ({key})", gitcraft_l10n::text(label));
                     let b = ui.interact(br, ui.scope_id().with(("step", i, k)), Sense::click());
-                    b.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &step_label));
-                    widgets::focus_ring(ui, &b, br, CornerRadius::ZERO);
+                    b.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, &step_label));
+                    let corner = CornerRadius::same(crate::app::theme::radius::SM);
+                    widgets::focus_ring(ui, &b, br, corner);
                     let b = b.tip(step_label);
+                    // A status tint with the letter in the full colour, as the guide asks of status colours.
                     if on {
-                        ui.painter().rect_filled(br.shrink(1.0), CornerRadius::ZERO, *color);
+                        ui.painter().rect(br.shrink(1.0), corner, color.gamma_multiply(0.22), Stroke::new(1.0, color.gamma_multiply(0.7)), StrokeKind::Inside);
+                    } else if b.hovered() {
+                        ui.painter().rect_filled(br.shrink(1.0), corner, c.white(0.05));
                     }
-                    ui.painter().text(br.center(), Align2::CENTER_CENTER, *key, super::fonts::bold(11.0), if on || b.hovered() { c.white(1.0) } else { c.fg3 });
+                    ui.painter().text(br.center(), Align2::CENTER_CENTER, *key, super::fonts::bold(text::CAPTION), if on { *color } else if b.hovered() { c.fg } else { c.fg3 });
                     if b.clicked() {
                         plan.focus = i;
                         set_action = Some((i, step.clone()));
                     }
                 }
-                x = seg.right() + 8.0;
+                x = seg.right() + crate::app::theme::space::SM;
                 let (_, slabel, _, scolor) = STEPS.iter().find(|s| s.0 == it.action).cloned().unwrap_or(STEPS[0].clone());
                 ui.painter().text(pos2(x, top.center().y), Align2::LEFT_CENTER, gitcraft_l10n::text(slabel), super::fonts::semibold(text::CAPTION), scolor);
-                x += 58.0;
+                // The step names share a column as wide as the longest translated name.
+                let step_column = STEPS.iter().map(|s| ui.painter().layout_no_wrap(gitcraft_l10n::text(s.1).to_owned(), super::fonts::semibold(text::CAPTION), scolor).size().x).fold(0.0, f32::max);
+                x += step_column + crate::app::theme::space::SM;
                 widgets::paint_avatar_source(ui, pos2(x + 10.0, top.center().y), 20.0, &it.author, &it.email, avatar_source, &it.sha);
                 x += 28.0;
                 let arrows_w = 40.0;
@@ -544,13 +549,10 @@ impl App {
                 }
                 ui.painter().galley(pos2(sha_x, top.center().y - shag.size().y / 2.0), shag, c.fg3);
                 for (k, (icon, dir, tip)) in [(Icon::ArrowUp, -1isize, tr!("repo-move-up-ctrl")), (Icon::ArrowDown, 1, tr!("repo-move-down-ctrl"))].into_iter().enumerate() {
-                    let ar = Rect::from_min_size(pos2(top.right() - 12.0 - arrows_w + k as f32 * 20.0, top.center().y - 8.0), Vec2::splat(16.0));
-                    let a = ui.interact(ar, ui.scope_id().with(("mv", i, k)), if locked { Sense::hover() } else { Sense::click() });
-                    a.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !locked, tip));
-                    widgets::focus_ring(ui, &a, ar, CornerRadius::same(crate::app::theme::radius::SM));
-                    let a = a.tip(if locked { tr!("repo-finish-editing-the-message-first") } else { tip });
-                    icons::paint(ui, ar, icon, 13.0, if locked { c.fg3.gamma_multiply(0.4) } else if a.hovered() { c.white(1.0) } else { c.fg3 });
-                    if a.clicked() && !locked {
+                    let ar = Rect::from_min_size(pos2(top.right() - 12.0 - arrows_w + k as f32 * 20.0, top.center().y - 10.0), Vec2::splat(20.0));
+                    let tip = if locked { tr!("repo-finish-editing-the-message-first") } else { tip };
+                    let a = ui.add_enabled_ui(!locked, |ui| widgets::icon_button_at(ui, ar, ui.scope_id().with(("mv", i, k)), icon, tip, true)).inner;
+                    if a.clicked() {
                         moves = Some((i, dir));
                     }
                 }
@@ -636,7 +638,7 @@ let width = child.available_width();
         ui.painter().rect_filled(foot, CornerRadius::ZERO, c.panel);
         ui.painter().line_segment([foot.left_top(), foot.right_top()], Stroke::new(1.0, c.white(0.1)));
         let mut fr = ui.new_child(egui::UiBuilder::new().max_rect(foot.shrink2(vec2(12.0, 0.0))).layout(egui::Layout::right_to_left(egui::Align::Center)));
-        fr.spacing_mut().item_spacing.x = 8.0;
+        fr.spacing_mut().item_spacing.x = crate::app::theme::space::SM;
         let busy = self.repo(tab).is_some_and(|t| t.running.is_some());
         if widgets::button(&mut fr, super::widgets::Kind::Success, None, if busy { tr!("repo-working") } else if cherry { tr!("repo-start-cherry-pick") } else { tr!("repo-start-rebase") }, crate::app::theme::size::CONTROL_SM, !busy && kept > 0 && plan.editing.is_none()).clicked() {
             later.push(Box::new(move |app| app.run_plan(tab)));

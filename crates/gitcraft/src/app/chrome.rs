@@ -66,15 +66,14 @@ impl App {
                     }
                     if !self.ai_reads.is_empty() {
                         ui.add_space(crate::app::theme::space::SM);
-                        if ui.add(egui::Label::new(RichText::new(tr!("app-stop-ai")).size(text::SMALL).color(super::widgets::REMOVED)).sense(Sense::click())).clicked() {
+                        if super::widgets::button(ui, super::widgets::Kind::Default, None, tr!("app-stop-ai"), crate::app::theme::size::CONTROL_XS, true).clicked() {
                             self.stop_ai();
                         }
                     }
                     if let Some(job) = self.jobs.last() {
                         ui.add_space(crate::app::theme::space::SM);
                         // A progress event may switch the visible job between press and release.
-                        let label = ui.add(egui::Label::new(RichText::new(tr!("app-cancel")).size(text::SMALL).color(super::widgets::REMOVED)).sense(Sense::hover()));
-                        let resp = ui.interact(label.rect, label.id.with(&job.id), Sense::click()).tip(tr!("app-stop-this-job"));
+                        let resp = ui.push_id(&job.id, |ui| super::widgets::button(ui, super::widgets::Kind::Default, None, tr!("app-cancel"), crate::app::theme::size::CONTROL_XS, true)).inner.tip(tr!("app-stop-this-job"));
                         if resp.clicked() {
                             self.engine.jobs.cancel(&job.id);
                         }
@@ -135,10 +134,7 @@ impl App {
                         match self.update.phase {
                             super::updater::Phase::Ready => {
                                 let version = self.update.version();
-                                let resp = ui.add(egui::Label::new(RichText::new(tr!("app-update-to-version", version = version)).font(super::fonts::semibold(text::SMALL)).color(super::theme::GOOD)).sense(Sense::click())).tip(tr!("app-install-gitcraft-and-restart", version = version));
-                                if resp.hovered() {
-                                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                                }
+                                let resp = super::widgets::button(ui, super::widgets::Kind::Success, None, &tr!("app-update-to-version", version = version), crate::app::theme::size::CONTROL_XS, true).tip(tr!("app-install-gitcraft-and-restart", version = version));
                                 if resp.clicked() {
                                     self.install_update();
                                 }
@@ -222,7 +218,7 @@ impl App {
         ui.label(RichText::new(tr!("app-repositories")).font(crate::app::fonts::semibold(text::TITLE)).color(c.white(0.9)));
         ui.add_space(crate::app::theme::space::SM);
         ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
+            ui.spacing_mut().item_spacing.x = crate::app::theme::space::SM;
             if big_button(ui, Icon::FolderOpen, tr!("app-open")).clicked() {
                 self.open_repo_dialog();
             }

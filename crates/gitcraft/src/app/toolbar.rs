@@ -8,7 +8,7 @@ use super::icons::{self, Icon};
 use super::repo::RepoTab;
 #[cfg(test)]
 use super::repo;
-use super::theme::{ACCENT, p};
+use super::theme::p;
 use egui::{Align2, CornerRadius, FontId, Rect, Sense, Stroke, Ui, Vec2, pos2, vec2};
 use gitcraft_core::actions::Action;
 use gitcraft_core::git::RefKind;
@@ -115,11 +115,7 @@ fn tb(ui: &mut Ui, rect: Rect, icon: Icon, label: &str, labels: bool, tip: &str,
         icons::paint(ui, ir, icon, 19.0, c.white(0.9).gamma_multiply(fade));
     }
     if badge > 0 {
-        let text = badge.to_string();
-        let w = (text.len() as f32 * 6.0 + 6.0).max(15.0);
-        let br = Rect::from_min_size(pos2(ir.right() + 11.0 - w, ir.top() - 5.0), vec2(w, 14.0));
-        ui.painter().rect_filled(br, CornerRadius::same(crate::app::theme::radius::LG), ACCENT);
-        ui.painter().text(br.center(), Align2::CENTER_CENTER, text, super::fonts::bold(9.5), c.white(1.0));
+        super::widgets::paint_count(ui.painter(), pos2(ir.right() + 11.0, ir.top() - 5.0), &badge.to_string());
     }
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled && !spinning, label));
     super::widgets::focus_ring(ui, &resp, rect.shrink(2.0), CornerRadius::same(crate::app::theme::radius::SM));

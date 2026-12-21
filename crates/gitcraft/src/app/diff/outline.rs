@@ -158,7 +158,7 @@ impl Outline {
                     }
                 });
             }
-            ui.spinner();
+            ui.label(egui::RichText::new(tr!("diff-loading")).size(crate::app::theme::text::SMALL).color(crate::app::theme::p().fg3));
             return None;
         };
         if self.filtered_query.as_ref() != Some(&self.query) {

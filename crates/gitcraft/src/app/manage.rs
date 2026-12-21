@@ -181,7 +181,6 @@ impl App {
         let label = root.clone();
         let dialog = Dialog::new(tr!("workspaces-scan-for-repositories"), Body::Custom(Box::new(move |_, ui| {
             ui.add(egui::Label::new(&label).wrap().selectable(true));
-            ui.spinner();
             ui.label(tr!("workspaces-checked-folders", count = guard.visited()));
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
             false
@@ -236,12 +235,12 @@ impl App {
             let visible: Vec<_> = draw_paths.iter().enumerate().filter(|(_, path)| needle.is_empty() || path.to_lowercase().contains(&needle)).map(|(index, _)| index).collect();
             let mut selection = draw_selection.borrow_mut();
             ui.horizontal_wrapped(|ui| {
-                if widgets::link(ui, tr!("workspaces-select-visible"), crate::app::theme::text::SMALL).clicked() {
+                if widgets::button(ui, widgets::Kind::Default, None, tr!("workspaces-select-visible"), crate::app::theme::size::CONTROL_SM, true).clicked() {
                     for &i in &visible {
                         selection[i] = available[i];
                     }
                 }
-                if widgets::link(ui, tr!("workspaces-clear-visible"), crate::app::theme::text::SMALL).clicked() {
+                if widgets::button(ui, widgets::Kind::Default, None, tr!("workspaces-clear-visible"), crate::app::theme::size::CONTROL_SM, true).clicked() {
                     for &i in &visible {
                         selection[i] = false;
                     }
@@ -404,12 +403,12 @@ impl App {
                 if let Some(Ok(review)) = &review {
                     ui.horizontal_wrapped(|ui| {
                         ui.label(egui::RichText::new(tr!("workspaces-eligible-branches-shown", shown = shown.len(), total = review.candidates.len())).size(text::SMALL).color(c.fg3));
-                        if widgets::link(ui, tr!("workspaces-select-all-branches"), crate::app::theme::text::SMALL).clicked() {
+                        if widgets::button(ui, widgets::Kind::Default, None, tr!("workspaces-select-all-branches"), crate::app::theme::size::CONTROL_SM, true).clicked() {
                             picked = shown.iter().map(|b| b.name.clone()).collect();
                         }
                         if !review.excluded.is_empty() {
                             let action = if show_excluded { "hide" } else { "show" };
-                            if widgets::link(ui, &tr!("workspaces-show-excluded", action = action, count = review.excluded.len()), crate::app::theme::text::SMALL).clicked() {
+                            if widgets::button(ui, widgets::Kind::Default, None, &tr!("workspaces-show-excluded", action = action, count = review.excluded.len()), crate::app::theme::size::CONTROL_SM, true).clicked() {
                                 show_excluded = !show_excluded;
                             }
                         }
@@ -448,7 +447,7 @@ impl App {
                             let g = widgets::fit(ui, &b.name, FontId::proportional(text::ROW), c.white(0.9), w.max(60.0));
                             let (r, _) = ui.allocate_exact_size(vec2(w.max(60.0), 20.0), Sense::hover());
                             ui.painter().galley(pos2(r.left(), r.center().y - g.size().y / 2.0), g, c.white(0.9));
-                            let state = if b.merged { ("merged", GOOD) } else if b.patch_equivalent { (tr!("workspaces-equivalent-patch"), c.fg3) } else { (tr!("workspaces-not-merged-2"), c.fg3) };
+                            let state = if b.merged { (tr!("workspaces-merged-state"), GOOD) } else if b.patch_equivalent { (tr!("workspaces-equivalent-patch"), c.fg3) } else { (tr!("workspaces-not-merged-2"), c.fg3) };
                             ui.label(egui::RichText::new(state.0).size(text::CAPTION).color(state.1));
                             ui.add_sized([80.0, 20.0], egui::Label::new(egui::RichText::new(widgets::format_date(b.time, &fmt)).size(text::CAPTION).color(c.fg3)));
                             let upstream = if b.upstream_gone { tr!("workspaces-upstream-branch-gone", upstream = if b.upstream.is_empty() { tr!("workspaces-upstream") } else { &b.upstream }) } else if b.upstream.is_empty() { tr!("workspaces-none").into() } else { b.upstream.clone() };
@@ -642,13 +641,13 @@ impl App {
                         if list.len() > 1 {
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 ui.spacing_mut().item_spacing.x = 12.0;
-                                if *title == "Recent" && widgets::link(ui, tr!("workspaces-remove-all"), crate::app::theme::text::SMALL).clicked() {
+                                if *title == "Recent" && widgets::button(ui, widgets::Kind::Default, None, tr!("workspaces-remove-all"), crate::app::theme::size::CONTROL_XS, true).clicked() {
                                     remove.extend(list.iter().map(|s| s.to_string()));
                                 }
-                                if widgets::link(ui, &tr!("workspaces-fetch", count = list.len()), crate::app::theme::text::SMALL).clicked() {
+                                if widgets::button(ui, widgets::Kind::Default, None, &tr!("workspaces-fetch", count = list.len()), crate::app::theme::size::CONTROL_XS, true).clicked() {
                                     run = Some((list.iter().map(|s| s.to_string()).collect(), false));
                                 }
-                                if *title != "Open" && widgets::link(ui, &tr!("workspaces-open-repositories", count = list.len()), crate::app::theme::text::SMALL).clicked() {
+                                if *title != "Open" && widgets::button(ui, widgets::Kind::Default, None, &tr!("workspaces-open-repositories", count = list.len()), crate::app::theme::size::CONTROL_XS, true).clicked() {
                                     open_paths.extend(list.iter().map(|s| s.to_string()));
                                 }
                             });
@@ -710,15 +709,16 @@ impl App {
                             ui.painter().galley(pos2(location_x + cols[1], row.center().y - ug.size().y / 2.0), ug, c.fg2);
                         }
                         let mut x = row.right() - 8.0;
-                        if hovered {
+                        // Always there for the keyboard; drawn while the row is hovered.
+                        {
+                            let shown = hovered;
                             let mut buttons: Vec<(Icon, &str, u8)> = vec![(Icon::FolderOpen, tr!("workspaces-open-in-file-manager"), 2), (Icon::Download, tr!("workspaces-pull-repository"), 1), (Icon::CloudDownload, tr!("workspaces-fetch-repository"), 0)];
                             if *title == "Recent" {
                                 buttons.insert(0, (Icon::Trash2, tr!("workspaces-remove-repository"), 3));
                             }
                             for (icon, tip, what) in buttons {
                                 let br = Rect::from_min_size(pos2(x - 22.0, row.top() + 2.0), Vec2::splat(22.0));
-                                let b = widgets::clickable(ui, br, ui.scope_id().with(("btn", title, path, what)), egui::Role::Button, tip, CornerRadius::same(crate::app::theme::radius::SM)).tip(tip);
-                                icons::paint(ui, br, icon, 13.0, if b.hovered() { c.white(1.0) } else { c.fg2 });
+                                let b = super::widgets::icon_button_at(ui, br, ui.scope_id().with(("btn", title, path, what)), icon, tip, shown);
                                 if b.clicked() {
                                     match what {
                                         0 => run = Some((vec![path.clone()], false)),
@@ -1021,7 +1021,7 @@ impl App {
                         let mut target = None;
                         ui.horizontal_wrapped(|ui| {
                             if let Some(file) = conflict
-                                && widgets::small(ui, Kind::Primary, tr!("workspaces-open-conflict")).clicked()
+                                && widgets::small(ui, Kind::Default, tr!("workspaces-open-conflict")).clicked()
                             {
                                 target = Some((super::repo::Selection::Wip, Some(file.path.clone())));
                             }

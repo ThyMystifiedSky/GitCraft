@@ -230,6 +230,8 @@ app-closed-recently = Closed Recently
 app-profiles-heading = PROFILES
 # A badge after the name of the profile in use, in the profile menu.
 app-profile-in-use-badge = In Use
+# The accessible name of the profile button at the right end of the tab bar.
+app-profile-menu = Profile menu
 app-manage-profiles = Manage profiles...
 app-accounts = Accounts...
 

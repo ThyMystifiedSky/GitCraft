@@ -681,7 +681,7 @@ impl App {
             }
             let (head, _) = pui.allocate_exact_size(vec2(half, 26.0), Sense::hover());
             pui.painter().rect_filled(Rect::from_min_max(pos2(head.left(), head.bottom() - 2.0), head.max), CornerRadius::ZERO, color);
-            let t = pui.painter().text(pos2(head.left() + 8.0, head.center().y), Align2::LEFT_CENTER, if side { "B" } else { "A" }, super::fonts::bold(12.0), color);
+            let t = pui.painter().text(pos2(head.left() + 8.0, head.center().y), Align2::LEFT_CENTER, if side { "B" } else { "A" }, super::fonts::bold(text::SMALL), color);
             let g = widgets::fit(&pui, &label, FontId::proportional(text::SMALL), c.fg, half - 120.0);
             pui.painter().galley(pos2(t.right() + 8.0, head.center().y - g.size().y / 2.0), g, c.fg);
             let mut all = !chunks.is_empty() && chunks.iter().all(|i| cu.picks.get(i).is_some_and(|p| {
@@ -842,9 +842,7 @@ impl App {
                         _ => BAD,
                     };
                     ui.horizontal_wrapped(|ui| {
-                        egui::Frame::new().fill(color.gamma_multiply(0.2)).corner_radius(CornerRadius::same(crate::app::theme::radius::pill(16.0))).inner_margin(egui::Margin::symmetric(6, 2)).show(ui, |ui| {
-                            ui.label(egui::RichText::new(tr!("repo-ai-confidence", confidence = note.confidence.as_str())).size(text::CAPTION).color(color));
-                        });
+                        widgets::status_badge(ui, &tr!("repo-ai-confidence", confidence = note.confidence.as_str()), color);
                         ui.label(egui::RichText::new(&note.summary).font(crate::app::fonts::semibold(text::SMALL)));
                     });
                     ui.add(egui::Label::new(egui::RichText::new(&note.explanation).size(text::SMALL).color(c.fg2)).wrap());

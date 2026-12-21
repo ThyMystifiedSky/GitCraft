@@ -82,6 +82,7 @@ workspaces-loading = Loading…
 workspaces-no-branches-match-the-current-filters = No branches match the current filters
 workspaces-equivalent-patch = equivalent patch
 workspaces-not-merged-2 = not merged
+workspaces-merged-state = merged
 # A branch whose upstream branch was deleted on the remote.
 workspaces-upstream-branch-gone = { $upstream } (gone)
 workspaces-none = None

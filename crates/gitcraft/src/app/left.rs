@@ -560,15 +560,11 @@ impl App {
                                 toggled = Some("gitflow");
                             }
                             if expansion.section("gitflow") {
-                                ui.horizontal(|ui| {
-                                    ui.add_space(28.0);
-                                    ui.spacing_mut().item_spacing.x = crate::app::theme::space::XS;
-                                    for (kind, label) in [("feature", tr!("panels-start-feature")), ("release", tr!("panels-start-release")), ("hotfix", tr!("panels-start-hotfix"))] {
-                                        if widgets::button(ui, Kind::Default, None, label, crate::app::theme::size::CONTROL_SM, true).clicked() {
-                                            later.push(Box::new(move |app| app.start_gitflow(tab, kind)));
-                                        }
+                                for (kind, label) in [("feature", tr!("panels-start-feature")), ("release", tr!("panels-start-release")), ("hotfix", tr!("panels-start-hotfix"))] {
+                                    if action_row(ui, 1, Icon::Plus, label).clicked() {
+                                        later.push(Box::new(move |app| app.start_gitflow(tab, kind)));
                                     }
-                                });
+                                }
                                 ui.add_space(crate::app::theme::space::XS);
                                 for (kind, prefix) in [("feature", gf.feature.clone()), ("release", gf.release.clone()), ("hotfix", gf.hotfix.clone())] {
                                     if prefix.is_empty() {
@@ -1181,7 +1177,6 @@ fn section_inner(ui: &mut Ui, title: &str, icon: Icon, count: Option<usize>, ope
     x += 21.0;
     icons::paint(ui, Rect::from_min_size(pos2(x, rect.center().y - 7.0), Vec2::splat(14.0)), icon, 14.0, c.white(0.75));
     x += 20.0;
-    ui.painter().text(pos2(x, rect.center().y), Align2::LEFT_CENTER, title, super::fonts::semibold(text::SMALL), c.fg);
     let mut right = rect.right() - 14.0;
     if let Some(n) = count {
         let g = ui.painter().layout_no_wrap(n.to_string(), FontId::proportional(text::SMALL), c.fg);
@@ -1208,6 +1203,12 @@ fn section_inner(ui: &mut Ui, title: &str, icon: Icon, count: Option<usize>, ope
         let label = if focused { tr!("panels-restore-sidebar-sections").into() } else { tr!("panels-focus-section", section = title.to_lowercase()) };
         header_icon(ui, slot(right), ui.scope_id().with(("section-focus", title)), if focused { Icon::X } else { Icon::ScanLine }, &label, hovered, true, focused).clicked()
     });
+    if focus.is_some() {
+        right -= 24.0;
+    }
+    // The title ends with an ellipsis before the count and the actions in a narrow sidebar.
+    let g = widgets::fit(ui, title, super::fonts::semibold(text::SMALL), c.fg, right - super::theme::space::XS - x);
+    ui.painter().galley(pos2(x, rect.center().y - g.size().y / 2.0), g, c.fg);
     (resp.clicked() && !action_clicked && !focus_clicked && !refresh_clicked, resp, focus_clicked, refresh_clicked)
 }
 
@@ -1217,20 +1218,27 @@ fn row(ui: &mut Ui, indent: usize, icon: Icon, label: &str, note: Option<&str>, 
 }
 
 /// A 24 px row in a section that runs an action, such as opening a dialog. Its label is cut short
-/// to fit, with the full text as its tooltip.
+/// to fit, with the full text as its tooltip. It follows `ui.is_enabled()`.
 fn action_row(ui: &mut Ui, indent: usize, icon: Icon, label: &str) -> egui::Response {
     let c = p();
     let width = ui.available_width();
-    let (rect, resp) = ui.allocate_exact_size(vec2(width, super::theme::size::ROW), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-    widgets::sidebar_row_bg(ui, rect, false, resp.hovered());
+    let enabled = ui.is_enabled();
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, super::theme::size::ROW), if enabled { Sense::click() } else { Sense::hover() });
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
+    widgets::sidebar_row_bg(ui, rect, false, enabled && resp.hovered());
     widgets::focus_ring(ui, &resp, rect.shrink2(vec2(6.0, 3.0)), CornerRadius::same(super::theme::radius::SM));
+    let fade = if enabled { 1.0 } else { widgets::DISABLED };
     let mut x = rect.left() + 12.0 + indent as f32 * 16.0;
-    icons::paint(ui, Rect::from_min_size(pos2(x, rect.center().y - 6.5), Vec2::splat(13.0)), icon, 13.0, c.fg.gamma_multiply(0.6));
+    icons::paint(ui, Rect::from_min_size(pos2(x, rect.center().y - 6.5), Vec2::splat(13.0)), icon, 13.0, c.fg.gamma_multiply(0.6 * fade));
     x += 20.0;
-    let g = widgets::fit(ui, label, FontId::proportional(text::BODY), c.fg, rect.right() - 12.0 - x);
-    ui.painter().galley(pos2(x, rect.center().y - g.size().y / 2.0), g, c.fg);
+    let ink = c.fg.gamma_multiply(fade);
+    let g = widgets::fit(ui, label, FontId::proportional(text::BODY), ink, rect.right() - 12.0 - x);
+    ui.painter().galley(pos2(x, rect.center().y - g.size().y / 2.0), g, ink);
     resp.tip(label)
+}
+
+pub(crate) fn section_action_row(ui: &mut Ui, indent: usize, icon: Icon, label: &str) -> egui::Response {
+    action_row(ui, indent, icon, label)
 }
 
 /// A remote's group row: a chevron that folds its branches, its owner picture or service icon, then its name.

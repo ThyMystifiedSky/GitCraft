@@ -124,7 +124,7 @@ impl App {
         let mut set: Option<HistoryTarget> = None;
         let mut close = false;
         let mut right = ui.new_child(egui::UiBuilder::new().max_rect(bar.shrink2(vec2(8.0, 0.0))).layout(egui::Layout::right_to_left(egui::Align::Center)));
-        right.spacing_mut().item_spacing.x = 8.0;
+        right.spacing_mut().item_spacing.x = crate::app::theme::space::SM;
         if widgets::icon_button(&mut right, Icon::X, 16.0, tr!("repo-close-esc")).clicked() {
             close = true;
         }
@@ -132,20 +132,12 @@ impl App {
             widgets::checkbox(&mut right, &mut h.ignore_revs, tr!("repo-ignore-revisions"), crate::app::theme::text::CAPTION).tip(tr!("repo-apply-gits-blame-ignore-lists-including"));
         }
         // History / Blame switch.
-        let (seg, _) = right.allocate_exact_size(vec2(160.0, 20.0), Sense::hover());
-        for (i, (mode, icon, label)) in [(HistoryMode::History, Icon::History, tr!("repo-history")), (HistoryMode::Blame, Icon::ScanLine, tr!("repo-blame"))].into_iter().enumerate() {
-            let pr = Rect::from_min_size(pos2(seg.left() + i as f32 * 80.0, seg.top()), vec2(80.0, 20.0));
-            let on = target.mode == mode;
-            let resp = right.interact(pr, right.scope_id().with(("hmode", i)), Sense::click());
-            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, label));
-            right.painter().rect_filled(pr, CornerRadius::ZERO, if on { c.white(0.15) } else { c.white(0.03) });
-            widgets::focus_ring(&right, &resp, pr.shrink(2.0), CornerRadius::same(crate::app::theme::radius::SM));
-            let ink = if on || resp.hovered() { c.white(1.0) } else { c.fg2 };
-            icons::paint(&right, Rect::from_min_size(pos2(pr.left() + 12.0, pr.center().y - 6.0), Vec2::splat(12.0)), icon, 12.0, ink);
-            right.painter().text(pos2(pr.left() + 30.0, pr.center().y), Align2::LEFT_CENTER, label, FontId::proportional(text::SMALL), ink);
-            if resp.clicked() {
-                set = Some(HistoryTarget { mode, ..target.clone() });
-            }
+        let modes = [HistoryMode::History, HistoryMode::Blame];
+        let items = [(Some(Icon::History), tr!("repo-history")), (Some(Icon::ScanLine), tr!("repo-blame"))];
+        let selected = modes.iter().position(|m| *m == target.mode).unwrap_or(0);
+        let seg_id = right.scope_id().with("hmode");
+        if let Some(i) = widgets::segmented(&mut right, seg_id, None, crate::app::theme::size::CONTROL_SM, &items, selected) {
+            set = Some(HistoryTarget { mode: modes[i].clone(), ..target.clone() });
         }
         let room = right.available_width() - (title.right() - bar.left()) - 8.0;
         let g = widgets::fit(ui, &target.file, FontId::proportional(text::ROW), c.fg2, room.max(20.0));
@@ -167,7 +159,7 @@ impl App {
         egui::ScrollArea::vertical().id_salt(("hist_list", tab)).auto_shrink([false, false]).show(&mut lui, |ui| {
             ui.spacing_mut().item_spacing = Vec2::ZERO;
             let note = |ui: &mut Ui, t: &str, color: Color32| {
-                egui::Frame::new().inner_margin(egui::Margin::same(12)).show(ui, |ui| {
+                egui::Frame::new().inner_margin(egui::Margin::same(crate::app::theme::space::MD as i8)).show(ui, |ui| {
                     ui.add(egui::Label::new(egui::RichText::new(t).size(text::SMALL).color(color)).wrap());
                 });
             };
@@ -179,7 +171,7 @@ impl App {
                 if h.cursor.is_none() && !h.loading {
                     ui.horizontal(|ui| {
                         ui.add_space(crate::app::theme::space::MD);
-                        if widgets::link(ui, tr!("repo-retry"), crate::app::theme::text::SMALL).clicked() {
+                        if widgets::button(ui, widgets::Kind::Default, None, tr!("repo-retry"), crate::app::theme::size::CONTROL_SM, true).clicked() {
                             later.push(Box::new(move |app| app.want_history_page(tab)));
                         }
                     });
@@ -251,7 +243,7 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.add_space(crate::app::theme::space::MD);
                     let label = if h.loading { tr!("repo-loading-older-history") } else if h.error.is_some() { tr!("repo-retry-older-history") } else { tr!("repo-load-older-history") };
-                    if widgets::link(ui, label, crate::app::theme::text::SMALL).clicked() && !h.loading {
+                    if widgets::button(ui, widgets::Kind::Default, None, label, crate::app::theme::size::CONTROL_SM, !h.loading).clicked() {
                         later.push(Box::new(move |app| app.want_history_page(tab)));
                     }
                 });

@@ -456,35 +456,30 @@ impl App {
                 });
             });
         let plus = Rect::from_min_size(pos2((tabs_left + strip.content_size.x).min(tabs_right) + 2.0, bar.top() + 2.0), Vec2::splat(22.0));
-        let presp = super::widgets::clickable(ui, plus, ui.scope_id().with("term_add"), egui::Role::Button, tr!("agents-new-terminal"), CornerRadius::same(crate::app::theme::radius::SM)).tip(tr!("agents-new-terminal"));
-        icons::paint(ui, plus, Icon::Plus, 13.0, if presp.hovered() { c.white(1.0) } else { c.fg2 });
+        let presp = super::widgets::icon_button_at(ui, plus, ui.scope_id().with("term_add"), Icon::Plus, tr!("agents-new-terminal"), true);
         if presp.clicked() {
             add = true;
         }
         // Kill the shown session, and minimize the panel to this bar (its sessions keep running).
         let kill = Rect::from_min_size(pos2(bar.right() - 98.0, bar.top() + 2.0), Vec2::splat(22.0));
-        let kresp = super::widgets::clickable(ui, kill, ui.scope_id().with("term_kill"), egui::Role::Button, tr!("agents-kill-this-terminal-session"), CornerRadius::same(crate::app::theme::radius::SM)).tip(tr!("agents-kill-this-terminal-session"));
-        icons::paint(ui, kill, Icon::Trash2, 13.0, if kresp.hovered() { c.white(1.0) } else { c.fg2 });
+        let kresp = super::widgets::icon_button_at(ui, kill, ui.scope_id().with("term_kill"), Icon::Trash2, tr!("agents-kill-this-terminal-session"), true);
         if kresp.clicked() {
             close = Some(panel.active.min(panel.sessions.len() - 1));
         }
         let minimized = self.settings.flag("terminalMinimized", false);
         let min = Rect::from_min_size(pos2(bar.right() - 74.0, bar.top() + 2.0), Vec2::splat(22.0));
         let min_label = if minimized { tr!("agents-restore-the-terminal") } else { tr!("agents-minimize-the-terminal") };
-        let mresp = super::widgets::clickable(ui, min, ui.scope_id().with("term_min"), egui::Role::Button, min_label, CornerRadius::same(crate::app::theme::radius::SM)).tip(min_label);
-        icons::paint(ui, min, if minimized { Icon::ChevronUp } else { Icon::Minus }, 13.0, if mresp.hovered() { c.white(1.0) } else { c.fg2 });
+        let mresp = super::widgets::icon_button_at(ui, min, ui.scope_id().with("term_min"), if minimized { Icon::ChevronUp } else { Icon::Minus }, min_label, true);
         if mresp.clicked() {
             later.push(Box::new(move |app| app.settings.set("terminalMinimized", !minimized)));
         }
         let find = Rect::from_min_size(pos2(bar.right() - 50.0, bar.top() + 2.0), Vec2::splat(22.0));
-        let fresp = super::widgets::clickable(ui, find, ui.scope_id().with("term_find"), egui::Role::Button, tr!("agents-find-in-terminal-ctrl-shift-f"), CornerRadius::same(crate::app::theme::radius::SM)).tip(tr!("agents-find-in-terminal-ctrl-shift-f"));
-        icons::paint(ui, find, Icon::Search, 13.0, if fresp.hovered() || panel.find.is_some() { c.white(1.0) } else { c.fg2 });
+        let fresp = super::widgets::put(ui, find, "term_find", |ui| super::widgets::icon_toggle(ui, panel.find.is_some(), Icon::Search, tr!("agents-find-in-terminal-ctrl-shift-f"), crate::app::theme::size::CONTROL_XS));
         if fresp.clicked() {
             panel.find.get_or_insert_with(Find::default).focus = true;
         }
         let hide = Rect::from_min_size(pos2(bar.right() - 26.0, bar.top() + 2.0), Vec2::splat(22.0));
-        let hresp = super::widgets::clickable(ui, hide, ui.scope_id().with("term_hide"), egui::Role::Button, tr!("agents-hide-the-terminal-ctrl"), CornerRadius::same(crate::app::theme::radius::SM)).tip(tr!("agents-hide-the-terminal-ctrl"));
-        icons::paint(ui, hide, Icon::ChevronDown, 14.0, if hresp.hovered() { c.white(1.0) } else { c.fg2 });
+        let hresp = super::widgets::icon_button_at(ui, hide, ui.scope_id().with("term_hide"), Icon::ChevronDown, tr!("agents-hide-the-terminal-ctrl"), true);
         if hresp.clicked() {
             later.push(Box::new(|app| app.settings.set("showTerminal", false)));
         }

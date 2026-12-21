@@ -106,6 +106,18 @@ pub fn button(ui: &mut Ui, kind: Kind, icon: Option<Icon>, text: &str, height: f
 
 /// A button drawn with `text` but named `accessible` for screen readers.
 pub fn button_labeled(ui: &mut Ui, kind: Kind, icon: Option<Icon>, text: &str, accessible: &str, height: f32, enabled: bool) -> Response {
+    button_impl(ui, kind, icon, text, accessible, height, None, enabled)
+}
+
+/// A button `width` wide, such as the main action across the bottom of a panel. Its icon and text are
+/// centred, and the text ends with an ellipsis when it doesn't fit; the full text is its accessible name.
+#[allow(clippy::too_many_arguments)]
+pub fn button_wide(ui: &mut Ui, kind: Kind, icon: Option<Icon>, text: &str, height: f32, width: f32, enabled: bool) -> Response {
+    button_impl(ui, kind, icon, text, text, height, Some(width), enabled)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn button_impl(ui: &mut Ui, kind: Kind, icon: Option<Icon>, text: &str, accessible: &str, height: f32, width: Option<f32>, enabled: bool) -> Response {
     let c = p();
     let enabled = enabled && ui.is_enabled();
     let (size, pad) = button_metrics(height);
@@ -116,9 +128,13 @@ pub fn button_labeled(ui: &mut Ui, kind: Kind, icon: Option<Icon>, text: &str, a
     };
     // Tinted kinds keep the theme's text colour in light themes, where white on a pale tint is unreadable.
     let text_color = if matches!(kind, Kind::Success | Kind::Ai) && !c.dark { c.fg } else { text_color };
-    let galley = ui.painter().layout_no_wrap(text.to_owned(), FontId::proportional(size), text_color);
     let icon_w = icon.map_or(0.0, |_| size + if text.is_empty() { 0.0 } else { 6.0 });
-    let width = pad * 2.0 + icon_w + galley.size().x;
+    let galley = match width {
+        Some(w) => fit(ui, text, FontId::proportional(size), text_color, w - pad * 2.0 - icon_w),
+        None => ui.painter().layout_no_wrap(text.to_owned(), FontId::proportional(size), text_color),
+    };
+    let content = icon_w + galley.size().x;
+    let width = width.unwrap_or(pad * 2.0 + content);
     let (rect, response) = ui.allocate_exact_size(vec2(width, height), if enabled { Sense::click() } else { Sense::hover() });
     // Screen readers get what egui's own button tells them: a button, its label, whether it works.
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, accessible));
@@ -135,7 +151,7 @@ pub fn button_labeled(ui: &mut Ui, kind: Kind, icon: Option<Icon>, text: &str, a
     let corner = CornerRadius::same(radius::MD);
     ui.painter().rect(rect, corner, fill.gamma_multiply(fade), Stroke::new(1.0, stroke.gamma_multiply(fade)), StrokeKind::Inside);
     focus_ring(ui, &response, rect, corner);
-    let mut x = rect.left() + pad;
+    let mut x = rect.center().x - content / 2.0;
     if let Some(icon) = icon {
         icons::paint(ui, Rect::from_min_size(pos2(x, rect.center().y - size / 2.0), Vec2::splat(size)), icon, size, text_color.gamma_multiply(fade));
         x += icon_w;
@@ -200,6 +216,33 @@ pub fn icon_button(ui: &mut Ui, icon: Icon, size: f32, tip: &str) -> Response {
     if !tip.is_empty() { response.tip(tip) } else { response }
 }
 
+/// An [`icon_button`] painted at `rect` inside a custom row or bar. It is always there for the keyboard,
+/// but drawn only while `shown` (for example while its row is hovered), focused or under the pointer.
+/// It follows `ui.is_enabled()`; `tip` is also its accessible name.
+pub fn icon_button_at(ui: &mut Ui, rect: Rect, id: egui::Id, icon: Icon, tip: &str, shown: bool) -> Response {
+    let c = p();
+    let enabled = ui.is_enabled();
+    let corner = CornerRadius::same(radius::SM);
+    let response = clickable(ui, rect, id, egui::Role::Button, tip, corner);
+    let hover = enabled && response.hovered();
+    if shown || hover || response.has_focus() || !enabled {
+        if hover {
+            ui.painter().rect_filled(rect, corner, c.white(if response.is_pointer_button_down_on() { 0.06 } else { 0.09 }));
+        }
+        let ink = if hover { c.white(1.0) } else { c.fg2 };
+        icons::paint(ui, rect, icon, sizes::ICON, ink.gamma_multiply(if enabled { 1.0 } else { DISABLED }));
+    }
+    response.tip(tip)
+}
+
+/// Lay out a shared component inside `rect`, centred on its line, for controls placed in a painted row
+/// or header. It takes no room in `ui`'s own layout, so the content around it doesn't move. Give each
+/// call its own `id` so that the control keeps its state.
+pub fn put<R>(ui: &mut Ui, rect: Rect, id: impl std::hash::Hash + std::fmt::Debug, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let builder = egui::UiBuilder::new().max_rect(rect).id_salt(id).layout(egui::Layout::left_to_right(egui::Align::Center));
+    add(&mut ui.new_child(builder))
+}
+
 /// How far a disabled control fades.
 pub const DISABLED: f32 = 0.4;
 
@@ -262,8 +305,9 @@ pub fn status_mark(ui: &Ui, rect: Rect, status: char) {
     ui.painter().text(r.center(), Align2::CENTER_CENTER, ch, FontId::proportional(10.0), color);
 }
 
-/// Link-coloured text that does something; underlined under the pointer, the only control with the
-/// pointing hand.
+/// Link-coloured text that opens something: a web page, a file, a folder or another view. It is
+/// underlined under the pointer and is the only control with the pointing hand. A command that changes
+/// or reloads something is a button (`small`, `button` or `icon_button`), not a link.
 pub fn link(ui: &mut Ui, text: &str, size: f32) -> Response {
     link_styled(ui, text, size, false)
 }
@@ -630,6 +674,8 @@ pub enum Tone {
     Warn,
     /// A plain fact: "Private", "partial".
     Neutral,
+    /// A merged pull request: "Merged #12".
+    Merged,
 }
 
 impl Tone {
@@ -640,6 +686,7 @@ impl Tone {
             Tone::Accent => if c.dark { ACCENT } else { ACCENT_FILL },
             Tone::Warn => super::theme::WARN,
             Tone::Neutral => c.fg2,
+            Tone::Merged => if c.dark { super::theme::MERGED } else { super::theme::MERGED_INK },
         }
     }
 }
@@ -669,14 +716,44 @@ pub fn badge_width(galley: &egui::Galley) -> f32 {
     galley.size().x + 2.0 * space::CHIP.x
 }
 
+/// A notification count over the top-right corner of an icon: white `text` on an `ACCENT_FILL`
+/// pill, with its right edge at `right_top.x` and its top at `right_top.y`. Returns its rectangle.
+pub fn paint_count(painter: &egui::Painter, right_top: egui::Pos2, text: &str) -> Rect {
+    // The guide lists the 9.5 count size under Exceptions: it fits a 14 px pill over an icon.
+    let galley = painter.layout_no_wrap(text.to_owned(), super::fonts::bold(9.5), Color32::WHITE);
+    let h = 14.0;
+    let w = (galley.size().x + 2.0 * space::CHIP.x).max(h);
+    let rect = Rect::from_min_size(pos2(right_top.x - w, right_top.y), vec2(w, h));
+    painter.rect_filled(rect, CornerRadius::same(radius::pill(h)), super::theme::ACCENT_FILL);
+    painter.galley(pos2(rect.center().x - galley.size().x / 2.0, rect.center().y - galley.size().y / 2.0), galley, Color32::WHITE);
+    rect
+}
+
 /// Paint a badge from [`badge_galley`] with its left edge at `left_center`. Returns its rectangle.
 pub fn paint_badge(painter: &egui::Painter, left_center: egui::Pos2, galley: std::sync::Arc<egui::Galley>, tone: Tone) -> Rect {
     let rect = Rect::from_min_size(pos2(left_center.x, left_center.y - BADGE_HEIGHT / 2.0), vec2(badge_width(&galley), BADGE_HEIGHT));
     let ink = tone.ink();
-    let tint = if tone == Tone::Neutral { p().white(0.08) } else { ink.gamma_multiply(0.16) };
-    painter.rect(rect, CornerRadius::same(radius::pill(BADGE_HEIGHT)), tint, Stroke::new(1.0, ink.gamma_multiply(0.35)), StrokeKind::Inside);
+    paint_badge_frame(painter, rect, ink, tone == Tone::Neutral);
     painter.galley(pos2(rect.left() + space::CHIP.x, rect.center().y - galley.size().y / 2.0), galley, ink);
     rect
+}
+
+/// A [`badge`] in a status colour (`GOOD`, `WARN`, `BAD`, `AI`…) rather than a [`Tone`], such as an AI
+/// confidence or an agent's state.
+pub fn status_badge(ui: &mut Ui, label: &str, ink: Color32) -> Response {
+    let galley = ui.painter().layout_no_wrap(label.to_owned(), super::fonts::semibold(text::MICRO), ink);
+    let (rect, response) = ui.allocate_exact_size(vec2(badge_width(&galley), BADGE_HEIGHT), Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, label));
+    paint_badge_frame(ui.painter(), rect, ink, false);
+    ui.painter().galley(pos2(rect.left() + space::CHIP.x, rect.center().y - galley.size().y / 2.0), galley, ink);
+    response
+}
+
+/// A badge's pill in `rect`, tinted with `ink`, for a badge whose colour comes from a status, such as
+/// passing or failing checks. `neutral` uses the plain neutral fill.
+pub fn paint_badge_frame(painter: &egui::Painter, rect: Rect, ink: Color32, neutral: bool) {
+    let tint = if neutral { p().white(0.08) } else { ink.gamma_multiply(0.16) };
+    painter.rect(rect, CornerRadius::same(radius::pill(rect.height())), tint, Stroke::new(1.0, ink.gamma_multiply(0.35)), StrokeKind::Inside);
 }
 
 /// The width a pop-up menu of [`menu_row`]s needs for `labels`, at least `min`. Pop-ups grow to whatever
@@ -893,7 +970,8 @@ impl Tip for Response {
     fn tip(self, text: impl Into<egui::WidgetText>) -> Response {
         let text: egui::WidgetText = text.into();
         describe(&self, text.text());
-        let mut tooltip = egui::Tooltip::for_enabled(&self);
+        // A disabled control keeps its tooltip, which often says why it can't be used yet.
+        let mut tooltip = if self.enabled() { egui::Tooltip::for_enabled(&self) } else { egui::Tooltip::for_disabled(&self) };
         tooltip.popup = tooltip.popup.frame(tooltip_frame());
         tooltip.show(|ui| {
             ui.set_max_width(ui.spacing().tooltip_width);

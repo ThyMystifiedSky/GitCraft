@@ -975,7 +975,7 @@ impl App {
                 if xr.clicked() {
                     close = true;
                 }
-                egui::Frame::new().inner_margin(egui::Margin::same(16)).show(ui, |ui| {
+                egui::Frame::new().inner_margin(egui::Margin::same(crate::app::theme::space::LG as i8)).show(ui, |ui| {
                     let w = ui.available_width();
                     let r = widgets::field(ui, &mut s.filter, &tr!("commands-filter-shortcuts-f", menu = super::menu::MOD), w, crate::app::theme::size::CONTROL_LG, crate::app::theme::text::BODY);
                     if s.first {

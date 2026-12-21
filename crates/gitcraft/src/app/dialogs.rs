@@ -941,7 +941,10 @@ impl App {
                                         _ => Icon::Cloud,
                                     };
                                     icons::paint(ui, Rect::from_min_size(pos2(row.left() + 16.0, row.center().y - 7.0), Vec2::splat(crate::app::theme::size::ICON)), icon, crate::app::theme::size::ICON, c.white(0.8).gamma_multiply(fade));
-                                    ui.painter().text(pos2(row.left() + 16.0 + crate::app::theme::size::ICON + crate::app::theme::space::SM, row.center().y), Align2::LEFT_CENTER, label, FontId::proportional(text::BODY), if on { c.white(1.0) } else { c.fg.gamma_multiply(fade) });
+                                    let x = row.left() + 16.0 + crate::app::theme::size::ICON + crate::app::theme::space::SM;
+                                    let ink = if on { c.white(1.0) } else { c.fg.gamma_multiply(fade) };
+                                    let g = widgets::fit(ui, label, FontId::proportional(text::BODY), ink, row.right() - crate::app::theme::space::MD - x);
+                                    ui.painter().galley(pos2(x, row.center().y - g.size().y / 2.0), g, ink);
                                     if r.clicked() {
                                         *active = id.clone();
                                     }

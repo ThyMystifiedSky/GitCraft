@@ -385,7 +385,7 @@ fn binary_file_details(ui: &mut Ui, tab: u64, target: &DiffTarget, file: &FileVe
                 }
             });
             ui.horizontal_wrapped(|ui| {
-                if file.too_large && !*allow_large && widgets::link(ui, tr!("diff-load-preview-up-to-20-mib"), crate::app::theme::text::SMALL).clicked() {
+                if file.too_large && !*allow_large && widgets::button(ui, widgets::Kind::Default, None, tr!("diff-load-preview-up-to-20-mib"), crate::app::theme::size::CONTROL_SM, true).clicked() {
                     *allow_large = true;
                 }
                 if file.worktree_copy && !file.lfs.as_ref().is_some_and(|info| info.matching_worktree_pointer)
@@ -914,17 +914,14 @@ impl App {
             DiffSource::Range(..) => tr!("diff-back-to-comparison-esc"),
             _ => tr!("diff-back-to-working-changes-esc"),
         };
-        let return_button = ui.interact(back, ui.scope_id().with("diff_close"), Sense::click()).tip(return_label);
-        return_button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), return_label));
-        widgets::focus_ring(ui, &return_button, back, CornerRadius::same(crate::app::theme::radius::SM));
-        icons::paint(ui, back, Icon::ArrowLeft, 16.0, if return_button.hovered() { c.white(1.0) } else { c.fg2 });
+        let return_button = widgets::icon_button_at(ui, back, ui.scope_id().with("diff_close"), Icon::ArrowLeft, return_label, true);
         if return_button.clicked() {
             r.ui.diff = None;
         }
         right -= 30.0;
         let mut bar_ui = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(pos2(bar.left() + 32.0, bar.top()), pos2(right, bar.bottom()))).layout(egui::Layout::right_to_left(egui::Align::Center)));
-        bar_ui.spacing_mut().item_spacing.x = 8.0;
-        if can_unstage && widgets::small(&mut bar_ui, Kind::Danger, tr!("diff-unstage-file")).clicked() {
+        bar_ui.spacing_mut().item_spacing.x = crate::app::theme::space::SM;
+        if can_unstage && widgets::small(&mut bar_ui, Kind::Default, tr!("diff-unstage-file")).clicked() {
             let f = target.file.clone();
             later.push(Box::new(move |app| app.act_quiet(tab, Action::Unstage { paths: vec![f] }, true)));
         }
@@ -1026,17 +1023,9 @@ impl App {
                             later.push(Box::new(move |app| app.settings.set("diffCollapseUnchanged", !collapse)));
                         }
                         if show_diff_controls {
-                            let (rect, button) = ui.allocate_exact_size(vec2(24.0, 22.0), Sense::click());
+                            // Shown "on" while any option differs from the defaults, like the toggles beside it.
                             let changed = options != DiffOptions::default();
-                            button.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), changed, tr!("diff-diff-options")));
-                            widgets::focus_ring(ui, &button, rect, CornerRadius::same(crate::app::theme::radius::SM));
-                            if changed {
-                                ui.painter().rect_filled(rect, CornerRadius::same(crate::app::theme::radius::SM), ACCENT.gamma_multiply(0.3));
-                            } else if button.hovered() {
-                                ui.painter().rect_filled(rect, CornerRadius::same(crate::app::theme::radius::SM), c.white(0.1));
-                            }
-                            icons::paint(ui, rect, Icon::Pilcrow, 14.0, if changed || button.hovered() { c.white(1.0) } else { c.fg2 });
-                            let button = button.tip(tr!("diff-diff-options"));
+                            let button = widgets::icon_toggle(ui, changed, Icon::Pilcrow, tr!("diff-diff-options"), super::theme::size::CONTROL_SM);
                             egui::Popup::menu(&button).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                                 .show(|ui| diff_options_menu(ui, options, self.settings.flag("diffCharacters",false), later));
                             for &(mode, icon, label) in modes {
@@ -1320,7 +1309,7 @@ impl App {
         if r.diff_ui.file_view && r.diff_ui.md_preview && !editing && r.diff_ui.draft.is_none() && is_markdown(&target.file) {
             let text = v.new.as_deref().or(v.old.as_deref()).unwrap_or("");
             egui::ScrollArea::vertical().id_salt(("md_preview", &key)).auto_shrink([false, false]).show(ui, |ui| {
-                egui::Frame::new().inner_margin(egui::Margin::same(16)).show(ui, |ui| {
+                egui::Frame::new().inner_margin(egui::Margin::same(crate::app::theme::space::LG as i8)).show(ui, |ui| {
                     if let Some(link) = super::markdown::show(ui, text, "") {
                         later.push(Box::new(move |app| app.open_url(&link)));
                     }
@@ -1726,7 +1715,7 @@ impl App {
                             }
                             DiffSource::Staged => {
                                 let unstage = if n > 0 { tr!("diff-unstage-lines", count = n) } else { tr!("diff-unstage-hunk").into() };
-                                if widgets::button(&mut bar, Kind::Danger, None, &unstage, crate::app::theme::size::CONTROL_XS, true).clicked() {
+                                if widgets::button(&mut bar, Kind::Default, None, &unstage, crate::app::theme::size::CONTROL_XS, true).clicked() {
                                     chosen = Some((HunkAction::Patch(PatchOp::Unstage), hi, lines_arg.clone()));
                                 }
                             }
