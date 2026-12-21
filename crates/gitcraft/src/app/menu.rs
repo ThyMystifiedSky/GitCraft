@@ -3,11 +3,25 @@
 
 use super::App;
 use super::icons::Icon;
+use gitcraft_core::diagnostics::GitSource;
+use std::sync::{Arc, Mutex};
 use craft_menu::{CommandRef, Gate, Item, ItemRole, LayoutOptions, Menu, MenuBar, MenuBarUi, MenuRole, Node, Target};
 use crate::app::theme::text;
 
 pub const MOD: &str = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl" };
+pub const REPO_URL: &str = "https://github.com/MystifiedSky/GitCraft";
 pub const RELEASES_URL: &str = "https://github.com/MystifiedSky/GitCraft/releases";
+const ISSUES_URL: &str = "https://github.com/MystifiedSky/GitCraft/issues/new/choose";
+const LICENSE_URL: &str = "https://github.com/MystifiedSky/GitCraft/blob/main/LICENSE";
+/// The license's short name, shown in About GitCraft.
+const LICENSE: &str = "GPL-3.0";
+
+/// What the build script recorded about this build; empty when it couldn't tell.
+const BUILD_COMMIT: &str = env!("GITCRAFT_COMMIT");
+const BUILD_DATE: &str = env!("GITCRAFT_BUILD_DATE");
+const BUILD_TARGET: &str = env!("GITCRAFT_TARGET");
+const BUILD_RUSTC: &str = env!("GITCRAFT_RUSTC");
+const DEBUG_BUILD: bool = cfg!(debug_assertions);
 const DISCORD_URL: &str = "https://discord.gg/BsUgBu65YG";
 
 /// The app icon, shown in About.
@@ -199,25 +213,182 @@ impl App {
         });
     }
 
-    /// The app's mark, name and version, centred.
+    /// The app's mark, name and version, links to the project, and what the build and the system are,
+    /// with a button that copies the details for a bug report.
     pub(crate) fn about_dialog(&mut self) {
-        let draw = |_: &mut super::App, ui: &mut egui::Ui| {
-            let c = super::theme::p();
-            ui.vertical_centered(|ui| {
-                ui.add_space(crate::app::theme::space::SM);
-                ui.add(egui::Image::from_bytes("bytes://gitcraft-mark.png", APP_MARK).fit_to_exact_size(egui::vec2(48.0, 48.0)));
-                ui.add_space(crate::app::theme::space::SM);
-                ui.label(egui::RichText::new("GitCraft").font(super::fonts::bold(text::PAGE)).color(c.white(1.0)));
-                ui.add_space(crate::app::theme::space::SM);
-                ui.label(egui::RichText::new(tr!("app-version-stage-6", version = super::VERSION)).size(text::SMALL).color(c.fg2));
-                ui.add_space(crate::app::theme::space::LG);
-                ui.label(egui::RichText::new(tr!("app-a-graphical-git-client-built-with")).size(text::SMALL).color(c.fg3));
-                ui.add_space(crate::app::theme::space::SM);
+        use super::theme::{size, space};
+        use super::widgets::{self, Kind, Tip};
+        // Reading Git's version runs Git, so it is read away from the window.
+        let git: Arc<Mutex<Option<(String, GitSource)>>> = Arc::default();
+        {
+            let (git, ctx) = (git.clone(), self.ctx.clone());
+            std::thread::spawn(move || {
+                let version = gitcraft_core::diagnostics::git_version();
+                *git.lock().unwrap_or_else(|e| e.into_inner()) = Some(version);
+                ctx.request_repaint();
             });
+        }
+        let settings_folder = gitcraft_core::paths::config_dir();
+        let draw = move |app: &mut super::App, ui: &mut egui::Ui| {
+            let c = super::theme::p();
+            let git = git.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            let scale = super::App::zoom_label(app.settings.zoom());
+            let language = gitcraft_l10n::language().name();
+            let mut open: Option<String> = None;
+            ui.vertical_centered(|ui| {
+                ui.add_space(space::SM);
+                ui.add(egui::Image::from_bytes("bytes://gitcraft-mark.png", APP_MARK).fit_to_exact_size(egui::vec2(48.0, 48.0)));
+                ui.add_space(space::SM);
+                ui.label(egui::RichText::new("GitCraft").font(super::fonts::bold(text::PAGE)).color(c.white(1.0)));
+                ui.add_space(space::XS);
+                let version = tr!("app-about-version", version = super::VERSION);
+                let badges = widgets::badge_size(ui, &version) + if DEBUG_BUILD { space::XS + widgets::badge_size(ui, tr!("app-debug-build")) } else { 0.0 };
+                centred_row(ui, badges, |ui| {
+                    ui.spacing_mut().item_spacing.x = space::XS;
+                    widgets::badge(ui, &version, widgets::Tone::Neutral);
+                    if DEBUG_BUILD {
+                        widgets::badge(ui, tr!("app-debug-build"), widgets::Tone::Accent);
+                    }
+                });
+                ui.add_space(space::SM);
+                ui.add(egui::Label::new(egui::RichText::new(tr!("app-a-graphical-git-client-built-with")).size(text::SMALL).color(c.fg3)).wrap());
+                ui.add_space(space::MD);
+                // The project's pages, centred when they fit on one line and wrapped when they don't.
+                let links = [
+                    (Icon::Github, tr!("app-github-repository"), REPO_URL),
+                    (Icon::Tag, tr!("app-release-notes"), RELEASES_URL),
+                    (Icon::CircleDot, tr!("app-report-an-issue"), ISSUES_URL),
+                    (Icon::FileText, LICENSE, LICENSE_URL),
+                ];
+                let gap = space::SM;
+                let width: f32 = links.iter().map(|(icon, label, _)| widgets::button_width(ui, Some(*icon), label, size::CONTROL_SM)).sum::<f32>() + gap * (links.len() - 1) as f32;
+                centred_row(ui, width, |ui| {
+                    ui.spacing_mut().item_spacing = egui::vec2(gap, gap);
+                    for (icon, label, url) in links {
+                        let tip = if url == LICENSE_URL { tr!("app-license") } else { label };
+                        if widgets::button(ui, Kind::Default, Some(icon), label, size::CONTROL_SM, true).tip(tip).clicked() {
+                            open = Some(url.to_owned());
+                        }
+                    }
+                });
+            });
+            ui.add_space(space::LG);
+            let unknown = tr!("app-unknown");
+            let or_unknown = |value: &'static str| if value.is_empty() { unknown } else { value };
+            let (git_version, git_source) = match &git {
+                Some((version, source)) => (version.as_str(), match source {
+                    GitSource::Path => tr!("app-about-git-source-path"),
+                    GitSource::Configured => tr!("app-about-git-source-configured"),
+                }),
+                None => (tr!("app-checking"), tr!("app-checking")),
+            };
+            let folder = settings_folder.display().to_string();
+            // The version and the debug profile are the badges under the name.
+            if group(ui, tr!("app-about-build"), "about_build", |_| {}, |ui, row| {
+                row(ui, tr!("app-about-commit"), if BUILD_COMMIT.is_empty() { Value::Text(unknown) } else { Value::Link(BUILD_COMMIT, tr!("app-about-open-commit")) });
+                row(ui, tr!("app-about-built"), Value::Text(or_unknown(BUILD_DATE)));
+                row(ui, tr!("app-about-target"), Value::Code(or_unknown(BUILD_TARGET)));
+                row(ui, tr!("app-about-compiler"), Value::Code(or_unknown(BUILD_RUSTC)));
+            }).is_some() {
+                open = Some(format!("{REPO_URL}/commit/{BUILD_COMMIT}"));
+            }
+            ui.add_space(space::LG);
+            let mut copy = false;
+            let open_folder = group(ui, tr!("app-about-system"), "about_system", |ui| {
+                copy = widgets::button(ui, Kind::Default, Some(Icon::Copy), tr!("app-copy-details"), size::CONTROL_SM, true).tip(tr!("app-copy-details-tip")).clicked();
+            }, |ui, row| {
+                row(ui, tr!("app-about-os"), Value::Text(os_name()));
+                row(ui, tr!("app-about-architecture"), Value::Code(std::env::consts::ARCH));
+                row(ui, tr!("app-about-git"), Value::Text(git_version));
+                row(ui, tr!("app-about-git-executable"), Value::Text(git_source));
+                row(ui, tr!("app-about-language"), Value::Text(language));
+                row(ui, tr!("app-about-scale"), Value::Text(&scale));
+                row(ui, tr!("app-about-settings-folder"), Value::Link(&folder, tr!("app-about-open-settings-folder")));
+            }).is_some();
+            ui.add_space(space::SM);
+            if copy {
+                ui.ctx().copy_text(about_details(git.as_ref(), language, &scale));
+                app.toast(true, tr!("app-details-copied"));
+            }
+            if let Some(url) = open {
+                app.open_url(&url);
+            }
+            if open_folder && let Err(error) = gitcraft_core::shell::open_path(&settings_folder) {
+                app.toast(false, error);
+            }
             false
         };
-        self.dialog = Some(super::dialogs::Dialog::new(tr!("app-about-gitcraft"), super::dialogs::Body::Custom(Box::new(draw))).width(380.0).no_cancel());
+        self.dialog = Some(super::dialogs::Dialog::new(tr!("app-about-gitcraft"), super::dialogs::Body::Custom(Box::new(draw))).width(520.0).no_cancel());
     }
+}
+
+/// A value in About GitCraft's grids.
+enum Value<'a> {
+    Text(&'a str),
+    /// Git data and identifiers, in monospace.
+    Code(&'a str),
+    /// A value that opens something, with the tooltip that says what.
+    Link(&'a str, &'a str),
+}
+
+/// Lay out `add` centred when it is `width` wide and fits, and wrapped from the left when it doesn't.
+fn centred_row(ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui)) {
+    let room = ui.available_width();
+    ui.horizontal_wrapped(|ui| {
+        if width < room {
+            ui.add_space((room - width) / 2.0);
+        }
+        add(ui);
+    });
+}
+
+/// A heading, with `actions` at its right end, over a two-column grid of labels and values. Returns
+/// `Some` when a link value was clicked.
+fn group(ui: &mut egui::Ui, heading: &str, id: &str, actions: impl FnOnce(&mut egui::Ui), rows: impl FnOnce(&mut egui::Ui, &mut dyn FnMut(&mut egui::Ui, &str, Value))) -> Option<()> {
+    use super::widgets::Tip;
+    let c = super::theme::p();
+    ui.horizontal(|ui| {
+        ui.spacing_mut().interact_size.y = super::theme::size::CONTROL_SM;
+        ui.label(egui::RichText::new(heading).font(super::fonts::semibold(text::CAPTION)).color(c.fg2));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), actions);
+    });
+    ui.add_space(super::theme::space::XS);
+    let mut clicked = None;
+    egui::Grid::new(id).num_columns(2).spacing([super::theme::space::LG, super::theme::space::XS]).min_col_width(120.0).show(ui, |ui| {
+        let mut row = |ui: &mut egui::Ui, label: &str, value: Value| {
+            ui.label(egui::RichText::new(label).size(text::SMALL).color(c.fg3));
+            match value {
+                Value::Text(v) => { ui.add(egui::Label::new(egui::RichText::new(v).size(text::SMALL).color(c.fg)).truncate()).tip(v); }
+                Value::Code(v) => { ui.add(egui::Label::new(egui::RichText::new(v).font(egui::FontId::monospace(text::CODE_SM)).color(c.fg)).truncate()).tip(v); }
+                Value::Link(v, tip) => if super::widgets::link(ui, v, text::SMALL).tip(tip).clicked() { clicked = Some(()); },
+            }
+            ui.end_row();
+        };
+        rows(ui, &mut row);
+    });
+    clicked
+}
+
+/// The operating system's name as people know it.
+fn os_name() -> &'static str {
+    match std::env::consts::OS {
+        "windows" => "Windows",
+        "macos" => "macOS",
+        "linux" => "Linux",
+        other => other,
+    }
+}
+
+/// About GitCraft's details as plain text for a bug report. The labels stay English, like the
+/// diagnostics report, so that maintainers can read every report.
+fn about_details(git: Option<&(String, GitSource)>, language: &str, scale: &str) -> String {
+    let known = |value: &str| if value.is_empty() { "unknown".to_owned() } else { value.to_owned() };
+    let (git_version, git_source) = git.map_or(("not checked yet".to_owned(), "unknown"), |(version, source)| (version.clone(), source.report_label()));
+    format!(
+        "GitCraft {}\nCommit: {}\nBuilt: {}\nTarget: {}\nProfile: {}\nCompiler: {}\nOS: {} ({})\nGit: {}\nGit executable: {}\nInterface language: {}\nInterface scale: {}\n",
+        super::VERSION, known(BUILD_COMMIT), known(BUILD_DATE), known(BUILD_TARGET), if DEBUG_BUILD { "debug" } else { "release" },
+        known(BUILD_RUSTC), os_name(), std::env::consts::ARCH, git_version, git_source, language, scale,
+    )
 }
 
 /// Where a row's label starts, from the start of its text: after the one column that holds an
@@ -379,6 +550,18 @@ fn paint_row_icons(ctx: &egui::Context, before: &[(egui::LayerId, usize)], rows:
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn about_details_name_the_build_and_the_system() {
+        let git = ("git version 2.47.1".to_owned(), gitcraft_core::diagnostics::GitSource::Path);
+        let text = super::about_details(Some(&git), "English", "100%");
+        for expected in [super::super::VERSION, std::env::consts::ARCH, super::os_name(), "git version 2.47.1", "System PATH", "Interface scale: 100%"] {
+            assert!(text.contains(expected), "{expected} missing from:\n{text}");
+        }
+        let target = if super::BUILD_TARGET.is_empty() { "unknown" } else { super::BUILD_TARGET };
+        assert!(text.contains(&format!("Target: {target}")), "{text}");
+        assert!(super::about_details(None, "English", "100%").contains("Git: not checked yet"));
+    }
+
     use super::*;
     use gitcraft_l10n::{Language, set_language};
 
