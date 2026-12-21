@@ -1396,11 +1396,8 @@ impl App {
         // Both workers resolve the remote themselves, so an explicit open
         // can start immediately even while sidebar discovery is in flight.
         let discovering = matches!(h.and_then(|h| h.remote.as_ref()), None | Some(Loaded::Loading));
-        let requested = |ui: &mut Ui, clicked: bool, list: &List| {
-            !list.loading && ((!list.started && !open && clicked && (on || discovering))
-                || (open && on && widgets::link(ui, tr!("hosting-refresh"), crate::app::theme::text::SMALL).clicked()))
-        };
-        let clicked;
+        let requested = |clicked: bool, refresh: bool, list: &List| !list.loading && ((!list.started && !open && clicked && (on || discovering)) || refresh);
+        let (clicked, refresh);
         if !show_issues {
             let title = if provider == "gitlab" { tr!("hosting-merge-requests-heading") } else { tr!("hosting-pull-requests-heading") };
             let mut action = |ui: &mut Ui| {
@@ -1410,8 +1407,9 @@ impl App {
                 let _ = ui;
             };
             let pr_action = (on && head.is_some()).then_some((Icon::Plus, tr!("hosting-start-a-pull-request")));
-            clicked = super::left::section_head(ui, title, Icon::GitPullRequest, Some(prs.items.len()), open, pr_action, &mut action).0;
-            if requested(ui, clicked, prs) {
+            let refresh_tip = if provider == "gitlab" { tr!("hosting-refresh-merge-requests") } else { tr!("hosting-refresh-pull-requests") };
+            (clicked, _, refresh) = super::left::section_head(ui, title, Icon::GitPullRequest, Some(prs.items.len()), open, (open && on).then_some((refresh_tip, prs.loading)), pr_action, &mut action);
+            if requested(clicked, refresh, prs) {
                 later.push(Box::new(move |app| {
                     app.hosted_mut(tab).prs = List::default();
                     app.want_prs(tab, false);
@@ -1469,10 +1467,10 @@ impl App {
                 }
             }
         } else {
-            clicked = super::left::section_head(ui, tr!("hosting-issues-heading"), Icon::CircleDot, Some(issues.items.len()), open, None, &mut |_| {}).0;
+            (clicked, _, refresh) = super::left::section_head(ui, tr!("hosting-issues-heading"), Icon::CircleDot, Some(issues.items.len()), open, (open && on).then_some((tr!("hosting-refresh-issues"), issues.loading)), None, &mut |_| {});
             // A restored expansion is layout state, not a request to contact
             // the tracker. An explicit open or Refresh starts the first read.
-            if requested(ui, clicked, issues) {
+            if requested(clicked, refresh, issues) {
                 later.push(Box::new(move |app| {
                     app.hosted_mut(tab).issues = List::default();
                     app.want_issues(tab, false);

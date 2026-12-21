@@ -428,7 +428,7 @@ impl App {
                 match sidebar {
                     SidebarSection::Local => {
                         let local_full: Vec<GitRef> = locals.iter().map(|r| (*r).clone()).collect();
-                        let resp = section_inner(ui, tr!("panels-local-heading"), Icon::Laptop, Some(locals.len()), expansion.section("local"), Some((Icon::Brush, tr!("panels-clean-up-local-branches"))), &mut |_| later.push(Box::new(move |app| app.cleanup_dialog(tab))), Some(focus == Some(FocusSection::Local)));
+                        let resp = section_inner(ui, tr!("panels-local-heading"), Icon::Laptop, Some(locals.len()), expansion.section("local"), None, Some((Icon::Brush, tr!("panels-clean-up-local-branches"))), &mut |_| later.push(Box::new(move |app| app.cleanup_dialog(tab))), Some(focus == Some(FocusSection::Local)));
                         if resp.2 {
                             next_focus = (focus != Some(FocusSection::Local)).then_some(FocusSection::Local);
                         }
@@ -450,7 +450,7 @@ impl App {
                     }
                     SidebarSection::Remote => {
                         let remote_full: Vec<GitRef> = by_remote.iter().flat_map(|(_, l)| l.iter().map(|r| (*r).clone())).collect();
-                        let resp = section_inner(ui, tr!("panels-remote-heading"), Icon::Cloud, Some(remotes.len()), expansion.section("remote"), Some((Icon::Plus, tr!("panels-add-a-remote"))), &mut |_| later.push(Box::new(move |app| app.add_remote(tab))), Some(focus == Some(FocusSection::Remote)));
+                        let resp = section_inner(ui, tr!("panels-remote-heading"), Icon::Cloud, Some(remotes.len()), expansion.section("remote"), None, Some((Icon::Plus, tr!("panels-add-a-remote"))), &mut |_| later.push(Box::new(move |app| app.add_remote(tab))), Some(focus == Some(FocusSection::Remote)));
                         if resp.2 {
                             next_focus = (focus != Some(FocusSection::Remote)).then_some(FocusSection::Remote);
                         }
@@ -509,7 +509,7 @@ impl App {
                         }
                     }
                     SidebarSection::Worktrees => {
-                        let resp = section_inner(ui, tr!("panels-worktrees-heading"), Icon::Network, Some(worktrees.len()), expansion.section("worktrees"), Some((Icon::Plus, tr!("panels-add-a-new-worktree"))), &mut |_| later.push(Box::new(move |app| app.add_worktree(tab, None))), Some(focus == Some(FocusSection::Worktrees)));
+                        let resp = section_inner(ui, tr!("panels-worktrees-heading"), Icon::Network, Some(worktrees.len()), expansion.section("worktrees"), None, Some((Icon::Plus, tr!("panels-add-a-new-worktree"))), &mut |_| later.push(Box::new(move |app| app.add_worktree(tab, None))), Some(focus == Some(FocusSection::Worktrees)));
                         if resp.2 {
                             next_focus = (focus != Some(FocusSection::Worktrees)).then_some(FocusSection::Worktrees);
                         }
@@ -1151,12 +1151,32 @@ pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
 /// A section header (30 px): chevron, icon, title, an action shown under the pointer, a count.
 /// Returns whether the title was clicked, and the header's response (for its menu).
 fn section(ui: &mut Ui, title: &str, icon: Icon, count: Option<usize>, open: bool, action: Option<(Icon, &str)>, on_action: &mut dyn FnMut(&mut Ui)) -> (bool, egui::Response) {
-    let (clicked, response, _) = section_inner(ui, title, icon, count, open, action, on_action, None);
+    let (clicked, response, _, _) = section_inner(ui, title, icon, count, open, None, action, on_action, None);
     (clicked, response)
 }
 
+/// An 18 px icon in a section header. It is always there for the keyboard, but drawn only while
+/// the header is hovered, the icon focused or `active`, or while it is disabled (to show the wait).
 #[allow(clippy::too_many_arguments)]
-fn section_inner(ui: &mut Ui, title: &str, icon: Icon, count: Option<usize>, open: bool, action: Option<(Icon, &str)>, on_action: &mut dyn FnMut(&mut Ui), focus: Option<bool>) -> (bool, egui::Response, bool) {
+fn header_icon(ui: &mut Ui, rect: Rect, id: egui::Id, icon: Icon, tip: &str, header_hovered: bool, enabled: bool, active: bool) -> egui::Response {
+    let c = p();
+    let resp = ui.add_enabled_ui(enabled, |ui| widgets::clickable(ui, rect, id, egui::Role::Button, tip, CornerRadius::same(crate::app::theme::radius::SM))).inner;
+    let hot = enabled && resp.hovered();
+    if header_hovered || resp.has_focus() || active || !enabled {
+        if hot || active {
+            ui.painter().rect_filled(rect, CornerRadius::same(crate::app::theme::radius::SM), if active { ACCENT.gamma_multiply(0.22) } else { c.white(0.1) });
+        }
+        let ink = if hot || active { c.white(1.0) } else { c.white(0.7) };
+        icons::paint(ui, rect, icon, 13.0, ink.gamma_multiply(if enabled { 1.0 } else { widgets::DISABLED }));
+    }
+    resp.tip(tip)
+}
+
+/// Draws a sidebar section header. `refresh` is the tooltip of a Refresh icon and whether its list
+/// is loading; returns whether the header was clicked, its response, whether Focus was clicked and
+/// whether Refresh was clicked.
+#[allow(clippy::too_many_arguments)]
+fn section_inner(ui: &mut Ui, title: &str, icon: Icon, count: Option<usize>, open: bool, refresh: Option<(&str, bool)>, action: Option<(Icon, &str)>, on_action: &mut dyn FnMut(&mut Ui), focus: Option<bool>) -> (bool, egui::Response, bool, bool) {
     let c = p();
     let width = ui.available_width();
     let (rect, resp) = ui.allocate_exact_size(vec2(width, 30.0), Sense::click());
@@ -1179,44 +1199,26 @@ fn section_inner(ui: &mut Ui, title: &str, icon: Icon, count: Option<usize>, ope
         ui.painter().galley(pos2(right, rect.center().y - g.size().y / 2.0), g, c.fg);
         right -= 8.0;
     }
+    let slot = |right: f32| Rect::from_min_size(pos2(right - 18.0, rect.center().y - 9.0), Vec2::splat(18.0));
+    let mut refresh_clicked = false;
+    if let Some((tip, loading)) = refresh {
+        let tip = if loading { tr!("hosting-refreshing") } else { tip };
+        refresh_clicked = header_icon(ui, slot(right), ui.scope_id().with(("section_refresh", title)), Icon::RotateCcw, tip, hovered, !loading, false).clicked();
+        right -= 24.0;
+    }
     let mut action_clicked = false;
     if let Some((icon, tip)) = action {
-        // Always there for the keyboard; the icon is drawn only while the header is hovered or the action focused.
-        let ar = Rect::from_min_size(pos2(right - 18.0, rect.center().y - 9.0), Vec2::splat(18.0));
-        let aresp = ui.interact(ar, ui.scope_id().with(("section_action", title)), Sense::click());
-        aresp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
-        if hovered || aresp.has_focus() {
-            if aresp.hovered() {
-                ui.painter().rect_filled(ar, CornerRadius::same(crate::app::theme::radius::SM), c.white(0.1));
-            }
-            if aresp.has_focus() {
-                ui.painter().rect_stroke(ar, CornerRadius::same(crate::app::theme::radius::SM), Stroke::new(1.0, ACCENT), StrokeKind::Inside);
-            }
-            icons::paint(ui, ar, icon, 13.0, if aresp.hovered() { c.white(1.0) } else { c.white(0.7) });
-        }
-        if aresp.tip(tip).clicked() {
+        if header_icon(ui, slot(right), ui.scope_id().with(("section_action", title)), icon, tip, hovered, true, false).clicked() {
             action_clicked = true;
             on_action(ui);
         }
         right -= 24.0;
     }
     let focus_clicked = focus.is_some_and(|focused| {
-        let rect = Rect::from_min_size(pos2(right - 18.0, rect.center().y - 9.0), Vec2::splat(18.0));
-        let button = ui.interact(rect, ui.scope_id().with(("section-focus", title)), Sense::click());
         let label = if focused { tr!("panels-restore-sidebar-sections").into() } else { tr!("panels-focus-section", section = title.to_lowercase()) };
-        button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
-        if focused || hovered || button.has_focus() {
-            if button.hovered() || focused {
-                ui.painter().rect_filled(rect, CornerRadius::same(crate::app::theme::radius::SM), if focused { ACCENT.gamma_multiply(0.22) } else { c.white(0.1) });
-            }
-            if button.has_focus() {
-                ui.painter().rect_stroke(rect, CornerRadius::same(crate::app::theme::radius::SM), Stroke::new(1.0, ACCENT), StrokeKind::Inside);
-            }
-            icons::paint(ui, rect, if focused { Icon::X } else { Icon::ScanLine }, 13.0, if focused { c.white(1.0) } else { c.white(0.7) });
-        }
-        button.tip(label).clicked()
+        header_icon(ui, slot(right), ui.scope_id().with(("section-focus", title)), if focused { Icon::X } else { Icon::ScanLine }, &label, hovered, true, focused).clicked()
     });
-    (resp.clicked() && !action_clicked && !focus_clicked, resp, focus_clicked)
+    (resp.clicked() && !action_clicked && !focus_clicked && !refresh_clicked, resp, focus_clicked, refresh_clicked)
 }
 
 /// A 24 px row in a section.
@@ -1286,8 +1288,12 @@ pub(crate) fn section_row(ui: &mut Ui, indent: usize, icon: Icon, label: &str, n
     row(ui, indent, icon, label, note_text, false, icon_color)
 }
 
-pub(crate) fn section_head(ui: &mut Ui, title: &str, icon: Icon, count: Option<usize>, open: bool, action: Option<(Icon, &str)>, on_action: &mut dyn FnMut(&mut Ui)) -> (bool, egui::Response) {
-    section(ui, title, icon, count, open, action, on_action)
+/// A sidebar section header for other panels. Returns whether the header was clicked, its
+/// response, and whether the Refresh icon (shown when `refresh` is given) was clicked.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn section_head(ui: &mut Ui, title: &str, icon: Icon, count: Option<usize>, open: bool, refresh: Option<(&str, bool)>, action: Option<(Icon, &str)>, on_action: &mut dyn FnMut(&mut Ui)) -> (bool, egui::Response, bool) {
+    let (clicked, response, _, refresh_clicked) = section_inner(ui, title, icon, count, open, refresh, action, on_action, None);
+    (clicked, response, refresh_clicked)
 }
 
 pub(crate) fn section_note(ui: &mut Ui, text: &str) {
@@ -1321,6 +1327,39 @@ mod tests {
         for action in later {
             action(app);
         }
+    }
+
+    #[test]
+    fn section_refresh_is_a_named_header_button_that_waits_while_loading() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let tip = "Refresh pull requests";
+        let result = std::cell::Cell::new((false, false));
+        let draw = |loading: bool, events: Vec<egui::Event>| {
+            let mut output = ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| {
+                let (clicked, _, refresh) = super::section_head(ui, "PULL REQUESTS", super::Icon::GitPullRequest, Some(3), true, Some((tip, loading)), None, &mut |_| {});
+                result.set((clicked, refresh));
+            });
+            output.textures_delta.clear();
+            output.platform_output.accesskit_update.expect("accessibility tree").nodes
+        };
+        let tree = draw(false, vec![]);
+        let (id, button) = tree.iter().find(|(_, node)| node.label() == Some(tip)).expect("named Refresh button");
+        assert_eq!(button.role(), egui::accesskit::Role::Button);
+        assert!(!button.is_disabled());
+        let id = *id;
+
+        // Activating it from the keyboard refreshes without toggling the section.
+        draw(false, vec![egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Focus, target_tree: egui::accesskit::TreeId::ROOT, target_node: id, data: None,
+        })]);
+        draw(false, vec![egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }]);
+        assert_eq!(result.get(), (false, true));
+
+        let tree = draw(true, vec![]);
+        let (_, waiting) = tree.iter().find(|(_, node)| node.label() == Some("Refreshing…")).expect("waiting Refresh button");
+        assert!(waiting.is_disabled());
+        assert!(!tree.iter().any(|(_, node)| node.label() == Some(tip)));
     }
 
     #[test]
