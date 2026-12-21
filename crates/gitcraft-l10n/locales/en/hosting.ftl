@@ -270,6 +270,8 @@ hosting-is-in-draft = { $repository }#{ $number } is in draft
 hosting-no-pull-requests = No Pull Requests
 
 hosting-reviewed-file = Mark as reviewed
+# The screen-reader description of a file already reviewed, in the changed-file list of a review.
+hosting-file-reviewed = Reviewed
 hosting-saved-review-count =
     { $total ->
         [one] Reviewed { $reviewed } of { $total } loaded file in this profile

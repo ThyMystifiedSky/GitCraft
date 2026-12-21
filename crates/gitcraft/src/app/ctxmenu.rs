@@ -11,6 +11,7 @@ use super::widgets::{self, Kind, REMOVED, Tip};
 use gitcraft_core::actions::Action;
 use gitcraft_core::git::{Commit, GitRef, RefKind, Stash};
 use gitcraft_core::session::RepoView;
+use crate::app::theme::text;
 
 /// Work to do with the app once the frame is drawn.
 pub type Later = Box<dyn FnOnce(&mut App)>;
@@ -57,12 +58,33 @@ const CHECK_COLUMN: f32 = 16.0;
 
 /// The tick column before an item's label: an accent check icon while `on`, empty otherwise, so every
 /// label in a menu with check items starts at the same x.
-fn check_column<'a>(on: bool) -> egui::Atom<'a> {
+pub fn check_column<'a>(on: bool) -> egui::Atom<'a> {
     egui::Atom::paint(egui::Vec2::splat(CHECK_COLUMN), move |ui, args| {
         if on {
             icons::paint(ui, args.rect, Icon::Check, super::theme::size::ICON, ACCENT);
         }
     })
+}
+
+/// A row of a hand-built pop-up menu whose rows keep the tick column, drawn as [`show`] draws its items.
+/// `on` is `Some` for a row that can be ticked: an option that is on or off, or with `choice` one
+/// choice of a set (screen readers hear a check item or a radio item). `None` keeps the column empty.
+pub fn check_row(ui: &mut egui::Ui, label: &str, on: Option<bool>, choice: bool) -> egui::Response {
+    let button = egui::Button::new((check_column(on == Some(true)), egui::RichText::new(label).size(text::BODY)));
+    let response = ui.add(button.frame_when_inactive(false));
+    if let Some(on) = on {
+        response.ctx.accesskit_node_builder(response.id, |node| {
+            node.set_role(if choice { egui::accesskit::Role::MenuItemRadio } else { egui::accesskit::Role::MenuItemCheckBox });
+            node.set_label(label);
+            node.set_toggled(if on { egui::accesskit::Toggled::True } else { egui::accesskit::Toggled::False });
+        });
+    }
+    response
+}
+
+/// A submenu row in a menu of [`check_row`]s, with the tick column left empty.
+pub fn check_sub<R>(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui) -> R) {
+    ui.menu_button((check_column(false), egui::RichText::new(label).size(text::BODY)), add);
 }
 
 /// Draw `entries` in an open menu; the chosen one goes to `later`.
@@ -85,7 +107,7 @@ pub fn show(ui: &mut egui::Ui, entries: Vec<Entry>, later: &mut Vec<Later>) {
                 last_sep = false;
             }
             Entry::Item { label, enabled, danger, checked, run } => {
-                let text = egui::RichText::new(&label).size(13.0);
+                let text = egui::RichText::new(&label).size(text::BODY);
                 let text = if danger { text.color(REMOVED) } else { text };
                 let button = if column {
                     egui::Button::new((check_column(checked == Some(true)), text))
@@ -109,7 +131,7 @@ pub fn show(ui: &mut egui::Ui, entries: Vec<Entry>, later: &mut Vec<Later>) {
             }
             Entry::Sub { label, enabled, children } => {
                 ui.add_enabled_ui(enabled, |ui| {
-                    let text = egui::RichText::new(label).size(13.0);
+                    let text = egui::RichText::new(label).size(text::BODY);
                     if column {
                         ui.menu_button((check_column(false), text), |ui| show(ui, children, later));
                     } else {
@@ -282,18 +304,18 @@ fn drop_detail(v: &RepoView, action: &Action, worktree: Option<&str>) -> String 
 fn branch_drop_dialog(title: &str, mut actions: Vec<(String, String, Later)>) -> Dialog {
     let direction = title.to_owned();
     let draw = move |app: &mut App, ui: &mut egui::Ui| -> bool {
-        ui.add(egui::Label::new(egui::RichText::new(&direction).strong().size(13.0)).truncate()).on_hover_text(&direction);
-        ui.add_space(8.0);
+        ui.add(egui::Label::new(egui::RichText::new(&direction).font(crate::app::fonts::semibold(text::BODY))).truncate()).tip(&direction);
+        ui.add_space(crate::app::theme::space::SM);
         let selected = actions.iter().enumerate().position(|(index, (label, detail, _))| {
             if index > 0 {
-                ui.add_space(10.0);
+                ui.add_space(crate::app::theme::space::SM);
             }
             let display = fit_button_label(ui, label, ui.available_width());
-            let pressed = widgets::button_labeled(ui, Kind::Default, None, &display, label, 28.0, true)
-                .on_hover_text(format!("{label}\n{detail}"))
+            let pressed = widgets::button_labeled(ui, Kind::Default, None, &display, label, crate::app::theme::size::CONTROL, true)
+                .tip(format!("{label}\n{detail}"))
                 .clicked();
-            ui.add_space(4.0);
-            ui.add(egui::Label::new(egui::RichText::new(detail).size(11.5).color(p().fg3)).wrap());
+            ui.add_space(crate::app::theme::space::XS);
+            ui.add(egui::Label::new(egui::RichText::new(detail).size(text::CAPTION).color(p().fg3)).wrap());
             pressed
         });
         if let Some(index) = selected {

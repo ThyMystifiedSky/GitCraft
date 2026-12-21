@@ -11,6 +11,7 @@ use egui::{Align2, Color32, CornerRadius, FontId, Rect, RichText, Sense, Stroke,
 use gitcraft_core::actions::Action;
 use gitcraft_core::{hosting, publishing};
 use std::collections::HashMap;
+use crate::app::theme::text;
 
 /// What a dialog does when confirmed.
 pub type OnSubmit = Box<dyn FnOnce(&mut App, &Values)>;
@@ -854,7 +855,7 @@ impl App {
         // The dimmed window behind; a click on it closes the dialog.
         egui::Area::new(shade_id).order(shade_layer.order).fixed_pos(screen.min).show(ctx, |ui| {
             let (rect, response) = ui.allocate_exact_size(screen.size(), Sense::click());
-            ui.painter().rect_filled(rect, CornerRadius::ZERO, Color32::from_black_alpha(128));
+            ui.painter().rect_filled(rect, CornerRadius::ZERO, crate::app::theme::SCRIM);
             if response.clicked() && dialog.busy.is_none() {
                 close = true;
             }
@@ -893,10 +894,10 @@ impl App {
                 // Header.
                 let (head, _) = ui.allocate_exact_size(vec2(width, 40.0), Sense::hover());
                 ui.painter().line_segment([head.left_bottom(), head.right_bottom()], Stroke::new(1.0, c.line));
-                let title = widgets::fit(ui, &dialog.title, super::fonts::semibold(14.0), c.white(1.0), width - 56.0);
+                let title = widgets::fit(ui, &dialog.title, super::fonts::semibold(text::TITLE), c.white(1.0), width - 56.0);
                 ui.painter().galley(pos2(head.left() + 16.0, head.center().y - title.size().y / 2.0), title, c.white(1.0));
                 let x = Rect::from_center_size(pos2(head.right() - 24.0, head.center().y), Vec2::splat(22.0));
-                let xr = ui.interact(x, ui.scope_id().with("close"), Sense::click());
+                let xr = widgets::clickable(ui, x, ui.scope_id().with("close"), egui::Role::Button, tr!("dialogs-close"), CornerRadius::same(crate::app::theme::radius::SM));
                 if xr.hovered() {
                     ui.painter().rect_filled(x, CornerRadius::same(crate::app::theme::radius::SM), c.white(0.09));
                 }
@@ -920,19 +921,18 @@ impl App {
                         ui.vertical(|ui| {
                             ui.set_width(sidebar_width);
                             egui::ScrollArea::vertical().id_salt(("sources", token)).min_scrolled_height(0.0).max_height(sidebar_height).auto_shrink([false, false]).show(ui, |ui| {
-                                let (side, _) = ui.allocate_exact_size(vec2(ui.available_width(), (items.len() as f32 * 31.0 + 2.0).max(sidebar_height)), Sense::hover());
-                                ui.painter().rect_filled(side, CornerRadius::ZERO, Color32::from_black_alpha(50));
+                                let row_h = crate::app::theme::size::NAV_ROW;
+                                let (side, _) = ui.allocate_exact_size(vec2(ui.available_width(), (items.len() as f32 * row_h + 8.0).max(sidebar_height)), Sense::hover());
+                                ui.painter().rect_filled(side, CornerRadius::ZERO, c.panel2);
                                 ui.painter().line_segment([side.right_top(), side.right_bottom()], Stroke::new(1.0, c.line));
                                 for (i, (id, label, enabled)) in items.iter().enumerate() {
-                                    let row = Rect::from_min_size(pos2(side.left(), side.top() + 1.0 + i as f32 * 31.0), vec2(side.width() - 1.0, 31.0));
-                                    let r = ui.interact(row, ui.scope_id().with(("source", i)), if *enabled && dialog.busy.is_none() { Sense::click() } else { Sense::hover() });
+                                    let row = Rect::from_min_size(pos2(side.left(), side.top() + 4.0 + i as f32 * row_h), vec2(side.width() - 1.0, row_h));
+                                    let r = ui.add_enabled_ui(*enabled && dialog.busy.is_none(), |ui| {
+                                        widgets::clickable(ui, row.shrink2(vec2(6.0, 1.0)), ui.scope_id().with(("source", i)), egui::Role::Tab, label, CornerRadius::same(crate::app::theme::radius::MD))
+                                    }).inner;
                                     let on = active == id;
-                                    if on {
-                                        ui.painter().rect_filled(row, CornerRadius::ZERO, c.selrow);
-                                    } else if r.hovered() && *enabled {
-                                        ui.painter().rect_filled(row, CornerRadius::ZERO, c.hoverrow);
-                                    }
-                                    let fade = if *enabled { 1.0 } else { 0.4 };
+                                    widgets::nav_row_bg(ui, row, on, r.hovered() && *enabled);
+                                    let fade = if *enabled { 1.0 } else { widgets::DISABLED };
                                     let icon = match id.as_str() {
                                         "url" => Icon::Globe,
                                         "local" => Icon::Laptop,
@@ -940,8 +940,8 @@ impl App {
                                         s if s.starts_with("gitlab") => Icon::Gitlab,
                                         _ => Icon::Cloud,
                                     };
-                                    icons::paint(ui, Rect::from_min_size(pos2(row.left() + 12.0, row.center().y - 7.0), Vec2::splat(14.0)), icon, 14.0, c.white(0.8).gamma_multiply(fade));
-                                    ui.painter().text(pos2(row.left() + 36.0, row.center().y), Align2::LEFT_CENTER, label, FontId::proportional(13.0), if on { c.white(1.0) } else { c.fg.gamma_multiply(fade) });
+                                    icons::paint(ui, Rect::from_min_size(pos2(row.left() + 16.0, row.center().y - 7.0), Vec2::splat(crate::app::theme::size::ICON)), icon, crate::app::theme::size::ICON, c.white(0.8).gamma_multiply(fade));
+                                    ui.painter().text(pos2(row.left() + 16.0 + crate::app::theme::size::ICON + crate::app::theme::space::SM, row.center().y), Align2::LEFT_CENTER, label, FontId::proportional(text::BODY), if on { c.white(1.0) } else { c.fg.gamma_multiply(fade) });
                                     if r.clicked() {
                                         *active = id.clone();
                                     }
@@ -967,18 +967,18 @@ impl App {
                                         _ => None,
                                     };
                                     if let Some(message) = message {
-                                        ui.label(RichText::new(label).size(15.0).color(c.white(1.0)));
-                                        ui.add_space(8.0);
-                                        ui.add(egui::Label::new(RichText::new(message).size(13.0).color(c.fg2)).wrap());
+                                        ui.label(RichText::new(label).font(crate::app::fonts::semibold(text::TITLE)).color(c.white(1.0)));
+                                        ui.add_space(crate::app::theme::space::SM);
+                                        ui.add(egui::Label::new(RichText::new(message).size(text::BODY).color(c.fg2)).wrap());
                                         if !matches!(status, InitTargets::Loading) {
-                                            ui.add_space(12.0);
+                                            ui.add_space(crate::app::theme::space::MD);
                                             ui.horizontal_wrapped(|ui| {
                                                 let disconnected = matches!(status, InitTargets::Disconnected);
                                                 let action = if disconnected { tr!("dialogs-connect-account") } else { tr!("dialogs-manage-connection") };
-                                                if widgets::button(ui, Kind::Default, Some(Icon::Plug), action, 28.0, true).clicked() {
+                                                if widgets::button(ui, Kind::Default, Some(Icon::Plug), action, crate::app::theme::size::CONTROL, true).clicked() {
                                                     connect = Some(source.clone());
                                                 }
-                                                if !disconnected && widgets::button(ui, Kind::Default, None, tr!("dialogs-retry"), 28.0, true).clicked() {
+                                                if !disconnected && widgets::button(ui, Kind::Default, None, tr!("dialogs-retry"), crate::app::theme::size::CONTROL, true).clicked() {
                                                     reload_targets = true;
                                                 }
                                             });
@@ -987,9 +987,9 @@ impl App {
                                     }
                                 } else if source != "url" && source != "local" && !source.is_empty() {
                                     ui.horizontal_wrapped(|ui| {
-                                        ui.label(RichText::new(tr!("dialogs-browsing-this-services-repositories-isnt-availab")).size(12.0).color(c.fg3));
+                                        ui.label(RichText::new(tr!("dialogs-browsing-this-services-repositories-isnt-availab")).size(text::SMALL).color(c.fg3));
                                     });
-                                    ui.add_space(8.0);
+                                    ui.add_space(crate::app::theme::space::SM);
                                 }
                                 if let Body::Custom(draw) = &mut dialog.body {
                                     if draw(self, ui) {
@@ -1002,12 +1002,12 @@ impl App {
                                     body(ui, &mut dialog, &mut browse, &mut chosen);
                                 }
                                 if let Some(e) = &dialog.error {
-                                    ui.add_space(8.0);
-                                    ui.add(egui::Label::new(RichText::new(e).size(12.0).color(REMOVED)).wrap());
+                                    ui.add_space(crate::app::theme::space::SM);
+                                    ui.add(egui::Label::new(RichText::new(e).size(text::SMALL).color(REMOVED)).wrap());
                                 }
                                 if let Some(reason) = blocked.as_ref().filter(|r| !r.is_empty()) {
-                                    ui.add_space(6.0);
-                                    ui.label(RichText::new(reason).size(12.0).color(REMOVED));
+                                    ui.add_space(crate::app::theme::space::SM);
+                                    ui.label(RichText::new(reason).size(text::SMALL).color(REMOVED));
                                 }
                             };
                             if let Some(height) = resizable_height {
@@ -1040,16 +1040,16 @@ impl App {
                         let full = if running && i == dialog.choices.len() - 1 { dialog.busy.clone().unwrap_or_default() } else { ch.label.clone() };
                         let label = fit_button_label(&row, &full, width - 32.0);
                         let enabled = !running && (blocked.is_none() || ch.kind != Kind::Primary);
-                        let response = widgets::button_labeled(&mut row, ch.kind, None, &label, &full, 28.0, enabled);
-                        let response = if label == full { response } else { response.on_hover_text(&full) };
+                        let response = widgets::button_labeled(&mut row, ch.kind, None, &label, &full, crate::app::theme::size::CONTROL, enabled);
+                        let response = if label == full { response } else { response.tip(&full) };
                         if response.clicked() {
                             chosen = Some(i);
                         }
                     }
                     if let Some(cancel) = &dialog.cancel {
                         let label = fit_button_label(&row, cancel, width - 32.0);
-                        let response = widgets::button_labeled(&mut row, Kind::Default, None, &label, cancel, 28.0, !running);
-                        let response = if label == *cancel { response } else { response.on_hover_text(cancel) };
+                        let response = widgets::button_labeled(&mut row, Kind::Default, None, &label, cancel, crate::app::theme::size::CONTROL, !running);
+                        let response = if label == *cancel { response } else { response.tip(cancel) };
                         if response.clicked() {
                             close = true;
                         }
@@ -1145,7 +1145,7 @@ impl App {
 
 /// Width of a footer button with `label`, as `widgets::button` draws it.
 fn footer_button_width(ui: &Ui, label: &str) -> f32 {
-    let text = ui.painter().layout_no_wrap(label.to_owned(), FontId::proportional(13.0), Color32::WHITE).size().x;
+    let text = ui.painter().layout_no_wrap(label.to_owned(), FontId::proportional(text::BODY), Color32::WHITE).size().x;
     text + 24.0
 }
 
@@ -1159,7 +1159,7 @@ pub(super) fn fit_button_label(ui: &Ui, label: &str, available: f32) -> String {
     while !kept.is_empty() {
         kept.pop();
         let candidate = format!("{}…", kept.iter().collect::<String>().trim_end());
-        if ui.painter().layout_no_wrap(candidate.clone(), FontId::proportional(13.0), Color32::WHITE).size().x <= max_text {
+        if ui.painter().layout_no_wrap(candidate.clone(), FontId::proportional(text::BODY), Color32::WHITE).size().x <= max_text {
             return candidate;
         }
     }
@@ -1190,11 +1190,11 @@ fn body(ui: &mut Ui, dialog: &mut Dialog, browse: &mut Option<(String, String)>,
     let last = dialog.choices.len().checked_sub(1);
     if let Body::Pick { hint, filter, rows, button, on_pick } = &mut dialog.body {
         let w = ui.available_width();
-        let r = widgets::field(ui, filter, hint, w, 30.0, 13.0);
+        let r = widgets::field(ui, filter, hint, w, crate::app::theme::size::CONTROL, crate::app::theme::text::BODY);
         if first {
             r.request_focus();
         }
-        ui.add_space(12.0);
+        ui.add_space(crate::app::theme::space::MD);
         let q = filter.trim().to_lowercase();
         let mut shown = 0;
         for (i, (title, detail)) in rows.iter().enumerate() {
@@ -1205,8 +1205,8 @@ fn body(ui: &mut Ui, dialog: &mut Dialog, browse: &mut Option<(String, String)>,
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
                     ui.set_width(w - 150.0);
-                    ui.add(egui::Label::new(RichText::new(title).size(13.0).color(c.fg)).truncate());
-                    ui.add(egui::Label::new(RichText::new(detail).size(12.0).color(c.fg3).monospace()).truncate());
+                    ui.add(egui::Label::new(RichText::new(title).size(text::BODY).color(c.fg)).truncate());
+                    ui.add(egui::Label::new(RichText::new(detail).size(text::CODE).color(c.fg3).monospace()).truncate());
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if widgets::small(ui, Kind::Default, button).clicked() {
@@ -1214,13 +1214,13 @@ fn body(ui: &mut Ui, dialog: &mut Dialog, browse: &mut Option<(String, String)>,
                     }
                 });
             });
-            ui.add_space(4.0);
+            ui.add_space(crate::app::theme::space::XS);
             let (line, _) = ui.allocate_exact_size(vec2(w, 1.0), Sense::hover());
             ui.painter().rect_filled(line, CornerRadius::ZERO, c.white(0.08));
-            ui.add_space(4.0);
+            ui.add_space(crate::app::theme::space::XS);
         }
         if shown == 0 {
-            ui.label(RichText::new(tr!("dialogs-no-matching-entries")).size(13.0).color(c.fg3));
+            ui.label(RichText::new(tr!("dialogs-no-matching-entries")).size(text::BODY).color(c.fg3));
         }
         return;
     }
@@ -1228,28 +1228,28 @@ fn body(ui: &mut Ui, dialog: &mut Dialog, browse: &mut Option<(String, String)>,
         Body::Pick { .. } | Body::Custom(_) => {}
         Body::Mono(text) => {
             let mut t = text.clone();
-            ui.add(egui::TextEdit::multiline(&mut t).font(FontId::monospace(12.0)).frame(egui::Frame::NONE).desired_width(f32::INFINITY));
+            ui.add(egui::TextEdit::multiline(&mut t).font(FontId::monospace(text::CODE)).frame(egui::Frame::NONE).desired_width(f32::INFINITY));
         }
         Body::Text(text) => {
-            ui.add(egui::Label::new(RichText::new(text).size(13.0).color(c.fg)).wrap());
+            ui.add(egui::Label::new(RichText::new(text).size(text::BODY).color(c.fg)).wrap());
         }
         Body::Info(text) => {
             let mut t = text.clone();
-            ui.add(egui::TextEdit::multiline(&mut t).font(FontId::proportional(13.0)).frame(egui::Frame::NONE).desired_width(f32::INFINITY).interactive(true));
+            ui.add(egui::TextEdit::multiline(&mut t).font(FontId::proportional(text::BODY)).frame(egui::Frame::NONE).desired_width(f32::INFINITY).interactive(true));
         }
         Body::List(rows) => {
             for (left, right) in rows {
                 ui.horizontal(|ui| {
                     ui.set_min_height(22.0);
-                    ui.label(RichText::new(left).size(11.5).color(c.fg3).monospace());
-                    ui.add(egui::Label::new(RichText::new(right).size(12.5).color(c.fg)).wrap());
+                    ui.label(RichText::new(left).size(text::CODE_SM).color(c.fg3).monospace());
+                    ui.add(egui::Label::new(RichText::new(right).size(text::SMALL).color(c.fg)).wrap());
                 });
             }
         }
         Body::Form { intro, fields, grid } => {
             if !intro.is_empty() {
-                ui.label(RichText::new(intro).size(15.0).color(c.white(1.0)));
-                ui.add_space(12.0);
+                ui.label(RichText::new(intro).font(crate::app::fonts::semibold(text::TITLE)).color(c.white(1.0)));
+                ui.add_space(crate::app::theme::space::MD);
             }
             let grid = *grid && ui.available_width() >= 420.0;
             let mut fields = fields.clone();
@@ -1261,8 +1261,8 @@ fn body(ui: &mut Ui, dialog: &mut Dialog, browse: &mut Option<(String, String)>,
                     fields.insert(0, Field::new("repository", tr!("dialogs-repository-name"), FieldKind::Text));
                     tr!("dialogs-create-a-hosted-repository")
                 };
-                ui.label(RichText::new(text).size(15.0).color(c.white(1.0)));
-                ui.add_space(12.0);
+                ui.label(RichText::new(text).font(crate::app::fonts::semibold(text::TITLE)).color(c.white(1.0)));
+                ui.add_space(crate::app::theme::space::MD);
             }
             if let Some(init) = &dialog.hosted_init
                 && let Some(targets) = init.ready()
@@ -1307,13 +1307,13 @@ fn body(ui: &mut Ui, dialog: &mut Dialog, browse: &mut Option<(String, String)>,
                                 let id = ui.scope_id().with(("field", &f.key));
                                 let focused = ui.memory(|m| m.has_focus(id));
                                 let (rect, _) = ui.allocate_exact_size(vec2((width - browse_w).max(16.0), crate::app::theme::size::CONTROL), Sense::hover());
-                                super::widgets::paint_field_frame(ui.painter(), rect, focused, false);
+                                super::widgets::paint_field_frame(ui.painter(), rect, focused, ui.rect_contains_pointer(rect));
                                 let edit = egui::TextEdit::singleline(&mut text)
                                     .id(id)
                                     .password(matches!(f.kind, FieldKind::Password))
                                     .frame(egui::Frame::NONE)
-                                    .font(FontId::proportional(13.0))
-                                    .hint_text(RichText::new(&f.placeholder).italics().color(c.fg3))
+                                    .font(FontId::proportional(text::BODY))
+                                    .hint_text(RichText::new(&f.placeholder).color(c.fg3))
                                     .align(Align2::LEFT_CENTER)
                                     .desired_width(rect.width() - 16.0);
                                 let r = ui.put(rect.shrink2(vec2(8.0, 0.0)), edit);
@@ -1327,7 +1327,7 @@ fn body(ui: &mut Ui, dialog: &mut Dialog, browse: &mut Option<(String, String)>,
                                 if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                                     submit = true;
                                 }
-                                if browse_w > 0.0 && widgets::button(ui, Kind::Default, None, tr!("dialogs-browse"), 28.0, true).clicked() {
+                                if browse_w > 0.0 && widgets::button(ui, Kind::Default, None, tr!("dialogs-browse"), crate::app::theme::size::CONTROL, true).clicked() {
                                     *browse = Some((f.key.clone(), f.label.clone()));
                                 }
                             });
@@ -1335,9 +1335,7 @@ fn body(ui: &mut Ui, dialog: &mut Dialog, browse: &mut Option<(String, String)>,
                         }
                         FieldKind::Multiline(rows) => {
                             let mut text = values.text(&f.key);
-                            egui::Frame::new().fill(c.field).stroke(Stroke::new(1.0, c.white(0.1))).corner_radius(CornerRadius::same(crate::app::theme::radius::MD)).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
-                                ui.add(egui::TextEdit::multiline(&mut text).frame(egui::Frame::NONE).font(FontId::monospace(12.0)).hint_text(RichText::new(&f.placeholder).color(c.fg3)).desired_rows(*rows).desired_width(width - 16.0));
-                            });
+widgets::text_area(ui, &mut text, &f.placeholder, width, *rows, true);
                             values.0.insert(f.key.clone(), Value::Text(text));
                         }
                         FieldKind::Check => {
@@ -1345,7 +1343,7 @@ fn body(ui: &mut Ui, dialog: &mut Dialog, browse: &mut Option<(String, String)>,
                             let label = if grid { "" } else { f.label.as_str() };
                             // One control line tall, so the box is level with the grid label beside it.
                             ui.allocate_ui_with_layout(vec2(width, crate::app::theme::size::CONTROL), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                                widgets::checkbox(ui, &mut on, label, 13.0);
+                                widgets::checkbox(ui, &mut on, label, crate::app::theme::text::BODY);
                             });
                             values.0.insert(f.key.clone(), Value::Flag(on));
                         }
@@ -1355,11 +1353,11 @@ fn body(ui: &mut Ui, dialog: &mut Dialog, browse: &mut Option<(String, String)>,
                             // Long choices (branch names) can be cut off: the full text shows under the pointer.
                             let combo = crate::app::widgets::combo(("select", &f.key)).selected_text(shown.clone()).width(width - 8.0).show_ui(ui, |ui| {
                                 for (value, label) in options {
-                                    ui.selectable_value(&mut current, value.clone(), label).on_hover_text(label);
+                                    ui.selectable_value(&mut current, value.clone(), label).tip(label);
                                 }
                             });
                             if !shown.is_empty() {
-                                combo.response.on_hover_text(shown);
+                                combo.response.tip(shown);
                             }
                             values.0.insert(f.key.clone(), Value::Text(current));
                         }
@@ -1386,7 +1384,7 @@ fn body(ui: &mut Ui, dialog: &mut Dialog, browse: &mut Option<(String, String)>,
                             let text = folder.map(|folder| std::path::Path::new(&dir).join(folder).to_string_lossy().into_owned())
                                 .unwrap_or_else(|error| error);
                             let display = if dir.trim().is_empty() { tr!("dialogs-choose-a-parent-folder") } else { &text };
-                            let galley = widgets::fit_path(ui, display, FontId::proportional(12.5), c.fg2, width);
+                            let galley = widgets::fit_path(ui, display, FontId::proportional(text::SMALL), c.fg2, width);
                             let (rect, response) = ui.allocate_exact_size(vec2(width, crate::app::theme::size::CONTROL), Sense::hover());
                             ui.painter().galley(pos2(rect.left(), rect.center().y - galley.size().y / 2.0), galley, c.fg2);
                             response.tip(display);
@@ -1394,21 +1392,21 @@ fn body(ui: &mut Ui, dialog: &mut Dialog, browse: &mut Option<(String, String)>,
                     }
                     if f.key == "depth" && !values.text("depth").trim().parse::<u32>().is_ok_and(|depth| depth > 0) {
                         ui.add_space(2.0);
-                        ui.label(RichText::new(tr!("dialogs-enter-a-commit-depth-of-at")).size(11.0).color(REMOVED));
+                        ui.label(RichText::new(tr!("dialogs-enter-a-commit-depth-of-at")).size(text::CAPTION).color(REMOVED));
                     } else if !f.help.is_empty() {
                         ui.add_space(2.0);
-                        ui.label(RichText::new(&f.help).size(11.0).color(c.fg3));
+                        ui.label(RichText::new(&f.help).size(text::CAPTION).color(c.fg3));
                     }
                 };
                 if grid {
                     ui.horizontal_top(|ui| {
                         // The label is centred on the first control line; a wrapped label grows downwards.
-                        let galley = ui.painter().layout(f.label.clone(), FontId::proportional(12.5), c.fg, 130.0);
+                        let galley = ui.painter().layout(f.label.clone(), FontId::proportional(text::SMALL), c.fg, 130.0);
                         let first_line = galley.rows.first().map_or(galley.size().y, |row| row.height());
                         let top = ((crate::app::theme::size::CONTROL - first_line) / 2.0).max(0.0);
                         let (label_rect, _) = ui.allocate_exact_size(vec2(130.0, (galley.size().y + top).max(crate::app::theme::size::CONTROL)), Sense::hover());
                         ui.painter().galley(pos2(label_rect.right() - galley.size().x, label_rect.top() + top), galley, c.fg);
-                        ui.add_space(12.0);
+                        ui.add_space(crate::app::theme::space::MD);
                         ui.vertical(|ui| {
                             ui.spacing_mut().interact_size.y = crate::app::theme::size::CONTROL;
                             row(ui, &mut dialog.values);
@@ -1416,12 +1414,12 @@ fn body(ui: &mut Ui, dialog: &mut Dialog, browse: &mut Option<(String, String)>,
                     });
                 } else {
                     if !matches!(f.kind, FieldKind::Check) {
-                        ui.label(RichText::new(&f.label).size(12.0).color(c.fg2));
-                        ui.add_space(4.0);
+                        ui.label(RichText::new(&f.label).size(text::SMALL).color(c.fg2));
+                        ui.add_space(crate::app::theme::space::XS);
                     }
                     row(ui, &mut dialog.values);
                 }
-                ui.add_space(12.0);
+                ui.add_space(crate::app::theme::space::MD);
                 // Checked against the values as edited this frame, not as they were before the key press.
                 if submit && dialog.busy.is_none() && dialog.blocked().is_none() {
                     *chosen = last;

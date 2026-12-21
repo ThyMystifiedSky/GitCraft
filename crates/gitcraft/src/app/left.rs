@@ -13,6 +13,7 @@ use egui::{Align2, Color32, CornerRadius, FontId, Rect, Sense, Stroke, StrokeKin
 use gitcraft_core::actions::Action;
 use gitcraft_core::git::{DiffSource, GitRef, RefKind};
 use gitcraft_core::session::RepoView;
+use crate::app::theme::text;
 
 /// What the side sections read besides the repository itself.
 #[derive(Default)]
@@ -197,12 +198,12 @@ impl App {
             let mut layout = SidebarLayout::read(&app.settings);
             let mut changed = false;
             let mut reorder = None;
-            ui.label(egui::RichText::new(tr!("panels-choose-which-sections-appear-and-set")).size(12.0).color(p().fg2));
-            ui.add_space(6.0);
+            ui.label(egui::RichText::new(tr!("panels-choose-which-sections-appear-and-set")).size(text::SMALL).color(p().fg2));
+            ui.add_space(crate::app::theme::space::SM);
             for (index, section) in layout.order.iter().copied().enumerate() {
                 ui.horizontal(|ui| {
                     let mut visible = !layout.hidden.contains(&section);
-                    if widgets::checkbox(ui, &mut visible, section.label(), 13.0).clicked() {
+                    if widgets::checkbox(ui, &mut visible, section.label(), crate::app::theme::text::BODY).clicked() {
                         if visible { layout.hidden.retain(|entry| *entry != section); }
                         else { layout.hidden.push(section); }
                         changed = true;
@@ -225,7 +226,7 @@ impl App {
                 layout.order.swap(index, next);
                 changed = true;
             }
-            ui.add_space(8.0);
+            ui.add_space(crate::app::theme::space::SM);
             if widgets::small(ui, Kind::Default, tr!("panels-reset-to-default")).clicked() {
                 layout = SidebarLayout::default();
                 changed = true;
@@ -299,17 +300,18 @@ impl App {
         let agents_on = self.settings.flag("showAgentsView", true);
         let view = self.settings.string("leftView", "list");
         // Collapse button and the List / Agents switch.
-        ui.add_space(11.0);
+        ui.add_space(crate::app::theme::space::MD);
         ui.horizontal(|ui| {
             ui.set_height(34.0);
-            ui.add_space(11.0);
-            let (b, resp) = ui.allocate_exact_size(Vec2::splat(17.0), Sense::click());
+            ui.add_space(crate::app::theme::space::MD);
+            let (b, _) = ui.allocate_exact_size(Vec2::splat(17.0), Sense::hover());
+            let resp = widgets::clickable(ui, b, ui.auto_id_with("collapse_left"), egui::Role::Button, tr!("panels-collapse-panel-ctrl-j"), CornerRadius::same(super::theme::radius::LG));
             ui.painter().circle_filled(b.center(), 8.5, if resp.hovered() { c.white(1.0) } else { c.white(0.85) });
             icons::paint(ui, b, Icon::ChevronLeft, 13.0, c.panel);
             if resp.tip(tr!("panels-collapse-panel-ctrl-j")).clicked() {
                 later.push(Box::new(|app| app.settings.set("showLeft", false)));
             }
-            ui.add_space(9.0);
+            ui.add_space(crate::app::theme::space::SM);
             let w = ui.available_width() - 11.0;
             let parts: Vec<(&str, Icon, &str)> = if agents_on { vec![("list", Icon::List, tr!("panels-list")), ("agents", Icon::Bot, tr!("panels-agents"))] } else { vec![("list", Icon::List, tr!("panels-list"))] };
             let items: Vec<(Option<Icon>, &str)> = parts.iter().map(|(_, icon, label)| (Some(*icon), *label)).collect();
@@ -324,7 +326,7 @@ impl App {
         }
         let Some(v) = r.view.as_ref() else {
             ui.add_space(20.0);
-            ui.label(egui::RichText::new(tr!("panels-loading")).size(12.0).color(c.fg3));
+            ui.label(egui::RichText::new(tr!("panels-loading")).size(text::SMALL).color(c.fg3));
             return;
         };
         let path = v.path.clone();
@@ -337,33 +339,33 @@ impl App {
         let hidden = self.hidden_refs(&path);
         let solo = self.solo_refs(&path);
         let viewing = if solo.is_empty() { v.data.refs.iter().filter(|r| r.kind != RefKind::Tag && !hidden.contains(&r.full)).count() } else { solo.len() };
-        ui.add_space(6.0);
+        ui.add_space(crate::app::theme::space::SM);
         ui.horizontal(|ui| {
-            ui.add_space(14.0);
-            ui.label(egui::RichText::new(tr!("panels-viewing")).size(13.0).color(c.fg));
-            ui.label(egui::RichText::new(viewing.to_string()).size(13.0).strong().color(c.link));
+            ui.add_space(crate::app::theme::space::LG);
+            ui.label(egui::RichText::new(tr!("panels-viewing")).size(text::BODY).color(c.fg));
+            ui.label(egui::RichText::new(viewing.to_string()).font(crate::app::fonts::semibold(text::BODY)).color(c.link));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add_space(8.0);
+                ui.add_space(crate::app::theme::space::SM);
                 if widgets::icon_button(ui, Icon::Settings2, 14.0, tr!("panels-customize-sidebar-sections")).clicked() {
                     later.push(Box::new(App::sidebar_layout_dialog));
                 }
             });
         });
-        ui.add_space(6.0);
+        ui.add_space(crate::app::theme::space::SM);
         // Filter (Ctrl+Alt+F).
         let filter_id = ui.scope_id().with(("left_filter", tab));
         let mut filter: String = ui.data(|d| d.get_temp(filter_id)).unwrap_or_default();
         ui.horizontal(|ui| {
-            ui.add_space(9.0);
+            ui.add_space(crate::app::theme::space::SM);
             let w = ui.available_width() - 9.0;
             let (fr, _) = ui.allocate_exact_size(vec2(w, super::theme::size::CONTROL_SM), Sense::hover());
             let id = ui.scope_id().with(("left_filter_edit", tab));
             let focused = ui.memory(|m| m.has_focus(id));
-            super::widgets::paint_field_frame(ui.painter(), fr, focused, false);
+            super::widgets::paint_field_frame(ui.painter(), fr, focused, ui.rect_contains_pointer(fr));
             icons::paint(ui, Rect::from_min_size(pos2(fr.right() - 19.0, fr.center().y - 7.0), Vec2::splat(14.0)), Icon::Search, 14.0, c.white(0.7));
             let resp = ui.put(
                 Rect::from_min_max(fr.min + vec2(5.0, 0.0), pos2(fr.right() - 22.0, fr.bottom())),
-                egui::TextEdit::singleline(&mut filter).id(id).frame(egui::Frame::NONE).font(FontId::proportional(12.5)).hint_text(egui::RichText::new(tr!("panels-filter-ctrl-alt-f")).color(c.fg3)).align(Align2::LEFT_CENTER),
+                egui::TextEdit::singleline(&mut filter).id(id).frame(egui::Frame::NONE).font(FontId::proportional(text::SMALL)).hint_text(egui::RichText::new(tr!("panels-filter-ctrl-alt-f")).color(c.fg3)).align(Align2::LEFT_CENTER),
             );
             if self.focus_left_filter.get() {
                 resp.request_focus();
@@ -375,7 +377,7 @@ impl App {
             }
         });
         ui.data_mut(|d| d.insert_temp(filter_id, filter.clone()));
-        ui.add_space(12.0);
+        ui.add_space(crate::app::theme::space::MD);
         let f = filter.trim().to_lowercase();
         let matches = |n: &str| f.is_empty() || n.to_lowercase().contains(&f);
         let focus_id = ui.scope_id().with(("left_focus", tab));
@@ -443,7 +445,7 @@ impl App {
                                     });
                                 });
                             });
-                            ui.add_space(4.0);
+                            ui.add_space(crate::app::theme::space::XS);
                         }
                     }
                     SidebarSection::Remote => {
@@ -503,7 +505,7 @@ impl App {
                                     });
                                 }
                             });
-                            ui.add_space(4.0);
+                            ui.add_space(crate::app::theme::space::XS);
                         }
                     }
                     SidebarSection::Worktrees => {
@@ -548,7 +550,7 @@ impl App {
                                     items
                                 });
                             });
-                            ui.add_space(4.0);
+                            ui.add_space(crate::app::theme::space::XS);
                         }
                     }
                     SidebarSection::Gitflow => {
@@ -560,14 +562,14 @@ impl App {
                             if expansion.section("gitflow") {
                                 ui.horizontal(|ui| {
                                     ui.add_space(28.0);
-                                    ui.spacing_mut().item_spacing.x = 6.0;
+                                    ui.spacing_mut().item_spacing.x = crate::app::theme::space::XS;
                                     for (kind, label) in [("feature", tr!("panels-start-feature")), ("release", tr!("panels-start-release")), ("hotfix", tr!("panels-start-hotfix"))] {
-                                        if widgets::button(ui, Kind::Default, None, label, 22.0, true).clicked() {
+                                        if widgets::button(ui, Kind::Default, None, label, crate::app::theme::size::CONTROL_SM, true).clicked() {
                                             later.push(Box::new(move |app| app.start_gitflow(tab, kind)));
                                         }
                                     }
                                 });
-                                ui.add_space(4.0);
+                                ui.add_space(crate::app::theme::space::XS);
                                 for (kind, prefix) in [("feature", gf.feature.clone()), ("release", gf.release.clone()), ("hotfix", gf.hotfix.clone())] {
                                     if prefix.is_empty() {
                                         continue;
@@ -658,26 +660,26 @@ impl App {
                         if expansion.section("patches") {
                             ui.horizontal(|ui| {
                                 ui.add_space(44.0);
-                                ui.spacing_mut().item_spacing.x = 10.0;
-                                if widgets::link(ui, tr!("panels-save-uncommitted-changes-as-a-patch"), 12.0).clicked() {
+                                ui.spacing_mut().item_spacing.x = crate::app::theme::space::SM;
+                                if widgets::link(ui, tr!("panels-save-uncommitted-changes-as-a-patch"), crate::app::theme::text::SMALL).clicked() {
                                     let name = super::patches::patch_name(v.data.head_branch.as_deref().unwrap_or("changes"));
                                     later.push(Box::new(move |app| app.save_patch(tab, Vec::new(), &name)));
                                 }
                             });
                             ui.horizontal(|ui| {
                                 ui.add_space(44.0);
-                                if widgets::link(ui, tr!("panels-apply-a-patch-file"), 12.0).clicked() {
+                                if widgets::link(ui, tr!("panels-apply-a-patch-file"), crate::app::theme::text::SMALL).clicked() {
                                     later.push(Box::new(move |app| app.apply_patch(tab)));
                                 }
                             });
                             ui.horizontal(|ui| {
                                 ui.add_space(44.0);
-                                if widgets::link(ui, tr!("panels-share-a-private-patch"), 12.0).clicked() {
+                                if widgets::link(ui, tr!("panels-share-a-private-patch"), crate::app::theme::text::SMALL).clicked() {
                                     let name = super::patches::patch_name(v.data.head_branch.as_deref().unwrap_or("changes"));
                                     later.push(Box::new(move |app| app.share_private_patch(tab, Vec::new(), &name)));
                                 }
                             });
-                            ui.add_space(4.0);
+                            ui.add_space(crate::app::theme::space::XS);
                         }
                     }
                     SidebarSection::PullRequests | SidebarSection::Issues => {
@@ -762,7 +764,7 @@ impl App {
                                     let resp = if resp.hovered()
                                         && let Some(tag) = tag.filter(|tag| tag.object_id != t.sha)
                                         && let Some(note) = tag_annotation(ui.ctx(), &v.path, &tag.object_id)
-                                    { resp.on_hover_text(note) } else { resp };
+                                    { resp.tip(note) } else { resp };
                                     if resp.clicked() {
                                         selected_row = Some(id);
                                         if v.data.points_to_commit(t) { select_sha = Some(t.sha.clone()); }
@@ -785,7 +787,7 @@ impl App {
                                     let (color, tip) = match s.state.as_str() {
                                         "in-sync" => (GOOD, tr!("panels-this-submodule-is-in-sync-with")),
                                         "out-of-sync" => (WARN, tr!("panels-this-submodule-is-out-of-sync")),
-                                        "uninitialized" => (Color32::from_gray(0x88), tr!("panels-your-submodule-directory-has-not-been")),
+                                        "uninitialized" => (crate::app::theme::p().fg3, tr!("panels-your-submodule-directory-has-not-been")),
                                         _ => (super::theme::BAD, tr!("panels-this-submodule-has-a-conflict")),
                                     };
                                     let short: String = s.sha.chars().take(7).collect();
@@ -817,7 +819,7 @@ impl App {
                     }
                 }
             }
-            ui.add_space(16.0);
+            ui.add_space(crate::app::theme::space::LG);
         });
         if let Some(key) = toggled {
             next_focus = None;
@@ -853,7 +855,8 @@ impl App {
         let width = ui.available_width();
         // Branches drag onto each other, or onto branch labels in the graph, for the same actions as there (see
         // `ref_dropped`): merge, rebase, fast-forward, push or start a pull request.
-        let (rect, resp) = ui.allocate_exact_size(vec2(width, 24.0), Sense::click_and_drag());
+        let (rect, resp) = ui.allocate_exact_size(vec2(width, super::theme::size::ROW), Sense::click_and_drag());
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListItem, true, selected, label));
         if resp.drag_started() {
             resp.dnd_set_drag_payload(BranchDrag::new(tab, r));
         }
@@ -864,6 +867,7 @@ impl App {
         } else {
             widgets::sidebar_row_bg(ui, rect, selected, resp.hovered());
         }
+        widgets::focus_ring(ui, &resp, rect.shrink2(vec2(6.0, 3.0)), CornerRadius::same(super::theme::radius::SM));
         if resp.dnd_hover_payload::<BranchDrag>().is_some_and(|source| source.accepts(tab, r)) {
             ui.painter().rect_stroke(pill, corner, Stroke::new(2.0, ACCENT), StrokeKind::Inside);
         }
@@ -885,38 +889,32 @@ impl App {
         if r.behind > 0 {
             badges.push(format!("{}↓", r.behind));
         }
-        let badges_w: f32 = badges.iter().map(|b| b.chars().count() as f32 * 6.5 + 10.0).sum();
+        let badges_w: f32 = badges.iter().map(|b| widgets::badge_size(ui, b) + 4.0).sum();
         // Leave the eye and menu in place even when hovering reveals the eye.
         let available = rect.right() - x - 46.0 - 12.0 - badges_w;
-        let gone = r.upstream_gone.then(|| {
-            ui.painter().layout_no_wrap(tr!("panels-upstream-gone").into(), FontId::proportional(10.5), c.fg2)
-        });
+        let gone = r.upstream_gone.then(|| widgets::badge_galley(ui, tr!("panels-upstream-gone"), widgets::Tone::Warn));
         let compact = gone.as_ref().is_some_and(|g| compact_upstream_badge(available, g.size().x));
-        let gone_w = gone.as_ref().map_or(0.0, |g| if compact { 16.0 } else { g.size().x + BADGE_PADDING });
-        let font = if is_head { super::fonts::semibold(13.0) } else { FontId::proportional(13.0) };
+        let gone_w = gone.as_ref().map_or(0.0, |g| if compact { 16.0 } else { widgets::badge_width(g) });
+        let font = if is_head { super::fonts::semibold(text::BODY) } else { FontId::proportional(text::BODY) };
         let g = widgets::fit(ui, label, font, if is_head { c.white(1.0) } else { c.fg }, available - gone_w);
         ui.painter().galley(pos2(x, rect.center().y - g.size().y / 2.0), g.clone(), c.fg);
         x += g.size().x + 6.0;
         if let Some(gone) = gone {
-            let br = Rect::from_center_size(pos2(x + gone_w / 2.0, rect.center().y), vec2(gone_w, 15.0));
             if compact {
+                let br = Rect::from_center_size(pos2(x + gone_w / 2.0, rect.center().y), vec2(gone_w, 15.0));
                 icons::paint(ui, br, Icon::TriangleAlert, 14.0, WARN);
             } else {
-                ui.painter().rect_filled(br, CornerRadius::same(crate::app::theme::radius::SM), c.white(0.1));
-                ui.painter().galley(br.center() - gone.size() / 2.0, gone, c.fg2);
+                widgets::paint_badge(ui.painter(), pos2(x, rect.center().y), gone, widgets::Tone::Warn);
             }
             x += gone_w + 4.0;
         }
         for b in &badges {
-            let w = b.chars().count() as f32 * 6.5 + 6.0;
-            let br = Rect::from_min_size(pos2(x, rect.center().y - 7.5), vec2(w, 15.0));
-            ui.painter().rect_filled(br, CornerRadius::same(crate::app::theme::radius::SM), c.white(0.1));
-            ui.painter().text(br.center(), Align2::CENTER_CENTER, b, FontId::proportional(10.5), c.fg2);
-            x += w + 4.0;
+            let br = widgets::paint_badge(ui.painter(), pos2(x, rect.center().y), widgets::badge_galley(ui, b, widgets::Tone::Neutral), widgets::Tone::Neutral);
+            x += br.width() + 4.0;
         }
         // Hide / show in the graph, kept left of the actions button.
         let eye = Rect::from_min_size(pos2(rect.right() - 46.0, rect.center().y - 8.0), Vec2::splat(16.0));
-        let eye_resp = ui.interact(eye, ui.scope_id().with(("eye", &r.full)), Sense::click());
+        let eye_resp = widgets::clickable(ui, eye, ui.scope_id().with(("eye", &r.full)), egui::Role::Button, if is_hidden { tr!("panels-show-in-the-graph") } else { tr!("panels-hide-in-the-graph") }, CornerRadius::same(super::theme::radius::SM));
         if is_hidden || resp.hovered() || eye_resp.hovered() {
             icons::paint(ui, eye, if is_hidden { Icon::EyeOff } else { Icon::Eye }, 13.0, if is_hidden { WARN } else if eye_resp.hovered() { c.white(1.0) } else { c.fg2 });
         }
@@ -1000,7 +998,7 @@ impl App {
         ];
         let mut y = rect.top() + 9.0;
         let b = Rect::from_center_size(pos2(rect.center().x, y + 8.5), Vec2::splat(17.0));
-        let resp = ui.interact(b, ui.scope_id().with("strip_expand"), Sense::click());
+        let resp = widgets::clickable(ui, b, ui.scope_id().with("strip_expand"), egui::Role::Button, tr!("panels-expand-panel-ctrl-j"), CornerRadius::same(super::theme::radius::LG));
         ui.painter().circle_filled(b.center(), 8.5, if resp.hovered() { c.white(1.0) } else { c.white(0.85) });
         icons::paint(ui, b, Icon::ChevronsRight, 12.0, c.panel);
         let mut expand = resp.tip(tr!("panels-expand-panel-ctrl-j")).clicked();
@@ -1010,6 +1008,8 @@ impl App {
             let h = if n.is_some() { 32.0 } else { 23.0 };
             let ir = Rect::from_min_size(pos2(rect.left(), y), vec2(rect.width(), h));
             let resp = ui.interact(ir, ui.scope_id().with(("strip", label)), Sense::click());
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+            widgets::focus_ring(ui, &resp, ir.shrink(2.0), CornerRadius::same(super::theme::radius::SM));
             let ink = if resp.hovered() { c.white(1.0) } else { c.white(0.7) };
             icons::paint(ui, Rect::from_center_size(pos2(ir.center().x, y + 4.0 + 7.5), Vec2::splat(15.0)), icon, 15.0, ink);
             if let Some(n) = n {
@@ -1160,19 +1160,21 @@ fn section_inner(ui: &mut Ui, title: &str, icon: Icon, count: Option<usize>, ope
     let c = p();
     let width = ui.available_width();
     let (rect, resp) = ui.allocate_exact_size(vec2(width, 30.0), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::DisclosureTriangle, true, title));
     let hovered = ui.rect_contains_pointer(rect);
     if hovered {
         ui.painter().rect_filled(rect, CornerRadius::ZERO, c.white(0.05));
     }
+    widgets::focus_ring(ui, &resp, rect.shrink(2.0), CornerRadius::same(super::theme::radius::SM));
     let mut x = rect.left() + 8.0;
     widgets::chevron(ui, Rect::from_min_size(pos2(x, rect.center().y - 7.0), Vec2::splat(14.0)), open, 14.0, c.white(0.7));
     x += 21.0;
     icons::paint(ui, Rect::from_min_size(pos2(x, rect.center().y - 7.0), Vec2::splat(14.0)), icon, 14.0, c.white(0.75));
     x += 20.0;
-    ui.painter().text(pos2(x, rect.center().y), Align2::LEFT_CENTER, title, super::fonts::semibold(12.5), c.fg);
+    ui.painter().text(pos2(x, rect.center().y), Align2::LEFT_CENTER, title, super::fonts::semibold(text::SMALL), c.fg);
     let mut right = rect.right() - 14.0;
     if let Some(n) = count {
-        let g = ui.painter().layout_no_wrap(n.to_string(), FontId::proportional(12.5), c.fg);
+        let g = ui.painter().layout_no_wrap(n.to_string(), FontId::proportional(text::SMALL), c.fg);
         right -= g.size().x;
         ui.painter().galley(pos2(right, rect.center().y - g.size().y / 2.0), g, c.fg);
         right -= 8.0;
@@ -1182,6 +1184,7 @@ fn section_inner(ui: &mut Ui, title: &str, icon: Icon, count: Option<usize>, ope
         // Always there for the keyboard; the icon is drawn only while the header is hovered or the action focused.
         let ar = Rect::from_min_size(pos2(right - 18.0, rect.center().y - 9.0), Vec2::splat(18.0));
         let aresp = ui.interact(ar, ui.scope_id().with(("section_action", title)), Sense::click());
+        aresp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
         if hovered || aresp.has_focus() {
             if aresp.hovered() {
                 ui.painter().rect_filled(ar, CornerRadius::same(crate::app::theme::radius::SM), c.white(0.1));
@@ -1225,13 +1228,11 @@ fn row(ui: &mut Ui, indent: usize, icon: Icon, label: &str, note: Option<&str>, 
 fn remote_row(ui: &mut Ui, indent: usize, open: bool, label: &str, icon: Icon, avatar: Option<&egui::TextureHandle>) -> egui::Response {
     let c = p();
     let width = ui.available_width();
-    let (rect, resp) = ui.allocate_exact_size(vec2(width, 24.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, super::theme::size::ROW), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::DisclosureTriangle, true, label));
     ui.ctx().accesskit_node_builder(resp.id, |node| node.set_expanded(open));
-    widgets::sidebar_row_bg(ui, rect, false, resp.hovered() || resp.has_focus());
-    if resp.has_focus() {
-        ui.painter().rect_stroke(rect.shrink2(vec2(4.0, 1.0)), CornerRadius::same(super::theme::radius::MD), Stroke::new(1.0, ACCENT), StrokeKind::Inside);
-    }
+    widgets::sidebar_row_bg(ui, rect, false, resp.hovered());
+    widgets::focus_ring(ui, &resp, rect.shrink2(vec2(6.0, 3.0)), CornerRadius::same(super::theme::radius::SM));
     let ink = c.fg.gamma_multiply(0.6);
     let mut x = rect.left() + 12.0 + indent as f32 * 16.0;
     widgets::chevron(ui, Rect::from_min_size(pos2(x, rect.center().y - 6.5), Vec2::splat(13.0)), open, 13.0, ink);
@@ -1243,7 +1244,7 @@ fn remote_row(ui: &mut Ui, indent: usize, open: bool, label: &str, icon: Icon, a
     }
     x += 20.0;
     let right = rect.right() - 12.0 - ctxmenu::ROW_ACTIONS_W;
-    let g = widgets::fit(ui, label, super::fonts::semibold(13.0), c.white(1.0), right - x);
+    let g = widgets::fit(ui, label, super::fonts::semibold(text::BODY), c.white(1.0), right - x);
     ui.painter().galley(pos2(x, rect.center().y - g.size().y / 2.0), g, c.white(1.0));
     resp
 }
@@ -1252,19 +1253,21 @@ fn remote_row(ui: &mut Ui, indent: usize, open: bool, label: &str, icon: Icon, a
 fn selectable_row(ui: &mut Ui, indent: usize, icon: Icon, label: &str, note: Option<&str>, bold: bool, icon_color: Option<Color32>, selected: bool) -> egui::Response {
     let c = p();
     let width = ui.available_width();
-    let (rect, resp) = ui.allocate_exact_size(vec2(width, 24.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, super::theme::size::ROW), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListItem, true, selected, label));
     widgets::sidebar_row_bg(ui, rect, selected, resp.hovered());
+    widgets::focus_ring(ui, &resp, rect.shrink2(vec2(6.0, 3.0)), CornerRadius::same(super::theme::radius::SM));
     let mut x = rect.left() + 12.0 + indent as f32 * 16.0;
     icons::paint(ui, Rect::from_min_size(pos2(x, rect.center().y - 6.5), Vec2::splat(13.0)), icon, 13.0, icon_color.unwrap_or(c.fg.gamma_multiply(0.6)));
     x += 20.0;
     // Keep the right end free for the row's actions button.
     let right = rect.right() - 12.0 - ctxmenu::ROW_ACTIONS_W;
     let note_w = note.map_or(0.0, |_| (rect.right() - x) * 0.4);
-    let font = if bold { super::fonts::semibold(13.0) } else { FontId::proportional(13.0) };
+    let font = if bold { super::fonts::semibold(text::BODY) } else { FontId::proportional(text::BODY) };
     let g = widgets::fit(ui, label, font, if bold { c.white(1.0) } else { c.fg }, right - x - note_w - if note.is_some() { 7.0 } else { 0.0 });
     ui.painter().galley(pos2(x, rect.center().y - g.size().y / 2.0), g.clone(), c.fg);
     if let Some(n) = note {
-        let ng = widgets::fit(ui, n, FontId::proportional(11.0), c.fg3, note_w);
+        let ng = widgets::fit(ui, n, FontId::proportional(text::CAPTION), c.fg3, note_w);
         ui.painter().galley(pos2(x + g.size().x + 7.0, rect.center().y - ng.size().y / 2.0), ng, c.fg3);
     }
     resp
@@ -1274,9 +1277,9 @@ fn note(ui: &mut Ui, text: &str) {
     let c = p();
     ui.horizontal(|ui| {
         ui.add_space(44.0);
-        ui.add(egui::Label::new(egui::RichText::new(text).size(12.0).color(c.fg3)).wrap());
+        ui.add(egui::Label::new(egui::RichText::new(text).size(text::SMALL).color(c.fg3)).wrap());
     });
-    ui.add_space(4.0);
+    ui.add_space(crate::app::theme::space::XS);
 }
 
 pub(crate) fn section_row(ui: &mut Ui, indent: usize, icon: Icon, label: &str, note_text: Option<&str>, icon_color: Option<Color32>) -> egui::Response {

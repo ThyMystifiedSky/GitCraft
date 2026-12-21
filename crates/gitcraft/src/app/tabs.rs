@@ -8,7 +8,7 @@ use super::theme::{ACCENT, p};
 use super::{App, Tab, TabKind, folder_name};
 use egui::{Color32, CornerRadius, FontId, Id, Rect, Sense, Stroke, Ui, Vec2, pos2, vec2};
 
-const HEIGHT: f32 = 30.0;
+const HEIGHT: f32 = crate::app::theme::size::BAR;
 const MIN_TAB_WIDTH: f32 = 76.0;
 const MAX_TAB_WIDTH: f32 = 480.0;
 const ICON_TAB: f32 = 38.0;
@@ -241,7 +241,7 @@ impl App {
                             let text = badge;
                             let w = (text.len() as f32 * 6.0 + 6.0).max(14.0);
                             let br = egui::Rect::from_min_size(egui::pos2(bell.rect.right() - w - 1.0, bell.rect.top() + 3.0), egui::vec2(w, 14.0));
-                            ui.painter().rect_filled(br, egui::CornerRadius::same(crate::app::theme::radius::LG), egui::Color32::from_rgb(0x2f, 0x81, 0xf7));
+                            ui.painter().rect_filled(br, egui::CornerRadius::same(crate::app::theme::radius::pill(br.height())), crate::app::theme::ACCENT_FILL);
                             ui.painter().text(br.center(), egui::Align2::CENTER_CENTER, text, super::fonts::bold(9.0), egui::Color32::WHITE);
                         }
                         self.notifications(ui, &bell);
@@ -567,10 +567,11 @@ impl App {
 
     fn tabs_list(&mut self, ui: &mut Ui) {
         egui::ScrollArea::vertical().max_height((ui.ctx().content_rect().height() - 108.0).max(100.0)).show(ui, |ui| {
-            ui.label(tr!("app-open-tabs"));
+            ui.set_min_width(220.0);
+            widgets::menu_heading(ui, tr!("app-open-tabs"));
             let mut activate = None;
             for tab in &self.tabs {
-                if ui.selectable_label(self.active == tab.id, &tab.title).clicked() {
+                if super::ctxmenu::check_row(ui, &tab.title, Some(self.active == tab.id), true).clicked() {
                     activate = Some(tab.id);
                 }
             }
@@ -581,8 +582,8 @@ impl App {
             let mut closed = self.closed.iter().rev().filter(|tab| tab.path().is_some()).peekable();
             if closed.peek().is_some() {
                 ui.separator();
-                ui.label(tr!("app-closed-recently"));
-                let reopen = closed.find_map(|tab| ui.button(&tab.title).clicked().then_some(tab.id));
+                widgets::menu_heading(ui, tr!("app-closed-recently"));
+                let reopen = closed.find_map(|tab| super::ctxmenu::check_row(ui, &tab.title, None, false).clicked().then_some(tab.id));
                 if let Some(id) = reopen {
                     self.reopen_closed_tab(id);
                     ui.close();

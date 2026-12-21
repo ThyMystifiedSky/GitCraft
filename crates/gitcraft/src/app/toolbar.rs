@@ -8,10 +8,11 @@ use super::icons::{self, Icon};
 use super::repo::RepoTab;
 #[cfg(test)]
 use super::repo;
-use super::theme::{ACCENT, GOOD, p};
+use super::theme::{ACCENT, p};
 use egui::{Align2, CornerRadius, FontId, Rect, Sense, Stroke, Ui, Vec2, pos2, vec2};
 use gitcraft_core::actions::Action;
 use gitcraft_core::git::RefKind;
+use crate::app::theme::text;
 
 const PULL_LABELS: [(&str, &str); 4] = [("fetch", msg!("app-fetch-all")), ("ff", msg!("app-pull-fast-forward-if-possible")), ("ffonly", msg!("app-pull-fast-forward-only")), ("rebase", msg!("app-pull-rebase"))];
 
@@ -96,7 +97,7 @@ fn tb(ui: &mut Ui, rect: Rect, icon: Icon, label: &str, labels: bool, tip: &str,
     let icon_y = if show_label { rect.center().y + 7.0 } else { rect.center().y };
     if show_label {
         let ink = c.white(0.75).gamma_multiply(fade);
-        let galley = super::widgets::fit(ui, label, FontId::proportional(11.0), ink, rect.width());
+        let galley = super::widgets::fit(ui, label, FontId::proportional(text::CAPTION), ink, rect.width());
         ui.painter().galley(pos2(rect.center().x - galley.size().x / 2.0, rect.center().y - 10.0 - galley.size().y / 2.0), galley, ink);
     }
     let ir = Rect::from_center_size(pos2(rect.center().x, icon_y), Vec2::splat(19.0));
@@ -121,6 +122,7 @@ fn tb(ui: &mut Ui, rect: Rect, icon: Icon, label: &str, labels: bool, tip: &str,
         ui.painter().text(br.center(), Align2::CENTER_CENTER, text, super::fonts::bold(9.5), c.white(1.0));
     }
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled && !spinning, label));
+    super::widgets::focus_ring(ui, &resp, rect.shrink(2.0), CornerRadius::same(crate::app::theme::radius::SM));
     if tip.is_empty() { resp.tip(label) } else { resp.tip(tip) }
 }
 
@@ -159,8 +161,10 @@ impl App {
         if resp.hovered() {
             ui.painter().rect_filled(repo_rect, CornerRadius::ZERO, c.white(0.05));
         }
-        ui.painter().text(pos2(repo_rect.left() + 17.0, rect.center().y - 9.0), Align2::LEFT_CENTER, tr!("app-toolbar-repository"), FontId::proportional(11.0), c.white(0.6));
+        ui.painter().text(pos2(repo_rect.left() + 17.0, rect.center().y - 9.0), Align2::LEFT_CENTER, tr!("app-toolbar-repository"), FontId::proportional(text::CAPTION), c.white(0.6));
         let name = v.map_or_else(|| "—".to_owned(), |v| v.name.clone());
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+        super::widgets::focus_ring(ui, &resp, repo_rect.shrink(2.0), CornerRadius::same(crate::app::theme::radius::SM));
         let g = super::widgets::fit(ui, &name, super::fonts::bold(15.0), c.white(0.9), repo_rect.width() - 25.0);
         ui.painter().galley(pos2(repo_rect.left() + 17.0, rect.center().y + 1.0), g, c.white(0.9));
         egui::Popup::menu(&resp).show(|ui| {
@@ -187,7 +191,7 @@ impl App {
         if resp.hovered() {
             ui.painter().rect_filled(branch_rect, CornerRadius::ZERO, c.white(0.05));
         }
-        ui.painter().text(pos2(branch_rect.left() + 8.0, rect.center().y - 9.0), Align2::LEFT_CENTER, tr!("app-toolbar-branch"), FontId::proportional(11.0), c.white(0.6));
+        ui.painter().text(pos2(branch_rect.left() + 8.0, rect.center().y - 9.0), Align2::LEFT_CENTER, tr!("app-toolbar-branch"), FontId::proportional(text::CAPTION), c.white(0.6));
         let bname = v.map_or_else(|| "—".to_owned(), |v| v.data.head_branch.clone().unwrap_or_else(|| tr!("app-toolbar-detached", sha = v.data.head_sha.chars().take(6).collect::<String>())));
         let g = super::widgets::fit(ui, &bname, FontId::proportional(15.0), c.white(0.9), branch_rect.width() - 34.0);
         let gw = g.size().x;
@@ -207,6 +211,7 @@ impl App {
             tip
         });
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, v.is_some(), &branch_tip));
+        super::widgets::focus_ring(ui, &resp, branch_rect.shrink(2.0), CornerRadius::same(crate::app::theme::radius::SM));
         let resp = resp.tip(branch_tip);
         if let Some(v) = v {
             let filter_id = resp.id.with((tab, "filter"));
@@ -218,8 +223,8 @@ impl App {
                 let names = v.data.refs.iter().filter(|r| r.kind == RefKind::Local).map(|r| r.name.as_str());
                 let width = widgets::menu_width(ui, names.chain([tr!("app-filter-branches")]), true, BRANCH_MENU_WIDTH).min(BRANCH_MENU_MAX_WIDTH);
                 ui.set_width(width);
-                let field = widgets::field(ui, &mut filter, tr!("app-filter-branches"), width, super::theme::size::CONTROL_SM, 13.0);
-                ui.add_space(4.0);
+                let field = widgets::field(ui, &mut filter, tr!("app-filter-branches"), width, super::theme::size::CONTROL_SM, crate::app::theme::text::SMALL);
+                ui.add_space(crate::app::theme::space::XS);
                 if opening {
                     field.request_focus();
                 }
@@ -296,37 +301,42 @@ impl App {
         x += 52.0;
         let chev = Rect::from_min_size(pos2(x, rect.top()), vec2(14.0, rect.height()));
         let cresp = ui.interact(chev, ui.scope_id().with("pull_options"), if busy { Sense::hover() } else { Sense::click() });
+        cresp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !busy, tr!("app-pull-options")));
         if cresp.hovered() && !busy {
             ui.painter().rect_filled(chev, CornerRadius::ZERO, c.white(0.05));
         }
+        super::widgets::focus_ring(ui, &cresp, chev.shrink(2.0), CornerRadius::same(crate::app::theme::radius::SM));
         icons::paint(ui, Rect::from_min_size(pos2(chev.left() + 0.5, rect.top() + 13.0), Vec2::splat(13.0)), Icon::ChevronDown, 13.0, c.white(0.9).gamma_multiply(if busy { 0.35 } else { 1.0 }));
         let cresp = cresp.tip(tr!("app-pull-options"));
         egui::Popup::menu(&cresp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
             let width = 240.0;
             ui.set_width(width);
-            ui.add(egui::Label::new(egui::RichText::new(tr!("app-select-the-default-pull-fetch-operation")).size(13.0).color(c.white(0.6))).wrap());
-            ui.add_space(4.0);
-            for &(m, label) in &PULL_LABELS {
-                let label = gitcraft_l10n::text(label);
-                let selected = pull_mode == m;
-                egui::Frame::new().fill(if selected { GOOD.gamma_multiply(0.30) } else { egui::Color32::TRANSPARENT }).show(ui, |ui| {
-                    ui.set_min_width(width);
-                    ui.add_enabled_ui(!busy, |ui| ui.horizontal(|ui| {
-                        let radio = ui.radio(selected, "").on_hover_cursor(egui::CursorIcon::PointingHand).tip(format!("{}: {label}", tr!("app-set-as-default")));
-                        if radio.clicked() {
+            ui.add(egui::Label::new(egui::RichText::new(tr!("app-select-the-default-pull-fetch-operation")).size(text::BODY).color(c.white(0.6))).wrap());
+            ui.add_space(crate::app::theme::space::XS);
+            // Each row runs its operation; the tick marks the default, which the submenu below sets.
+            ui.add_enabled_ui(!busy, |ui| {
+                for &(m, label) in &PULL_LABELS {
+                    let label = gitcraft_l10n::text(label);
+                    let row = ui.add_enabled_ui(v.is_some() && (!detached || m == "fetch"), |ui| super::ctxmenu::check_row(ui, label, Some(pull_mode == m), true)).inner;
+                    if row.clicked() {
+                        let mode = m.to_owned();
+                        later.push(Box::new(move |app| app.act(tab, if mode == "fetch" { Action::Fetch } else { Action::Pull { mode, autostash: None } })));
+                        ui.close();
+                    }
+                }
+                ui.separator();
+                super::ctxmenu::check_sub(ui, tr!("app-set-as-default"), |ui| {
+                    for &(m, label) in &PULL_LABELS {
+                        if super::ctxmenu::check_row(ui, gitcraft_l10n::text(label), Some(pull_mode == m), true).clicked() {
                             let (m, path) = (m.to_owned(), path.clone());
                             later.push(Box::new(move |app| {
                                 save_pull_default(&mut app.settings, path.as_deref().filter(|_| has_repo_mode), m);
                             }));
-                        }
-                        if ui.add_enabled(v.is_some() && (!detached || m == "fetch"), egui::Button::new(egui::RichText::new(label).size(13.0)).right_text("").frame_when_inactive(false).min_size(vec2(ui.available_width(), 0.0))).clicked() {
-                            let mode = m.to_owned();
-                            later.push(Box::new(move |app| app.act(tab, if mode == "fetch" { Action::Fetch } else { Action::Pull { mode, autostash: None } })));
                             ui.close();
                         }
-                    }));
+                    }
                 });
-            }
+            });
         });
         x += 16.0;
         let pushing = spin == Some("push");
@@ -346,6 +356,8 @@ impl App {
         if v.is_some() {
             let chev = Rect::from_min_size(pos2(x, rect.top()), vec2(14.0, rect.height()));
             let sresp = ui.interact(chev, ui.scope_id().with("stash_options"), Sense::click());
+            sresp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr!("app-stash-options")));
+            super::widgets::focus_ring(ui, &sresp, chev.shrink(2.0), CornerRadius::same(crate::app::theme::radius::SM));
             icons::paint(ui, chev, Icon::ChevronDown, 12.0, if sresp.hovered() { c.fg } else { c.fg3 });
             let untracked = v.is_some_and(|v| v.data.status.unstaged.iter().any(|f| f.status == '?'));
             let sresp = sresp.tip(tr!("app-stash-options"));

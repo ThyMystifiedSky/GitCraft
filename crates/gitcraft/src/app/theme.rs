@@ -89,15 +89,45 @@ pub const ACCENT: Color32 = Color32::from_rgb(0x4d, 0x88, 0xff);
 pub const ACCENT_FILL: Color32 = Color32::from_rgb(0x1f, 0x6f, 0xeb);
 /// `ACCENT_FILL` under the pointer.
 pub const ACCENT_FILL_HOVER: Color32 = Color32::from_rgb(0x19, 0x62, 0xd6);
+/// Success, added lines and the commit action.
 pub const GOOD: Color32 = Color32::from_rgb(0x5c, 0xb8, 0x5c);
+/// Danger, errors and removals.
 pub const BAD: Color32 = Color32::from_rgb(0xd9, 0x41, 0x3d);
-#[allow(dead_code)] // For the screens still to come, like these two.
+/// Warnings and modified files.
 pub const WARN: Color32 = Color32::from_rgb(0xde, 0x9b, 0x43);
-#[allow(dead_code)]
+/// AI actions.
 pub const AI: Color32 = Color32::from_rgb(0x7b, 0x00, 0xff);
-/// Text for something removed or stopping, such as Cancel in the status bar.
-#[allow(dead_code)]
-pub const DELETED_TEXT: Color32 = Color32::from_rgb(0xef, 0x7a, 0x76);
+/// Merged pull requests, as the hosting services show them.
+pub const MERGED: Color32 = Color32::from_rgb(0x8f, 0x6f, 0xe0);
+/// Search hits, in the graph and in the diff minimap.
+pub const MATCH: Color32 = Color32::from_rgb(0xf2, 0xca, 0x33);
+/// The dimmed window behind a dialog or the command palette.
+pub const SCRIM: Color32 = Color32::from_black_alpha(128);
+/// The close button of a custom title bar under the pointer, red as on Windows.
+pub const CLOSE_HOVER: Color32 = Color32::from_rgb(196, 43, 28);
+
+/// Text sizes. See docs/DESIGN_LANGUAGE.md: every text in the interface takes one of these, so that
+/// the same role reads the same in every panel.
+pub mod text {
+    /// Badges, tags and counts squeezed into a dense row.
+    pub const MICRO: f32 = 10.5;
+    /// Help under a control, captions, timestamps and other meta; group captions in semibold.
+    pub const CAPTION: f32 = 11.5;
+    /// Secondary text, links, checkbox labels, compact controls and search fields.
+    pub const SMALL: f32 = 12.0;
+    /// Rows of dense data lists: the graph, history, file and repository lists.
+    pub const ROW: f32 = 12.5;
+    /// Body text, menu items, tabs, buttons and fields.
+    pub const BODY: f32 = 13.0;
+    /// Dialog, card and detail titles, in semibold.
+    pub const TITLE: f32 = 14.0;
+    /// Page titles, in semibold.
+    pub const PAGE: f32 = 18.0;
+    /// Code, diffs, paths that need columns and SHAs.
+    pub const CODE: f32 = 12.0;
+    /// Monospace inside meta lines: short SHAs, shortcut chips, line numbers, hunk headers.
+    pub const CODE_SM: f32 = 11.0;
+}
 
 /// Corner radii. See docs/DESIGN_LANGUAGE.md: one radius per kind of element, larger for larger surfaces.
 pub mod radius {
@@ -105,31 +135,42 @@ pub mod radius {
     pub const XS: u8 = 3;
     /// Small parts of a control: checkboxes, chips, branch labels, the thumb of a segmented control.
     pub const SM: u8 = 4;
-    /// Controls: buttons, fields, combo boxes, segmented controls, selected rows.
+    /// Controls: buttons, fields, combo boxes, segmented controls, tooltips, selected rows.
     pub const MD: u8 = 6;
-    /// Raised surfaces: menus, pop-ups, tooltips, cards.
+    /// Raised surfaces: menus, pop-ups, cards.
     pub const LG: u8 = 8;
     /// Dialogs and other window-sized surfaces.
     pub const XL: u8 = 10;
+
+    /// Fully rounded ends for something `height` tall: grips, accent bars, badges and pills.
+    pub fn pill(height: f32) -> u8 {
+        (height / 2.0).round().clamp(0.0, 255.0) as u8
+    }
 }
 
 /// Control heights and other fixed sizes. See docs/DESIGN_LANGUAGE.md.
 pub mod size {
+    /// Actions inside a list row or a hunk header, where a compact control would not fit.
+    pub const CONTROL_XS: f32 = 20.0;
     /// Compact controls: panel headers, toolbars inside a pane, list-row actions.
     pub const CONTROL_SM: f32 = 24.0;
     /// Standard controls: forms, preferences, dialogs.
     pub const CONTROL: f32 = 28.0;
     /// Prominent controls: the main action at the bottom of a panel or dialog.
-    #[allow(dead_code)] // Documented in the scale; the commit panel's main button still sizes itself.
     pub const CONTROL_LG: f32 = 32.0;
-    /// The box of a checkbox and the circle of a radio button.
+    /// The box of a checkbox.
     pub const CHECK: f32 = 16.0;
     /// Icons beside text.
     pub const ICON: f32 = 14.0;
+    /// A row of a list or tree: files, branches, remotes.
+    pub const ROW: f32 = 24.0;
+    /// A panel header or a toolbar inside a pane.
+    pub const BAR: f32 = 30.0;
+    /// A row of a navigation sidebar, such as the preference sections.
+    pub const NAV_ROW: f32 = 32.0;
 }
 
 /// Spacing on a 4 px grid. See docs/DESIGN_LANGUAGE.md.
-#[allow(dead_code)] // The whole scale is documented; screens adopt the steps as they are restyled.
 pub mod space {
     /// Between an icon and its label, or inside a tight group.
     pub const XS: f32 = 4.0;
@@ -141,6 +182,9 @@ pub mod space {
     pub const LG: f32 = 16.0;
     /// Between sections of a page.
     pub const XL: f32 = 24.0;
+    /// The padding inside a badge or chip: the one step off the grid, so that small text sits
+    /// centred in a 16 px pill.
+    pub const CHIP: egui::Vec2 = egui::vec2(6.0, 2.0);
 }
 
 const fn hex(rgb: u32) -> Color32 {
@@ -153,31 +197,6 @@ fn alpha(rgb: Color32, a: f32) -> Color32 {
 }
 
 impl Palette {
-    /// A success colour for small text drawn over this theme's selected rows: the bright green on dark themes, a
-    /// darker one on light themes, where the bright one is hard to read.
-    pub fn good_text(&self) -> Color32 {
-        // The row is translucent: what shows is its colour laid over the panel.
-        let [r, g, b, a] = self.selrow.to_srgba_unmultiplied();
-        let a = f32::from(a) / 255.0;
-        let mix = |top: u8, under: u8| (f32::from(top) * a + f32::from(under) * (1.0 - a)).round() as u8;
-        let row = Color32::from_rgb(mix(r, self.panel.r()), mix(g, self.panel.g()), mix(b, self.panel.b()));
-        let luminance = |c: Color32| {
-            let lin = |v: u8| {
-                let v = f32::from(v) / 255.0;
-                if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
-            };
-            0.2126 * lin(c.r()) + 0.7152 * lin(c.g()) + 0.0722 * lin(c.b())
-        };
-        let ratio = |fg: Color32| {
-            let (l1, l2) = (luminance(fg), luminance(row));
-            (l1.max(l2) + 0.05) / (l1.min(l2) + 0.05)
-        };
-        [GOOD, Color32::from_rgb(0x10, 0x58, 0x22), Color32::from_rgb(0x8a, 0xe0, 0x8a)]
-            .into_iter()
-            .find(|c| ratio(*c) >= 4.5)
-            .unwrap_or(GOOD)
-    }
-
     pub fn of(theme: Theme) -> Palette {
         let white = Color32::WHITE;
         let black = Color32::BLACK;
@@ -427,11 +446,11 @@ pub fn apply_style(ctx: &egui::Context) {
     let c = p();
     let mut style = (*ctx.global_style()).clone();
     style.text_styles = [
-        (TextStyle::Heading, FontId::new(15.0, FontFamily::Proportional)),
-        (TextStyle::Body, FontId::new(13.0, FontFamily::Proportional)),
-        (TextStyle::Button, FontId::new(13.0, FontFamily::Proportional)),
-        (TextStyle::Small, FontId::new(11.0, FontFamily::Proportional)),
-        (TextStyle::Monospace, FontId::new(12.0, FontFamily::Monospace)),
+        (TextStyle::Heading, FontId::new(text::TITLE, FontFamily::Proportional)),
+        (TextStyle::Body, FontId::new(text::BODY, FontFamily::Proportional)),
+        (TextStyle::Button, FontId::new(text::BODY, FontFamily::Proportional)),
+        (TextStyle::Small, FontId::new(text::CAPTION, FontFamily::Proportional)),
+        (TextStyle::Monospace, FontId::new(text::CODE, FontFamily::Monospace)),
     ]
     .into();
     let s = &mut style.spacing;
@@ -445,7 +464,8 @@ pub fn apply_style(ctx: &egui::Context) {
     s.icon_spacing = space::SM;
     s.scroll.bar_width = 7.0;
     s.scroll.floating = true;
-    // Menus: 6 px around the items, as craft-menu lays them out by default.
+    // Menus: 6 px around the items, as craft-menu lays them out by default. This and the badge
+    // padding are the documented steps off the 4 px grid (DESIGN_LANGUAGE.md, Exceptions).
     s.menu_margin = 6.into();
     s.window_margin = (space::LG as i8).into();
 
@@ -489,8 +509,9 @@ pub fn apply_style(ctx: &egui::Context) {
     w.hovered.fg_stroke = Stroke::new(1.0, c.white(1.0));
     w.hovered.corner_radius = round;
     w.hovered.expansion = 0.0;
-    w.active.bg_fill = c.white(0.17);
-    w.active.weak_bg_fill = c.white(0.13);
+    // Pressed steps back below hovered, as the shared components do.
+    w.active.bg_fill = c.white(0.06);
+    w.active.weak_bg_fill = c.white(0.06);
     w.active.bg_stroke = Stroke::new(1.0, c.white(0.16));
     w.active.fg_stroke = Stroke::new(1.0, c.white(1.0));
     w.active.corner_radius = round;
@@ -556,23 +577,96 @@ mod tests {
     }
 
     #[test]
-    fn success_text_is_readable_on_selected_rows() {
-        for theme in Theme::ALL {
-            let c = Palette::of(theme);
-            // The selected row is translucent: what shows is that colour laid over the panel.
-            let [r, g, b, a] = c.selrow.to_srgba_unmultiplied();
-            let a = f32::from(a) / 255.0;
-            let mix = |top: u8, under: u8| (f32::from(top) * a + f32::from(under) * (1.0 - a)).round() as u8;
-            let row = Color32::from_rgb(mix(r, c.panel.r()), mix(g, c.panel.g()), mix(b, c.panel.b()));
-            assert!(contrast(c.good_text(), row) >= 4.5, "{theme:?}: success text {:.1}", contrast(c.good_text(), row));
-        }
-    }
-
-    #[test]
     fn theme_ids_round_trip_and_unknown_ids_follow_the_system() {
         for theme in Theme::ALL {
             assert_eq!(Theme::from_id(theme.id()), theme);
         }
         assert_eq!(Theme::from_id("solarized"), Theme::System);
+    }
+
+    #[test]
+    fn the_design_guide_lists_every_text_size() {
+        let guide = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/DESIGN_LANGUAGE.md")).unwrap();
+        let table = guide.split("### Type").nth(1).and_then(|rest| rest.split("\n### ").next()).unwrap();
+        let mut sizes = std::collections::BTreeMap::new();
+        for line in table.lines() {
+            let cells: Vec<_> = line.split('|').map(str::trim).collect();
+            if let [_, name, size, ..] = cells.as_slice()
+                && let (Some(name), Ok(size)) = (name.strip_prefix('`').and_then(|n| n.strip_suffix('`')), size.parse::<f32>())
+            {
+                sizes.insert(name.to_owned(), size);
+            }
+        }
+        let tokens = [
+            ("MICRO", text::MICRO),
+            ("CAPTION", text::CAPTION),
+            ("SMALL", text::SMALL),
+            ("ROW", text::ROW),
+            ("BODY", text::BODY),
+            ("TITLE", text::TITLE),
+            ("PAGE", text::PAGE),
+            ("CODE", text::CODE),
+            ("CODE_SM", text::CODE_SM),
+        ];
+        assert_eq!(sizes.len(), tokens.len(), "the guide's type table: {sizes:?}");
+        for (name, size) in tokens {
+            assert_eq!(sizes.get(name), Some(&size), "text::{name} in docs/DESIGN_LANGUAGE.md");
+        }
+    }
+
+    /// Screens use the shared components and the type scale, so the guide's rules hold: no
+    /// `on_hover_text` (use `.tip`), no `toggle_value` (use `widgets::toggle_chip`), and no literal font
+    /// size outside the exceptions the guide lists.
+    #[test]
+    fn screens_follow_the_design_guide() {
+        // The literal sizes the guide lists under Exceptions, by file.
+        const EXCEPTIONS: [(&str, &str); 5] = [
+            ("frame.rs", "13.5"),
+            ("toolbar.rs", "15.0"),
+            ("left.rs", "9.5"),
+            ("graph.rs", "7.5"),
+            ("widgets.rs", "10.0"),
+        ];
+        fn walk(dir: &std::path::Path, files: &mut Vec<std::path::PathBuf>) {
+            for entry in std::fs::read_dir(dir).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(&path, files);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    files.push(path);
+                }
+            }
+        }
+        let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/src/app"));
+        let mut files = Vec::new();
+        walk(root, &mut files);
+        let mut found = Vec::new();
+        for path in files {
+            let name = path.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
+            // The font module sizes the user's font preferences.
+            if name == "fonts.rs" {
+                continue;
+            }
+            let source = std::fs::read_to_string(&path).unwrap();
+            // Tests may build whatever they need.
+            let code = source.split("#[cfg(test)]").next().unwrap_or_default();
+            for (n, line) in code.lines().enumerate() {
+                let line = line.split("//").next().unwrap_or_default();
+                for banned in ["on_hover_text(", "toggle_value("] {
+                    if line.contains(banned) {
+                        found.push(format!("{name}:{}: {banned}", n + 1));
+                    }
+                }
+                for call in ["FontId::proportional(", "FontId::monospace(", "semibold(", ".size("] {
+                    for (at, _) in line.match_indices(call) {
+                        let arg: String = line[at + call.len()..].chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
+                        if !arg.is_empty() && !EXCEPTIONS.contains(&(name.as_str(), arg.as_str())) {
+                            found.push(format!("{name}:{}: {call}{arg})", n + 1));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(found.is_empty(), "use theme::text and the shared components (docs/DESIGN_LANGUAGE.md):\n{}", found.join("\n"));
     }
 }

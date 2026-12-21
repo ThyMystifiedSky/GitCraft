@@ -129,11 +129,11 @@ impl Outline {
         if !self.open {
             return None;
         }
-        ui.add(
-            egui::TextEdit::singleline(&mut self.query)
-                .hint_text(tr!("diff-filter-symbols"))
-                .char_limit(128),
-        );
+        let width = ui.available_width();
+        crate::app::widgets::field(ui, &mut self.query, tr!("diff-filter-symbols"), width, crate::app::theme::size::CONTROL_SM, crate::app::theme::text::SMALL);
+        if let Some((at, _)) = self.query.char_indices().nth(128) {
+            self.query.truncate(at);
+        }
         if let Some((key, rx)) = &self.pending {
             match rx.try_recv() {
                 Ok(symbols) => {

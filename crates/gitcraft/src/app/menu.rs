@@ -4,6 +4,7 @@
 use super::App;
 use super::icons::Icon;
 use craft_menu::{CommandRef, Gate, Item, ItemRole, LayoutOptions, Menu, MenuBar, MenuBarUi, MenuRole, Node, Target};
+use crate::app::theme::text;
 
 pub const MOD: &str = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl" };
 pub const RELEASES_URL: &str = "https://github.com/MystifiedSky/GitCraft/releases";
@@ -203,15 +204,15 @@ impl App {
         let draw = |_: &mut super::App, ui: &mut egui::Ui| {
             let c = super::theme::p();
             ui.vertical_centered(|ui| {
-                ui.add_space(8.0);
+                ui.add_space(crate::app::theme::space::SM);
                 ui.add(egui::Image::from_bytes("bytes://gitcraft-mark.png", APP_MARK).fit_to_exact_size(egui::vec2(48.0, 48.0)));
-                ui.add_space(8.0);
+                ui.add_space(crate::app::theme::space::SM);
                 ui.label(egui::RichText::new("GitCraft").font(super::fonts::bold(18.0)).color(c.white(1.0)));
-                ui.add_space(8.0);
-                ui.label(egui::RichText::new(tr!("app-version-stage-6", version = super::VERSION)).size(12.5).color(c.fg2));
-                ui.add_space(16.0);
-                ui.label(egui::RichText::new(tr!("app-a-graphical-git-client-built-with")).size(12.0).color(c.fg3));
-                ui.add_space(8.0);
+                ui.add_space(crate::app::theme::space::SM);
+                ui.label(egui::RichText::new(tr!("app-version-stage-6", version = super::VERSION)).size(text::SMALL).color(c.fg2));
+                ui.add_space(crate::app::theme::space::LG);
+                ui.label(egui::RichText::new(tr!("app-a-graphical-git-client-built-with")).size(text::SMALL).color(c.fg3));
+                ui.add_space(crate::app::theme::space::SM);
             });
             false
         };

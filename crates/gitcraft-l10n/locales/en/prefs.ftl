@@ -60,6 +60,8 @@ prefs-could-not-remove-credentials-for-integration =
 prefs-signed-out-of-every-integration = Signed out of every integration
 prefs-filter-notifications = Filter notifications
 prefs-notification-options = Notification options
+# The tooltip and accessible name of the ⋮ button on a row of the profiles list.
+prefs-profile-options = Profile options
 prefs-mark-all-as-read = Mark all as read
 prefs-mark-all-as-unread = Mark all as unread
 prefs-notification-settings = Notification Settings
@@ -432,7 +434,6 @@ prefs-author-email = Author Email
 prefs-author-name = Author Name
 prefs-profile-name = Profile Name ▴
 # Beside the profile in use, in the list of profiles.
-prefs-current-profile-marker = current
 prefs-edit-profile = Edit profile
 prefs-switch-to-this-profile = Switch to this profile
 prefs-delete-profile = Delete profile
