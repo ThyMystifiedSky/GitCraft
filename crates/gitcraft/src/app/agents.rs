@@ -458,9 +458,13 @@ impl App {
                     _ => {}
                 }
                 if au.live_loaded && hook_reports.is_empty() {
-                    egui::Frame::new().fill(c.field).corner_radius(CornerRadius::same(crate::app::theme::radius::MD))
-                        .inner_margin(egui::Margin::same(8)).show(ui, |ui| {
-                            ui.label(RichText::new(tr!("agents-no-recent-hook-reports")).font(crate::app::fonts::semibold(text::SMALL)));
+                    let pad = crate::app::theme::space::SM;
+                    egui::Frame::new().fill(c.field).stroke(Stroke::new(1.0, c.line)).corner_radius(CornerRadius::same(crate::app::theme::radius::MD))
+                        .inner_margin(egui::Margin::same(pad as i8)).show(ui, |ui| {
+                            // As wide as the worktree cards under it, so it follows the panel's width
+                            // instead of its text's.
+                            ui.set_width((w - 2.0 * pad - 2.0).max(0.0));
+                            ui.add(egui::Label::new(RichText::new(tr!("agents-no-recent-hook-reports")).font(crate::app::fonts::semibold(text::SMALL))).wrap());
                             ui.add(egui::Label::new(RichText::new(tr!("agents-enable-the-hook-for-claude-code")).size(text::CAPTION).color(c.fg2)).wrap());
                             if widgets::link(ui, tr!("agents-agent-preferences-2"), crate::app::theme::text::SMALL).clicked() {
                                 later.push(Box::new(|app| app.open_prefs(Some("agents"))));
@@ -536,7 +540,8 @@ impl App {
                 }
             }
         };
-        let w = ui.available_width();
+        // The card's 1 px edge is drawn outside its content, so the content is 2 px narrower than the panel.
+        let w = ui.available_width() - 2.0;
         egui::Frame::new().stroke(Stroke::new(1.0, if current { ACCENT.gamma_multiply(0.8) } else { c.white(0.2) })).corner_radius(CornerRadius::same(crate::app::theme::radius::SM)).show(ui, |ui| {
             ui.set_width(w);
             ui.spacing_mut().item_spacing = Vec2::ZERO;
