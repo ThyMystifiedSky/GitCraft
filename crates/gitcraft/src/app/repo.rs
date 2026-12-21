@@ -792,7 +792,7 @@ fn action_caption(action: &Action) -> &'static str {
         Action::Fetch | Action::FetchRemote { .. } | Action::FetchHistory { .. } => tr!("repo-fetch-2"),
         Action::Pull { .. } | Action::PullBranch { .. } => tr!("repo-pull"),
         Action::StashAndPull { .. } => tr!("repo-stash-and-pull"),
-        Action::Push { .. } | Action::PushBranch { .. } | Action::ForcePushBranch { .. } | Action::PushTag { .. } => tr!("repo-push"),
+        Action::Push { .. } | Action::PushBranch { .. } | Action::ForcePushBranch { .. } | Action::CreateMissingUpstream { .. } | Action::PushTag { .. } => tr!("repo-push"),
         Action::Merge { .. } | Action::MergeSquash { .. } => tr!("repo-merge"),
         Action::AbortMerge { .. } => tr!("repo-abort-merge"),
         Action::Rebase { .. } => tr!("repo-rebase"),
@@ -819,7 +819,7 @@ fn busy_label(a: &Action) -> &'static str {
         Action::Fetch => tr!("repo-fetching"),
         Action::FetchHistory { .. } => tr!("repo-fetching-history"),
         Action::Pull { .. } | Action::StashAndPull { .. } => tr!("repo-pulling"),
-        Action::Push { .. } | Action::PushBranch { .. } | Action::ForcePushBranch { .. } => tr!("repo-pushing"),
+        Action::Push { .. } | Action::PushBranch { .. } | Action::ForcePushBranch { .. } | Action::CreateMissingUpstream { .. } => tr!("repo-pushing"),
         Action::PushTag { .. } => tr!("repo-pushing-tag"),
         Action::DeleteRemoteTag { .. } => tr!("repo-deleting-remote-tag"),
         Action::Commit { .. } => tr!("repo-committing"),
@@ -838,7 +838,7 @@ fn spin_for(a: &Action) -> Option<&'static str> {
     match a {
         Action::Fetch | Action::FetchRemote { .. } | Action::FetchHistory { .. } => Some("fetch"),
         Action::Pull { .. } | Action::StashAndPull { .. } => Some("pull"),
-        Action::Push { .. } => Some("push"),
+        Action::Push { .. } | Action::CreateMissingUpstream { .. } => Some("push"),
         Action::Stash { .. } | Action::StashTracked { .. } | Action::StashKeepIndex { .. } | Action::StashUntracked { .. } => Some("stash"),
         Action::StashPop { .. } => Some("pop"),
         _ => None,
@@ -873,7 +873,7 @@ fn widgets_kind_primary() -> super::widgets::Kind {
 }
 
 fn network(a: &Action) -> bool {
-    matches!(a, Action::Fetch | Action::Pull { .. } | Action::StashAndPull { .. } | Action::PullBranch { .. } | Action::Push { .. } | Action::PushBranch { .. } | Action::ForcePushBranch { .. } | Action::PushTag { .. } | Action::DeleteRemoteTag { .. } | Action::DeleteBranchAndRemote { .. } | Action::FetchRemote { .. } | Action::FetchHistory { .. })
+    matches!(a, Action::Fetch | Action::Pull { .. } | Action::StashAndPull { .. } | Action::PullBranch { .. } | Action::Push { .. } | Action::PushBranch { .. } | Action::ForcePushBranch { .. } | Action::CreateMissingUpstream { .. } | Action::PushTag { .. } | Action::DeleteRemoteTag { .. } | Action::DeleteBranchAndRemote { .. } | Action::FetchRemote { .. } | Action::FetchHistory { .. })
 }
 
 impl App {
@@ -1457,6 +1457,25 @@ impl App {
         true
     }
 
+    /// A new local branch whose upstream (such as `origin/feature`) isn't on the remote yet.
+    /// Offer to create it there instead of leaving the person to work out the configuration.
+    pub(super) fn offer_missing_upstream(&mut self, tab: u64, branch: String) -> bool {
+        if self.active != tab || self.dialog.is_some() {
+            return false;
+        }
+        let Some(upstream) = self.repo(tab).and_then(|r| {
+            r.view.as_ref()?.data.refs.iter().find(|x| x.kind == git::RefKind::Local && x.name == branch).map(|x| x.upstream.clone())
+        }).filter(|upstream| !upstream.is_empty()) else {
+            return false;
+        };
+        use super::dialogs::{Body, Dialog};
+        use super::widgets::Kind;
+        let text = tr!("repo-remote-branch-doesnt-exist-create-it", upstream = upstream, branch = branch);
+        self.dialog = Some(Dialog::new(tr!("repo-create-remote-branch"), Body::Text(text))
+            .choice(tr!("repo-create-and-push"), Kind::Primary, move |app, _| app.act(tab, Action::CreateMissingUpstream { branch, upstream })));
+        true
+    }
+
     pub(crate) fn acted(&mut self, tab: u64, action: Action, quiet: bool, dialog_token: Option<u64>, result: ActionResult, prompt_handled: bool) {
         let notify = self.settings.flag("notifySuccess", true);
         let dialog_handled = dialog_token.is_some_and(|token| self.finish_ref_dialog(token, &result));
@@ -1602,7 +1621,14 @@ impl App {
                 ));
                 true
             }
-            Action::Push { .. } | Action::ForcePushBranch { .. } if !quiet && self.active == tab && self.dialog.is_none()
+            Action::Push { force: false, .. } | Action::PushBranch { .. } if !quiet && gitcraft_l10n::mentions!(msg, "core-git-push-remote-branch-missing", upstream) => {
+                let branch = match action {
+                    Action::PushBranch { branch } => Some(branch.clone()),
+                    _ => self.repo(tab).and_then(|r| r.view.as_ref()?.data.head_branch.clone()),
+                };
+                branch.is_some_and(|branch| self.offer_missing_upstream(tab, branch))
+            }
+            Action::Push { .. } | Action::ForcePushBranch { .. } | Action::CreateMissingUpstream { .. } if !quiet && self.active == tab && self.dialog.is_none()
                 && (push_destination_changed() || push_rejected()) => {
                 use super::dialogs::Then;
                 use super::widgets::Kind;

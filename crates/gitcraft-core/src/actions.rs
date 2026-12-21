@@ -308,6 +308,9 @@ pub enum Action {
     PushBranch { branch: String },
     /// Force push a branch that is not checked out, after its rejected push was reviewed.
     ForcePushBranch { review: PushReview },
+    /// Create a branch's configured upstream on its remote, after the window showed `upstream`
+    /// (such as `origin/feature`) as missing and the person confirmed.
+    CreateMissingUpstream { branch: String, upstream: String },
     PullBranch { branch: String },
     Stash { message: String },
     StashTracked { message: String },
@@ -2126,7 +2129,7 @@ impl Engine {
                         Err(message) => return ActionResult { ok: false, message },
                     };
                     if !merge.is_empty() {
-                        return ActionResult { ok: false, message: tr!("core-git-pull-upstream-gone", upstream = merge) };
+                        return ActionResult { ok: false, message: push::upstream_gone_message(dir, &branch, &merge) };
                     }
                     self.job(repo, "push", dir, &["push", "--no-follow-tags", "-u", "--progress", "--", &remote, &format!("refs/heads/{branch}:refs/heads/{branch}")])
                 };
@@ -2138,6 +2141,9 @@ impl Engine {
                 let out = self.push_reviewed(repo, dir, &review);
                 let name=review.branch.strip_prefix("refs/heads/").unwrap_or(&review.branch);
                 done(out,&tr!("core-git-force-pushed", name = name))
+            }
+            Action::CreateMissingUpstream { branch, upstream } => {
+                done(self.create_missing_upstream(repo, dir, &branch, &upstream), &tr!("core-git-pushed-2", branch = branch))
             }
             Action::PushBranch { branch } => {
                 let source = format!("refs/heads/{branch}");

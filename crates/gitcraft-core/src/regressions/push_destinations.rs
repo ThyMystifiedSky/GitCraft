@@ -151,3 +151,69 @@ fn reviewed_force_push_to_a_separate_destination_keeps_fetch_tracking_and_unrela
     assert_eq!(run(dir, &["remote"]), "origin");
     assert_eq!(tracking(), before);
 }
+
+fn create(branch: &str, upstream: &str) -> Action {
+    Action::CreateMissingUpstream { branch: branch.into(), upstream: upstream.into() }
+}
+
+#[test]
+fn push_offers_to_create_a_missing_upstream_and_creates_it_on_request() {
+    let repo = fixture("gitcraft-new-upstream-");
+    let dir = repo.path();
+    let remote = add_remote(dir, "origin");
+    run(dir, &["push", "-qu", "origin", "main"]);
+    // A new local branch set to track origin/feature before that branch exists.
+    run(dir, &["switch", "-qc", "feature"]);
+    run(dir, &["config", "branch.feature.remote", "origin"]);
+    run(dir, &["config", "branch.feature.merge", "refs/heads/feature"]);
+    run(dir, &["commit", "--allow-empty", "-qm", "feature"]);
+    let tip = head(dir);
+    let engine = Engine::default();
+    let path = dir.to_string_lossy();
+    for action in [push(), Action::PushBranch { branch: "feature".into() }] {
+        let result = engine.perform(&path, action);
+        assert!(!result.ok && gitcraft_l10n::mentions!(&result.message, "core-git-push-remote-branch-missing", upstream), "{}", result.message);
+        assert!(result.message.contains("origin/feature"), "{}", result.message);
+    }
+    assert!(!engine.perform(&path, create("feature", "origin/other")).ok);
+    assert!(!git::run(remote.path(), &["rev-parse", "--verify", "refs/heads/feature"]).ok);
+    let result = engine.perform(&path, create("feature", "origin/feature"));
+    assert!(result.ok, "{}", result.message);
+    assert_eq!(run(remote.path(), &["rev-parse", "refs/heads/feature"]), tip);
+    assert_eq!(run(dir, &["rev-parse", "feature@{upstream}"]), tip);
+    assert_eq!(run(dir, &["config", "branch.feature.merge"]), "refs/heads/feature");
+}
+
+#[test]
+fn creating_a_missing_upstream_never_overwrites_a_branch_that_was_not_fetched() {
+    let repo = fixture("gitcraft-unfetched-upstream-");
+    let dir = repo.path();
+    let remote = add_remote(dir, "origin");
+    let base = head(dir);
+    run(dir, &["push", "-qu", "origin", "main:feature"]);
+    run(dir, &["branch", "-q", "--unset-upstream", "main"]);
+    run(dir, &["switch", "-qc", "feature"]);
+    run(dir, &["config", "branch.feature.remote", "origin"]);
+    run(dir, &["config", "branch.feature.merge", "refs/heads/feature"]);
+    run(dir, &["update-ref", "-d", "refs/remotes/origin/feature"]);
+    run(dir, &["commit", "--allow-empty", "-qm", "local"]);
+    let result = Engine::default().perform(&dir.to_string_lossy(), create("feature", "origin/feature"));
+    assert!(!result.ok, "{}", result.message);
+    assert_eq!(run(remote.path(), &["rev-parse", "refs/heads/feature"]), base);
+}
+
+#[test]
+fn missing_upstream_on_another_remote_than_the_push_destination_is_not_offered() {
+    let repo = fixture("gitcraft-upstream-elsewhere-");
+    let dir = repo.path();
+    let _origin = add_remote(dir, "origin");
+    let _fork = add_remote(dir, "fork");
+    run(dir, &["config", "branch.main.remote", "origin"]);
+    run(dir, &["config", "branch.main.merge", "refs/heads/release"]);
+    run(dir, &["config", "branch.main.pushRemote", "fork"]);
+    let engine = Engine::default();
+    let path = dir.to_string_lossy();
+    let result = engine.perform(&path, push());
+    assert!(!result.ok && !gitcraft_l10n::mentions!(&result.message, "core-git-push-remote-branch-missing", upstream), "{}", result.message);
+    assert!(!engine.perform(&path, create("main", "origin/release")).ok);
+}
