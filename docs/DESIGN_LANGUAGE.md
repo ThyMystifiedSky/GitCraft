@@ -281,7 +281,7 @@ These are the only places where a value doesn't come from a token. Name the reas
   - the 10 px file-status glyph inside its 14 px mark;
   - the count under an icon in the collapsed sidebar strip (9.5);
   - the initials in the graph's small avatars (7.5);
-  - the window title (13.5) and the branch name in the toolbar (15);
+  - the window title (13.5), the branch name in the toolbar (15) and the commit summary (15);
   - the markdown heading ramp, set relative to `BODY`;
   - the user's editor and terminal font preferences.
 - **Field padding of 6 above and below a text area**, which centres its first line as in a 28 px field.

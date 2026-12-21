@@ -832,12 +832,11 @@ impl App {
         self.view_switch(ui, later);
         // The lists, above the commit box.
         let options_extra = if wu.tab == WorkTab::Commit && wu.options_open { 110.0 } else { 0.0 };
-        let line_h = ui.fonts_mut(|f| f.row_height(&FontId::proportional(text::BODY))) + ui.spacing().extra_text_line_spacing;
+        let line_h = ui.fonts_mut(|f| f.row_height(&FontId::proportional(spelling::DESCRIPTION_SIZE))) + ui.spacing().extra_text_line_spacing;
         let min_h = min_form_height(wu.tab, wu.options_open, line_h);
         let base_min = (min_h - options_extra).max(WORK_FORM_MIN);
         let base_h = (self.settings.num(WORK_FORM_HEIGHT, WORK_FORM_DEFAULT as f64) as f32).clamp(base_min, WORK_FORM_MAX);
         let box_h = base_h + options_extra;
-        let default_h = WORK_FORM_DEFAULT + options_extra;
         const FILE_SECTION_HEIGHT: f32 = crate::app::theme::size::BAR;
         let form_min = 50.0 + bottom_fixed_height(wu.tab, wu.options_open);
         let lists_h = work_list_height(ui.available_height(), box_h, form_min);
@@ -1103,6 +1102,7 @@ impl App {
         let bottom_h = ui.data(|d| d.get_temp::<f32>(bottom_id)).unwrap_or(bottom_estimate).min((form_h - 50.0).max(0.0));
         let middle_h = (form_h - 20.0 - 30.0 - bottom_h).max(0.0);
         work_form_scroll(tab, middle_h).show(ui, |ui| {
+            let content_top = ui.cursor().top();
             egui::Frame::new().inner_margin(egui::Margin { left: 8, right: 8, top: 10, bottom: 0 }).show(ui, |ui| {
                 ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
                 match wu.tab {
@@ -1156,7 +1156,10 @@ impl App {
                                     });
                                 }
                             });
-                            let rows = description_rows(form_h, default_h, line_h);
+                            // The description takes the room left under the summary, so the form only
+                            // scrolls when even its two shortest rows don't fit.
+                            let room = middle_h - (ui.cursor().top() - content_top) - DESCRIPTION_CHROME;
+                            let rows = description_rows(room, line_h);
                             let dresp = spelling::edit(ui, &mut draft.description, description_id, spelling::Field::Description(rows), language, &mut wu.description_spelling);
                             if dresp.changed() {
                                 draft_changed = true;
@@ -1246,7 +1249,10 @@ impl App {
                     if wu.commit_identity.is_none() && self.prefs.is_none() {
                         later.push(Box::new(move |app| app.want_commit_identity(tab)));
                     }
-                    let options_h = (form_h - 50.0 - bottom_fixed_height(WorkTab::Commit, true)).max(0.0);
+                    // The options scroll on their own rather than push the message out of view: the amend
+                    // line, the summary and two lines of description keep their room.
+                    let message_min = crate::app::theme::size::CONTROL_SM + 8.0 + 30.0 + 2.0 * line_h + DESCRIPTION_CHROME + 10.0;
+                    let options_h = (form_h - 50.0 - bottom_fixed_height(WorkTab::Commit, true) - message_min).max(0.0);
                     let mut rows = |ui: &mut Ui| {
                         if let Some((_, Loaded::Ready(identity))) = &wu.commit_identity {
                             let author = if draft.amend { &identity.previous_author } else { &identity.author };
@@ -2164,8 +2170,13 @@ fn show_commit_body(ui: &mut Ui, body: &str, issue_base: Option<&str>, later: &m
 }
 
 /// The description grows by the rows the form gained above its default height.
-fn description_rows(form_h: f32, default_h: f32, line_h: f32) -> usize {
-    (4.0 + (form_h - default_h) / line_h.max(1.0)).floor().max(2.0) as usize
+/// What the description box adds around its lines: its 6 px margins, the box's edge, and the spacing
+/// under the box.
+const DESCRIPTION_CHROME: f32 = 2.0 * 6.0 + 1.0 + 8.0;
+
+/// How many lines the commit description shows in `room` px: as many as fit, and at least two.
+fn description_rows(room: f32, line_h: f32) -> usize {
+    (room / line_h.max(1.0)).floor().max(2.0) as usize
 }
 
 /// The tallest a commit's description may be where `available` px are left: what the rest of the
@@ -2676,10 +2687,11 @@ mod tests {
 
     #[test]
     fn description_grows_with_the_form() {
-        assert_eq!(description_rows(300.0, 300.0, 18.0), 4);
-        assert_eq!(description_rows(390.0, 300.0, 18.0), 9);
-        assert_eq!(description_rows(250.0, 300.0, 18.0), 2);
-        assert_eq!(description_rows(300.0, 410.0, 18.0), 2);
+        assert_eq!(description_rows(72.0, 18.0), 4);
+        assert_eq!(description_rows(89.0, 18.0), 4);
+        assert_eq!(description_rows(162.0, 18.0), 9);
+        assert_eq!(description_rows(20.0, 18.0), 2);
+        assert_eq!(description_rows(-40.0, 18.0), 2);
     }
 
     #[test]
