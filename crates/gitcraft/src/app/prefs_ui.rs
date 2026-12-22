@@ -11,6 +11,7 @@ use super::widgets::{self, Kind, REMOVED};
 use egui::{Align2, Color32, CornerRadius, FontId, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use gitcraft_core::actions::Action;
 use gitcraft_core::ai::{ENDPOINT_PRESETS, endpoint_preset};
+use gitcraft_core::hosting::SecretStatus;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::Path;
@@ -47,7 +48,8 @@ pub struct PrefsUi {
     pub models: Option<(String, Loaded<Vec<gitcraft_core::ai_models::Model>>)>,
     pub test: Option<(String, bool, String)>,
     ai_connection: Option<(String, String)>,
-    pub ai_key: Option<(String, Loaded<bool>)>,
+    pub ai_key: Option<(String, Loaded<SecretStatus>)>,
+    ai_key_request: u64,
     pub program: Option<(String, String, Result<String, String>)>,
     editor_launcher: Option<(String, String, Loaded<String>)>,
     pub gitflow: Option<gitcraft_core::manage::GitflowConfig>,
@@ -1990,12 +1992,14 @@ impl App {
             };
             let key_name = ai.credential_name();
             self.want_ai_key(pui, &key_name);
-            let (key_saved, key_error) = match pui.ai_key.as_ref() {
-                Some((name, Loaded::Ready(saved))) if *name == key_name => (Some(*saved), None),
+            let (key_state, key_error) = match pui.ai_key.as_ref() {
+                Some((name, Loaded::Ready(state))) if *name == key_name => (Some(*state), None),
                 Some((name, Loaded::Failed(error))) if *name == key_name => (None, Some(error.clone())),
                 _ => (None, None),
             };
-            let help = if key_saved == Some(true) {
+            let key_present = key_state.is_some_and(|state| state.present);
+            let key_saved = key_state.is_some_and(|state| state.persisted);
+            let help = if key_saved {
                 tr!("prefs-a-key-is-saved-in-the-system").to_owned()
             } else if optional {
                 tr!("prefs-leave-empty-for-a-local-server").to_owned()
@@ -2004,12 +2008,12 @@ impl App {
             };
             let mut key_edit = None;
             row(ui, if optional { tr!("prefs-api-key-optional") } else { tr!("prefs-provider-api-key") }, &help, None, key_error.as_deref(), false, |ui| {
-                let save_label = if key_saved == Some(true) { tr!("prefs-replace-key") } else { tr!("prefs-save") };
+                let save_label = if key_saved { tr!("prefs-replace-key") } else { tr!("prefs-save") };
                 let remove_label = tr!("prefs-remove-key");
                 let buttons = widgets::button_width(ui, None, save_label, 28.0).ceil()
                     + widgets::button_width(ui, None, remove_label, 28.0).ceil();
                 let w = (ui.available_width() - buttons - 2.0 * ui.spacing().item_spacing.x - 1.0).max(120.0);
-                let placeholder = if key_saved == Some(true) {
+                let placeholder = if key_saved {
                     tr!("prefs-saved-key")
                 } else if optional {
                     tr!("prefs-optional-key")
@@ -2023,7 +2027,7 @@ impl App {
                 if pbutton(ui, save_label, Kind::Default, ready && !buf.trim().is_empty() && !saving) {
                     key_edit = Some(buf.trim().to_owned());
                 }
-                if pbutton(ui, remove_label, Kind::Default, key_saved == Some(true) && !saving) {
+                if pbutton(ui, remove_label, Kind::Default, key_present && !saving) {
                     key_edit = Some(String::new());
                 }
                 if key_error.is_some() && widgets::link(ui, tr!("prefs-check-again"), 12.0).clicked() {
@@ -2213,6 +2217,7 @@ impl App {
         }
         pui.test = None;
         pui.ai_key = None;
+        pui.ai_key_request = pui.ai_key_request.wrapping_add(1);
         if discarded {
             self.toast(false, tr!("prefs-ai-concurrent-edit"));
         }
@@ -2223,18 +2228,21 @@ impl App {
             return;
         }
         let key_name = name.to_owned();
+        pui.ai_key_request = pui.ai_key_request.wrapping_add(1);
+        let request = pui.ai_key_request;
         pui.ai_key = Some((key_name.clone(), Loaded::Loading));
         self.spawn(move || {
-            let result = gitcraft_core::hosting::has_secret(&key_name);
+            let result = gitcraft_core::hosting::secret_status(&key_name);
             super::Msg::Apply(Box::new(move |app| {
                 if app.ai_config().credential_name() != key_name {
                     return;
                 }
                 if let Some(p) = app.prefs.as_mut()
+                    && p.ai_key_request == request
                     && p.ai_key.as_ref().is_some_and(|(name, state)| *name == key_name && matches!(state, Loaded::Loading))
                 {
                     p.ai_key = Some((key_name, match result {
-                        Ok(saved) => Loaded::Ready(saved),
+                        Ok(status) => Loaded::Ready(status),
                         Err(error) => Loaded::Failed(error),
                     }));
                 }
@@ -2300,7 +2308,8 @@ impl App {
                 if !removed && p.buffers.get("ai_key").is_some_and(|draft| draft.trim() == submitted) {
                     p.buffers.remove("ai_key");
                 }
-                p.ai_key = Some((name, Loaded::Ready(!removed)));
+                p.ai_key = Some((name, Loaded::Ready(SecretStatus { present: !removed, persisted: !removed })));
+                p.ai_key_request = p.ai_key_request.wrapping_add(1);
                 p.models = None;
             }
         });
@@ -2789,18 +2798,23 @@ mod tests {
                 _ => None,
             }).collect::<Vec<_>>()
         };
-        prefs.ai_key = Some((name.clone(), Loaded::Ready(true)));
+        let status = |present, persisted| SecretStatus { present, persisted };
+        prefs.ai_key = Some((name.clone(), Loaded::Ready(status(true, true))));
         let saved = texts(&mut app, &mut prefs);
         assert!(saved.contains(&tr!("prefs-replace-key").to_owned()));
         assert!(saved.contains(&tr!("prefs-a-key-is-saved-in-the-system").to_owned()));
         assert!(saved.contains(&tr!("prefs-saved-key").to_owned()));
         assert!(!saved.contains(&tr!("prefs-save").to_owned()));
-        prefs.ai_key = Some((name.clone(), Loaded::Ready(false)));
+        prefs.ai_key = Some((name.clone(), Loaded::Ready(status(false, false))));
         let missing = texts(&mut app, &mut prefs);
         assert!(missing.contains(&tr!("prefs-save").to_owned()));
         assert!(missing.contains(&tr!("prefs-optional-key").to_owned()));
         assert!(!missing.contains(&tr!("prefs-replace-key").to_owned()));
         assert!(!missing.contains(&tr!("prefs-a-key-is-saved-in-the-system").to_owned()));
+        prefs.ai_key = Some((name.clone(), Loaded::Ready(status(true, false))));
+        let legacy = texts(&mut app, &mut prefs);
+        assert!(legacy.contains(&tr!("prefs-save").to_owned()));
+        assert!(!legacy.contains(&tr!("prefs-a-key-is-saved-in-the-system").to_owned()));
         prefs.ai_key = Some((name, Loaded::Failed("store unavailable".into())));
         let failed = texts(&mut app, &mut prefs);
         assert!(failed.contains(&tr!("prefs-check-again").to_owned()));

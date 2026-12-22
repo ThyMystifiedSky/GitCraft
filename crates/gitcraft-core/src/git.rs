@@ -485,10 +485,6 @@ pub fn set_host_tokens(tokens: Vec<(String, String, String)>) {
     }
 }
 
-pub(crate) fn host_tokens() -> Vec<(String, String, String)> {
-    HOST_TOKENS.read().unwrap_or_else(|error| error.into_inner()).clone()
-}
-
 /// Config (through GIT_CONFIG_COUNT, so nothing shows in the command line or the activity log) that makes Git
 /// use a connected service's credentials for https://<host>. Usernames and tokens travel as environment data.
 pub fn credential_env(tokens: &[(String, String, String)]) -> Vec<(String, String)> {
