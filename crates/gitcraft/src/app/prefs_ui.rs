@@ -2026,11 +2026,19 @@ impl App {
                 if pbutton(ui, remove_label, Kind::Default, key_saved == Some(true) && !saving) {
                     key_edit = Some(String::new());
                 }
+                if key_error.is_some() && widgets::link(ui, tr!("prefs-check-again"), 12.0).clicked() {
+                    pui.ai_key = None;
+                }
             });
             if let Some(value) = key_edit {
                 // Commit the URL before resolving the key for either operation.
                 self.save_pending(pui);
-                self.save_ai_key(value);
+                if self.ai_config().credential_name() != key_name {
+                    pui.ai_key = None;
+                    self.toast(false, tr!("prefs-ai-concurrent-edit"));
+                } else {
+                    self.save_ai_key(value);
+                }
             }
             if let Some(page) = key_page {
                 ui.horizontal(|ui| {
@@ -2787,12 +2795,16 @@ mod tests {
         assert!(saved.contains(&tr!("prefs-a-key-is-saved-in-the-system").to_owned()));
         assert!(saved.contains(&tr!("prefs-saved-key").to_owned()));
         assert!(!saved.contains(&tr!("prefs-save").to_owned()));
-        prefs.ai_key = Some((name, Loaded::Ready(false)));
+        prefs.ai_key = Some((name.clone(), Loaded::Ready(false)));
         let missing = texts(&mut app, &mut prefs);
         assert!(missing.contains(&tr!("prefs-save").to_owned()));
         assert!(missing.contains(&tr!("prefs-optional-key").to_owned()));
         assert!(!missing.contains(&tr!("prefs-replace-key").to_owned()));
         assert!(!missing.contains(&tr!("prefs-a-key-is-saved-in-the-system").to_owned()));
+        prefs.ai_key = Some((name, Loaded::Failed("store unavailable".into())));
+        let failed = texts(&mut app, &mut prefs);
+        assert!(failed.contains(&tr!("prefs-check-again").to_owned()));
+        assert!(failed.contains(&"store unavailable".to_owned()));
     }
 
     #[test]
