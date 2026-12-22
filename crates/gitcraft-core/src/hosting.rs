@@ -12,11 +12,20 @@ use std::{collections::HashMap, sync::{Mutex, OnceLock, RwLock}, time::{Duration
 
 const SERVICE: &str = "GitCraft";
 
-type SecretCache = HashMap<String, (Instant, Option<String>)>;
+#[derive(Clone)]
+struct Secret {
+    value: String,
+    persisted: bool,
+}
+
+type SecretCache = HashMap<String, (Instant, Option<Secret>)>;
 fn secret_cache() -> &'static Mutex<SecretCache> {
     static CACHE: OnceLock<Mutex<SecretCache>> = OnceLock::new();
     CACHE.get_or_init(Default::default)
 }
+
+static GIT_CREDENTIALS_STALE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+thread_local! { static SYNCING_GIT_CREDENTIALS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
 
 fn keychain_error(error: keyring::Error) -> String {
     let advice = if cfg!(target_os = "macos") {
@@ -30,78 +39,110 @@ fn keychain_error(error: keyring::Error) -> String {
 }
 
 #[cfg(target_os = "linux")]
+fn credential_lock() -> Result<Vec<std::fs::File>, String> {
+    let directory = crate::storage::Directory::create(&crate::paths::data_dir()).map_err(|error| error.to_string())?;
+    let file = directory.lock_file("credentials.lock").map_err(|error| error.to_string())?;
+    crate::storage::lock_all(vec![file]).map_err(|error| error.to_string())
+}
+
+#[cfg(target_os = "linux")]
 fn legacy_keyutils(name: &str) -> Option<keyring::Entry> {
     let credential = keyring::keyutils::KeyutilsCredential::new_with_target(None, SERVICE, name).ok()?;
     Some(keyring::Entry::new_with_credential(Box::new(credential)))
 }
 
 #[cfg(target_os = "linux")]
-fn migrate_legacy_keyutils(name: &str, persistent: &keyring::Entry) -> Option<String> {
-    let old = legacy_keyutils(name)?;
-    let secret = old.get_password().ok().filter(|secret| !secret.is_empty())?;
-    if persistent.set_password(&secret).is_ok() {
+fn migrate_legacy_keyutils(name: &str, persistent: &keyring::Entry) -> Result<Option<Secret>, String> {
+    let _lock = credential_lock()?;
+    let Some(old) = legacy_keyutils(name) else { return Ok(None); };
+    let Some(secret) = old.get_password().ok().filter(|secret| !secret.is_empty()) else { return Ok(None); };
+    let persisted = persistent.set_password(&secret).is_ok();
+    if persisted {
         let _ = old.delete_credential();
     }
-    Some(secret)
+    Ok(Some(Secret { value: secret, persisted }))
 }
 
 #[cfg(target_os = "linux")]
-fn delete_legacy_keyutils(name: &str) {
-    if let Some(old) = legacy_keyutils(name) {
-        let _ = old.delete_credential();
+fn delete_legacy_keyutils(name: &str) -> Result<(), String> {
+    let Some(old) = legacy_keyutils(name) else { return Ok(()); };
+    match old.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(error) => Err(keychain_error(error)),
     }
 }
 
-fn secret_lookup(name: &str) -> Result<Option<String>, String> {
-    let mut cache = secret_cache().lock().unwrap_or_else(|error| error.into_inner());
-    if let Some((_, secret)) = cache.get(name).filter(|(expires, _)| *expires > Instant::now()) {
-        return Ok(secret.clone());
+fn secret_lookup(name: &str) -> Result<Option<Secret>, String> {
+    let secret = {
+        let mut cache = secret_cache().lock().unwrap_or_else(|error| error.into_inner());
+        if let Some((_, secret)) = cache.get(name).filter(|(expires, _)| *expires > Instant::now()) {
+            return Ok(secret.clone());
+        }
+        let entry = keyring::Entry::new(SERVICE, name).map_err(keychain_error)?;
+        let secret = match entry.get_password() {
+            Ok(secret) if !secret.is_empty() => Some(Secret { value: secret, persisted: true }),
+            Ok(_) | Err(keyring::Error::NoEntry) => None,
+            Err(error) => return Err(keychain_error(error)),
+        };
+        // Older Linux releases kept keys only in the kernel keyring, which vanishes
+        // on reboot. Move a key still present there into the persistent store.
+        #[cfg(target_os = "linux")]
+        let secret = match secret {
+            Some(secret) => Some(secret),
+            None => migrate_legacy_keyutils(name, &entry)?,
+        };
+        let lifetime = Duration::from_secs(if secret.is_some() { 300 } else { 30 });
+        cache.insert(name.to_owned(), (Instant::now() + lifetime, secret.clone()));
+        secret
+    };
+    if secret.is_some()
+        && GIT_CREDENTIALS_STALE.load(std::sync::atomic::Ordering::Acquire)
+        && !SYNCING_GIT_CREDENTIALS.with(|syncing| syncing.get())
+    {
+        sync_git_credentials();
     }
-    let entry = keyring::Entry::new(SERVICE, name).map_err(keychain_error)?;
-    let secret = match entry.get_password() {
-        Ok(secret) if !secret.is_empty() => Some(secret),
-        Ok(_) | Err(keyring::Error::NoEntry) => None,
-        Err(error) => return Err(keychain_error(error)),
-    };
-    // Older Linux releases kept keys only in the kernel keyring, which vanishes
-    // on reboot. Move a key still present there into the persistent store.
-    #[cfg(target_os = "linux")]
-    let secret = match secret {
-        Some(secret) => Some(secret),
-        None => migrate_legacy_keyutils(name, &entry),
-    };
-    let lifetime = Duration::from_secs(if secret.is_some() { 300 } else { 30 });
-    cache.insert(name.to_owned(), (Instant::now() + lifetime, secret.clone()));
     Ok(secret)
 }
 
-pub fn secret_get(name: &str) -> Option<String> {
-    secret_lookup(name).ok().flatten()
+fn secret_value(name: &str) -> Result<Option<String>, String> {
+    secret_lookup(name).map(|secret| secret.map(|secret| secret.value))
 }
 
-/// Whether a secret is saved for `name`, without returning its value.
+pub fn secret_get(name: &str) -> Option<String> {
+    secret_value(name).ok().flatten()
+}
+
+/// Whether a persistent secret is saved for `name`, without returning its value.
 pub fn has_secret(name: &str) -> Result<bool, String> {
-    secret_lookup(name).map(|secret| secret.is_some())
+    secret_lookup(name).map(|secret| secret.is_some_and(|secret| secret.persisted))
 }
 
 pub fn has_connection(id: &str) -> Result<bool, String> {
-    has_secret(&secret_name(id))
+    secret_lookup(&secret_name(id)).map(|secret| secret.is_some())
 }
 
 pub fn secret_set(name: &str, value: &str) -> Result<(), String> {
     let mut cache = secret_cache().lock().unwrap_or_else(|error| error.into_inner());
     let entry = keyring::Entry::new(SERVICE, name).map_err(keychain_error)?;
-    let result = if value.is_empty() {
-        match entry.delete_credential() { Ok(()) | Err(keyring::Error::NoEntry) => Ok(()), Err(error) => Err(error) }
-    } else {
-        entry.set_password(value)
-    };
-    #[cfg(target_os = "linux")]
-    if result.is_ok() {
-        delete_legacy_keyutils(name);
-    }
+    let result = (|| {
+        #[cfg(target_os = "linux")]
+        let _lock = credential_lock()?;
+        if value.is_empty() {
+            #[cfg(target_os = "linux")]
+            delete_legacy_keyutils(name)?;
+            match entry.delete_credential() {
+                Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+                Err(error) => Err(keychain_error(error)),
+            }
+        } else {
+            entry.set_password(value).map_err(keychain_error)?;
+            #[cfg(target_os = "linux")]
+            delete_legacy_keyutils(name)?;
+            Ok(())
+        }
+    })();
     cache.remove(name);
-    result.map_err(keychain_error)
+    result
 }
 
 static MANAGED_SIGN_IN: Mutex<()> = Mutex::new(());
@@ -303,8 +344,8 @@ pub enum Auth {
 }
 
 pub fn auth(id: &str) -> Result<Auth, String> {
-    let token = secret_lookup(&secret_name(id))?.ok_or_else(|| tr!("core-hosting-connect-first-preferences-integrations", service = label(id)))?;
-    if managed_supported(id) && secret_lookup(&managed_name(id))?.as_deref() == Some("gcm") {
+    let token = secret_value(&secret_name(id))?.ok_or_else(|| tr!("core-hosting-connect-first-preferences-integrations", service = label(id)))?;
+    if managed_supported(id) && secret_value(&managed_name(id))?.as_deref() == Some("gcm") {
         return Ok(Auth::Managed(id.to_owned(), token));
     }
     let c = config();
@@ -656,14 +697,14 @@ pub fn browser_sign_in(id: &str) -> Result<String, String> {
 fn refresh_managed_sign_in(id: &str, expired: &str) -> Result<Option<String>, String> {
     crate::read_jobs::check()?;
     let _guard = crate::read_jobs::lock(&MANAGED_SIGN_IN)?;
-    if secret_lookup(&managed_name(id))?.as_deref() != Some("gcm") { return Ok(None); }
+    if secret_value(&managed_name(id))?.as_deref() != Some("gcm") { return Ok(None); }
     let key = secret_name(id);
-    if let Some(current) = secret_lookup(&key)?.filter(|current| current != expired) { return Ok(Some(current)); }
+    if let Some(current) = secret_value(&key)?.filter(|current| current != expired) { return Ok(Some(current)); }
     let host = gcm_host(id)?;
     let output = gcm(&host, "fill", format!("protocol=https\nhost={host}\n\n"), false);
     let token = credential_field(&output.stdout, "password");
     if !output.ok || token.is_empty() || token == expired { return Ok(None); }
-    if secret_lookup(&managed_name(id))?.as_deref() != Some("gcm") { return Ok(None); }
+    if secret_value(&managed_name(id))?.as_deref() != Some("gcm") { return Ok(None); }
     secret_set(&key, token)?;
     sync_git_credentials();
     Ok(Some(token.to_owned()))
@@ -687,11 +728,20 @@ pub fn gh_cli_token() -> Result<String, String> {
 /// Read the current settings only. An old background task must never restore
 /// a host that the user has since removed.
 pub fn sync_git_credentials() {
+    if SYNCING_GIT_CREDENTIALS.with(|syncing| syncing.replace(true)) {
+        return;
+    }
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) { SYNCING_GIT_CREDENTIALS.with(|syncing| syncing.set(false)); }
+    }
+    let _reset = Reset;
     let c = config();
     let mut t = Vec::new();
+    let previous = crate::git::host_tokens();
+    let mut complete = true;
     for id in ["github", "github-enterprise", "gitlab", "gitlab-self", "bitbucket", "bitbucket-server", "azure", "azure-server", "gitea", "forgejo", "codeberg"] {
         let host = host_of(id);
-        let Some(tok) = secret_get(&secret_name(id)) else { continue };
         if host.is_empty() {
             continue;
         }
@@ -713,11 +763,23 @@ pub fn sync_git_credentials() {
             _ => None,
         };
         let credential_scope = scoped_base.and_then(|base| base.strip_prefix("https://").map(str::to_owned)).unwrap_or(host);
+        let tok = match secret_lookup(&secret_name(id)) {
+            Ok(Some(secret)) => secret.value,
+            Ok(None) => continue,
+            Err(_) => {
+                complete = false;
+                match previous.iter().find(|(old_host, old_user, _)| old_host == &credential_scope && old_user == &user) {
+                    Some((_, _, token)) => token.clone(),
+                    None => continue,
+                }
+            }
+        };
         if !credential_scope.is_empty() && (!matches!(id, "gitea" | "forgejo" | "codeberg") || !user.is_empty()) {
             t.push((credential_scope, user, tok));
         }
     }
     crate::git::set_host_tokens(t);
+    GIT_CREDENTIALS_STALE.store(!complete, std::sync::atomic::Ordering::Release);
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

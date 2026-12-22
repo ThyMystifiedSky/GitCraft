@@ -90,7 +90,7 @@ When checking rollback, use a disposable operating system account with a test cr
 
 **Before reconnecting after a downgrade**, pause AI use in every window. Older versions share one key per provider across its URLs. The current version still uses that shared key for the original URL and keeps separate keys for edited URLs. A change in an older version can therefore affect A even when B was selected.
 
-1. If you changed a key in an older version, clear the shared key there with **Remove Key** before leaving that version. Wait for confirmation and close the older version.
+1. If you changed a key in an older version, clear the shared key there with **Remove Key** before leaving that version. Wait for confirmation and close the older version. On Linux, an older build clears only the kernel keyring and cannot remove a key already moved to the Secret Service; remove that key in the current build before returning to the older one.
 2. In the current version, select the original provider and URL A. Remove its key or save a key intended only for A. Wait for confirmation. If you cannot identify the original URL or verify that the shared key was cleared, keep AI disabled until you can verify it.
 3. Separately select B and each other affected URL or preset in the current version. Remove its saved key or save the correct key for that destination. Confirm each action. Never copy B’s key to A.
 4. Only after checking both the shared and separate keys, use **Fetch Models** or **Test Connection**. In the disposable test, verify that each mock server receives only its own test credentials.
