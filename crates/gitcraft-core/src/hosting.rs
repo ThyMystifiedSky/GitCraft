@@ -29,6 +29,29 @@ fn keychain_error(error: keyring::Error) -> String {
     tr!("core-hosting-gitcraft-could-not-access-the-system", advice = advice, error = error)
 }
 
+#[cfg(target_os = "linux")]
+fn legacy_keyutils(name: &str) -> Option<keyring::Entry> {
+    let credential = keyring::keyutils::KeyutilsCredential::new_with_target(None, SERVICE, name).ok()?;
+    Some(keyring::Entry::new_with_credential(Box::new(credential)))
+}
+
+#[cfg(target_os = "linux")]
+fn migrate_legacy_keyutils(name: &str, persistent: &keyring::Entry) -> Option<String> {
+    let old = legacy_keyutils(name)?;
+    let secret = old.get_password().ok().filter(|secret| !secret.is_empty())?;
+    if persistent.set_password(&secret).is_ok() {
+        let _ = old.delete_credential();
+    }
+    Some(secret)
+}
+
+#[cfg(target_os = "linux")]
+fn delete_legacy_keyutils(name: &str) {
+    if let Some(old) = legacy_keyutils(name) {
+        let _ = old.delete_credential();
+    }
+}
+
 fn secret_lookup(name: &str) -> Result<Option<String>, String> {
     let mut cache = secret_cache().lock().unwrap_or_else(|error| error.into_inner());
     if let Some((_, secret)) = cache.get(name).filter(|(expires, _)| *expires > Instant::now()) {
@@ -39,6 +62,13 @@ fn secret_lookup(name: &str) -> Result<Option<String>, String> {
         Ok(secret) if !secret.is_empty() => Some(secret),
         Ok(_) | Err(keyring::Error::NoEntry) => None,
         Err(error) => return Err(keychain_error(error)),
+    };
+    // Older Linux releases kept keys only in the kernel keyring, which vanishes
+    // on reboot. Move a key still present there into the persistent store.
+    #[cfg(target_os = "linux")]
+    let secret = match secret {
+        Some(secret) => Some(secret),
+        None => migrate_legacy_keyutils(name, &entry),
     };
     let lifetime = Duration::from_secs(if secret.is_some() { 300 } else { 30 });
     cache.insert(name.to_owned(), (Instant::now() + lifetime, secret.clone()));
@@ -61,6 +91,10 @@ pub fn secret_set(name: &str, value: &str) -> Result<(), String> {
     } else {
         entry.set_password(value)
     };
+    #[cfg(target_os = "linux")]
+    if result.is_ok() {
+        delete_legacy_keyutils(name);
+    }
     cache.remove(name);
     result.map_err(keychain_error)
 }
@@ -962,6 +996,14 @@ mod tests {
         assert_eq!(https_url("ssh://git@gitlab.example.com:2222/team/app").as_deref(), Some("https://gitlab.example.com/team/app.git"));
         assert_eq!(https_url("git@ssh.dev.azure.com:v3/org/proj/repo").as_deref(), Some("https://dev.azure.com/org/proj/_git/repo"));
         assert_eq!(https_url("https://github.com/a/b.git"), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_credentials_use_the_persistent_store() {
+        use keyring::credential::CredentialPersistence;
+        let builder = keyring::default::default_credential_builder();
+        assert!(matches!(builder.persistence(), CredentialPersistence::UntilDelete));
     }
 
     #[test]
