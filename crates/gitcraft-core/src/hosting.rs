@@ -79,8 +79,13 @@ pub fn secret_get(name: &str) -> Option<String> {
     secret_lookup(name).ok().flatten()
 }
 
+/// Whether a secret is saved for `name`, without returning its value.
+pub fn has_secret(name: &str) -> Result<bool, String> {
+    secret_lookup(name).map(|secret| secret.is_some())
+}
+
 pub fn has_connection(id: &str) -> Result<bool, String> {
-    secret_lookup(&secret_name(id)).map(|token| token.is_some())
+    has_secret(&secret_name(id))
 }
 
 pub fn secret_set(name: &str, value: &str) -> Result<(), String> {
