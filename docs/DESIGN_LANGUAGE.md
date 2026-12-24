@@ -320,7 +320,7 @@ A semibold `TITLE` with a close button, then the body, then a footer with the ac
 - A **folder field** (`FieldKind::Folder`) has a Browse button with a folder icon, `space::SM` after the field, ending on the same right edge as the fields above and below.
 - A **destination** (`FieldKind::Destination`) is a read-only well, not a line of text: a faint fill with a `line` edge, a folder mark (accent once there is a path), and the path in monospace, shortened from the middle (`fit_path`) with the full path as its tooltip. On Windows it shows one separator throughout.
 - **Check boxes** form one group under a single grid label, **Options**, each named beside its box. Give each a `help` line: it shows under the label, where the label starts, and as the box's tooltip. Fields that only apply while a box is on (`when`) follow it directly.
-- Every field that isn't obvious from its label gets a `help` line, in `CAPTION` and `fg3`. The askpass window is a separate process, but it uses the same style, title, field and buttons.
+- Every field that isn't obvious from its label gets a `help` line, in `CAPTION` and `fg2`. The askpass window is a separate process, but it uses the same style, title, field and buttons.
 
 ## Layout
 

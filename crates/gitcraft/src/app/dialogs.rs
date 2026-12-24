@@ -1514,7 +1514,7 @@ widgets::text_area(ui, &mut text, &f.placeholder, width, *rows, true);
                             if matches!(f.kind, FieldKind::Check) {
                                 ui.add_space(crate::app::theme::size::CHECK + ui.spacing().icon_spacing);
                             }
-                            ui.add(egui::Label::new(RichText::new(&f.help).size(text::CAPTION).color(c.fg3)).wrap());
+                            ui.add(egui::Label::new(RichText::new(&f.help).size(text::CAPTION).color(c.fg2)).wrap());
                         });
                     }
                 };
