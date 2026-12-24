@@ -3,6 +3,7 @@
 //! Most are forms; what a dialog does when confirmed is a closure run with the app and the
 //! values entered. Folder fields browse with the system's folder picker (craft-dialogs).
 
+mod clone_picker;
 use super::icons::{self, Icon};
 use super::theme::p;
 use super::widgets::{self, Kind, REMOVED, Tip};
@@ -142,6 +143,7 @@ pub struct Dialog {
     /// Keep the dialog open after a choice (it sets `busy` and closes itself).
     pub stay_open: bool,
     hosted_init: Option<HostedInit>,
+    clone_picker: Option<clone_picker::Picker>,
     clone_suggestion: Option<CloneSuggestion>,
     first_frame: bool,
     picked: Option<(std::rc::Rc<dyn Fn(&mut App, usize)>, usize)>,
@@ -196,6 +198,7 @@ impl Dialog {
             check: None,
             stay_open: false,
             hosted_init: None,
+            clone_picker: None,
             clone_suggestion: None,
             first_frame: true,
             picked: None,
@@ -203,6 +206,10 @@ impl Dialog {
     }
 
     fn blocked(&self) -> Option<String> {
+        if let (Some(picker), Some((_, source))) = (&self.clone_picker, &self.sidebar)
+            && !picker.matches(source) {
+            return Some(String::new());
+        }
         if let (Some(init), Some((_, source))) = (&self.hosted_init, &self.sidebar)
             && source != "local" {
                 let selected = self.values.text("owner");
@@ -219,6 +226,7 @@ impl Dialog {
 
     pub(super) fn suspended_for_connection(&self) -> bool {
         self.hosted_init.as_ref().is_some_and(|init| init.connecting)
+            || self.clone_picker.as_ref().is_some_and(|picker| picker.connecting)
     }
 
     pub fn width(mut self, width: f32) -> Dialog {
@@ -344,6 +352,38 @@ pub enum Pick {
     WorkspaceImport,
     /// A preferences field.
     Pref(super::prefs_ui::Target),
+}
+
+fn license_options() -> Vec<(String, String)> {
+    vec![
+        (String::new(), tr!("dialogs-select").into()),
+        ("copyright".into(), tr!("dialogs-license-copyright").into()),
+        ("Apache-2.0".into(), tr!("dialogs-license-apache-2-0").into()),
+        ("Artistic-2.0".into(), tr!("dialogs-license-artistic-2-0").into()),
+        ("BSD-2-Clause".into(), tr!("dialogs-license-bsd-2-clause").into()),
+        ("BSD-3-Clause".into(), tr!("dialogs-license-bsd-3-clause").into()),
+        ("CC0-1.0".into(), tr!("dialogs-license-cc0-1-0").into()),
+        ("EPL-1.0".into(), tr!("dialogs-license-epl-1-0").into()),
+        ("EPL-2.0".into(), tr!("dialogs-license-epl-2-0").into()),
+        ("AGPL-3.0".into(), tr!("dialogs-license-agpl-3-0").into()),
+        ("GPL-2.0".into(), tr!("dialogs-license-gpl-2-0").into()),
+        ("GPL-3.0".into(), tr!("dialogs-license-gpl-3-0").into()),
+        ("LGPL-2.1".into(), tr!("dialogs-license-lgpl-2-1").into()),
+        ("LGPL-3.0".into(), tr!("dialogs-license-lgpl-3-0").into()),
+        ("ISC".into(), tr!("dialogs-license-isc").into()),
+        ("MIT".into(), tr!("dialogs-license-mit").into()),
+        ("MPL-2.0".into(), tr!("dialogs-license-mpl-2-0").into()),
+        ("OSL-3.0".into(), tr!("dialogs-license-osl-3-0").into()),
+        ("OFL-1.1".into(), tr!("dialogs-license-ofl-1-1").into()),
+        ("Unlicense".into(), tr!("dialogs-license-unlicense").into()),
+    ]
+}
+
+#[test]
+fn license_choices_match_the_offline_catalog() {
+    let choices = license_options();
+    assert!(choices[0].0.is_empty());
+    assert!(choices.iter().skip(1).map(|(id, _)| id.as_str()).eq(gitcraft_core::licenses::TEMPLATES.iter().map(|(id, _)| *id)));
 }
 
 impl App {
@@ -477,6 +517,7 @@ impl App {
             })
             .retry_choice(tr!("dialogs-clone-repository"), Kind::Primary, |app, v| app.start_clone(v));
         d.sidebar = Some((sources, "url".into()));
+        d.clone_picker = Some(clone_picker::Picker::manual());
         d.stay_open = true;
         self.dialog = Some(d);
     }
@@ -550,7 +591,7 @@ impl App {
             Field::new("full", tr!("dialogs-full-path"), FieldKind::Destination { suggest_from_url: false }),
             Field::new("branch", tr!("dialogs-default-branch-name"), FieldKind::Text).placeholder("main"),
             Field::new("ignore", tr!("dialogs-gitignore-template-optional"), FieldKind::Select(templates)),
-            Field::new("license", tr!("dialogs-license-optional"), FieldKind::Select(vec![(String::new(), tr!("dialogs-select").into()), ("MIT".into(), "MIT".into())])),
+            Field::new("license", tr!("dialogs-license-optional"), FieldKind::Select(license_options())),
             Field::new("lfs", tr!("dialogs-initialize-with-lfs"), FieldKind::Check),
             Field::new("readme", tr!("dialogs-add-a-readme"), FieldKind::Check),
         ];
@@ -786,6 +827,12 @@ impl App {
 
     pub(super) fn refresh_init_connection(&mut self, service: &str) {
         if let Some(dialog) = &mut self.dialog
+            && let Some(picker) = &mut dialog.clone_picker
+            && picker.matches(service)
+        {
+            picker.reset(&mut dialog.values);
+        }
+        if let Some(dialog) = &mut self.dialog
             && dialog.busy.is_none()
             && let Some(init) = &mut dialog.hosted_init
             && init.source == service
@@ -821,6 +868,15 @@ impl App {
     pub(super) fn draw_dialog(&mut self, ctx: &egui::Context) {
         let Some(mut dialog) = self.dialog.take() else { return };
         let resuming = dialog.suspended_for_connection();
+        if let Some(picker) = &mut dialog.clone_picker && picker.connecting {
+            if self.prefs.is_some() {
+                self.dialog = Some(dialog);
+                return;
+            }
+            picker.connecting = false;
+            picker.reset(&mut dialog.values);
+        }
+        self.update_clone_source(&mut dialog);
         if let Some(init) = &mut dialog.hosted_init {
             if init.connecting && self.prefs.is_some() {
                 self.dialog = Some(dialog);
@@ -990,11 +1046,35 @@ impl App {
                                         }
                                         return;
                                     }
-                                } else if source != "url" && source != "local" && !source.is_empty() {
-                                    ui.horizontal_wrapped(|ui| {
-                                        ui.label(RichText::new(tr!("dialogs-browsing-this-services-repositories-isnt-availab")).size(text::SMALL).color(c.fg3));
-                                    });
-                                    ui.add_space(crate::app::theme::space::SM);
+                                } else if let Some(picker) = &dialog.clone_picker {
+                                    use clone_picker::State;
+                                    if !picker.matches(&source) { return; }
+                                    if picker.hosted() {
+                                        let status = match &picker.state {
+                                            State::Loading => Some(tr!("dialogs-loading-repositories").to_owned()),
+                                            State::Disconnected => Some(tr!("dialogs-connect-to-browse", service = hosting::label(&source))),
+                                            State::Failed(error) => Some(error.clone()),
+                                            State::Ready(repos) if repos.is_empty() => Some(tr!("dialogs-no-clone-repositories").to_owned()),
+                                            State::Ready(_) => None,
+                                        };
+                                        if let Some(message) = &status {
+                                            ui.add(egui::Label::new(message.as_str()).wrap());
+                                        }
+                                        if !matches!(picker.state, State::Loading) && dialog.busy.is_none() {
+                                            ui.horizontal_wrapped(|ui| {
+                                                let disconnected = matches!(picker.state, State::Disconnected);
+                                                if !disconnected && widgets::button(ui, Kind::Default, None, tr!("repo-refresh"), 26.0, true).clicked() {
+                                                    reload_targets = true;
+                                                }
+                                                let label = if disconnected { tr!("dialogs-connect-account") } else { tr!("dialogs-manage-connection") };
+                                                if widgets::button(ui, Kind::Default, Some(Icon::Plug), label, 26.0, true).clicked() {
+                                                    connect = Some(source.clone());
+                                                }
+                                            });
+                                        }
+                                        if status.is_some() { return; }
+                                        ui.add_space(crate::app::theme::space::SM);
+                                    }
                                 }
                                 if let Body::Custom(draw) = &mut dialog.body {
                                     if draw(self, ui) {
@@ -1071,6 +1151,9 @@ impl App {
             dialog.first_frame = false;
         }
         if let Some(service) = connect {
+            if let Some(picker) = &mut dialog.clone_picker {
+                picker.connecting = true;
+            }
             if let Some(init) = &mut dialog.hosted_init {
                 init.connecting = true;
             }
@@ -1080,6 +1163,10 @@ impl App {
                 prefs.service = service;
             }
             return;
+        }
+        if reload_targets && let Some(picker) = &mut dialog.clone_picker {
+            picker.reset(&mut dialog.values);
+            dialog.error = None;
         }
         if reload_targets
             && let Some(init) = &mut dialog.hosted_init {
@@ -1115,6 +1202,7 @@ impl App {
             return;
         }
         self.update_init_source(&mut dialog);
+        self.update_clone_source(&mut dialog);
         self.update_clone_suggestion(&mut dialog);
         self.dialog = Some(dialog);
     }
@@ -1283,6 +1371,10 @@ fn body(ui: &mut Ui, dialog: &mut Dialog, browse: &mut Option<(String, String)>,
                 }
                 fields.splice(1..1, hosted_fields);
             }
+            if dialog.clone_picker.as_ref().is_some_and(clone_picker::Picker::hosted)
+                && let Some(field) = fields.iter_mut().find(|f| f.key == "url") {
+                field.label = tr!("dialogs-repository-to-clone").into();
+            }
             let mut focus_done = !first;
             let mut options_labelled = false;
             for f in &fields {
@@ -1298,6 +1390,10 @@ fn body(ui: &mut Ui, dialog: &mut Dialog, browse: &mut Option<(String, String)>,
                 let mut submit = false;
                 let mut row = |ui: &mut Ui, values: &mut Values| {
                     let width = ui.available_width();
+                    if f.key == "url" && let Some(picker) = dialog.clone_picker.as_mut().filter(|p| p.hosted()) {
+                        picker.draw(ui, values, width);
+                        return;
+                    }
                     match &f.kind {
                         FieldKind::Text | FieldKind::Password | FieldKind::Folder => {
                             let mut text = values.text(&f.key);

@@ -9,6 +9,7 @@ use std::sync::Mutex;
 
 mod pull_guard;
 mod push;
+pub use push::MissingUpstream;
 mod submodule_paths;
 pub(crate) mod branch_deletion;
 pub use branch_deletion::RemoteBranch;
@@ -308,6 +309,9 @@ pub enum Action {
     PushBranch { branch: String },
     /// Force push a branch that is not checked out, after its rejected push was reviewed.
     ForcePushBranch { review: PushReview },
+    /// Create a branch's configured upstream on its remote, after the window showed it as
+    /// missing and the person confirmed.
+    CreateMissingUpstream { reviewed: MissingUpstream },
     PullBranch { branch: String },
     Stash { message: String },
     StashTracked { message: String },
@@ -459,6 +463,9 @@ pub enum DesktopActionResult {
     StashConflicts { result: ActionResult, recovery: StashRecovery },
     Rebased { result: ActionResult, review: RebaseReview },
     PushRejected { result: ActionResult, review: PushReview },
+    /// The push stopped because the branch's upstream isn't on the remote yet. The window
+    /// can offer to create it.
+    UpstreamMissing { result: ActionResult, offer: MissingUpstream },
     OpenWorktree { path: String, action: Option<Action> },
 }
 
@@ -1496,6 +1503,13 @@ impl Engine {
             Action::Checkout { changes: CheckoutChanges::Ask | CheckoutChanges::Carry, .. }
             | Action::CheckoutRemote { changes: CheckoutChanges::Ask | CheckoutChanges::Carry, stash_if_needed: false, .. });
         let retry_target = check_again.then(|| action.clone());
+        // The branch a push names, read before it runs, so an offer to create its missing
+        // upstream describes the branch that failed even if HEAD moves afterwards.
+        let pushed_branch = match &action {
+            Action::Push { force: false, .. } => Some(self.branch_ref(dir).strip_prefix("refs/heads/").unwrap_or_default().to_owned()),
+            Action::PushBranch { branch } => Some(branch.clone()),
+            _ => None,
+        }.filter(|branch| !branch.is_empty());
         let push = match &action {
             Action::Push { force: false, .. } if git::run(dir, &["rev-parse", "--verify", "@{upstream}"]).ok => {
                 push_target(dir).ok().map(|target| (None, target))
@@ -1554,6 +1568,12 @@ impl Engine {
         if !result.ok {
             if let Some(review) = push.and_then(|(branch, target)| rejected_push_review(dir, branch.as_deref(), target, &result.message)) {
                 return DesktopActionResult::PushRejected { result, review };
+            }
+            let offer = pushed_branch
+                .filter(|_| gitcraft_l10n::mentions!(&result.message, "core-git-push-remote-branch-missing", upstream))
+                .and_then(|branch| push::missing_upstream(dir, &branch));
+            if let Some(offer) = offer {
+                return DesktopActionResult::UpstreamMissing { result, offer };
             }
             if let Some(path) = retry_target.and_then(|action| self.checkout_worktree(dir, &action)) {
                 return DesktopActionResult::OpenWorktree { path, action: None };
@@ -1917,9 +1937,15 @@ impl Engine {
                 let name = name.trim().to_owned();
                 if let Err(error) = validate_ref_name(dir, "tag", &name) { return done(git::GitOut::failed(&error), ""); }
                 let at = at.unwrap_or_else(|| "HEAD".into());
-                let o = match message.as_deref().filter(|m| !m.trim().is_empty()) {
+                // With tag.gpgSign Git signs every new tag, and a signed tag needs a message.
+                // Without one Git stops with "no tag message?". Name the tag in its message,
+                // as Gitflow does for a release, so the tag is still signed as configured.
+                let signs_all = git::run(dir, &["config", "--bool", "--default", "false", "--get", "tag.gpgSign"]).stdout.trim() == "true";
+                let message = message.filter(|m| !m.trim().is_empty()).or_else(|| signs_all.then(|| name.clone()));
+                let o = match message.as_deref() {
                     // A message implies annotation. Explicit -a would override tag.forceSignAnnotated.
-                    Some(m) => self.git(dir, &["tag", "-m", m, "--", &name, &at]),
+                    // Keep lines that start with the comment character, such as "#42 release".
+                    Some(m) => self.git(dir, &["tag", "--cleanup=whitespace", "-m", m, "--", &name, &at]),
                     None => self.git(dir, &["tag", "--", &name, &at]),
                 };
                 if o.ok {
@@ -2126,7 +2152,7 @@ impl Engine {
                         Err(message) => return ActionResult { ok: false, message },
                     };
                     if !merge.is_empty() {
-                        return ActionResult { ok: false, message: tr!("core-git-pull-upstream-gone", upstream = merge) };
+                        return ActionResult { ok: false, message: push::upstream_gone_message(dir, &branch, &merge) };
                     }
                     self.job(repo, "push", dir, &["push", "--no-follow-tags", "-u", "--progress", "--", &remote, &format!("refs/heads/{branch}:refs/heads/{branch}")])
                 };
@@ -2138,6 +2164,9 @@ impl Engine {
                 let out = self.push_reviewed(repo, dir, &review);
                 let name=review.branch.strip_prefix("refs/heads/").unwrap_or(&review.branch);
                 done(out,&tr!("core-git-force-pushed", name = name))
+            }
+            Action::CreateMissingUpstream { reviewed } => {
+                done(self.create_missing_upstream(repo, dir, &reviewed), &tr!("core-git-pushed-2", branch = reviewed.branch))
             }
             Action::PushBranch { branch } => {
                 let source = format!("refs/heads/{branch}");
@@ -3197,12 +3226,8 @@ impl Engine {
                         if op == crate::files::PatchOp::Discard {
                             self.push_undo(repo, UndoRec::Patch { patch, source, file: file.clone(), cached, reverse, label: tr!("core-git-undo-discard", what = what, file = file) });
                         }
-                        let past = match op {
-                            crate::files::PatchOp::Stage => tr!("core-git-staged"),
-                            crate::files::PatchOp::Unstage => tr!("core-git-unstaged"),
-                            crate::files::PatchOp::Discard => tr!("core-git-discarded"),
-                        };
-                        ActionResult { ok: true, message: format!("{past} {what}") }
+                        // One translated sentence: "Staged" and an English "hunk" don't combine in other languages.
+                        ActionResult { ok: true, message: tr!("core-git-patch-result", operation = verb, what = what) }
                     }
                     Err(e) => ActionResult { ok: false, message: e },
                 }
@@ -4534,6 +4559,37 @@ mod tests {
     }
 
     #[test]
+    fn tag_without_message_is_signed_when_git_signs_all_tags() {
+        let d = temp_repo("tag-sign-all");
+        let apply = |args: &[&str]| assert!(git::run(&d, args).ok, "{args:?}");
+        apply(&["commit", "--allow-empty", "-qm", "target"]);
+        // A real SSH key, when ssh-keygen is available, shows that the tag is signed.
+        let key = d.join("signing-key");
+        let signing = std::process::Command::new("ssh-keygen")
+            .args(["-q", "-t", "ed25519", "-N", "", "-f"]).arg(&key)
+            .status().is_ok_and(|status| status.success());
+        apply(&["config", "tag.gpgSign", "true"]);
+        apply(&["config", "gpg.format", "ssh"]);
+        apply(&["config", "user.signingkey", key.to_str().unwrap()]);
+        let e = Engine::default();
+        let created = e.perform(d.to_str().unwrap(), Action::CreateTag { name: "v1".into(), at: None, message: None });
+        if signing {
+            assert!(created.ok, "{}", created.message);
+            assert_eq!(git::run(&d, &["cat-file", "-t", "refs/tags/v1"]).stdout.trim(), "tag");
+            let body = git::run(&d, &["cat-file", "tag", "refs/tags/v1"]).stdout;
+            assert!(body.contains("\nv1\n") && body.contains("-----BEGIN SSH SIGNATURE-----"), "{body}");
+        } else {
+            // Without a key Git reports the signing failure, not a missing message.
+            assert!(!created.ok && !created.message.contains("no tag message"), "{}", created.message);
+        }
+        // Without tag.gpgSign the tag stays lightweight.
+        apply(&["config", "tag.gpgSign", "false"]);
+        assert!(e.perform(d.to_str().unwrap(), Action::CreateTag { name: "light".into(), at: None, message: None }).ok);
+        assert_eq!(git::run(&d, &["cat-file", "-t", "refs/tags/light"]).stdout.trim(), "commit");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn annotated_tag_honors_git_signing_preferences() {
         let d = temp_repo("tag-signing-preference");
         let apply = |args: &[&str]| assert!(git::run(&d, args).ok, "{args:?}");
@@ -5134,6 +5190,36 @@ mod tests {
     }
 
     #[test]
+    fn hunk_and_line_results_are_whole_translated_sentences() {
+        let d = temp_repo("patch-result-language");
+        let repo = d.to_string_lossy().to_string();
+        let e = Engine::default();
+        fs::write(d.join("f.txt"), "a\nb\n").unwrap();
+        assert!(git::run(&d, &["add", "."]).ok && git::run(&d, &["commit", "-qm", "base"]).ok);
+        fs::write(d.join("f.txt"), "a\nB\n").unwrap();
+        let patch = |op, lines: Option<Vec<usize>>, source| Action::Patch {
+            options: Default::default(), file: "f.txt".into(), untracked: false, op, hunk: 0, lines,
+            expected: git::file_diff_opts(&d, &source, "f.txt", false, None, false),
+        };
+        // Pseudo shows catalog text in brackets, so an English word added in code stands out.
+        let before = gitcraft_l10n::language();
+        gitcraft_l10n::set_language(gitcraft_l10n::Language::Pseudo);
+        let results = [
+            e.perform(&repo, patch(crate::files::PatchOp::Stage, None, git::DiffSource::Unstaged)),
+            e.perform(&repo, patch(crate::files::PatchOp::Unstage, None, git::DiffSource::Staged)),
+            e.perform(&repo, patch(crate::files::PatchOp::Discard, Some(vec![1, 2]), git::DiffSource::Unstaged)),
+        ];
+        gitcraft_l10n::set_language(before);
+        for r in results {
+            assert!(r.ok, "{}", r.message);
+            assert!(r.message.starts_with('⟦') && r.message.ends_with('⟧'), "{}", r.message);
+        }
+        // Line endings may become CRLF on Windows (core.autocrlf); compare without them.
+        assert_eq!(fs::read_to_string(d.join("f.txt")).unwrap().replace("\r\n", "\n"), "a\nb\n");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn stage_and_discard_single_lines_hide_and_compare() {
         let d = temp_repo("lines");
         let repo = d.to_string_lossy().to_string();
@@ -5148,6 +5234,7 @@ mod tests {
         // Hunk body: " a", "-b", "+B", " c", "+new" -> stage only "+new" (index 4)
         let r = e.perform(&repo, Action::Patch { options: Default::default(), file: "f.txt".into(), untracked: false, op: crate::files::PatchOp::Stage, hunk: 0, lines: Some(vec![4]), expected: git::file_diff_opts(&d, &git::DiffSource::Unstaged, "f.txt", false, None, false) });
         assert!(r.ok, "{}", r.message);
+        // The result is one catalog sentence, not a translated verb followed by an English noun.
         assert_eq!(index("f.txt"), "a\nb\nc\nnew\n");
         // Discard the remaining unstaged change (b -> B), then undo the discard.
         let r = e.perform(&repo, Action::Patch { options: Default::default(), file: "f.txt".into(), untracked: false, op: crate::files::PatchOp::Discard, hunk: 0, lines: None, expected: git::file_diff_opts(&d, &git::DiffSource::Unstaged, "f.txt", false, None, false) });
