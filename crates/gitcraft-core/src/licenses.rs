@@ -23,21 +23,50 @@ pub const TEMPLATES: &[(&str, &str)] = &[
 
 pub fn render(id: &str, year: i32, name: &str, email: &str) -> Option<String> {
     let (_, text) = TEMPLATES.iter().find(|(key, _)| *key == id)?;
-    let contact = if email.is_empty() {
-        String::new()
-    } else {
-        format!(" ({email})")
-    };
+    // Only scan the original template. Git identity fields may themselves
+    // contain text resembling a placeholder.
+    let fields = regex::Regex::new(r"\[year\]|\[fullname\]| \(\[email\]\)").unwrap();
     Some(
-        text.replace("[year]", &year.to_string())
-            .replace(" ([email])", &contact)
-            .replace("[fullname]", name),
+        fields
+            .replace_all(text, |field: &regex::Captures<'_>| match &field[0] {
+                "[year]" => year.to_string(),
+                "[fullname]" => name.to_owned(),
+                _ if email.is_empty() => String::new(),
+                _ => format!(" ({email})"),
+            })
+            .into_owned(),
     )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn license_fields_are_literal() {
+        let text = render("OFL-1.1", 2031, "A [year]", "[fullname]@example.org").unwrap();
+        assert!(text.starts_with("Copyright (c) 2031 A [year] ([fullname]@example.org)\n"));
+    }
+
+    #[test]
+    fn invalid_license_leaves_no_repository() {
+        let root = tempfile::tempdir().unwrap();
+        let options = crate::manage::InitOptions {
+            license: "invalid".into(),
+            ..Default::default()
+        };
+        let engine = crate::actions::Engine::default();
+        assert!(
+            crate::session::init_repo(
+                &engine,
+                root.path().to_str().unwrap(),
+                "project",
+                Some(options)
+            )
+            .is_err()
+        );
+        assert!(!root.path().join("project").exists());
+    }
 
     #[test]
     fn license_catalog_is_complete_and_renders_personal_fields() {
