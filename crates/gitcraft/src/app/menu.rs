@@ -3,7 +3,7 @@
 
 use super::App;
 use super::icons::Icon;
-use gitcraft_core::diagnostics::GitSource;
+use gitcraft_core::diagnostics::{GitSource, GitVersion};
 use std::sync::{Arc, Mutex};
 use craft_menu::{CommandRef, Gate, Item, ItemRole, LayoutOptions, Menu, MenuBar, MenuBarUi, MenuRole, Node, Target};
 use crate::app::theme::text;
@@ -219,7 +219,7 @@ impl App {
         use super::theme::{size, space};
         use super::widgets::{self, Kind, Tip};
         // Reading Git's version runs Git, so it is read away from the window.
-        let git: Arc<Mutex<Option<(String, GitSource)>>> = Arc::default();
+        let git: Arc<Mutex<Option<GitVersion>>> = Arc::default();
         {
             let (git, ctx) = (git.clone(), self.ctx.clone());
             std::thread::spawn(move || {
@@ -276,7 +276,7 @@ impl App {
             let unknown = tr!("app-unknown");
             let or_unknown = |value: &'static str| if value.is_empty() { unknown } else { value };
             let (git_version, git_source) = match &git {
-                Some((version, source)) => (version.as_str(), match source {
+                Some((version, source)) => (version.as_deref().unwrap_or(unknown), match source {
                     GitSource::Path => tr!("app-about-git-source-path"),
                     GitSource::Configured => tr!("app-about-git-source-configured"),
                 }),
@@ -381,9 +381,9 @@ fn os_name() -> &'static str {
 
 /// About GitCraft's details as plain text for a bug report. The labels stay English, like the
 /// diagnostics report, so that maintainers can read every report.
-fn about_details(git: Option<&(String, GitSource)>, language: &str, scale: &str) -> String {
+fn about_details(git: Option<&GitVersion>, language: &str, scale: &str) -> String {
     let known = |value: &str| if value.is_empty() { "unknown".to_owned() } else { value.to_owned() };
-    let (git_version, git_source) = git.map_or(("not checked yet".to_owned(), "unknown"), |(version, source)| (version.clone(), source.report_label()));
+    let (git_version, git_source) = git.map_or(("not checked yet".to_owned(), "unknown"), |(version, source)| (version.clone().unwrap_or_else(|| "unknown".to_owned()), source.report_label()));
     format!(
         "GitCraft {}\nCommit: {}\nBuilt: {}\nTarget: {}\nProfile: {}\nCompiler: {}\nOS: {} ({})\nGit: {}\nGit executable: {}\nInterface language: {}\nInterface scale: {}\n",
         super::VERSION, known(BUILD_COMMIT), known(BUILD_DATE), known(BUILD_TARGET), if DEBUG_BUILD { "debug" } else { "release" },
@@ -552,7 +552,7 @@ fn paint_row_icons(ctx: &egui::Context, before: &[(egui::LayerId, usize)], rows:
 mod tests {
     #[test]
     fn about_details_name_the_build_and_the_system() {
-        let git = ("git version 2.47.1".to_owned(), gitcraft_core::diagnostics::GitSource::Path);
+        let git = (Some("git version 2.47.1".to_owned()), gitcraft_core::diagnostics::GitSource::Path);
         let text = super::about_details(Some(&git), "English", "100%");
         for expected in [super::super::VERSION, std::env::consts::ARCH, super::os_name(), "git version 2.47.1", "System PATH", "Interface scale: 100%"] {
             assert!(text.contains(expected), "{expected} missing from:\n{text}");

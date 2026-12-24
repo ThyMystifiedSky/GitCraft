@@ -2612,4 +2612,3 @@ mod wip_lane_tests {
         assert_eq!((top.extra(), top.row(1, 0), top.row(0, 0)), (0, 0, 1));
     }
 }
-
