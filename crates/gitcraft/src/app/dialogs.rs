@@ -796,7 +796,6 @@ impl App {
 
     pub(super) fn refresh_init_connection(&mut self, service: &str) {
         if let Some(dialog) = &mut self.dialog
-            && dialog.busy.is_none()
             && let Some(picker) = &mut dialog.clone_picker
             && picker.matches(service)
         {

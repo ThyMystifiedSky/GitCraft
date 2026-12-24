@@ -181,7 +181,7 @@ impl App {
             dialog.error = None;
             dialog.clone_suggestion = None;
         }
-        if !picker.hosted() || picker.request != 0 || picker.connecting {
+        if !picker.hosted() || picker.request != 0 || picker.connecting || dialog.busy.is_some() {
             return;
         }
         let request = NEXT_TOKEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -318,7 +318,11 @@ mod tests {
         let dialog = app.dialog.as_ref().unwrap();
         assert_eq!(dialog.values.text("url"), expected);
         assert!(dialog.values.flag("submodules"));
+        let token = dialog.token;
+        app.dialog.as_mut().unwrap().busy = Some(tr!("dialogs-cloning").into());
         app.refresh_init_connection("github");
+        app.cloned(token, String::new(), Err("offline".into()));
+        assert!(app.dialog.as_ref().unwrap().busy.is_none());
         assert!(app.dialog.as_ref().unwrap().values.text("url").is_empty());
     }
 }
