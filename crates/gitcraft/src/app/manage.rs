@@ -1058,7 +1058,7 @@ impl App {
         #[derive(Clone, Copy)]
         enum Progress {
             Done,
-            InProgress,
+            Underway,
             /// No stage is planned yet; keep the badge for the stages to come.
             #[allow(dead_code)]
             Planned,
@@ -1071,14 +1071,14 @@ impl App {
             fn ink(self) -> Option<Color32> {
                 match self {
                     Progress::Done => Some(GOOD),
-                    Progress::InProgress => Some(WARN),
+                    Progress::Underway => Some(WARN),
                     Progress::Planned => None,
                 }
             }
             fn badge(self) -> &'static str {
                 match self {
                     Progress::Done => tr!("workspaces-plan-done"),
-                    Progress::InProgress => tr!("workspaces-plan-in-progress"),
+                    Progress::Underway => tr!("workspaces-plan-in-progress"),
                     Progress::Planned => tr!("workspaces-plan-planned"),
                 }
             }
@@ -1091,7 +1091,7 @@ impl App {
                 (3, tr!("workspaces-stage-3"), tr!("workspaces-rewriting-history-and-conflicts"), Progress::Done, tr!("workspaces-interactive-rebase-merge-conflict-tool-reword")),
                 (4, tr!("workspaces-stage-4"), tr!("workspaces-repository-management-and-accounts"), Progress::Done, tr!("workspaces-remotes-worktrees-submodules-gitflow-lfs-credent")),
                 (5, tr!("workspaces-stage-5"), tr!("workspaces-productivity"), Progress::Done, tr!("workspaces-command-palette-built-in-terminal-workspaces")),
-                (6, tr!("workspaces-stage-6"), tr!("workspaces-online-services-ai-and-shipping"), Progress::InProgress, tr!("workspaces-pull-requests-issues-launchpad-cloud-patches")),
+                (6, tr!("workspaces-stage-6"), tr!("workspaces-online-services-ai-and-shipping"), Progress::Underway, tr!("workspaces-pull-requests-issues-launchpad-cloud-patches")),
             ];
             for (number, mark, title, progress, items) in stages {
                 widgets::stage_card(ui, number, progress.done(), mark, title, (progress.badge(), progress.ink()), items);
