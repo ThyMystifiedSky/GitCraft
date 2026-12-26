@@ -690,6 +690,47 @@ mod tests {
         assert!(hang > 0.0 && hang < bounds_height / 4.0, "the label hangs under the centred arc, not at an edge");
     }
 
+    /// The form's heading starts at the same y for every source, so switching sources doesn't
+    /// move it: Clone with URL and a hosted source with a cached list draw it at one height.
+    #[test]
+    fn the_form_intro_starts_at_the_same_y_for_every_source() {
+        let (mut app, ctx) = picker_app("url");
+        // A cached list for github fills the picker without asking the service.
+        app.clone_repos.insert(
+            "github",
+            CloneRepos::Ready(vec![choice(repo("team/demo", "https://github.com/team/demo.git")).unwrap()]),
+        );
+        let intro = tr!("dialogs-clone-a-repo");
+        let texts = |app: &mut App| {
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1160.0, 860.0))),
+                    ..Default::default()
+                },
+                |_| app.draw_dialog(&ctx),
+            );
+            out.textures_delta.clear();
+            out.shapes.iter().filter_map(|shape| match &shape.shape {
+                egui::Shape::Text(t) if shape.clip_rect.contains_rect(t.visual_bounding_rect()) => {
+                    Some((t.galley.text().to_owned(), t.visual_bounding_rect()))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+        };
+        let top = |texts: &[(String, egui::Rect)]| {
+            texts.iter().find(|(t, _)| t == intro).map(|(_, r)| r.top())
+                .unwrap_or_else(|| panic!("the form's heading is painted"))
+        };
+        // A first frame warms the context up; it paints nothing of the dialog yet.
+        texts(&mut app);
+        let url = top(&texts(&mut app));
+        app.dialog.as_mut().unwrap().sidebar.as_mut().unwrap().1 = "github".into();
+        texts(&mut app);
+        let github = top(&texts(&mut app));
+        assert_eq!(url, github, "the heading starts at the same height for every source");
+    }
+
     /// The dialog keeps one height whatever its state shows or which source is chosen, so switching
     /// sources or waiting for a list doesn't move it; the form scrolls instead.
     #[test]

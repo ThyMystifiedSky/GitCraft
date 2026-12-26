@@ -1266,7 +1266,6 @@ impl App {
                                             }
                                         }
                                         if status.is_some() { return; }
-                                        ui.add_space(crate::app::theme::space::SM);
                                     }
                                 }
                                 if let Body::Custom(draw) = &mut dialog.body {
@@ -2184,6 +2183,37 @@ fn headless_init_dialog_loading_paints_the_centred_fetching_indicator() {
         "the label sits on the indicator's middle line"
     );
     assert!(!text.iter().any(|(t, _)| t == "Loading destinations…"), "the old plain message is gone");
+}
+
+/// The form's heading starts at the same y for every source, so switching sources doesn't move it.
+#[test]
+fn headless_the_init_form_intro_starts_at_the_same_y_for_every_source() {
+    let (mut app, ctx) = init_app("local");
+    // A cached list for github fills the destinations without asking the service.
+    app.init_targets.insert("github", one_target());
+    let intro = tr!("dialogs-initialize-a-repo");
+    let texts = |app: &mut App, ctx: &egui::Context| {
+        let mut out = ctx.run_ui(
+            egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1160.0, 860.0))), ..Default::default() },
+            |_| app.draw_dialog(ctx),
+        );
+        out.textures_delta.clear();
+        out.shapes.iter().filter_map(|shape| match &shape.shape {
+            egui::Shape::Text(t) if shape.clip_rect.contains_rect(t.visual_bounding_rect()) => Some((t.galley.text().to_owned(), t.visual_bounding_rect())),
+            _ => None,
+        }).collect::<Vec<_>>()
+    };
+    let top = |texts: &[(String, egui::Rect)]| {
+        texts.iter().find(|(t, _)| t == intro).map(|(_, r)| r.top())
+            .unwrap_or_else(|| panic!("the form's heading is painted"))
+    };
+    // A first frame warms the context up; it paints nothing of the dialog yet.
+    texts(&mut app, &ctx);
+    let local = top(&texts(&mut app, &ctx));
+    app.dialog.as_mut().unwrap().sidebar.as_mut().unwrap().1 = "github".into();
+    texts(&mut app, &ctx);
+    let github = top(&texts(&mut app, &ctx));
+    assert_eq!(local, github, "the heading starts at the same height for every source");
 }
 
 #[test]
