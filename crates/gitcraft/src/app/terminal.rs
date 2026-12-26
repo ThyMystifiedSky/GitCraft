@@ -799,23 +799,24 @@ impl App {
         let tid = s.id;
         let mut open_find = false;
         resp.context_menu(|ui| {
-            if ui.button(tr!("agents-copy")).clicked() {
+            let row = |ui: &mut Ui, label: &str| super::widgets::menu_row(ui, super::widgets::MenuLead::None, label, None, false);
+            if row(ui, tr!("agents-copy")).clicked() {
                 if let Some(text) = s.term.selection_to_string() {
                     ui.ctx().copy_text(text);
                 }
                 ui.close();
             }
-            if ui.button(tr!("agents-paste")).clicked() {
+            if row(ui, tr!("agents-paste")).clicked() {
                 if tid.is_some() {
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestPaste);
                 }
                 ui.close();
             }
-            if ui.button(tr!("agents-clear")).clicked() {
+            if row(ui, tr!("agents-clear")).clicked() {
                 s.term.grid_mut().clear_history();
                 ui.close();
             }
-            if ui.button(tr!("agents-find-in-terminal")).clicked() {
+            if row(ui, tr!("agents-find-in-terminal")).clicked() {
                 open_find = true;
                 ui.close();
             }

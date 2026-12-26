@@ -532,13 +532,22 @@ impl App {
                     let visible = || self.notices.iter().filter(|notice| filter.includes(notice, enabled));
                     let any_unread = visible().any(|notice| !notice.read);
                     let any_read = visible().any(|notice| notice.read);
-                    if ui.add_enabled(any_unread, egui::Button::new(tr!("prefs-mark-all-as-read"))).clicked() {
-                        filter.mark_all(&mut self.notices, true, enabled);
+                    let row = |ui: &mut egui::Ui, label: &str| crate::app::widgets::menu_row(ui, crate::app::widgets::MenuLead::None, label, None, false);
+                    let mut mark = None;
+                    ui.add_enabled_ui(any_unread, |ui| {
+                        if row(ui, tr!("prefs-mark-all-as-read")).clicked() {
+                            mark = Some(true);
+                        }
+                    });
+                    ui.add_enabled_ui(any_read, |ui| {
+                        if row(ui, tr!("prefs-mark-all-as-unread")).clicked() {
+                            mark = Some(false);
+                        }
+                    });
+                    if let Some(read) = mark {
+                        filter.mark_all(&mut self.notices, read, enabled);
                     }
-                    if ui.add_enabled(any_read, egui::Button::new(tr!("prefs-mark-all-as-unread"))).clicked() {
-                        filter.mark_all(&mut self.notices, false, enabled);
-                    }
-                    if ui.button(tr!("prefs-notification-settings")).clicked() {
+                    if row(ui, tr!("prefs-notification-settings")).clicked() {
                         self.open_prefs(Some("notifications"));
                         *close = true;
                     }

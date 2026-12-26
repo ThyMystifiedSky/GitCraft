@@ -1969,7 +1969,7 @@ fn diff_options_menu(ui: &mut Ui, options: DiffOptions, mut characters:bool, lat
             }
         }
     });
-    if (characters || options != DiffOptions::default()) && ui.button(tr!("diff-reset-diff-options")).clicked() {
+    if (characters || options != DiffOptions::default()) && check_row(ui, tr!("diff-reset-diff-options"), None, false).clicked() {
         later.push(Box::new(|app| {
             for key in ["diffCharacters", "diffWhitespace", "diffAlgorithm", "diffContext", "ignoreWhitespace"] {
                 app.settings.clear(key);
@@ -3374,14 +3374,16 @@ fn file_lines(ui: &mut Ui, file: &str, text: &str, wrap: bool, dark: bool, prefs
         selection.finish(ui, [syntax; 2], c.fg, |ui| {
             if let Some(folds) = view.folds.as_deref().filter(|folds| folds.any()) {
                 ui.separator();
-                if ui.button(tr!("diff-fold-all")).clicked() {
+                if crate::app::widgets::menu_row(ui, crate::app::widgets::MenuLead::None, tr!("diff-fold-all"), None, false).clicked() {
                     fold_all = Some(true);
                     ui.close();
                 }
-                if ui.add_enabled(folds.has_collapsed(), egui::Button::new(tr!("diff-unfold-all"))).clicked() {
-                    fold_all = Some(false);
-                    ui.close();
-                }
+                ui.add_enabled_ui(folds.has_collapsed(), |ui| {
+                    if crate::app::widgets::menu_row(ui, crate::app::widgets::MenuLead::None, tr!("diff-unfold-all"), None, false).clicked() {
+                        fold_all = Some(false);
+                        ui.close();
+                    }
+                });
             }
         });
     });
