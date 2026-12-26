@@ -548,10 +548,7 @@ enum LaunchpadOpen {
     Accounts,
     ProviderAccount(&'static str),
     Browser(String),
-    CopyLink(String),
-    Triage { key: String, value: Option<LaunchpadTriage> },
     PullRequest { url: String, number: u64 },
-    CheckoutPullRequest { url: String, number: u64 },
     Stack(String),
 }
 
@@ -2799,7 +2796,7 @@ impl App {
         self.want_launchpad_workspace(&workspaces);
         let (mut prs, mut issues) = self.launchpad_items();
         let (stack_requests, stacks) = launchpad_stacks(&prs);
-        let mut triage: HashMap<String, LaunchpadTriage> = self.settings.get("launchpadTriage").unwrap_or_default();
+        let triage: HashMap<String, LaunchpadTriage> = self.settings.get("launchpadTriage").unwrap_or_default();
         let now = chrono::Local::now().timestamp();
         let next_wake = triage.values().filter_map(|entry| match *entry {
             LaunchpadTriage::SnoozedUntil(until) if until > now => Some(until - now),
@@ -2817,6 +2814,7 @@ impl App {
         let mut retry_provider = None;
         let mut refresh = false;
         let mut more = false;
+        let mut later: Vec<super::ctxmenu::Later> = Vec::new();
         super::frame::keep_scroll_bars_clear(ui);
         egui::ScrollArea::vertical().id_salt("launchpad").auto_shrink([false, false]).show(ui, |ui| {
             let w = (ui.available_width() - 48.0).clamp(0.0, 860.0);
@@ -3010,7 +3008,7 @@ impl App {
                                 });
                             });
                     }
-                    let list = |ui: &mut Ui, title: &str, rows: &[&Value], issue: bool, open: &mut Option<LaunchpadOpen>| {
+                    let list = |ui: &mut Ui, title: &str, rows: &[&Value], issue: bool, open: &mut Option<LaunchpadOpen>, later: &mut Vec<super::ctxmenu::Later>| {
                         ui.add_space(crate::app::theme::space::MD);
                         ui.label(egui::RichText::new(format!("{title} ({})", rows.len())).font(super::fonts::semibold(text::SMALL)).color(c.fg2));
                         ui.add_space(crate::app::theme::space::XS);
@@ -3139,62 +3137,45 @@ impl App {
                                 ui.painter().galley(pos2(age_x, meta_y - age.size().y / 2.0), age, color);
                                 resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &title));
                                 let resp = resp.tip(if issue { title } else { format!("{title}\n{checks}") });
-                                let mut opened_menu = false;
                                 if row_actions {
-                                    let menu_rect = Rect::from_center_size(
-                                        pos2(r.right() - 16.0, r.center().y), vec2(24.0, height - 4.0));
-                                    let menu_label = if issue { tr!("hosting-issue-actions") } else { tr!("hosting-pull-request-actions") };
-                                    let menu = ui.interact(menu_rect, resp.id.with("actions"), Sense::click()).tip(menu_label);
-                                    menu.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, menu_label));
-                                    if menu.hovered() {
-                                        ui.painter().rect_filled(menu_rect, CornerRadius::same(crate::app::theme::radius::SM), c.white(0.08));
-                                    }
-                                    icons::paint(ui, menu_rect, Icon::EllipsisVertical, 15.0, c.fg2);
-                                    opened_menu = menu.clicked();
-                                    let mut actions = |ui: &mut Ui| {
-                                        let mut actions = vec![
-                                            (tr!("hosting-copy-link"), LaunchpadOpen::CopyLink(url.clone())),
-                                            (tr!("hosting-open-in-browser-2"), LaunchpadOpen::Browser(url.clone())),
+                                    super::ctxmenu::attach_row(ui, &resp, false, later, || {
+                                        let mut entries = vec![
+                                            super::ctxmenu::item(tr!("hosting-copy-link"), { let url = url.clone(); move |app| app.copy(&url) }),
+                                            super::ctxmenu::item(tr!("hosting-open-in-browser-2"), { let url = url.clone(); move |app| {
+                                                app.launchpad.opening_pr = None;
+                                                app.open_url(&url);
+                                            } }),
                                         ];
                                         if !issue && number != 0 {
-                                            actions.insert(0, (tr!("hosting-open-pull-request"), LaunchpadOpen::PullRequest { url: url.clone(), number }));
-                                            actions.insert(1, (tr!("hosting-check-out-2"), LaunchpadOpen::CheckoutPullRequest { url: url.clone(), number }));
+                                            entries.insert(0, super::ctxmenu::item(tr!("hosting-open-pull-request"), { let url = url.clone(); move |app| app.open_launchpad_pr(url, number, false) }));
+                                            entries.insert(1, super::ctxmenu::item(tr!("hosting-check-out-2"), { let url = url.clone(); move |app| app.open_launchpad_pr(url, number, true) }));
                                         }
-                                        if stack.is_some() {
-                                            actions.insert(1, (tr!("hosting-view-stack"), LaunchpadOpen::Stack(url.clone())));
-                                        }
-                                        for (label, action) in actions {
-                                            if ui.button(label).clicked() {
-                                                *open = Some(action);
-                                                ui.close();
-                                            }
+                                        if let Some((current, parent, dependents)) = stack.and_then(|stack| stack_requests.iter().find(|request| request.url == url).map(|current| {
+                                            let parent = stack.parent.map(|index| stack_requests[index].clone());
+                                            let dependents = stack.dependents.iter().map(|index| stack_requests[*index].clone()).collect();
+                                            (current.clone(), parent, dependents)
+                                        })) {
+                                            entries.insert(1, super::ctxmenu::item(tr!("hosting-view-stack"), move |app| app.show_pull_request_stack(current, parent, dependents)));
                                         }
                                         if let Some(key) = &triage_key {
-                                            let mut set = |ui: &mut Ui, label: &str, value| {
-                                                if ui.button(label).clicked() {
-                                                    *open = Some(LaunchpadOpen::Triage { key: key.clone(), value });
-                                                    ui.close();
-                                                }
-                                            };
-                                            ui.separator();
+                                            entries.push(super::ctxmenu::Entry::Separator);
                                             if self.launchpad.show_snoozed {
-                                                set(ui, tr!("hosting-move-to-active"), None);
+                                                entries.push(super::ctxmenu::item(tr!("hosting-move-to-active"), { let key = key.clone(); move |app| app.set_launchpad_triage(key, None) }));
                                             } else if matches!(marked, Some(LaunchpadTriage::Pinned)) {
-                                                set(ui, tr!("hosting-unpin"), None);
+                                                entries.push(super::ctxmenu::item(tr!("hosting-unpin"), { let key = key.clone(); move |app| app.set_launchpad_triage(key, None) }));
                                             } else {
-                                                set(ui, tr!("hosting-pin"), Some(LaunchpadTriage::Pinned));
-                                                set(ui, tr!("hosting-snooze-for-24-hours"), Some(LaunchpadTriage::SnoozedUntil(now + 86_400)));
-                                                set(ui, tr!("hosting-snooze-for-7-days"), Some(LaunchpadTriage::SnoozedUntil(now + 604_800)));
+                                                entries.push(super::ctxmenu::item(tr!("hosting-pin"), { let key = key.clone(); move |app| app.set_launchpad_triage(key, Some(LaunchpadTriage::Pinned)) }));
+                                                entries.push(super::ctxmenu::item(tr!("hosting-snooze-for-24-hours"), { let key = key.clone(); move |app| app.set_launchpad_triage(key, Some(LaunchpadTriage::SnoozedUntil(now + 86_400))) }));
+                                                entries.push(super::ctxmenu::item(tr!("hosting-snooze-for-7-days"), { let key = key.clone(); move |app| app.set_launchpad_triage(key, Some(LaunchpadTriage::SnoozedUntil(now + 604_800))) }));
                                                 if let Some(updated) = launchpad_updated(row) {
-                                                    set(ui, tr!("hosting-snooze-until-updated"), Some(LaunchpadTriage::SnoozedUntilUpdate(updated)));
+                                                    entries.push(super::ctxmenu::item(tr!("hosting-snooze-until-updated"), { let key = key.clone(); move |app| app.set_launchpad_triage(key, Some(LaunchpadTriage::SnoozedUntilUpdate(updated))) }));
                                                 }
                                             }
                                         }
-                                    };
-                                    egui::Popup::menu(&menu).show(&mut actions);
-                                    resp.context_menu(actions);
+                                        entries
+                                    });
                                 }
-                                if resp.clicked() && !opened_check && !opened_menu && !opened_stack {
+                                if resp.clicked() && !opened_check && !opened_stack {
                                     *open = Some(if issue { LaunchpadOpen::Browser(url.clone()) } else {
                                         LaunchpadOpen::PullRequest { url, number }
                                     });
@@ -3208,33 +3189,33 @@ impl App {
                     let (pinned_prs, prs): (Vec<_>, Vec<_>) = prs.into_iter().partition(pinned);
                     let (pinned_issues, issues): (Vec<_>, Vec<_>) = issues.into_iter().partition(pinned);
                     if self.launchpad.scope != LaunchpadScope::Issues && !pinned_prs.is_empty() {
-                        list(ui, tr!("hosting-pinned-pull-requests"), &pinned_prs.iter().collect::<Vec<_>>(), false, &mut open);
+                        list(ui, tr!("hosting-pinned-pull-requests"), &pinned_prs.iter().collect::<Vec<_>>(), false, &mut open, &mut later);
                     }
                     if self.launchpad.scope != LaunchpadScope::PullRequests && !pinned_issues.is_empty() {
-                        list(ui, tr!("hosting-pinned-issues"), &pinned_issues.iter().collect::<Vec<_>>(), true, &mut open);
+                        list(ui, tr!("hosting-pinned-issues"), &pinned_issues.iter().collect::<Vec<_>>(), true, &mut open, &mut later);
                     }
                     if !connected.is_empty() && self.launchpad.scope != LaunchpadScope::Issues {
                         if prs.is_empty() {
                             if pinned_prs.is_empty() {
-                                list(ui, tr!("hosting-pull-requests-2"), &[], false, &mut open);
+                                list(ui, tr!("hosting-pull-requests-2"), &[], false, &mut open, &mut later);
                             }
                         } else {
                             match self.launchpad.group {
                                 LaunchpadGroup::Attention => for (status, label) in PR_ATTENTION {
                                     let group: Vec<_> = prs.iter().filter(|row| launchpad_attention(row) == status).collect();
                                     if !group.is_empty() {
-                                        list(ui, gitcraft_l10n::text(label), &group, false, &mut open);
+                                        list(ui, gitcraft_l10n::text(label), &group, false, &mut open, &mut later);
                                     }
                                 },
                                 LaunchpadGroup::Repository => for (repo, rows) in launchpad_repository_groups(&prs) {
-                                    list(ui, &tr!("hosting-pull-requests-3", repository = repo), &rows, false, &mut open);
+                                    list(ui, &tr!("hosting-pull-requests-3", repository = repo), &rows, false, &mut open, &mut later);
                                 },
                                 LaunchpadGroup::Reviewer => for (reviewer, rows) in launchpad_reviewer_groups(&prs) {
-                                    list(ui, &reviewer, &rows, false, &mut open);
+                                    list(ui, &reviewer, &rows, false, &mut open, &mut later);
                                 },
                                 LaunchpadGroup::Flat => {
                                     let rows: Vec<_> = prs.iter().collect();
-                                    list(ui, tr!("hosting-pull-requests-2"), &rows, false, &mut open);
+                                    list(ui, tr!("hosting-pull-requests-2"), &rows, false, &mut open, &mut later);
                                 }
                             }
                         }
@@ -3244,11 +3225,11 @@ impl App {
                     {
                         if self.launchpad.group == LaunchpadGroup::Repository && !issues.is_empty() {
                             for (repo, rows) in launchpad_repository_groups(&issues) {
-                                list(ui, &tr!("hosting-repository-issues", repository = repo), &rows, true, &mut open);
+                                list(ui, &tr!("hosting-repository-issues", repository = repo), &rows, true, &mut open, &mut later);
                             }
                         } else {
                             let issues: Vec<_> = issues.iter().collect();
-                            list(ui, tr!("hosting-issues-assigned-to-you"), &issues, true, &mut open);
+                            list(ui, tr!("hosting-issues-assigned-to-you"), &issues, true, &mut open, &mut later);
                         }
                     }
                     if loading {
@@ -3284,16 +3265,7 @@ impl App {
                 self.launchpad.opening_pr = None;
                 self.open_url(&url);
             }
-            Some(LaunchpadOpen::CopyLink(url)) => self.copy(&url),
-            Some(LaunchpadOpen::Triage { key, value }) => {
-                match value {
-                    Some(value) => { triage.insert(key, value); }
-                    None => { triage.remove(&key); }
-                }
-                self.settings.set("launchpadTriage", triage);
-            }
             Some(LaunchpadOpen::PullRequest { url, number }) => self.open_launchpad_pr(url, number, false),
-            Some(LaunchpadOpen::CheckoutPullRequest { url, number }) => self.open_launchpad_pr(url, number, true),
             Some(LaunchpadOpen::Stack(url)) => {
                 if let Some(stack) = stacks.get(&url)
                     && let Some(current) = stack_requests.iter().find(|request| request.url == url)
@@ -3304,6 +3276,9 @@ impl App {
                 }
             }
             None => {}
+        }
+        for run in later {
+            run(self);
         }
         if refresh {
             match &self.launchpad.workspace_remotes {
@@ -3326,6 +3301,16 @@ impl App {
                 }
             }
         }
+    }
+
+    /// Pin, snooze or wake one Launchpad row, as its row menu asked; the triage map lives in the settings.
+    fn set_launchpad_triage(&mut self, key: String, value: Option<LaunchpadTriage>) {
+        let mut triage: HashMap<String, LaunchpadTriage> = self.settings.get("launchpadTriage").unwrap_or_default();
+        match value {
+            Some(value) => { triage.insert(key, value); }
+            None => { triage.remove(&key); }
+        }
+        self.settings.set("launchpadTriage", triage);
     }
 
     /// Reload provider data while keeping the current view. Earlier requests are discarded by generation.

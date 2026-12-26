@@ -61,8 +61,6 @@ impl Editing {
 #[derive(Default)]
 struct Actions {
     new: bool,
-    import_editor: bool,
-    import_gitcraft: bool,
     refresh: bool,
     select: Option<String>,
     edit: Option<String>,
@@ -297,6 +295,7 @@ impl App {
             state.editing = None;
         }
         let mut actions = Actions::default();
+        let mut later: Vec<super::ctxmenu::Later> = Vec::new();
 
         ui.add_space(2.0);
         ui.horizontal(|ui| {
@@ -310,14 +309,13 @@ impl App {
                 }
                 let import = widgets::button(ui, Kind::Default, Some(Icon::FileDown), tr!("workspaces-import"), crate::app::theme::size::CONTROL, true);
                 egui::Popup::menu(&import).id(egui::Id::unique("workspaces_import")).show(|ui| {
-                    if ui.button(tr!("workspaces-editor-workspace-file")).clicked() {
-                        ui.close();
-                        actions.import_editor = true;
-                    }
-                    if ui.button(tr!("workspaces-gitcraft-workspace-file")).clicked() {
-                        ui.close();
-                        actions.import_gitcraft = true;
-                    }
+                    super::ctxmenu::show(ui, vec![
+                        super::ctxmenu::item(tr!("workspaces-editor-workspace-file"), |app| {
+                            let dialog = craft_dialogs::FileDialog::open().title(tr!("workspaces-choose-a-code-workspace-file")).filter(tr!("workspaces-editor-workspace"), &["code-workspace"]);
+                            app.pickers.ask(dialog, Pick::ImportEditorWorkspace);
+                        }),
+                        super::ctxmenu::item(tr!("workspaces-gitcraft-workspace-file"), |app| app.pick_workspace_import()),
+                    ], &mut later);
                 });
             });
         });
@@ -354,13 +352,6 @@ impl App {
             });
         }
 
-        if actions.import_editor {
-            let dialog = craft_dialogs::FileDialog::open().title(tr!("workspaces-choose-a-code-workspace-file")).filter(tr!("workspaces-editor-workspace"), &["code-workspace"]);
-            self.pickers.ask(dialog, Pick::ImportEditorWorkspace);
-        }
-        if actions.import_gitcraft {
-            self.pick_workspace_import();
-        }
         if actions.refresh {
             self.refresh_workspace_views();
         }
@@ -421,6 +412,9 @@ impl App {
             }
         if actions.confirm_delete && let Some(id) = state.delete.take() {
             self.confirm_workspace_removal(state, &id);
+        }
+        for run in later {
+            run(self);
         }
     }
 

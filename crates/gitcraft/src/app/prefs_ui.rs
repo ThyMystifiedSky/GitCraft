@@ -3,6 +3,7 @@
 //! app. Repo-Specific Preferences follow for the repository in front.
 
 use super::widgets::Tip;
+use super::ctxmenu;
 use super::App;
 use super::icons::{self, Icon};
 use super::repo::Loaded;
@@ -1550,6 +1551,7 @@ impl App {
         }
         ui.painter().line_segment([head.left_bottom(), head.right_bottom()], Stroke::new(1.0, c.white(0.1)));
         let count = sorted.len();
+        let mut later: Vec<ctxmenu::Later> = Vec::new();
         for (index, prof) in sorted {
             let is_active = active == index;
             let (r, resp) = ui.allocate_exact_size(vec2(w, 40.0), Sense::click());
@@ -1587,16 +1589,15 @@ impl App {
             let mut menu_ui = ui.new_child(egui::UiBuilder::new().max_rect(mr).id_salt(("profile_menu", index)));
             let m = crate::app::widgets::icon_button(&mut menu_ui, Icon::EllipsisVertical, crate::app::theme::size::ICON, tr!("prefs-profile-options"));
             egui::Popup::menu(&m).show(|ui| {
-                if ui.button(tr!("prefs-edit-profile")).clicked() {
-                    self.edit_profile_dialog(index);
-                }
-                if ui.add_enabled(!is_active, egui::Button::new(tr!("prefs-switch-to-this-profile"))).clicked() {
-                    self.switch_profile(index);
-                }
-                if ui.add_enabled(!is_active && count > 1, egui::Button::new(egui::RichText::new(tr!("prefs-delete-profile")).color(REMOVED))).clicked() {
-                    self.remove_profile(index);
-                }
+                ctxmenu::show(ui, vec![
+                    ctxmenu::item(tr!("prefs-edit-profile"), move |app| app.edit_profile_dialog(index)),
+                    ctxmenu::off(ctxmenu::item(tr!("prefs-switch-to-this-profile"), move |app| app.switch_profile(index)), is_active),
+                    ctxmenu::off(ctxmenu::danger(tr!("prefs-delete-profile"), move |app| app.remove_profile(index)), !is_active && count > 1),
+                ], &mut later);
             });
+        }
+        for run in later {
+            run(self);
         }
         ui.add_space(crate::app::theme::space::XL);
         ui.label(egui::RichText::new(tr!("prefs-current-profile-identity-global-git-config")).size(text::SMALL).color(c.fg2));

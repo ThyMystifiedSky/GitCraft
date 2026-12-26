@@ -1138,12 +1138,7 @@ impl App {
                                     if ai.clicked() {
                                         later.push(Box::new(move |app| app.ai_commit_message(tab)));
                                     }
-                                    ai.context_menu(|ui| {
-                                        if ui.button(tr!("panels-review-ai-context")).clicked() {
-                                            later.push(Box::new(move |app| app.preview_commit_ai_context(tab)));
-                                            ui.close();
-                                        }
-                                    });
+                                    ctxmenu::attach(&ai, later, || vec![ctxmenu::item(tr!("panels-review-ai-context"), move |app| app.preview_commit_ai_context(tab))]);
                                 }
                             });
                             // The description takes the room left under the summary, so the form only
