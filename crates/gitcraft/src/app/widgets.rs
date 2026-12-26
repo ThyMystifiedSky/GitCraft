@@ -639,6 +639,16 @@ pub fn menu_row(ui: &mut Ui, lead: MenuLead<'_>, label: &str, checked: Option<bo
 /// A [`menu_row`] with a [`badge`] after the label, such as the "In Use" beside the active profile.
 /// The label is cut short before the badge is.
 pub fn menu_row_tagged(ui: &mut Ui, lead: MenuLead<'_>, label: &str, tag: Option<&str>, checked: Option<bool>, column: bool) -> Response {
+    menu_row_with(ui, lead, label, tag, checked, column, false)
+}
+
+/// A [`menu_row`] for a destructive command, its label in the removed colour, as `ctxmenu::danger`
+/// draws an entry. It keeps the colour under the pointer, as the design guide's menus do.
+pub fn menu_row_danger(ui: &mut Ui, label: &str) -> Response {
+    menu_row_with(ui, MenuLead::None, label, None, None, false, true)
+}
+
+fn menu_row_with(ui: &mut Ui, lead: MenuLead<'_>, label: &str, tag: Option<&str>, checked: Option<bool>, column: bool, danger: bool) -> Response {
     let c = p();
     debug_assert!(!(column && matches!(lead, MenuLead::Icon(_) | MenuLead::Paint(_))), "a menu row has one leading column");
     let enabled = ui.is_enabled();
@@ -652,7 +662,7 @@ pub fn menu_row_tagged(ui: &mut Ui, lead: MenuLead<'_>, label: &str, tag: Option
     if hover {
         ui.painter().rect_filled(rect, CornerRadius::same(radius::SM), c.white(if response.is_pointer_button_down_on() { 0.06 } else { 0.09 }));
     }
-    let ink = if hover { c.white(1.0) } else { c.fg }.gamma_multiply(if enabled { 1.0 } else { DISABLED });
+    let ink = if danger { REMOVED } else if hover { c.white(1.0) } else { c.fg }.gamma_multiply(if enabled { 1.0 } else { DISABLED });
     let mut x = rect.left() + 8.0;
     if column {
         if checked == Some(true) {
@@ -1428,6 +1438,8 @@ pub enum SearchMark {
     None,
     Leading,
     Trailing,
+    /// A leading Search mark and, once the field has text, a clear X at its right end that empties it.
+    Clear,
 }
 
 /// The Search mark sits this far inside the field's marked end.
@@ -1437,8 +1449,9 @@ const SEARCH_TEXT_PAD: f32 = 22.0;
 /// How far an unmarked field insets its text on each side.
 const SEARCH_TEXT_INSET: f32 = 6.0;
 
-/// A search or filter field: the field frame with a Search mark and a single-line edit inside.
-/// The mark leads the text or sits at its right end ([`SearchMark`]), in the hint's quiet colour.
+/// A search or filter field: the field frame with a Search mark inside it, leading the text or at its
+/// right end ([`SearchMark`]), in the hint's quiet colour. `SearchMark::Clear` keeps a Search mark at
+/// the left and, once there is text, a clear X at the right end that empties the field.
 /// When `escape_clears`, Escape pressed while the field has focus clears it and lets go of the
 /// focus, as the sidebar's filter does. Returns the edit's response, so the caller can move focus
 /// into the field or act on Enter and on changes.
@@ -1448,12 +1461,20 @@ pub fn search_field(ui: &mut Ui, id: egui::Id, text: &mut String, hint: &str, wi
     let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
     let focused = ui.memory(|m| m.has_focus(id));
     paint_field_frame(ui.painter(), rect, focused, ui.rect_contains_pointer(rect));
-    let (edit_rect, mark_rect) = match mark {
-        SearchMark::None => (rect.shrink2(vec2(SEARCH_TEXT_INSET, 0.0)), None),
-        SearchMark::Leading => (Rect::from_min_max(pos2(rect.left() + SEARCH_TEXT_PAD, rect.top()), rect.right_bottom()),
-            Some(Rect::from_min_size(pos2(rect.left() + SEARCH_MARK_INSET, rect.center().y - sizes::ICON / 2.0), Vec2::splat(sizes::ICON)))),
-        SearchMark::Trailing => (Rect::from_min_max(pos2(rect.left() + SEARCH_TEXT_INSET, rect.top()), pos2(rect.right() - SEARCH_TEXT_PAD, rect.bottom())),
-            Some(Rect::from_min_size(pos2(rect.right() - SEARCH_MARK_INSET - sizes::ICON, rect.center().y - sizes::ICON / 2.0), Vec2::splat(sizes::ICON)))),
+    let clearable = matches!(mark, SearchMark::Clear) && !text.is_empty();
+    let mark_rect = |at_left: bool| {
+        let x = if at_left { rect.left() + SEARCH_MARK_INSET } else { rect.right() - SEARCH_MARK_INSET - sizes::ICON };
+        Some(Rect::from_min_size(pos2(x, rect.center().y - sizes::ICON / 2.0), Vec2::splat(sizes::ICON)))
+    };
+    let (edit_rect, mark_rect, clear_rect) = match mark {
+        SearchMark::None => (rect.shrink2(vec2(SEARCH_TEXT_INSET, 0.0)), None, None),
+        SearchMark::Leading => (Rect::from_min_max(pos2(rect.left() + SEARCH_TEXT_PAD, rect.top()), rect.right_bottom()), mark_rect(true), None),
+        SearchMark::Trailing => (Rect::from_min_max(pos2(rect.left() + SEARCH_TEXT_INSET, rect.top()), pos2(rect.right() - SEARCH_TEXT_PAD, rect.bottom())), mark_rect(false), None),
+        SearchMark::Clear => (
+            Rect::from_min_max(pos2(rect.left() + SEARCH_TEXT_PAD, rect.top()), pos2(rect.right() - if clearable { SEARCH_TEXT_PAD } else { 0.0 }, rect.bottom())),
+            mark_rect(true),
+            clearable.then(|| mark_rect(false)).flatten(),
+        ),
     };
     if let Some(mark_rect) = mark_rect {
         icons::paint(ui, mark_rect, Icon::Search, sizes::ICON, c.fg3);
@@ -1466,6 +1487,15 @@ pub fn search_field(ui: &mut Ui, id: egui::Id, text: &mut String, hint: &str, wi
         .align(Align2::LEFT_CENTER)
         .desired_width(edit_rect.width());
     let response = ui.put(edit_rect, edit);
+    if let Some(clear_rect) = clear_rect {
+        let clear = ui.interact(clear_rect, id.with("clear"), Sense::click());
+        clear.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr!("panels-clear")));
+        focus_ring(ui, &clear, clear_rect, CornerRadius::same(radius::SM));
+        icons::paint(ui, clear_rect, Icon::X, sizes::ICON, if clear.hovered() { c.fg2 } else { c.fg3 });
+        if clear.clicked() {
+            text.clear();
+        }
+    }
     if escape_clears && response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
         text.clear();
         response.surrender_focus();

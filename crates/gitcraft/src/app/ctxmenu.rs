@@ -18,28 +18,34 @@ pub type Later = Box<dyn FnOnce(&mut App)>;
 
 pub enum Entry {
     /// `checked` is `Some` for an item that can be on or off, such as a column or the chosen agent.
-    Item { label: String, enabled: bool, danger: bool, checked: Option<bool>, run: Later },
+    /// `shortcut` is the keyboard shortcut shown after the label, as the menu bar shows one.
+    Item { label: String, enabled: bool, danger: bool, checked: Option<bool>, shortcut: String, run: Later },
     Sub { label: String, enabled: bool, children: Vec<Entry> },
     Separator,
     Heading(String),
 }
 
 pub fn item(label: impl Into<String>, run: impl FnOnce(&mut App) + 'static) -> Entry {
-    Entry::Item { label: label.into(), enabled: true, danger: false, checked: None, run: Box::new(run) }
+    Entry::Item { label: label.into(), enabled: true, danger: false, checked: None, shortcut: String::new(), run: Box::new(run) }
 }
 
 /// An item that is on or off: a tick marks it while `on`. Don't type a ✓ into the label.
 pub fn check(label: impl Into<String>, on: bool, run: impl FnOnce(&mut App) + 'static) -> Entry {
-    Entry::Item { label: label.into(), enabled: true, danger: false, checked: Some(on), run: Box::new(run) }
+    Entry::Item { label: label.into(), enabled: true, danger: false, checked: Some(on), shortcut: String::new(), run: Box::new(run) }
 }
 
 pub fn danger(label: impl Into<String>, run: impl FnOnce(&mut App) + 'static) -> Entry {
-    Entry::Item { label: label.into(), enabled: true, danger: true, checked: None, run: Box::new(run) }
+    Entry::Item { label: label.into(), enabled: true, danger: true, checked: None, shortcut: String::new(), run: Box::new(run) }
+}
+
+/// An item with the keyboard shortcut shown after its label, as the menu bar's items have.
+pub fn keyed(label: impl Into<String>, shortcut: impl Into<String>, run: impl FnOnce(&mut App) + 'static) -> Entry {
+    Entry::Item { label: label.into(), enabled: true, danger: false, checked: None, shortcut: shortcut.into(), run: Box::new(run) }
 }
 
 pub fn off(entry: Entry, enabled: bool) -> Entry {
     match entry {
-        Entry::Item { label, danger, checked, run, .. } => Entry::Item { label, enabled, danger, checked, run },
+        Entry::Item { label, danger, checked, shortcut, run, .. } => Entry::Item { label, enabled, danger, checked, shortcut, run },
         Entry::Sub { label, children, .. } => Entry::Sub { label, enabled, children },
         other => other,
     }
@@ -106,7 +112,7 @@ pub fn show(ui: &mut egui::Ui, entries: Vec<Entry>, later: &mut Vec<Later>) {
                 widgets::menu_heading(ui, &text);
                 last_sep = false;
             }
-            Entry::Item { label, enabled, danger, checked, run } => {
+            Entry::Item { label, enabled, danger, checked, shortcut, run } => {
                 let text = egui::RichText::new(&label).size(text::BODY);
                 let text = if danger { text.color(REMOVED) } else { text };
                 let button = if column {
@@ -114,6 +120,7 @@ pub fn show(ui: &mut egui::Ui, entries: Vec<Entry>, later: &mut Vec<Later>) {
                 } else {
                     egui::Button::new(text)
                 };
+                let button = if shortcut.is_empty() { button } else { button.shortcut_text(egui::RichText::new(shortcut).size(text::SMALL)) };
                 let response = ui.add_enabled(enabled, button.frame_when_inactive(false));
                 if let Some(on) = checked {
                     // Screen readers hear a check item and whether it is on, not a tick character.
