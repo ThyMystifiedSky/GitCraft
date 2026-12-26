@@ -129,11 +129,13 @@ dialogs-repository-created-and-branch-pushed = Repository created and branch pus
 dialogs-repository-created-and-remote-attached = Repository created and remote attached
 dialogs-review-publishing = Review Publishing
 dialogs-repository-created = Repository created
-dialogs-connect-your-account-to-create-a = Connect your { $service } account to create a repository there.
+# Shown when the chosen source has no connected account. Points to the connect button in the
+# header above the source list.
+dialogs-connect-button-to-create-a =
+    Connect your { $service } account with the connect button above to create a repository there.
 dialogs-no-destinations-are-available-for-this = No destinations are available for this connection.
 dialogs-connect-account = Connect Account
 dialogs-manage-connection = Manage Connection
-dialogs-retry = Retry
 dialogs-no-matching-entries = No matching entries.
 dialogs-attach-an-existing-repository = Attach an existing repository
 dialogs-repository-name = Repository name

@@ -225,7 +225,7 @@ A notification count over an icon, such as on the bell or a toolbar button, uses
 
 ### Rows and navigation: `widgets::nav_row_bg`, `sidebar_row_bg`, `clickable`
 
-- **Navigation sidebars**, such as the preference sections and the clone dialog's sources, use `nav_row_bg` at `NAV_ROW`: an inset rounded highlight, with a short accent pill on the selected row as in Windows 11 navigation.
+- **Navigation sidebars**, such as the preference sections and the dialogs' sources lists, use `nav_row_bg` at `NAV_ROW`: an inset rounded highlight, with a short accent pill on the selected row as in Windows 11 navigation.
 - **Sidebar trees**, such as branches, remotes and worktrees, use `sidebar_row_bg` at `ROW`: the same inset highlight without the bar, as in macOS sidebars.
 - **Table-like lists**, such as the graph, file lists and diff lines, keep full-width square rows so that columns and lines stay continuous.
 
@@ -318,7 +318,9 @@ A toast is a `panel2` card with an `LG` radius and an edge in its status colour.
 
 A semibold `TITLE` with a close button, then the body, then a footer with the actions on the right: Cancel, then the primary action last. Form dialogs lay their fields out in a label column and a control column, one `CONTROL` line per field. Use the existing `Dialog` and `Field` kinds rather than building a window. In that grid:
 
-- The Clone and New/Init dialogs (those with a source sidebar and a picker) keep one body height whatever they show, so switching sources or waiting for a list doesn't move the dialog: the form scrolls inside it, and the source sidebar fills the same height. Other dialogs size their body to their content.
+- The Clone, New/Init and Add Remote dialogs (those with a source sidebar and a picker) keep one body height whatever they show, so switching sources or waiting for a list doesn't move the dialog: the form scrolls inside it, and the source sidebar fills the same height. Other dialogs size their body to their content.
+
+- A **sources sidebar** (`dialogs::sources`) is shared by every dialog that picks where a repository lives. Its header (`sources::sidebar_header`) is one `size::BAR` line in `panel2`: a cloud mark in `ACCENT`, the semibold `BODY` title, and a badge counting the hosting services ("N/M" connected once a scan or read has said so, accent when one is), with the icon actions (Refresh `RotateCcw`, Connect/Manage `Plug`) at the right on the same line; a local or URL source shows the header without actions. Each source's mark comes from `sources::icon`, and while the chosen service is not ready, the form's room shows `sources::status_panel` — the service's name in semibold `TITLE` over a `BODY` `fg2` message — instead of buttons; its actions live in the header.
 
 - A **folder field** (`FieldKind::Folder`) has a Browse button with a folder icon, `space::SM` after the field, ending on the same right edge as the fields above and below.
 - A **destination** (`FieldKind::Destination`) is a read-only well, not a line of text: a faint fill with a `line` edge, a folder mark (accent once there is a path), and the path in monospace, shortened from the middle (`fit_path`) with the full path as its tooltip. On Windows it shows one separator throughout.

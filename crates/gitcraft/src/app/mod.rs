@@ -339,12 +339,9 @@ pub struct App {
     /// The latest hosted-picker request, so an older reply cannot replace its cache.
     hosted_request: u64,
     /// Repository lists the Clone dialog loaded for each service, kept for the whole session.
-    clone_repos: HashMap<String, dialogs::CloneRepos>,
-    /// The Clone dialog's list reads in flight, by service, so one service never reads twice at once.
-    clone_fetches: HashMap<String, u64>,
-    /// Counts the Clone dialog's cache generations, so a read that raced a connect or disconnect
-    /// cannot refill the cache with what the accounts showed before.
-    clone_generation: u64,
+    clone_repos: dialogs::hosted_cache::HostedCache<dialogs::CloneRepos>,
+    /// The New/Init and Add Remote dialogs' destinations per service, kept for the whole session.
+    init_targets: dialogs::hosted_cache::HostedCache<dialogs::InitTargets>,
     /// A Start a Pull Request dialog waiting for AI text: tab, branch, target.
     /// The pull request form waiting for its AI text: the tab, branch, target, draft choice and the request's id.
     pub(crate) pr_waiting: Option<(u64, String, String, bool, u64)>,
@@ -506,9 +503,8 @@ impl App {
             hosted_picker: None,
             hosted_cache: HashMap::new(),
             hosted_request: 0,
-            clone_repos: HashMap::new(),
-            clone_fetches: HashMap::new(),
-            clone_generation: 0,
+            clone_repos: Default::default(),
+            init_targets: Default::default(),
             pr_waiting: None,
             primary: None,
             pending_clones: Vec::new(),

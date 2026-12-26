@@ -117,15 +117,15 @@ impl Picker {
         self.source != "url"
     }
 
-    /// What the sidebar header shows for `source`: (refresh, connect, disconnected). Refresh only
-    /// waits for a list that can be read again; connect is there while no clone is running.
-    pub(super) fn header_actions(&self, source: &str, busy: bool) -> (bool, bool, bool) {
+    /// What the sidebar header shows for `source`: Refresh only waits for a list that can be read
+    /// again; connect is there while no clone is running.
+    pub(super) fn header_actions(&self, source: &str, busy: bool) -> super::sources::Actions {
         let hosted = self.hosted() && self.matches(source);
-        (
-            hosted && !busy && !matches!(self.state, State::Loading | State::Disconnected),
-            hosted && !busy,
-            matches!(self.state, State::Disconnected),
-        )
+        super::sources::Actions {
+            refresh: hosted && !busy && !matches!(self.state, State::Loading | State::Disconnected),
+            connect: hosted && !busy,
+            disconnected: matches!(self.state, State::Disconnected),
+        }
     }
 
     pub(super) fn draw(&mut self, ui: &mut egui::Ui, values: &mut Values, width: f32) {
@@ -216,14 +216,14 @@ impl App {
             return;
         }
         // One read per service at a time; a read that failed waits for Refresh (its request stays set).
-        if picker.request != 0 || self.clone_fetches.contains_key(source.as_str()) {
+        if picker.request != 0 || self.clone_repos.reading(source.as_str()) {
             return;
         }
         let request = NEXT_TOKEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         picker.request = request;
-        let generation = self.clone_generation;
+        let generation = self.clone_repos.generation();
         let source = source.clone();
-        self.clone_fetches.insert(source.clone(), request);
+        self.clone_repos.begin(&source, request);
         self.spawn(move || {
             let state = load(&source).unwrap_or_else(State::Failed);
             super::super::Msg::Apply(Box::new(move |app| {
@@ -235,14 +235,11 @@ impl App {
     /// A read for `source` finished: keep it for the session unless it failed or a connect or
     /// disconnect (an older generation) overtook it, and give it to any open picker for the service.
     fn clone_repos_loaded(&mut self, source: &str, generation: u64, request: u64, state: State) {
-        if self.clone_fetches.get(source).is_some_and(|&in_flight| in_flight == request) {
-            self.clone_fetches.remove(source);
-        }
-        if self.clone_generation != generation {
+        if !self.clone_repos.finish(source, generation, request) {
             return;
         }
         if let Some(cached) = state.cached() {
-            self.clone_repos.insert(source.to_owned(), cached);
+            self.clone_repos.insert(source, cached);
         }
         // The read also says whether the service's account is connected, which the sources badge
         // counts without a scan of its own.
@@ -450,7 +447,7 @@ mod tests {
         let (mut app, _ctx) = picker_app("github");
         let expected = "https://github.com/team/demo.git";
         app.clone_repos.insert(
-            "github".into(),
+            "github",
             CloneRepos::Ready(vec![choice(repo("team/demo", expected)).unwrap()]),
         );
         let mut d = app.dialog.take().unwrap();
@@ -464,14 +461,13 @@ mod tests {
             assert_eq!(repos[0].url, expected);
             assert_eq!(picker.request, 0, "the cache answers without a request");
         }
-        assert!(app.clone_fetches.is_empty());
+        assert!(!app.clone_repos.reading("github"));
         // The frames after it keep reading from the cache instead of asking the service again.
         app.update_clone_source(&mut d);
         let picker = d.clone_picker.as_ref().unwrap();
         assert_eq!(picker.request, 0);
-        assert!(app.clone_fetches.is_empty());
+        assert!(!app.clone_repos.reading("github"));
     }
-
     #[test]
     fn refresh_and_connection_events_forget_only_that_service() {
         let (mut app, ctx) = picker_app("github");
@@ -482,10 +478,10 @@ mod tests {
             ))
             .unwrap()])
         };
-        app.clone_repos.insert("github".into(), list());
-        app.clone_repos.insert("gitlab".into(), CloneRepos::Disconnected);
+        app.clone_repos.insert("github", list());
+        app.clone_repos.insert("gitlab", CloneRepos::Disconnected);
         // A read marker keeps the renders below from asking the service.
-        app.clone_fetches.insert("github".into(), 777);
+        app.clone_repos.begin("github", 777);
         // A first frame warms the context up; it paints nothing of the dialog yet. The cache
         // fills the picker while it warms, so the header shows Refresh.
         render_accesskit(&mut app, &ctx, vec![]);
@@ -497,11 +493,11 @@ mod tests {
             assert!(matches!(picker.state, State::Loading), "refresh reads again");
             assert_eq!(picker.request, 0);
         }
-        assert!(!app.clone_repos.contains_key("github"), "refresh forgets the service");
+        assert!(!app.clone_repos.get("github").is_some(), "refresh forgets the service");
         assert!(matches!(app.clone_repos.get("gitlab"), Some(CloneRepos::Disconnected)));
-        assert_eq!(app.clone_fetches.get("github"), Some(&777), "no second read started");
+        assert!(app.clone_repos.reading("github"), "no second read started");
         // A connection event for a service forgets just that service, and its picker reads again.
-        app.clone_repos.insert("github".into(), list());
+        app.clone_repos.insert("github", list());
         {
             let d = app.dialog.as_mut().unwrap();
             let picker = d.clone_picker.as_mut().unwrap();
@@ -511,10 +507,10 @@ mod tests {
             picker.request = 9;
         }
         app.refresh_init_connection("gitlab");
-        assert!(!app.clone_repos.contains_key("gitlab"));
-        assert!(app.clone_repos.contains_key("github"));
+        assert!(!app.clone_repos.get("gitlab").is_some());
+        assert!(app.clone_repos.get("github").is_some());
         app.refresh_init_connection("github");
-        assert!(!app.clone_repos.contains_key("github"));
+        assert!(!app.clone_repos.get("github").is_some());
         let d = app.dialog.as_ref().unwrap();
         let picker = d.clone_picker.as_ref().unwrap();
         assert!(matches!(picker.state, State::Loading) && picker.request == 0);
@@ -524,19 +520,22 @@ mod tests {
     fn a_connection_change_clears_every_cached_list() {
         let (mut app, _ctx) = picker_app("github");
         app.clone_repos.insert(
-            "github".into(),
+            "github",
             CloneRepos::Ready(vec![choice(repo(
                 "team/demo",
                 "https://github.com/team/demo.git",
             ))
             .unwrap()]),
         );
-        app.clone_repos.insert("gitlab".into(), CloneRepos::Disconnected);
-        app.clone_fetches.insert("azure".into(), 3);
-        let generation = app.clone_generation;
+        app.clone_repos.insert("gitlab", CloneRepos::Disconnected);
+        app.clone_repos.begin("azure", 3);
+        let generation = app.clone_repos.generation();
         app.hosting_changed();
-        assert!(app.clone_repos.is_empty(), "the whole cache is cleared");
-        assert_ne!(app.clone_generation, generation, "reads in flight are now of an older generation");
+        assert!(
+            !app.clone_repos.get("github").is_some() && !app.clone_repos.get("gitlab").is_some() && !app.clone_repos.get("azure").is_some(),
+            "the whole cache is cleared"
+        );
+        assert_ne!(app.clone_repos.generation(), generation, "reads in flight are now of an older generation");
         // The read that was running when the accounts changed cannot refill the cache.
         app.clone_repos_loaded(
             "azure",
@@ -548,10 +547,10 @@ mod tests {
             ))
             .unwrap()]),
         );
-        assert!(app.clone_repos.is_empty());
-        assert!(app.clone_fetches.is_empty(), "the stale read released its place");
+        assert!(!app.clone_repos.get("azure").is_some(), "the stale read cannot refill the cache");
+        assert!(!app.clone_repos.reading("azure"), "the stale read released its place");
         // A read of the new generation is kept.
-        app.clone_repos_loaded("gitlab", app.clone_generation, 4, State::Disconnected);
+        app.clone_repos_loaded("gitlab", app.clone_repos.generation(), 4, State::Disconnected);
         assert!(matches!(app.clone_repos.get("gitlab"), Some(CloneRepos::Disconnected)));
     }
 
@@ -563,10 +562,10 @@ mod tests {
             d.clone_picker.as_mut().unwrap().request = 42;
         }
         // A read for the picker is in flight, and it fails.
-        app.clone_fetches.insert("github".into(), 42);
-        app.clone_repos_loaded("github", app.clone_generation, 42, State::Failed("offline".into()));
-        assert!(!app.clone_repos.contains_key("github"), "failures are never cached");
-        assert!(app.clone_fetches.is_empty(), "the failed read released its place");
+        app.clone_repos.begin("github", 42);
+        app.clone_repos_loaded("github", app.clone_repos.generation(), 42, State::Failed("offline".into()));
+        assert!(!app.clone_repos.get("github").is_some(), "failures are never cached");
+        assert!(!app.clone_repos.reading("github"), "the failed read released its place");
         assert!(matches!(
             app.dialog.as_ref().unwrap().clone_picker.as_ref().unwrap().state,
             State::Failed(_)
@@ -574,7 +573,7 @@ mod tests {
         // The picker does not start another read by itself; only Refresh does.
         let mut d = app.dialog.take().unwrap();
         app.update_clone_source(&mut d);
-        assert!(app.clone_fetches.is_empty());
+        assert!(!app.clone_repos.reading("github"));
         assert!(matches!(d.clone_picker.as_ref().unwrap().state, State::Failed(_)));
     }
 
@@ -582,7 +581,7 @@ mod tests {
     fn the_sidebar_header_shows_actions_for_hosted_sources_only() {
         let (mut app, ctx) = picker_app("github");
         app.clone_repos.insert(
-            "github".into(),
+            "github",
             CloneRepos::Ready(vec![choice(repo(
                 "team/demo",
                 "https://github.com/team/demo.git",
@@ -590,7 +589,7 @@ mod tests {
             .unwrap()]),
         );
         // A read marker keeps the renders below from asking the service.
-        app.clone_fetches.insert("github".into(), 777);
+        app.clone_repos.begin("github", 777);
         let refresh = tr!("dialogs-refresh-repositories");
         let connect = tr!("dialogs-manage-connection");
         // A first frame warms the context up; it paints nothing of the dialog yet. The cache
@@ -604,7 +603,7 @@ mod tests {
         {
             let d = app.dialog.as_ref().unwrap();
             let picker = d.clone_picker.as_ref().unwrap();
-            assert!(!app.clone_repos.contains_key("github"), "refresh forgets the service");
+            assert!(!app.clone_repos.get("github").is_some(), "refresh forgets the service");
             assert!(matches!(picker.state, State::Loading) && picker.request == 0);
         }
         // A disconnected source offers connecting, not refreshing.
@@ -630,7 +629,7 @@ mod tests {
     fn the_loading_state_paints_a_labelled_centred_indicator() {
         let (mut app, ctx) = picker_app("github");
         // A read marker keeps the renders below from asking the service, so it stays Loading.
-        app.clone_fetches.insert("github".into(), 777);
+        app.clone_repos.begin("github", 777);
         let label = tr!("dialogs-fetching-data");
         let mut render = || {
             let mut out = ctx.run_ui(
@@ -697,7 +696,7 @@ mod tests {
     fn the_dialog_keeps_one_height_in_its_states_and_sources() {
         let (mut app, ctx) = picker_app("github");
         // A read marker keeps the renders below from asking the service, so it stays Loading.
-        app.clone_fetches.insert("github".into(), 777);
+        app.clone_repos.begin("github", 777);
         let footer = |app: &mut App, ctx: &egui::Context| {
             render_accesskit(app, ctx, vec![]);
             ctx.data(|d| d.get_temp::<egui::Rect>(egui::Id::NULL.with("dialog_footer")))
@@ -746,3 +745,4 @@ mod tests {
         assert_eq!(footer(&mut app, &ctx), loading, "the URL source keeps the dialog's height");
     }
 }
+

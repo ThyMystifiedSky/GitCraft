@@ -1211,10 +1211,11 @@ impl App {
         self.hosted.clear();
         self.hosted_cache.clear();
         self.hosted_request = super::unique_id();
-        // The Clone dialog's session cache is out of date, and reads in flight are of an older
-        // generation, so they cannot refill it.
-        self.clone_repos.clear();
-        self.clone_generation = self.clone_generation.wrapping_add(1);
+        // The dialogs' session caches are out of date, and reads in flight are of an older
+        // generation, so they cannot refill them: the Clone dialog's repository lists and the
+        // New/Init and Add Remote dialogs' destinations share one cache each.
+        self.clone_repos.hosting_changed();
+        self.init_targets.hosting_changed();
         // The sources badge counts the accounts again rather than showing a stale connected count.
         self.reset_dialog_connections();
         self.open_pr_queries.invalidate(None);
