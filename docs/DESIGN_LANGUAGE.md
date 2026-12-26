@@ -314,6 +314,15 @@ Reach for these before painting your own:
 
 A toast is a `panel2` card with an `LG` radius and an edge in its status colour. It has a painted status icon (`CheckCircle2` in `GOOD`, `AlertTriangle` in `BAD`), the message in `SMALL`, and an `icon_button` to dismiss it. Don't put typed signs such as ✓ or × in its text.
 
+### Overlay shell: `widgets::overlay_scrim`, `overlay_header`
+
+The two parts every full-window overlay shares, so its dimmed window and title line don't drift:
+
+- **`overlay_scrim`** fills the window's content area with the `SCRIM` and reports whether it was clicked. The caller decides what a click means, so a busy dialog can stay open.
+- **`overlay_header`** is the overlay's title line, 40 px tall (`widgets::OVERLAY_HEAD`): the title in semibold `TITLE` a `space::LG` from the left, ending with an ellipsis when it doesn't fit, a `line` edge under it, and a 22 px close box centred 24 px from the right edge, with a 16 px X and the icon button's hover fill under the pointer. It returns the close button, so the caller decides what clicking it does, and its tooltip is also its accessible name.
+
+The dialogs and the Keyboard Shortcuts overlay use both. The command palette is also an overlay but keeps its own header field and deeper shadow, as [Exceptions](#exceptions) records.
+
 ### Dialogs: `dialogs::Dialog`
 
 A semibold `TITLE` with a close button, then the body, then a footer with the actions on the right: Cancel, then the primary action last. Form dialogs lay their fields out in a label column and a control column, one `CONTROL` line per field. Use the existing `Dialog` and `Field` kinds rather than building a window. In that grid:

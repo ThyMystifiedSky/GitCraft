@@ -1083,14 +1083,10 @@ impl App {
         }
         // Select menus share the foreground order and must be able to sit above the form.
         ctx.set_sublayer(shade_layer, dialog_layer);
-        // The dimmed window behind; a click on it closes the dialog.
-        egui::Area::new(shade_id).order(shade_layer.order).fixed_pos(screen.min).show(ctx, |ui| {
-            let (rect, response) = ui.allocate_exact_size(screen.size(), Sense::click());
-            ui.painter().rect_filled(rect, CornerRadius::ZERO, crate::app::theme::SCRIM);
-            if response.clicked() && dialog.busy.is_none() {
-                close = true;
-            }
-        });
+        // The dimmed window behind; a click on it closes the dialog, unless the dialog is busy.
+        if widgets::overlay_scrim(ctx, shade_id).clicked() && dialog.busy.is_none() {
+            close = true;
+        }
         let width = dialog.width.min(screen.width() - 32.0);
         let left = screen.center().x - width / 2.0;
         let resizable_height = dialog.resizable_height;
@@ -1122,21 +1118,12 @@ impl App {
                 } else {
                     0.0
                 };
-                // Header.
-                let (head, _) = ui.allocate_exact_size(vec2(width, 40.0), Sense::hover());
-                ui.painter().line_segment([head.left_bottom(), head.right_bottom()], Stroke::new(1.0, c.line));
-                let title = widgets::fit(ui, &dialog.title, super::fonts::semibold(text::TITLE), c.white(1.0), width - 56.0);
-                ui.painter().galley(pos2(head.left() + 16.0, head.center().y - title.size().y / 2.0), title, c.white(1.0));
-                let x = Rect::from_center_size(pos2(head.right() - 24.0, head.center().y), Vec2::splat(22.0));
-                let xr = widgets::clickable(ui, x, ui.scope_id().with("close"), egui::Role::Button, tr!("dialogs-close"), CornerRadius::same(crate::app::theme::radius::SM));
-                if xr.hovered() {
-                    ui.painter().rect_filled(x, CornerRadius::same(crate::app::theme::radius::SM), c.white(0.09));
-                }
-                icons::paint(ui, x, Icon::X, 16.0, if xr.hovered() { c.white(1.0) } else { c.fg2 });
+                // Header: the shared overlay line; the busy rule still gates its close click.
+                let xr = widgets::overlay_header(ui, width, &dialog.title, tr!("dialogs-close"));
                 if xr.clicked() && dialog.busy.is_none() {
                     close = true;
                 }
-                let body_height = (max_height - 40.0 - footer_height - 32.0).max(0.0);
+                let body_height = (max_height - widgets::OVERLAY_HEAD - footer_height - 32.0).max(0.0);
                 let sidebar_width = if stacked { width } else { 195.0 };
                 let margin = if resizable_height.is_some() { 12 } else { 16 };
                 // Beside the form, the source list runs the body's full height. The Clone and

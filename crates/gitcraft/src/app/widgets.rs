@@ -1127,6 +1127,45 @@ fn describe(response: &Response, text: &str) {
     }
 }
 
+// --- Overlay shell ---
+// The dimmed window behind a full-window overlay and the header line at its top, shared by the
+// dialogs and the Keyboard Shortcuts overlay.
+
+/// The height of an overlay's header line: the title and the close button.
+pub const OVERLAY_HEAD: f32 = 40.0;
+
+/// The dimmed window behind a dialog or an overlay: the `SCRIM` over the whole content area.
+/// Returns whether it was clicked; the caller decides what that means, so a busy dialog can
+/// stay open.
+pub fn overlay_scrim(ctx: &egui::Context, id: egui::Id) -> Response {
+    let screen = ctx.content_rect();
+    egui::Area::new(id).order(egui::Order::Foreground).fixed_pos(screen.min).show(ctx, |ui| {
+        let (rect, response) = ui.allocate_exact_size(screen.size(), Sense::click());
+        ui.painter().rect_filled(rect, CornerRadius::ZERO, super::theme::SCRIM);
+        response
+    }).inner
+}
+
+/// An overlay's header line, `OVERLAY_HEAD` px tall: the title in semibold `TITLE` a `space::LG`
+/// from the left, ending with an ellipsis when it doesn't fit, a `line` edge under it, and a
+/// close box at the right whose X shows the icon button's hover fill. Returns the close button,
+/// so the caller decides what a click on it does.
+pub fn overlay_header(ui: &mut Ui, width: f32, title: &str, close_tip: &str) -> Response {
+    let c = p();
+    let (head, _) = ui.allocate_exact_size(vec2(width, OVERLAY_HEAD), Sense::hover());
+    ui.painter().line_segment([head.left_bottom(), head.right_bottom()], Stroke::new(1.0, c.line));
+    // The title ends 56 px before the right edge: 16 in from the left, and room for the close box.
+    let title = fit(ui, title, super::fonts::semibold(text::TITLE), c.white(1.0), width - 56.0);
+    ui.painter().galley(pos2(head.left() + space::LG, head.center().y - title.size().y / 2.0), title, c.white(1.0));
+    let x = Rect::from_center_size(pos2(head.right() - 24.0, head.center().y), Vec2::splat(22.0));
+    let close = clickable(ui, x, ui.scope_id().with("close"), egui::Role::Button, close_tip, CornerRadius::same(radius::SM));
+    if close.hovered() {
+        ui.painter().rect_filled(x, CornerRadius::same(radius::SM), c.white(0.09));
+    }
+    icons::paint(ui, x, Icon::X, 16.0, if close.hovered() { c.white(1.0) } else { c.fg2 });
+    close
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
