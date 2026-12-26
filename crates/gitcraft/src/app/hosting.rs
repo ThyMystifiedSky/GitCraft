@@ -1213,6 +1213,8 @@ impl App {
         // New/Init and Add Remote dialogs' destinations share one cache each.
         self.clone_repos.hosting_changed();
         self.init_targets.hosting_changed();
+        // The on-disk copies of the dialogs' lists are as out of date as the session ones.
+        self.forget_all_hosted();
         // The sources badge counts the accounts again rather than showing a stale connected count.
         self.reset_dialog_connections();
         self.open_pr_queries.invalidate(None);

@@ -80,6 +80,16 @@ impl App {
         }
         gitcraft_core::hosting::set_config(self.hosting_config());
         gitcraft_core::ai::set_config(self.ai_config());
+        // The dialogs' hosted lists keep the lifetime Preferences names, and the on-disk copy of
+        // them follows its switch at once: turning it on reads the file, turning it off removes it.
+        let ttl = self.hosted_ttl();
+        self.clone_repos.set_ttl(ttl);
+        self.init_targets.set_ttl(ttl);
+        if s.flag("hostedCacheOnDisk", false) {
+            self.load_hosted_disk();
+        } else {
+            self.unload_hosted_disk();
+        }
     }
 
     pub(super) fn hosting_config(&self) -> gitcraft_core::hosting::Config {

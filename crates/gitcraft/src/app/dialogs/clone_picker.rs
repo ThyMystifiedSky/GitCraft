@@ -41,6 +41,20 @@ pub(in crate::app) struct Choice {
     url: String,
 }
 
+impl Choice {
+    /// A choice restored from the on-disk copy of the lists: its address was checked when it was
+    /// first read, and the searchable form of its name is rebuilt.
+    pub(in crate::app) fn from_stored(name: String, url: String, private: bool) -> Choice {
+        Choice { search: name.to_lowercase(), name, private, url }
+    }
+}
+
+impl From<&Choice> for super::hosted_disk::StoredRepo {
+    fn from(choice: &Choice) -> Self {
+        super::hosted_disk::StoredRepo::of(choice.name.clone(), choice.url.clone(), choice.private)
+    }
+}
+
 fn choice(repo: HostedRepo) -> Option<Choice> {
     // Azure and Bitbucket can include a username. GitCraft already supplies
     // authentication separately. Keep only reviewable web clone addresses.
@@ -240,6 +254,10 @@ impl App {
         }
         if let Some(cached) = state.cached() {
             self.clone_repos.insert(source, cached);
+        }
+        // The same answer is mirrored into the on-disk copy, where the preference asks for it.
+        if let State::Ready(repos) = &state {
+            self.keep_hosted_repos(source, repos);
         }
         // The read also says whether the service's account is connected, which the sources badge
         // counts without a scan of its own.

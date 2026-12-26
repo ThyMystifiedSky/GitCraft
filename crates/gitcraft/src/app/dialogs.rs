@@ -5,6 +5,7 @@
 
 mod clone_picker;
 pub(super) mod hosted_cache;
+pub(super) mod hosted_disk;
 mod sources;
 use super::icons::{self, Icon};
 use super::repo::Loaded;
@@ -918,6 +919,10 @@ impl App {
         if let Some(cached) = targets.cached() {
             self.init_targets.insert(service, cached);
         }
+        // The same answer is mirrored into the on-disk copy, where the preference asks for it.
+        if let InitTargets::Ready(targets) = &targets {
+            self.keep_hosted_targets(service, targets);
+        }
         if let Some(dialog) = self.dialog.as_mut().filter(|dialog| dialog.token == token)
             && let Some(init) = dialog.hosted_init.as_mut().filter(|init| init.request == request)
         {
@@ -930,11 +935,18 @@ impl App {
         }
     }
 
+    /// How long the dialogs keep their hosted lists, from Preferences > Experimental.
+    pub(super) fn hosted_ttl(&self) -> hosted_cache::Ttl {
+        hosted_cache::Ttl::of(&self.settings.string("hostedCacheTtl", "session"))
+    }
+
     pub(super) fn refresh_init_connection(&mut self, service: &str) {
         // The Clone dialog reads the service again, and its cached list is out of date.
         self.clone_repos.remove(service);
         // So are the New/Init and Add Remote dialogs' cached destinations.
         self.init_targets.remove(service);
+        // The on-disk copies of both go with them.
+        self.forget_hosted(service);
         // The sources badge counts the accounts again rather than showing a stale connected count.
         self.reset_dialog_connections();
         if let Some(dialog) = &mut self.dialog
@@ -1359,6 +1371,10 @@ impl App {
                 }
                 init.reload();
             }
+        // Both on-disk copies for the service go with the session ones.
+        if reload_targets && let Some((_, source)) = &dialog.sidebar {
+            self.forget_hosted(source);
+        }
         if let Some((pick, i)) = dialog.picked.take() {
             pick(self, i);
             return;

@@ -262,6 +262,13 @@ const PULL_MODES: [(&str, &str); 4] = [
     ("rebase", msg!("prefs-rebase")), ("fetch", msg!("prefs-fetch-only")),
 ];
 
+/// How long the dialogs keep the repository and destination lists they read (`hostedCacheTtl`).
+const HOSTED_TTLS: [(&str, &str); 6] = [
+    ("session", msg!("prefs-hosted-cache-until-closed")), ("5m", msg!("prefs-hosted-cache-5-minutes")),
+    ("15m", msg!("prefs-hosted-cache-15-minutes")), ("1h", msg!("prefs-hosted-cache-1-hour")),
+    ("1d", msg!("prefs-hosted-cache-1-day")), ("refresh", msg!("prefs-hosted-cache-until-refreshed")),
+];
+
 fn pull_mode_label(mode: &str) -> &str {
     gitcraft_l10n::text(PULL_MODES.iter().find_map(|(value, label)| (*value == mode).then_some(*label)).unwrap_or(PULL_MODES[0].1))
 }
@@ -1451,6 +1458,23 @@ impl App {
                     self.path(ui, pui, s("gitPath"), tr!("prefs-git-on-your-path"), false, tr!("prefs-git-executable-2"));
                     if self.settings.string("gitPath", "") != before {
                         pui.versions = None;
+                    }
+                });
+                sub(ui, tr!("prefs-hosting-data-cache"));
+                note(ui, tr!("prefs-hosting-data-cache-about"));
+                row(ui, tr!("prefs-hosted-cache-lifetime"), tr!("prefs-hosted-cache-lifetime-help"), None, None, false, |ui| {
+                    self.select(ui, s("hostedCacheTtl"), &texts(&HOSTED_TTLS));
+                });
+                row(ui, tr!("prefs-hosting-cache-on-disk"), tr!("prefs-hosting-cache-on-disk-help"), None, None, false, |ui| {
+                    self.toggle(ui, s("hostedCacheOnDisk"), true);
+                });
+                row(ui, tr!("prefs-clear-hosting-cache"), tr!("prefs-clear-hosting-cache-help"), None, None, false, |ui| {
+                    if pbutton(ui, tr!("prefs-clear-hosting-cache"), Kind::Default, true) {
+                        // The session lists and their on-disk copies both go, wherever they came from.
+                        self.clone_repos.hosting_changed();
+                        self.init_targets.hosting_changed();
+                        self.forget_all_hosted();
+                        self.toast(true, tr!("prefs-cleared-hosting-cache"));
                     }
                 });
             }
@@ -2743,6 +2767,36 @@ mod tests {
         render(&mut app, vec![click(false)]);
         assert_eq!(app.prefs.as_ref().unwrap().section, "general");
         assert_eq!(app.settings.num("editorFontSize", 12.0), 19.0);
+    }
+
+    #[test]
+    fn headless_hosting_cache_preferences_show_lifetime_disk_and_clear() {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = App::new(&cc, super::super::StartOptions::default(), crate::settings::Store::in_memory());
+        app.open_prefs(Some("experimental"));
+        let texts = |app: &mut App| {
+            let mut output = ctx.run_ui(egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1000.0, 4000.0))),
+                ..Default::default()
+            }, |_| app.draw_prefs(&ctx));
+            output.textures_delta.clear();
+            output.shapes.iter().filter_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) => Some(text.galley.text().to_owned()),
+                _ => None,
+            }).collect::<Vec<_>>()
+        };
+        texts(&mut app);
+        let rendered = texts(&mut app);
+        assert!(rendered.iter().any(|t| t.contains("Hosting data cache")), "the section has its heading");
+        assert!(rendered.iter().any(|t| t.contains("Keep lists for")), "the lifetime row is there");
+        assert!(rendered.iter().any(|t| t.contains("Until GitCraft closes")), "the session lifetime is the choice shown");
+        assert!(rendered.iter().any(|t| t.contains("Until refreshed")), "every lifetime is offered");
+        assert!(rendered.iter().any(|t| t.contains("Keep the cache on disk")), "the on-disk row is there");
+        assert!(rendered.iter().any(|t| t.contains("Clear cached data")), "the clear row is there");
+        // Nothing was saved by rendering: the defaults hold until a choice is made.
+        assert_eq!(app.settings.string("hostedCacheTtl", "session"), "session");
+        assert!(!app.settings.flag("hostedCacheOnDisk", false));
     }
 
     #[test]
