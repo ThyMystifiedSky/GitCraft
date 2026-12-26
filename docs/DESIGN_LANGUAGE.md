@@ -195,7 +195,7 @@ The field colour, an `MD` radius, an edge that brightens under the pointer, and 
 - Use `field_with_id` when other code focuses the field or checks its focus.
 - `masked_field` hides a password or token.
 - `text_area` is the multi-line field. Pass `code` for monospace.
-- `search_field` is a search or filter field: the field frame with a Search mark inside it, leading the text or at its right end. Say `escape_clears` when Escape clears the field, as the sidebar's filter does.
+- `search_field` is a search or filter field: the field frame with a Search mark inside it, leading the text or at its right end. Say `escape_clears` when Escape clears the field, as the sidebar's filter does. `SearchMark::Clear` keeps the Search mark at the left and, once the field has text, a clear X at its right end that empties the field, so a filter and its X never sit in a row of two controls.
 - Custom fields, such as a field that holds more than a text edit, paint their frame with `paint_field_frame`, passing whether the pointer is over it, and put a `TextEdit` with `Frame::NONE` inside.
 
 - `field_with_font` is the single-line field in any font, such as monospace for a key; the other single-line fields build on it.
@@ -284,7 +284,8 @@ Menus come from craft-menu, and pop-ups and combo lists from `egui::Popup`. They
 
 **Context menus** are built as a list of `ctxmenu::Entry` and shown with `ctxmenu::show` (at least 220 px wide), or attached to a response with `ctxmenu::attach` (right click) or `ctxmenu::attach_row` (right click and the "⋮" button):
 
-- `item(label, run)` is a command; `danger(label, run)` is a destructive one, in red; `off(entry, enabled)` disables an entry; `sub(label, entries)` opens a submenu; `Entry::Heading` and `Entry::Separator` group entries.
+- `item(label, run)` is a command; `danger(label, run)` is a destructive one, in red; `keyed(label, shortcut, run)` shows the keyboard shortcut after the label, as the menu bar's items do; `off(entry, enabled)` disables an entry; `sub(label, entries)` opens a submenu; `Entry::Heading` and `Entry::Separator` group entries.
+- A pop-up whose actions must run in the same frame, because they touch frame-local state a `Later` closure cannot reach, keeps its `egui::Popup::menu` or `context_menu` shell but draws every row with the shared pieces: `widgets::menu_row` (or `ctxmenu::check_row` when its siblings are check rows), `widgets::menu_row_danger` for a destructive row, and `widgets::menu_heading` over a group. Never put a raw `ui.button` in a pop-up.
 - `act(tab, action)` makes the `run` of an item that only performs a Git action on a tab.
 - `check_column(on)` is the leading column of a hand-built row, with the tick when `on`.
 
