@@ -34,6 +34,7 @@ mod git_gutter;
 mod hunk_context;
 mod formatter;
 mod go_to;
+mod image_compare;
 mod minimap;
 mod outline;
 mod inline_blame;
@@ -558,7 +559,7 @@ impl App {
         let Some(entry) = self.diffs.get_mut(&(tab, key.clone())).filter(|e| e.generation == generation) else { return };
         entry.editorconfig = editorconfig;
         // SVG sides carry image data too, but until the picture view knows `ImageKind` only
-        // raster files replace their text diff with pictures.
+        // raster files replace their text diff with pictures (see image_compare.rs).
         let images = (versions.image_kind == Some(ImageKind::Raster)
             && (versions.old_image.is_some() || versions.new_image.is_some())).then(|| [
             versions.old_image.as_deref().and_then(|url| ImageSide::read(&key, "old", url)),
