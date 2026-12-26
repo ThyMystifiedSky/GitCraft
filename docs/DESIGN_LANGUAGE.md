@@ -187,7 +187,7 @@ A command is a button, never a link: Refresh, Retry, Load more, Clear, Select al
 
 A 16 px rounded box. Unchecked, it is an outlined field; checked, it is an `ACCENT_FILL` square with a white tick. The box is centred on its label's line and the whole row toggles it. When disabled, the box and label fade together. Write the label as a sentence that reads correctly when checked, and put help text below it, not inside it. For a checkbox drawn inside a custom row, such as the conflict tool's line picks, paint it with `widgets::paint_check` so it matches. Don't use `ui.checkbox`.
 
-### Text fields: `widgets::field`, `field_with_id`, `masked_field`, `text_area`, `paint_field_frame`
+### Text fields: `widgets::field`, `field_with_id`, `masked_field`, `text_area`, `search_field`, `paint_field_frame`
 
 The field colour, an `MD` radius, an edge that brightens under the pointer, and an `ACCENT` edge with a soft outer ring while focused. The placeholder is `fg3`, and it says what to type rather than what the field is called.
 
@@ -195,7 +195,8 @@ The field colour, an `MD` radius, an edge that brightens under the pointer, and 
 - Use `field_with_id` when other code focuses the field or checks its focus.
 - `masked_field` hides a password or token.
 - `text_area` is the multi-line field. Pass `code` for monospace.
-- Custom fields, such as a search box with an icon, paint their frame with `paint_field_frame`, passing whether the pointer is over it, and put a `TextEdit` with `Frame::NONE` inside.
+- `search_field` is a search or filter field: the field frame with a Search mark inside it, leading the text or at its right end. Say `escape_clears` when Escape clears the field, as the sidebar's filter does.
+- Custom fields, such as a field that holds more than a text edit, paint their frame with `paint_field_frame`, passing whether the pointer is over it, and put a `TextEdit` with `Frame::NONE` inside.
 
 - `field_with_font` is the single-line field in any font, such as monospace for a key; the other single-line fields build on it.
 - `text_area_with_id` is `text_area` with an id that other code focuses or reads.
@@ -313,6 +314,9 @@ Use `.tip(text)` from `widgets::Tip`, never `on_hover_text`. It draws the themed
 
 Reach for these before painting your own:
 
+- `color_swatches`: the workspace colour swatches, one round dot per lane colour with the selected one ringed.
+- `progress`: the small progress pill for a job that reports its percentage.
+- `note`: a quiet `fg3` note, such as an empty list's hint or a loading note.
 - `chevron`: the disclosure chevron of trees and headers.
 - `activity_arc`: the turning arc shown while background work runs (see [Motion](#states)); `loading` is the form version: the arc with its waiting label under it, centred in the room the form has left, and the label as its accessible name.
 - `status_mark`: the 14 px file-status mark.
@@ -324,9 +328,9 @@ Reach for these before painting your own:
 - `drag_grip`: a 100 × 4 px pill that lights in `ACCENT` under the pointer or while dragged, for dragging the height of a form or a description; the drag state stays with the caller.
 - `format_date` and `timeline`: dates and "n days ago".
 
-### Notifications
+### Notifications: `widgets::toast`
 
-A toast is a `panel2` card with an `LG` radius and an edge in its status colour. It has a painted status icon (`CheckCircle2` in `GOOD`, `AlertTriangle` in `BAD`), the message in `SMALL`, and an `icon_button` to dismiss it. Don't put typed signs such as ✓ or × in its text.
+A toast (`widgets::toast`) is a `panel2` card with an `LG` radius and an edge in its status colour. It has a painted status icon (`CheckCircle2` in `GOOD`, `AlertTriangle` in `BAD`), the message in `SMALL`, and an `icon_button` to dismiss it. Don't put typed signs such as ✓ or × in its text.
 
 ### Overlay shell: `widgets::overlay_scrim`, `overlay_header`
 

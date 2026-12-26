@@ -466,7 +466,7 @@ impl App {
             } else {
                 tr!("workspaces-no-workspaces-match-this-search")
             };
-            ui.label(RichText::new(message).size(text::SMALL).color(c.fg3));
+            widgets::note(ui, message);
             return;
         }
         let height = (ui.available_height() - 4.0).max(100.0);
@@ -541,7 +541,7 @@ impl App {
                     ui.set_width(ui.available_width().min(560.0));
                     ui.label(RichText::new(tr!("workspaces-delete-the-workspace", name = name)).font(crate::app::fonts::semibold(text::TITLE)).color(c.fg));
                     ui.add_space(crate::app::theme::space::XS);
-                    ui.label(RichText::new(tr!("workspaces-its-repositories-stay-on-disk-only")).size(text::SMALL).color(c.fg3));
+                    widgets::note(ui, tr!("workspaces-its-repositories-stay-on-disk-only"));
                     ui.add_space(crate::app::theme::space::SM);
                     // Actions on the right, Cancel first and the delete last, as in a dialog footer.
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -584,20 +584,8 @@ impl App {
                     let (preview, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
                     icons::paint(ui, preview, Icon::Layers, 16.0, super::widgets::lane_color(form.color));
                     ui.add_space(2.0);
-                    for index in 0..super::widgets::LANE_COLORS.len() {
-                        let color = super::widgets::lane_color(index);
-                        let (rect, hit) = ui.allocate_exact_size(vec2(24.0, 24.0), Sense::click());
-                        let label = tr!("repo-colour", number = index + 1);
-                        hit.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, form.color == index, &label));
-                        widgets::focus_ring(ui, &hit, rect, CornerRadius::same(crate::app::theme::radius::LG));
-                        let hit = hit.tip(label);
-                        ui.painter().circle_filled(rect.center(), 7.0, color);
-                        if form.color == index {
-                            ui.painter().circle_stroke(rect.center(), 9.5, Stroke::new(1.5, c.white(0.9)));
-                        }
-                        if hit.clicked() {
-                            form.color = index;
-                        }
+                    if let Some(index) = widgets::color_swatches(ui, ui.auto_id_with("workspace_form_swatches"), Some(form.color), |index| tr!("repo-colour", number = index + 1)) {
+                        form.color = index;
                     }
                 });
                 ui.add_space(crate::app::theme::space::SM);
@@ -622,7 +610,7 @@ impl App {
                 widgets::field(ui, &mut form.name, tr!("workspaces-workspace-name"), ui.available_width().min(380.0), crate::app::theme::size::CONTROL, crate::app::theme::text::BODY);
                 ui.add_space(crate::app::theme::space::SM);
                 if form.candidates.is_empty() {
-                    ui.label(RichText::new(tr!("workspaces-open-or-clone-some-repositories-first")).size(text::SMALL).color(c.fg3));
+                    widgets::note(ui, tr!("workspaces-open-or-clone-some-repositories-first"));
                 } else {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(tr!("workspaces-repositories")).size(text::CAPTION).color(c.fg2));

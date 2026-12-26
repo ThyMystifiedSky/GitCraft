@@ -1385,6 +1385,161 @@ pub fn segmented_compact(ui: &mut Ui, track: Rect, id: egui::Id, items: &[(&str,
     clicked
 }
 
+// --- Swatches, search fields, toasts, progress bars and notes ---
+
+/// The hit box of one colour swatch.
+const SWATCH: f32 = 24.0;
+/// The radius of a swatch's colour dot.
+const SWATCH_DOT: f32 = 7.0;
+/// The radius and stroke of the ring around the selected swatch.
+const SWATCH_RING: f32 = 9.5;
+const SWATCH_RING_STROKE: f32 = 1.5;
+
+/// The workspace colour swatches: one round dot per lane colour in a 24 px hit box, the selected
+/// one ringed in ink. Each swatch tells screen readers it is a Button named `label(index)` with
+/// its selection state, and shows the same text as its tooltip. Returns the index of a swatch
+/// clicked this frame.
+pub fn color_swatches(ui: &mut Ui, id: egui::Id, selected: Option<usize>, label: impl Fn(usize) -> String) -> Option<usize> {
+    let mut picked = None;
+    ui.horizontal_wrapped(|ui| {
+        for (index, color) in LANE_COLORS.iter().enumerate() {
+            let (rect, _) = ui.allocate_exact_size(vec2(SWATCH, SWATCH), Sense::hover());
+            let hit = ui.interact(rect, id.with(index), Sense::click());
+            let name = label(index);
+            hit.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected == Some(index), &name));
+            focus_ring(ui, &hit, rect, CornerRadius::same(radius::LG));
+            let hit = hit.tip(name);
+            ui.painter().circle_filled(rect.center(), SWATCH_DOT, *color);
+            if selected == Some(index) {
+                ui.painter().circle_stroke(rect.center(), SWATCH_RING, Stroke::new(SWATCH_RING_STROKE, p().white(0.9)));
+            }
+            if hit.clicked() {
+                picked = Some(index);
+            }
+        }
+    });
+    picked
+}
+
+/// Where a [`search_field`]'s Search mark sits: `Leading` before the text, as a search box, or
+/// `Trailing` at the right end, as a filter over a list.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum SearchMark {
+    None,
+    Leading,
+    Trailing,
+}
+
+/// The Search mark sits this far inside the field's marked end.
+const SEARCH_MARK_INSET: f32 = 6.0;
+/// How far a marked field's text sits from its marked edge (the mark plus a small gap).
+const SEARCH_TEXT_PAD: f32 = 22.0;
+/// How far an unmarked field insets its text on each side.
+const SEARCH_TEXT_INSET: f32 = 6.0;
+
+/// A search or filter field: the field frame with a Search mark and a single-line edit inside.
+/// The mark leads the text or sits at its right end ([`SearchMark`]), in the hint's quiet colour.
+/// When `escape_clears`, Escape pressed while the field has focus clears it and lets go of the
+/// focus, as the sidebar's filter does. Returns the edit's response, so the caller can move focus
+/// into the field or act on Enter and on changes.
+#[allow(clippy::too_many_arguments)]
+pub fn search_field(ui: &mut Ui, id: egui::Id, text: &mut String, hint: &str, width: f32, height: f32, font: f32, mark: SearchMark, escape_clears: bool) -> Response {
+    let c = p();
+    let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    let focused = ui.memory(|m| m.has_focus(id));
+    paint_field_frame(ui.painter(), rect, focused, ui.rect_contains_pointer(rect));
+    let (edit_rect, mark_rect) = match mark {
+        SearchMark::None => (rect.shrink2(vec2(SEARCH_TEXT_INSET, 0.0)), None),
+        SearchMark::Leading => (Rect::from_min_max(pos2(rect.left() + SEARCH_TEXT_PAD, rect.top()), rect.right_bottom()),
+            Some(Rect::from_min_size(pos2(rect.left() + SEARCH_MARK_INSET, rect.center().y - sizes::ICON / 2.0), Vec2::splat(sizes::ICON)))),
+        SearchMark::Trailing => (Rect::from_min_max(pos2(rect.left() + SEARCH_TEXT_INSET, rect.top()), pos2(rect.right() - SEARCH_TEXT_PAD, rect.bottom())),
+            Some(Rect::from_min_size(pos2(rect.right() - SEARCH_MARK_INSET - sizes::ICON, rect.center().y - sizes::ICON / 2.0), Vec2::splat(sizes::ICON)))),
+    };
+    if let Some(mark_rect) = mark_rect {
+        icons::paint(ui, mark_rect, Icon::Search, sizes::ICON, c.fg3);
+    }
+    let edit = egui::TextEdit::singleline(text)
+        .id(id)
+        .frame(egui::Frame::NONE)
+        .hint_text(egui::RichText::new(hint).color(c.fg3))
+        .font(FontId::proportional(font))
+        .align(Align2::LEFT_CENTER)
+        .desired_width(edit_rect.width());
+    let response = ui.put(edit_rect, edit);
+    if escape_clears && response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        text.clear();
+        response.surrender_focus();
+    }
+    response
+}
+
+/// What a toast card's own actions did this frame.
+#[must_use]
+#[derive(Default)]
+pub struct ToastActions {
+    /// The dismiss button was clicked.
+    pub dismiss: bool,
+    /// The copy link was clicked.
+    pub copy: bool,
+}
+
+/// A notification card: a `panel2` card with an edge in its status colour, a `CheckCircle2` mark in
+/// `GOOD` or an `AlertTriangle` in `BAD`, the message in `SMALL`, and a dismiss `icon_button` named
+/// `dismiss_tip`. When `copy` is some link text, that link shows under the message, for an error's
+/// "copy the message". The card lays out `width` wide; place it in an `Area`, as the toasts do.
+pub fn toast(ui: &mut Ui, ok: bool, message: &str, width: f32, copy: Option<&str>, dismiss_tip: &str) -> ToastActions {
+    let c = p();
+    let status = if ok { GOOD } else { BAD };
+    let frame = egui::Frame::new().fill(c.panel2).stroke(Stroke::new(1.0, status.gamma_multiply(0.7)))
+        .corner_radius(CornerRadius::same(radius::LG)).inner_margin(egui::Margin::symmetric(space::MD as i8, space::SM as i8));
+    let mut actions = ToastActions::default();
+    frame.show(ui, |ui| {
+        ui.set_width(width - frame.total_margin().sum().x);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+            if icon_button(ui, Icon::X, sizes::ICON, dismiss_tip).clicked() {
+                actions.dismiss = true;
+            }
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
+                ui.spacing_mut().item_spacing.x = space::SM;
+                let (mark, _) = ui.allocate_exact_size(Vec2::new(sizes::ICON, 20.0), Sense::hover());
+                icons::paint(ui, mark, if ok { Icon::CheckCircle2 } else { Icon::AlertTriangle }, sizes::ICON, status);
+                ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                    // Aligns the message's first line with the mark, as in a 20 px row.
+                    ui.add_space(space::XS - 1.0);
+                    egui::ScrollArea::vertical().max_height(120.0).show(ui, |ui| {
+                        ui.add(egui::Label::new(egui::RichText::new(message).size(text::SMALL).color(c.fg)).wrap());
+                    });
+                    if let Some(label) = copy && link_strong(ui, label, text::CAPTION).clicked() {
+                        actions.copy = true;
+                    }
+                });
+            });
+        });
+    });
+    actions
+}
+
+/// The width and height of the status bar's progress pill.
+pub const PROGRESS_WIDTH: f32 = 90.0;
+pub const PROGRESS_HEIGHT: f32 = 5.0;
+
+/// A small progress pill: a faint track `width` wide with a fill in `ink` for `fraction` (0–1),
+/// as the status bar shows while a job reports its percentage.
+pub fn progress(ui: &mut Ui, width: f32, fraction: f32, ink: Color32) -> Response {
+    let c = p();
+    let (rect, response) = ui.allocate_exact_size(vec2(width, PROGRESS_HEIGHT), Sense::hover());
+    let corner = CornerRadius::same(radius::pill(PROGRESS_HEIGHT));
+    ui.painter().rect_filled(rect, corner, c.white(0.1));
+    ui.painter().rect_filled(Rect::from_min_size(rect.min, vec2(width * fraction.clamp(0.0, 1.0), PROGRESS_HEIGHT)), corner, ink);
+    response
+}
+
+/// A quiet note in `fg3` and `SMALL`, such as an empty list's hint or a loading note.
+pub fn note(ui: &mut Ui, text: &str) {
+    let c = p();
+    ui.add(egui::Label::new(egui::RichText::new(text).size(text::SMALL).color(c.fg3)).wrap());
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1443,5 +1598,95 @@ mod tests {
         let marks = timeline(&rows, now);
         assert_eq!(marks.get(&1).map(String::as_str), Some("2 days ago"));
         assert!(!marks.contains_key(&0));
+    }
+
+    /// Escape pressed in a focused search field lets go of the focus.
+    #[test]
+    fn escape_lets_go_of_a_focused_search_field() {
+        let ctx = egui::Context::default();
+        let id = egui::Id::unique("search_field_test");
+        let mut text = String::from("needle");
+        let mut focus = true;
+        let mut draw = |ui: &mut Ui| {
+            let response = search_field(ui, id, &mut text, "Filter", 200.0, sizes::CONTROL_SM, text::SMALL, SearchMark::Leading, true);
+            if focus {
+                focus = false;
+                response.request_focus();
+            }
+        };
+        let input = |events: Vec<egui::Event>| egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 300.0))),
+            events,
+            ..Default::default()
+        };
+        ctx.run_ui(input(vec![]), &mut draw).textures_delta.clear();
+        assert!(ctx.memory(|m| m.has_focus(id)), "the field holds the focus");
+        // This egui releases a field's focus at the start of the pass when Escape arrives,
+        // unless the field's focus filter claims the key, so the field sees the blur itself.
+        let escape = egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE };
+        ctx.run_ui(input(vec![escape]), &mut draw).textures_delta.clear();
+        assert!(!ctx.memory(|m| m.has_focus(id)), "Escape lets go of the focus");
+    }
+
+    /// The swatches paint one dot per lane colour and hand back a click on one of them.
+    #[test]
+    fn color_swatches_paint_the_lanes_and_pick_a_click() {
+        let ctx = egui::Context::default();
+        let mut picked = None;
+        let mut draw = |ui: &mut Ui| {
+            if let Some(index) = color_swatches(ui, egui::Id::unique("swatches"), Some(2), |index| format!("Colour {}", index + 1)) {
+                picked = Some(index);
+            }
+        };
+        let input = |events: Vec<egui::Event>| egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(500.0, 300.0))),
+            events,
+            ..Default::default()
+        };
+        ctx.run_ui(input(vec![]), &mut draw).textures_delta.clear();
+        let mut output = ctx.run_ui(input(vec![]), &mut draw);
+        let shapes = &output.shapes;
+        let dot = |lane: usize| shapes.iter().find_map(|shape| match &shape.shape {
+            egui::Shape::Circle(circle) if circle.fill == LANE_COLORS[lane] && (circle.radius - SWATCH_DOT).abs() < 0.01 => Some(circle.center),
+            _ => None,
+        });
+        let ring = shapes.iter().find_map(|shape| match &shape.shape {
+            egui::Shape::Circle(circle) if circle.fill == Color32::TRANSPARENT && (circle.stroke.width - SWATCH_RING_STROKE).abs() < 0.01 => Some(circle.center),
+            _ => None,
+        }).expect("the selected swatch is ringed");
+        output.textures_delta.clear();
+        let first = dot(0).expect("the first swatch dot is painted");
+        let selected = dot(2).expect("the selected swatch's dot is painted");
+        assert!((ring - selected).length() < 1.0, "the ring sits on the selected swatch");
+        let at = |center: egui::Pos2| vec![
+            egui::Event::PointerMoved(center),
+            egui::Event::PointerButton { pos: center, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE },
+            egui::Event::PointerButton { pos: center, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE },
+        ];
+        ctx.run_ui(input(at(first)), &mut draw).textures_delta.clear();
+        assert_eq!(picked, Some(0), "clicking a swatch names it");
+    }
+
+    /// The progress pill paints its track at the token size and fills it for the fraction.
+    #[test]
+    fn progress_paints_a_track_and_a_fraction_fill() {
+        let ctx = egui::Context::default();
+        let mut draw = |ui: &mut Ui| {
+            progress(ui, PROGRESS_WIDTH, 0.25, p().link);
+        };
+        let input = || egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(300.0, 100.0))),
+            ..Default::default()
+        };
+        ctx.run_ui(input(), &mut draw).textures_delta.clear();
+        let mut output = ctx.run_ui(input(), &mut draw);
+        let pills: Vec<Rect> = output.shapes.iter().filter_map(|shape| match &shape.shape {
+            egui::Shape::Rect(rect) if (rect.rect.height() - PROGRESS_HEIGHT).abs() < 0.01 && rect.fill != Color32::TRANSPARENT => Some(rect.rect),
+            _ => None,
+        }).collect();
+        output.textures_delta.clear();
+        assert_eq!(pills.len(), 2, "a track and a fill: {pills:?}");
+        assert!((pills[0].width() - PROGRESS_WIDTH).abs() < 0.01, "the track spans the pill: {pills:?}");
+        assert!((pills.iter().map(Rect::width).fold(f32::MIN, f32::max) - pills.iter().map(Rect::width).fold(f32::MAX, f32::min)).abs() > 0.01, "the fill is narrower than the track");
     }
 }
