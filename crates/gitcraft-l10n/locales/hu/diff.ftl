@@ -241,7 +241,6 @@ diff-fold-line =
 diff-go-to-sticky-line = Tovább a { $line }-es vonalra
 diff-fold-all = Minden összezárása
 diff-unfold-all = Minden feloldása
-diff-overlay = Átlapozás
 diff-side-by-side = Oldaljal
 diff-fit = Illesztés
 diff-actual-size = A tényleges méret

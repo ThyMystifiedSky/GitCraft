@@ -175,7 +175,6 @@ diff-fold-line =
 diff-go-to-sticky-line = ไปที่บรรทัดที่ { $line }
 diff-fold-all = พับทั้งหมด
 diff-unfold-all = กางทั้งหมด
-diff-overlay = ซ้อนทับ
 diff-side-by-side = ข้างๆกัน
 diff-fit = พอดี
 diff-actual-size = ขนาดจริง

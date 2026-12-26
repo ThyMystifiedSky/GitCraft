@@ -170,7 +170,6 @@ diff-fold-line =
 diff-go-to-sticky-line = 移至第 { $line } 行
 diff-fold-all = 全部摺疊
 diff-unfold-all = 全部展開
-diff-overlay = 疊加
 diff-side-by-side = 並排
 diff-fit = 適應視窗
 diff-actual-size = 實際大小

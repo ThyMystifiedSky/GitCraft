@@ -241,7 +241,6 @@ diff-fold-line =
 diff-go-to-sticky-line = Μετάβαση στη γραμμή { $line }
 diff-fold-all = Διπλώστε όλα
 diff-unfold-all = Ανοίξε Όλα
-diff-overlay = Επικάλυψη
 diff-side-by-side = Δίπλα-δίπλα
 diff-fit = Πίεση
 diff-actual-size = Πραγματικός μέγεθος

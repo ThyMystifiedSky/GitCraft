@@ -71,7 +71,7 @@ impl ConflictUi {
         find.source_changed();
         // A fresh id prevents undo, folded positions or cursors leaking across Reset.
         self.manual = Some(Box::new(DiffUi {
-            editor: super::unique_id(), editing: true, file_view: true,
+            editor: super::unique_id(), editing: true, view: super::diff::DiffPane::File,
             draft: Some(text), find, ..Default::default()
         }));
         self.revision += 1;

@@ -254,7 +254,6 @@ diff-fold-line =
 diff-go-to-sticky-line = Přejít na linku { $line }
 diff-fold-all = Složit vše
 diff-unfold-all = Rozbalit vše
-diff-overlay = Překryv
 diff-side-by-side = Boku po boku
 diff-fit = Přizpůsobit
 diff-actual-size = Skutečná velikost

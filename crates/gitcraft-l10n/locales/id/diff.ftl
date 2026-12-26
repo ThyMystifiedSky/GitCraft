@@ -175,7 +175,6 @@ diff-fold-line =
 diff-go-to-sticky-line = Pergi ke baris { $line }
 diff-fold-all = Lipat Semua
 diff-unfold-all = Buka Semua
-diff-overlay = Tumpang Tindih
 diff-side-by-side = Berdampingan
 diff-fit = Sesuaikan
 diff-actual-size = Ukuran sebenarnya

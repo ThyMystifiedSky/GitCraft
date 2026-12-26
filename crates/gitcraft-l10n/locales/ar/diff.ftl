@@ -287,7 +287,6 @@ diff-fold-line =
 diff-go-to-sticky-line = اذهب إلى السطر { $line }
 diff-fold-all = طي الجميع
 diff-unfold-all = توسيع الكل
-diff-overlay = تراكب
 diff-side-by-side = جنبا إلى جنب
 diff-fit = مناسب
 diff-actual-size = الحجم الفعلي

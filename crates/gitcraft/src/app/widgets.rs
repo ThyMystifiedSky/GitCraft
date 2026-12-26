@@ -546,10 +546,17 @@ pub fn text_area_with_id(ui: &mut Ui, id: egui::Id, text: &mut String, hint: &st
 /// Windows 11. `width` spreads the segments evenly over that width; `None` sizes each segment to its
 /// content. Returns the index of a segment clicked this frame. It follows `ui.is_enabled()`.
 pub fn segmented(ui: &mut Ui, id: egui::Id, width: Option<f32>, height: f32, items: &[(Option<Icon>, &str)], selected: usize) -> Option<usize> {
+    let all: Vec<(Option<Icon>, &str, bool, &str)> = items.iter().map(|(icon, label)| (*icon, *label, true, "")).collect();
+    segmented_choices(ui, id, width, height, &all, selected)
+}
+
+/// [`segmented`] where single segments may be off: a disabled one only hovers, shows the note
+/// for why as a tooltip, and cannot be picked. The control still follows `ui.is_enabled()`.
+pub fn segmented_choices(ui: &mut Ui, id: egui::Id, width: Option<f32>, height: f32, items: &[(Option<Icon>, &str, bool, &str)], selected: usize) -> Option<usize> {
     let c = p();
     let enabled = ui.is_enabled();
     let font = FontId::proportional(if height <= sizes::CONTROL_SM { text::SMALL } else { text::BODY });
-    let text_w: Vec<f32> = items.iter().map(|(_, label)| ui.painter().layout_no_wrap((*label).to_owned(), font.clone(), c.fg).size().x).collect();
+    let text_w: Vec<f32> = items.iter().map(|(_, label, _, _)| ui.painter().layout_no_wrap((*label).to_owned(), font.clone(), c.fg).size().x).collect();
     let content = |i: usize| items[i].0.map_or(0.0, |_| sizes::ICON + if items[i].1.is_empty() { 0.0 } else { 6.0 }) + text_w[i];
     let natural: Vec<f32> = (0..items.len()).map(|i| content(i) + 2.0 * 10.0).collect();
     let total = width.unwrap_or_else(|| natural.iter().sum::<f32>() + 4.0);
@@ -561,20 +568,22 @@ pub fn segmented(ui: &mut Ui, id: egui::Id, width: Option<f32>, height: f32, ite
     let mut x = inner.left();
     let mut clicked = None;
     for i in 0..items.len() {
+        let live = enabled && items[i].2;
         let w = if even { scale } else { natural[i] };
         let seg = Rect::from_min_size(pos2(x, inner.top()), vec2(w, inner.height()));
         x += w;
-        let response = ui.interact(seg, id.with(i), if enabled { Sense::click() } else { Sense::hover() });
+        let response = ui.interact(seg, id.with(i), if live { Sense::click() } else { Sense::hover() });
         let on = i == selected;
-        response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, enabled, on, items[i].1));
-        let hover = enabled && response.hovered();
+        response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, live, on, items[i].1));
+        let response = if !live && !items[i].3.is_empty() { response.tip(items[i].3) } else { response };
+        let hover = live && response.hovered();
         if on {
             ui.painter().rect(seg, CornerRadius::same(radius::SM), if c.dark { c.white(0.14) } else { Color32::WHITE }, Stroke::new(1.0, c.white(0.1)), StrokeKind::Inside);
         } else if hover {
             ui.painter().rect_filled(seg, CornerRadius::same(radius::SM), c.white(if response.is_pointer_button_down_on() { 0.03 } else { 0.05 }));
         }
         focus_ring(ui, &response, seg, CornerRadius::same(radius::SM));
-        let ink = if on || hover { c.white(1.0) } else { c.fg2 }.gamma_multiply(if enabled { 1.0 } else { DISABLED });
+        let ink = if on || hover { c.white(1.0) } else { c.fg2 }.gamma_multiply(if live { 1.0 } else { DISABLED });
         let room = content(i).min(seg.width() - 8.0);
         let mut cx = seg.center().x - room / 2.0;
         if let Some(icon) = items[i].0 {
@@ -583,7 +592,7 @@ pub fn segmented(ui: &mut Ui, id: egui::Id, width: Option<f32>, height: f32, ite
         }
         let text = fit(ui, items[i].1, font.clone(), ink, seg.right() - 4.0 - cx);
         ui.painter().galley(pos2(cx, seg.center().y - text.size().y / 2.0), text, ink);
-        if enabled && response.clicked() {
+        if live && response.clicked() {
             clicked = Some(i);
         }
     }

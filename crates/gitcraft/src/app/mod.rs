@@ -278,6 +278,8 @@ pub struct App {
     pub(crate) focus_left_filter: std::cell::Cell<bool>,
     /// Cached diffs, by tab and file.
     pub(crate) diffs: HashMap<(u64, String), diff::DiffCache>,
+    /// Whether an SVG change opens in its Image pane this session, as last picked.
+    pub(crate) svg_image_view: bool,
     shown_tab: u64,
     pub(crate) palette: Option<keys::Palette>,
     pub(crate) palette_files: Option<Vec<String>>,
@@ -452,6 +454,7 @@ impl App {
             ctx: ctx.clone(),
             engine: engine.clone(),
             repos: HashMap::new(),
+            svg_image_view: false,
             dialog: None,
             pickers: craft_dialogs::Dialogs::new(Arc::new({
                 let ctx = ctx.clone();
@@ -1150,7 +1153,7 @@ impl App {
             self.shot_since = Instant::now();
             return;
         }
-        let busy = self.diffs.values().any(|d| matches!(d.versions, Some(repo::Loaded::Loading)) || d.comparing.is_some())
+        let busy = self.diffs.values().any(|d| matches!(d.versions, Some(repo::Loaded::Loading)) || d.comparing.is_some() || d.difference_wanted.is_some())
             || self.repos.values().any(|r| r.history_ui.loading || matches!(r.conflict_ui.info, Some(repo::Loaded::Loading)));
         if self.shot_at > 0 && (self.frames < self.shot_at + self.shot_wait || (busy && self.shot_since.elapsed() < timeout)) {
             return;
@@ -1337,18 +1340,22 @@ impl App {
                 self.open_launchpad();
                 self.shot_wait = 60;
             }
-            "diff" | "file" | "inline" | "split" => {
+            "diff" | "file" | "image" | "inline" | "split" => {
                 if let Some((path, untracked, source)) = file {
                     let target = repo::DiffTarget { source, file: path, untracked, parent: None };
                     let key = diff::diff_key(&target, false);
                     if r.diff_ui.key != key {
                         r.diff_ui = diff::DiffUi { key, target: Some(target.clone()), editor: unique_id(), ..Default::default() };
                     }
-                    r.diff_ui.file_view = view == "file";
+                    r.diff_ui.view = match view {
+                        "file" => diff::DiffPane::File,
+                        "image" => diff::DiffPane::Image,
+                        _ => diff::DiffPane::Diff,
+                    };
                     r.ui.history = None;
                     r.ui.diff = Some(target);
                 }
-                let mode = if matches!(view, "diff" | "file") { "hunk" } else { view };
+                let mode = if matches!(view, "diff" | "file" | "image") { "hunk" } else { view };
                 self.settings.set("diffMode", mode);
             }
             "history" | "blame" => {

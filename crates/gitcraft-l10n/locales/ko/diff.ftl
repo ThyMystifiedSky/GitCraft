@@ -175,7 +175,6 @@ diff-fold-line =
 diff-go-to-sticky-line = { $line }번 줄로 가기
 diff-fold-all = 전체 접기
 diff-unfold-all = 전체 펼치기
-diff-overlay = 오버레이
 diff-side-by-side = 나란히
 diff-fit = 맞춤
 diff-actual-size = 실제 크기

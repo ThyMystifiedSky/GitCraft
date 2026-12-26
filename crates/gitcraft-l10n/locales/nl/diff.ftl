@@ -241,7 +241,6 @@ diff-fold-line =
 diff-go-to-sticky-line = Ga naar lijn { $line }
 diff-fold-all = Alles vouwen
 diff-unfold-all = Alles ontvouwen
-diff-overlay = Overlappen
 diff-side-by-side = Zij aan zij
 diff-fit = Pasvorm
 diff-actual-size = Werkelijke grootte

@@ -241,7 +241,6 @@ diff-fold-line =
 diff-go-to-sticky-line = पंक्ति { $line } पर जाएँ
 diff-fold-all = सभी को मोड़ें
 diff-unfold-all = सभी को खोलें
-diff-overlay = ओवरले
 diff-side-by-side = अगल-बगल
 diff-fit = फिट
 diff-actual-size = वास्तविक आकार

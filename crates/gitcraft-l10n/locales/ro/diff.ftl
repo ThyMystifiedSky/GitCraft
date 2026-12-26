@@ -254,7 +254,6 @@ diff-fold-line =
 diff-go-to-sticky-line = Mergi la linia { $line }
 diff-fold-all = Pliază tot
 diff-unfold-all = Dezfășură Tot
-diff-overlay = Suprapune
 diff-side-by-side = Lângă Lângă
 diff-fit = Ajustează
 diff-actual-size = Dimensiunea reală

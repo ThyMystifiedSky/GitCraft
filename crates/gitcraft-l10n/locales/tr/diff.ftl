@@ -241,7 +241,6 @@ diff-fold-line =
 diff-go-to-sticky-line = { $line }. satırına git.
 diff-fold-all = Hepsini Katla
 diff-unfold-all = Hepsini Aç
-diff-overlay = Üstüne Bindir
 diff-side-by-side = Yan yana
 diff-fit = Sığdır
 diff-actual-size = Gerçek boyut

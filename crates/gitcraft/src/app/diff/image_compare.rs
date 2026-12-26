@@ -1,11 +1,10 @@
 //! Decoding the two sides of a picture change to pixels and measuring their difference,
-//! with no UI of its own: the picture view (a later step) runs this off the UI thread.
+//! with no UI of its own: the Image view runs this off the UI thread.
 
 use gitcraft_core::files::ImageKind;
 use resvg::tiny_skia;
 
 /// A decoded picture: straight (not premultiplied) RGBA, 4 bytes per pixel, top row first.
-#[cfg_attr(not(test), allow(dead_code))] // The picture view (a later step) calls these.
 pub(crate) struct Pixels {
     width: u32,
     height: u32,
@@ -15,7 +14,8 @@ pub(crate) struct Pixels {
     downscaled: bool,
 }
 
-// The picture view (a later step) calls these.
+// The Pixels getters below are for the comparison's own tests; the view works on
+// [`Difference`].
 #[cfg_attr(not(test), allow(dead_code))]
 impl Pixels {
     /// The slice of [`Self::rgba`] holding row `y`, or `None` below the picture.
@@ -53,7 +53,6 @@ const MAX_PIXELS: u64 = 16 * 1024 * 1024;
 /// `svg_size` renders an SVG side at an exact size, so both sides of a comparison can share
 /// one; rasters ignore it and use the size their bytes hold. Raster GIFs decode their first
 /// frame. The error text describes the failure for the UI.
-#[cfg_attr(not(test), allow(dead_code))] // The picture view (a later step) calls these.
 pub(crate) fn decode(bytes: &[u8], kind: ImageKind, svg_size: Option<(u32, u32)>) -> Result<Pixels, String> {
     decode_capped(bytes, kind, svg_size, MAX_PIXELS)
 }
@@ -105,7 +104,15 @@ fn decode_svg(bytes: &[u8], size: Option<(u32, u32)>, max_pixels: u64) -> Result
 /// A cleared RGBA pixmap, or an explanation when the size is too large for one.
 fn tiny_skia_pixmap(width: u32, height: u32) -> Result<tiny_skia::Pixmap, String> {
     tiny_skia::Pixmap::new(width, height)
-        .ok_or_else(|| format!("{width} × {height} pixels are too large to render"))
+        .ok_or_else(|| tr!("diff-image-too-large", width = width, height = height))
+}
+
+/// The pixel size an SVG scene declares, rounded up: its `width` and `height`, or the
+/// proportions of its `viewBox`. `None` when the bytes are not an SVG scene.
+pub(crate) fn svg_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    let tree = resvg::usvg::Tree::from_data(bytes, &resvg::usvg::Options::default()).ok()?;
+    let size = tree.size();
+    Some((size.width().ceil().max(1.0) as u32, size.height().ceil().max(1.0) as u32))
 }
 
 /// The largest width × height within `max_pixels` that keeps the aspect of the given size.
@@ -117,7 +124,6 @@ fn scaled_within(width: u32, height: u32, max_pixels: u64) -> (u32, u32) {
 
 /// The result of [`difference`]: the two sides aligned at the top-left over their union
 /// canvas, how many of its pixels changed, and a picture of the change for the UI.
-#[cfg_attr(not(test), allow(dead_code))] // The picture view (a later step) calls these.
 pub(crate) struct Difference {
     width: u32,
     height: u32,
@@ -135,8 +141,6 @@ pub(crate) struct Difference {
     downscaled: bool,
 }
 
-// The picture view (a later step) calls these.
-#[cfg_attr(not(test), allow(dead_code))]
 impl Difference {
     /// Width of the union canvas in pixels.
     pub(crate) fn width(&self) -> u32 {
@@ -191,8 +195,7 @@ fn faded(pixel: &[u8; 4]) -> [u8; 4] {
 /// sizes. A pixel counts as changed when it lies outside either picture (only possible when
 /// the sizes differ) or when any of its RGBA bytes differs by more than `threshold`, alpha
 /// included. `highlight` is the RGBA the mask paints changed pixels with; the UI passes its
-/// theme colour. Single-threaded on purpose: the picture view calls this off the UI thread.
-#[cfg_attr(not(test), allow(dead_code))] // The picture view (a later step) calls these.
+/// theme colour. Single-threaded on purpose: the Image view calls this off the UI thread.
 pub(crate) fn difference(before: &Pixels, after: &Pixels, threshold: u8, highlight: [u8; 4]) -> Difference {
     let width = before.width.max(after.width);
     let height = before.height.max(after.height);

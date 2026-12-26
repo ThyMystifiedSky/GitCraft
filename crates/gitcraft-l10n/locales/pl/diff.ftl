@@ -267,7 +267,6 @@ diff-fold-line =
 diff-go-to-sticky-line = Przejdź do linii { $line }
 diff-fold-all = Złożyć wszystko
 diff-unfold-all = Rozwiń wszystko
-diff-overlay = Nakładka
 diff-side-by-side = Obok siebie
 diff-fit = Dopasuj
 diff-actual-size = Rzeczywisty rozmiar

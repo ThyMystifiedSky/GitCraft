@@ -175,7 +175,6 @@ diff-fold-line =
 diff-go-to-sticky-line = 行 { $line } に移動
 diff-fold-all = 全て折りたたむ
 diff-unfold-all = 全て展開
-diff-overlay = オーバーレイ
 diff-side-by-side = サイドバイサイド
 diff-fit = フィット
 diff-actual-size = 実際のサイズ

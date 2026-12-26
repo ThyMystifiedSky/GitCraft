@@ -241,7 +241,6 @@ diff-fold-line =
 diff-go-to-sticky-line = Gå till linje { $line }
 diff-fold-all = Vik ihop alla
 diff-unfold-all = Utveckla alla
-diff-overlay = Överlägg
 diff-side-by-side = Sida vid sida
 diff-fit = Anpassa
 diff-actual-size = Faktisk storlek

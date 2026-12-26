@@ -180,7 +180,8 @@ A command is a button, never a link: Refresh, Retry, Load more, Clear, Select al
 
 - **`toggle_chip`** is an option that stays on, such as Inline Blame, Outline, Aa or Fit. It looks like a Default button and turns accent-tinted while on. Use it in toolbars instead of `toggle_value`, and use a checkbox when the setting is part of a form.
 - **`icon_toggle`** is the icon-only version for a dense toolbar, such as the diff view's display toggles. It is bare like an icon button while off.
-- **`segmented`** shows two to five mutually exclusive views or values, such as Path or Tree, HTTPS or SSH, or Side by Side or Overlay. It is a recessed track with the chosen segment raised on a thumb. Pass a width to spread the segments evenly, or `None` to size them to their labels. Use it instead of `selectable_label` rows, hand-painted halves or a row of buttons with a Primary one.
+- **`segmented`** shows two to five mutually exclusive views or values, such as Path or Tree, HTTPS or SSH, or Side by side or Onion skin. It is a recessed track with the chosen segment raised on a thumb. Pass a width to spread the segments evenly, or `None` to size them to their labels. Use it instead of `selectable_label` rows, hand-painted halves or a row of buttons with a Primary one.
+- **`segmented_choices`** is the version whose items can each be off: pass items of `(icon, label, enabled, tooltip)` and a disabled segment sits faded and inert, with its tooltip saying why and its Tab node announced as unavailable. The Image pane's modes and a text file's panes use it.
 - **`segmented_compact`** is the version for a painted row, such as the rebase plan's action keys: 22 × 20 px segments in a track edged with a faint line, each a radio choice to screen readers, tinted with its own status colour while chosen, its letter in bold `CAPTION`, with the choice's name as its accessible name and tooltip. Pass the track rectangle, an id, the `(letter, colour, name)` items and the chosen index.
 
 ### Checkbox: `widgets::checkbox`
@@ -355,6 +356,10 @@ A semibold `TITLE` with a close button, then the body, then a footer with the ac
 - A **destination** (`FieldKind::Destination`) is a read-only well, not a line of text: a faint fill with a `line` edge, a folder mark (accent once there is a path), and the path in monospace, shortened from the middle (`fit_path`) with the full path as its tooltip. On Windows it shows one separator throughout.
 - **Check boxes** form one group under a single grid label, **Options**, each named beside its box. Give each a `help` line: it shows under the label, where the label starts, and as the box's tooltip. Fields that only apply while a box is on (`when`) follow it directly.
 - Every field that isn't obvious from its label gets a `help` line, in `CAPTION` and `fg2`. The askpass window is a separate process, but it uses the same style, title, field and buttons.
+
+### Image comparison: `diff/image_view.rs`
+
+The Image pane of a picture change shows the two versions over a checkered backdrop (`paint_image_backdrop`), in canvases edged with a faint line and rounded at `radius::SM`. Its toolbar is one `CONTROL_SM` row: the mode as a `segmented_choices` track, then Fit as a `toggle_chip`, Actual size, and the linked zoom slider. A version missing turns the modes that need both off with the reason as their tooltip, and the pane falls back to side by side. Swipe draws one accent divider with a round handle, announced as a slider (drag anywhere to move it, Shift-drag to pan, arrow keys step it 5 % while focused) with "Before"/"After" in chips on the app background at its corners; Onion skin fades the after version over the before one by its opacity slider; Difference paints changed pixels in `ACCENT` and sums the result up in `note`s. Each side's caption reads "Before · 2 × 2 px · 86 bytes" in `SMALL` and `fg2`, cut short with the whole line as its tooltip.
 
 ## Layout
 

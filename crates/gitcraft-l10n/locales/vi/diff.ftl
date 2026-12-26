@@ -175,7 +175,6 @@ diff-fold-line =
 diff-go-to-sticky-line = Đi tới dòng { $line }
 diff-fold-all = Gấp tất cả
 diff-unfold-all = Mở rộng tất cả
-diff-overlay = Chồng lớp
 diff-side-by-side = Kề cạnh nhau
 diff-fit = Vừa vặn
 diff-actual-size = Kích thước thực
