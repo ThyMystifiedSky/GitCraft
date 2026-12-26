@@ -189,7 +189,6 @@ hosting-all = すべて
 hosting-issues = 課題
 hosting-pull-requests = プルリクエスト
 hosting-search-title-repository-person-label-or = タイトル、リポジトリ、人、ラベル、番号で検索
-hosting-clear = クリア
 hosting-all-providers = すべてのプロバイダ
 hosting-authored-by-me = 私が作成
 hosting-review-requested-from-me = 自分にレビューが依頼されたもの

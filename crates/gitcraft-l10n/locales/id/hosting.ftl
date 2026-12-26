@@ -189,7 +189,6 @@ hosting-all = Semua
 hosting-issues = Isu
 hosting-pull-requests = Pull request
 hosting-search-title-repository-person-label-or = Cari judul, repositori, orang, label atau nomor
-hosting-clear = Bersihkan
 hosting-all-providers = Semua penyedia
 hosting-authored-by-me = Dibuat oleh saya
 hosting-review-requested-from-me = Permintaan tinjauan dari saya

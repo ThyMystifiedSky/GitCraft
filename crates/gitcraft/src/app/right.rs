@@ -933,13 +933,7 @@ impl App {
             }
             if total > 1 || !wu.file_filter.is_empty() {
                 egui::Frame::new().inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        let width = (ui.available_width() - crate::app::theme::size::CONTROL_SM - crate::app::theme::space::SM).max(30.0);
-                        widgets::field(ui, &mut wu.file_filter, tr!("panels-filter-changed-files"), width, crate::app::theme::size::CONTROL_SM, text::SMALL);
-                        if !wu.file_filter.is_empty() && widgets::icon_button(ui, Icon::X, crate::app::theme::size::ICON, tr!("panels-clear")).clicked() {
-                            wu.file_filter.clear();
-                        }
-                    });
+                    widgets::search_field(ui, ui.scope_id().with("file_filter"), &mut wu.file_filter, tr!("panels-filter-changed-files"), ui.available_width().max(30.0), crate::app::theme::size::CONTROL_SM, text::SMALL, widgets::SearchMark::Clear, false);
                 });
             }
             let search = wu.file_filter.trim().to_lowercase();

@@ -189,7 +189,6 @@ hosting-all = Wszystkie
 hosting-issues = Zgłoszenia
 hosting-pull-requests = Prośby o scalenie
 hosting-search-title-repository-person-label-or = Wyszukiwanie według tytułu, repozytorium, osoby, etykiety lub numeru
-hosting-clear = Wyczyść
 hosting-all-providers = Wszyscy dostawcy usług
 hosting-authored-by-me = Autorskie przeze mnie
 hosting-review-requested-from-me = Recenzja poproszona ode mnie

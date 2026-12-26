@@ -189,7 +189,6 @@ hosting-all = सभी
 hosting-issues = समस्याएँ
 hosting-pull-requests = पुल अनुरोध
 hosting-search-title-repository-person-label-or = शीर्षक, भंडार, व्यक्ति, लेबल या संख्या के अनुसार ढूंढें
-hosting-clear = साफ करें
 hosting-all-providers = सभी प्रदाता
 hosting-authored-by-me = मेरे द्वारा लिखा गया
 hosting-review-requested-from-me = समीक्षा मुझसे निवेदित

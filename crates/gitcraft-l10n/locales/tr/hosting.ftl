@@ -189,7 +189,6 @@ hosting-all = Hepsi
 hosting-issues = Sorunlar
 hosting-pull-requests = Çekme istekleri
 hosting-search-title-repository-person-label-or = Başlık, depo, kişi, etiket veya sayı ile ara
-hosting-clear = Temizle
 hosting-all-providers = Tüm sağlayıcılar
 hosting-authored-by-me = Benim tarafından oluşturuldu
 hosting-review-requested-from-me = Benden inceleme istendi

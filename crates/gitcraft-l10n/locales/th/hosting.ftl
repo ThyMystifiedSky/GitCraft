@@ -189,7 +189,6 @@ hosting-all = ทั้งหมด
 hosting-issues = ปัญหา
 hosting-pull-requests = คำขอรวมโค้ด
 hosting-search-title-repository-person-label-or = ค้นหาชื่อเรื่อง คลังโค้ด บุคคล ป้ายกำกับ หรือหมายเลข
-hosting-clear = ล้าง
 hosting-all-providers = ตัวจัดหาทั้งหมด
 hosting-authored-by-me = สร้างโดยฉัน
 hosting-review-requested-from-me = ขอรีวิวจากฉัน

@@ -189,7 +189,6 @@ hosting-all = Όλα
 hosting-issues = Ζητήματα
 hosting-pull-requests = Αιτήματα συγχώνευσης
 hosting-search-title-repository-person-label-or = Αναζήτηση τίτλου, αποθετηρίου, προσώπου, ετικέτας ή αριθμού
-hosting-clear = Καθαρίστε
 hosting-all-providers = Όλοι οι πάροχοι
 hosting-authored-by-me = Δημιουργήθηκε από εμένα
 hosting-review-requested-from-me = Κριτική που ζητήθηκε από μένα

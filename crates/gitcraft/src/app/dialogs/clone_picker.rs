@@ -138,7 +138,7 @@ impl Picker {
             .find(|r| r.url == current)
             .map_or_else(|| tr!("dialogs-select").to_owned(), |r| r.name.clone());
         let mut selected = None;
-        let combo = egui::ComboBox::from_id_salt(("clone-repositories", self.request))
+        let combo = super::super::widgets::combo(("clone-repositories", self.request))
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .width((width - 8.0).max(1.0))
             .height(310.0)

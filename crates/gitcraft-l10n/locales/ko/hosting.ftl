@@ -189,7 +189,6 @@ hosting-all = 모두
 hosting-issues = 이슈
 hosting-pull-requests = 풀 리퀘스트
 hosting-search-title-repository-person-label-or = 제목, 저장소, 사용자, 레이블 또는 번호 검색
-hosting-clear = 지우기
 hosting-all-providers = 모든 제공자
 hosting-authored-by-me = 내가 작성함
 hosting-review-requested-from-me = 나에게 요청된 리뷰

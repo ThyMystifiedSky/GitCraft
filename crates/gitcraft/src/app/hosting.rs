@@ -2078,9 +2078,21 @@ impl App {
                             Some('-') => REMOVED,
                             _ => c.fg,
                         };
-                        let text = egui::RichText::new(format!("{:>5} {}", line.number, line.text)).font(FontId::monospace(text::CODE)).color(color);
-                        let resp = ui.add_enabled(open, egui::Button::selectable(picked, text).frame_when_inactive(false));
-                        let resp = if open { resp.tip(tr!("hosting-select-this-line-for-an-inline")) } else { resp };
+                        // A table-like list: full-width square rows that light up for the pointer,
+                        // as the design guide's rows do, rather than buttons.
+                        let label = format!("{:>5} {}", line.number, line.text);
+                        let galley = ui.painter().layout_no_wrap(label.clone(), FontId::monospace(text::CODE), color);
+                        let height = galley.size().y + 2.0 * ui.spacing().button_padding.y;
+                        let (row, resp) = ui.allocate_exact_size(vec2(ui.available_width(), height), if open { Sense::click() } else { Sense::hover() });
+                        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListItem, open, picked, &label));
+                        ui.painter().rect_filled(row, CornerRadius::ZERO, if picked { c.selrow } else if open && resp.hovered() { c.hoverrow } else { egui::Color32::TRANSPARENT });
+                        ui.painter().galley(pos2(row.left() + ui.spacing().button_padding.x, row.center().y - galley.size().y / 2.0), galley, color);
+                        let resp = if open {
+                            widgets::focus_ring(ui, &resp, row.shrink(3.0), CornerRadius::same(crate::app::theme::radius::SM));
+                            resp.tip(tr!("hosting-select-this-line-for-an-inline"))
+                        } else {
+                            resp
+                        };
                         if resp.clicked() {
                             pu.pick_review_line(Some(line.clone()));
                         }
@@ -2849,13 +2861,7 @@ impl App {
                         view_action = self.launchpad_view_menu(ui);
                     });
                     ui.add_space(crate::app::theme::space::SM);
-                    ui.horizontal(|ui| {
-                        let width = (ui.available_width() - crate::app::theme::size::CONTROL - crate::app::theme::space::SM).max(80.0);
-                        widgets::field(ui, &mut self.launchpad.search, tr!("hosting-search-title-repository-person-label-or"), width, crate::app::theme::size::CONTROL, text::BODY);
-                        if !self.launchpad.search.is_empty() && widgets::icon_button(ui, Icon::X, crate::app::theme::size::ICON, tr!("hosting-clear")).clicked() {
-                            self.launchpad.search.clear();
-                        }
-                    });
+                    widgets::search_field(ui, ui.scope_id().with("launchpad_search"), &mut self.launchpad.search, tr!("hosting-search-title-repository-person-label-or"), ui.available_width().max(80.0), crate::app::theme::size::CONTROL, text::BODY, widgets::SearchMark::Clear, false);
                     ui.add_space(crate::app::theme::space::SM);
                     ui.horizontal_wrapped(|ui| {
                         crate::app::widgets::combo("launchpad_provider")

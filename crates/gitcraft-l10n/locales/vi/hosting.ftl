@@ -189,7 +189,6 @@ hosting-all = Tất cả
 hosting-issues = Vấn đề
 hosting-pull-requests = Yêu cầu hợp nhất
 hosting-search-title-repository-person-label-or = Tìm kiếm tiêu đề, kho, người, nhãn hay số
-hosting-clear = Xóa
 hosting-all-providers = Tất cả nhà cung cấp
 hosting-authored-by-me = Được thực hiện bởi tôi
 hosting-review-requested-from-me = Yêu cầu xem xét từ tôi

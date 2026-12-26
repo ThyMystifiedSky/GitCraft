@@ -189,7 +189,6 @@ hosting-all = Toate
 hosting-issues = Probleme
 hosting-pull-requests = Cereri de integrare
 hosting-search-title-repository-person-label-or = Caută după titlu, arhivă, persoană, etichetă sau număr
-hosting-clear = Clar
 hosting-all-providers = Toți furnizorii de servicii
 hosting-authored-by-me = Creat de mine
 hosting-review-requested-from-me = Recenzie solicitată de la mine

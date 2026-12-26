@@ -189,7 +189,6 @@ hosting-all = جميع الوظائف
 hosting-issues = المشكلات
 hosting-pull-requests = طلبات السحب
 hosting-search-title-repository-person-label-or = ابحث عن عنوان، مستودع، شخص، وسم أو رقم
-hosting-clear = مسح
 hosting-all-providers = جميع مقدمي الخدمات
 hosting-authored-by-me = من تأليفي
 hosting-review-requested-from-me = الاستعراض المطلوب مني

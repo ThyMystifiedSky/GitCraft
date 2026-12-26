@@ -189,7 +189,6 @@ hosting-all = Allemaal
 hosting-issues = Issues
 hosting-pull-requests = Pull requests
 hosting-search-title-repository-person-label-or = Zoek op titel, repository, persoon, label of nummer
-hosting-clear = Duidelijk
 hosting-all-providers = Alle aanbieders bekijken
 hosting-authored-by-me = Geschreven door mij
 hosting-review-requested-from-me = Review van mij gevraagd

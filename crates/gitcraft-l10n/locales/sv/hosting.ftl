@@ -189,7 +189,6 @@ hosting-all = Alla
 hosting-issues = Ärenden
 hosting-pull-requests = Pull-förfrågningar
 hosting-search-title-repository-person-label-or = Sök på titel, arkiv, person, etikett eller nummer
-hosting-clear = Rensa
 hosting-all-providers = Alla leverantörer
 hosting-authored-by-me = Skapad av mig
 hosting-review-requested-from-me = Recension begärd från mig

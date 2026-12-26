@@ -189,7 +189,6 @@ hosting-all = Minden
 hosting-issues = Hibajegyek
 hosting-pull-requests = Beolvasztási kérelmek
 hosting-search-title-repository-person-label-or = Keresés cím, adattár, személy, címke vagy szám szerint
-hosting-clear = Tiszta.
 hosting-all-providers = Összes szolgáltató megtekintése
 hosting-authored-by-me = Én írtem
 hosting-review-requested-from-me = Kérem áttekintését

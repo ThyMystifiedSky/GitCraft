@@ -189,7 +189,6 @@ hosting-all = همه
 hosting-issues = مسائل
 hosting-pull-requests = درخواست‌های ادغام
 hosting-search-title-repository-person-label-or = جستجو بر اساس عنوان، مخزن، شخص، برچسب یا شماره
-hosting-clear = پاک کردن
 hosting-all-providers = همه ارائه‌دهندگان
 hosting-authored-by-me = توسط من نوشته شده است
 hosting-review-requested-from-me = درخواست بررسی از من

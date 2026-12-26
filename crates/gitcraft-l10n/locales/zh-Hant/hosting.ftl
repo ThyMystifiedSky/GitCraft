@@ -195,7 +195,6 @@ hosting-all = 全部
 hosting-issues = 議題
 hosting-pull-requests = 拉取請求
 hosting-search-title-repository-person-label-or = 搜尋標題、儲存庫、人員、標籤或編號
-hosting-clear = 清除
 hosting-all-providers = 所有提供商
 hosting-authored-by-me = 我建立的
 hosting-review-requested-from-me = 請求我審查的

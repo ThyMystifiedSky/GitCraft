@@ -189,7 +189,6 @@ hosting-all = Vše
 hosting-issues = Požadavky
 hosting-pull-requests = Žádosti o sloučení
 hosting-search-title-repository-person-label-or = Hledat podle názvu, repozitáře, osoby, štítku nebo čísla
-hosting-clear = Vyčistit
 hosting-all-providers = Všichni poskytovatelé
 hosting-authored-by-me = Autor: já
 hosting-review-requested-from-me = Recenze požadovaná ode mě

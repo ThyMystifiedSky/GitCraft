@@ -189,7 +189,6 @@ hosting-all = Всі
 hosting-issues = Завдання
 hosting-pull-requests = Запити на злиття
 hosting-search-title-repository-person-label-or = Пошук за заголовком, сховищем, особою, міткою або номером
-hosting-clear = Очистити
 hosting-all-providers = Всі надавачі
 hosting-authored-by-me = Автор: я
 hosting-review-requested-from-me = Потребують мого перегляду

@@ -440,7 +440,7 @@ impl App {
         let c = p();
         let width = (ui.available_width() - 40.0).max(80.0);
         ui.horizontal(|ui| {
-            widgets::field(ui, &mut state.query, tr!("workspaces-search-workspaces"), width, crate::app::theme::size::CONTROL, crate::app::theme::text::BODY);
+            widgets::search_field(ui, ui.scope_id().with("search"), &mut state.query, tr!("workspaces-search-workspaces"), width, crate::app::theme::size::CONTROL, crate::app::theme::text::BODY, widgets::SearchMark::Clear, false);
             if widgets::button_labeled(ui, Kind::Default, Some(Icon::RotateCcw), "", tr!("repo-refresh"), crate::app::theme::size::CONTROL, true)
                 .tip(tr!("repo-read-branch-and-working-copy-status"))
                 .clicked()

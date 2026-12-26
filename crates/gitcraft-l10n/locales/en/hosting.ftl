@@ -202,7 +202,6 @@ hosting-all = All
 hosting-issues = Issues
 hosting-pull-requests = Pull Requests
 hosting-search-title-repository-person-label-or = Search title, repository, person, label or number
-hosting-clear = Clear
 hosting-all-providers = All providers
 hosting-authored-by-me = Authored by me
 hosting-review-requested-from-me = Review requested from me
