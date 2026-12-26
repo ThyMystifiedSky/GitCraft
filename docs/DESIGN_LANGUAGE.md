@@ -153,7 +153,7 @@ Every component paints these states the same way, and a custom one must match th
 - **Disabled:** the whole control fades to `widgets::DISABLED` (40 %), ignores the pointer, and reports itself as disabled. Its tooltip still shows, so use it to say why the control can't be used yet. Components follow `ui.is_enabled()`, so wrap a disabled group in `ui.add_enabled_ui(false, …)` rather than passing a flag to each control.
 - **Selected:** `selrow` for rows, the raised thumb for segments, an accent tick in menus, `ACCENT_FILL` for checks.
 - **Pointer:** the pointing hand appears only on links: `widgets::link`, and text styled like one in `c.link`, such as the moved-line pills of a diff. Buttons, rows and toggles keep the arrow, as on macOS and Windows 11.
-- **Motion:** none beyond egui's defaults. State changes are immediate. The one exception is the activity indicator: a toolbar button whose job is running and the status bar show a turning arc while background work runs. Everywhere else, show waiting as text ("Loading…") or as a disabled control with a tooltip that says what it waits for. Don't use `ui.spinner`; a test checks it.
+- **Motion:** none beyond egui's defaults. State changes are immediate. The one exception is the activity indicator (`widgets::activity_arc`): a toolbar button whose job is running, the status bar, and the Clone dialog while its repository list loads (`widgets::loading`) show a turning arc while background work runs. Everywhere else, show waiting as text ("Loading…") or as a disabled control with a tooltip that says what it waits for. Don't use `ui.spinner`; a test checks it.
 
 ## Components
 
@@ -301,6 +301,7 @@ Use `.tip(text)` from `widgets::Tip`, never `on_hover_text`. It draws the themed
 Reach for these before painting your own:
 
 - `chevron`: the disclosure chevron of trees and headers.
+- `activity_arc`: the turning arc shown while background work runs (see [Motion](#states)); `loading` is the form version with room around it and the waiting message as its tooltip and accessible name.
 - `status_mark`: the 14 px file-status mark.
 - `counts`: the "✎ n + n − n" change counts.
 - `paint_avatar_source` and `paint_avatar_url`: a round author picture, or initials on the author's colour (`author_color`, `initials`).

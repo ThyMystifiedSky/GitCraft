@@ -29,12 +29,7 @@ impl App {
                     let (rect, _) = ui.allocate_exact_size(Vec2::splat(14.0), Sense::hover());
                     let working = self.busy.is_some() || !self.jobs.is_empty() || self.ai_label.is_some();
                     if working {
-                        let t = ui.input(|i| i.time) as f32;
-                        ui.painter().add(egui::Shape::line((0..=20).map(|k| {
-                            let a = t * 6.0 + k as f32 / 20.0 * std::f32::consts::TAU * 0.75;
-                            pos2(rect.center().x + 6.0 * a.cos(), rect.center().y + 6.0 * a.sin())
-                        }).collect(), Stroke::new(1.5, c.link)));
-                        ui.ctx().request_repaint();
+                        widgets::activity_arc(ui, rect.center(), 6.0, 1.5, c.link);
                     } else {
                         icons::paint(ui, rect, Icon::Rocket, 14.0, c.white(0.8));
                     }

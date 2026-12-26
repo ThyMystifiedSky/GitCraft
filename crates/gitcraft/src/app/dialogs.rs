@@ -1030,8 +1030,19 @@ impl App {
                                 if refresh && widgets::icon_button_at(ui, Rect::from_min_size(pos2(right - w, bar.center().y - w / 2.0), Vec2::splat(w)), ui.scope_id().with(("clone_refresh", token)), Icon::RotateCcw, tr!("dialogs-refresh-repositories"), true).clicked() {
                                     reload_targets = true;
                                 }
-                                let caption = widgets::fit(ui, tr!("dialogs-sources"), super::fonts::semibold(text::CAPTION), c.fg2, right - crate::app::theme::space::XS - bar.left() - crate::app::theme::space::LG);
-                                ui.painter().galley(pos2(bar.left() + crate::app::theme::space::LG, bar.center().y - caption.size().y / 2.0), caption, c.fg2);
+                                // The header: an accent icon, the title and a count of the sources,
+                                // on one line with the actions at the right. The title ends before
+                                // the count badge, and the badge before the buttons.
+                                let count = items.len().to_string();
+                                let count_galley = widgets::badge_galley(ui, &count, widgets::Tone::Neutral);
+                                let icon_x = bar.left() + crate::app::theme::space::LG;
+                                icons::paint(ui, Rect::from_min_size(pos2(icon_x, bar.center().y - crate::app::theme::size::ICON / 2.0), Vec2::splat(crate::app::theme::size::ICON)), Icon::Cloud, crate::app::theme::size::ICON, crate::app::theme::ACCENT);
+                                let text_x = icon_x + crate::app::theme::size::ICON + crate::app::theme::space::XS;
+                                let badge_end = right - crate::app::theme::space::XS;
+                                let title = widgets::fit(ui, tr!("dialogs-sources"), super::fonts::semibold(text::BODY), c.white(1.0), (badge_end - widgets::badge_width(&count_galley) - crate::app::theme::space::SM - text_x).max(0.0));
+                                let title_w = title.size().x;
+                                ui.painter().galley(pos2(text_x, bar.center().y - title.size().y / 2.0), title, c.white(1.0));
+                                widgets::paint_badge(ui.painter(), pos2(text_x + title_w + crate::app::theme::space::SM, bar.center().y), count_galley, widgets::Tone::Neutral);
                             }
                             egui::ScrollArea::vertical().id_salt(("sources", token)).min_scrolled_height(0.0).max_height(list_height).auto_shrink([false, false]).show(ui, |ui| {
                                 let row_h = crate::app::theme::size::NAV_ROW;
@@ -1113,7 +1124,14 @@ impl App {
                                             State::Ready(_) => None,
                                         };
                                         if let Some(message) = &status {
-                                            ui.add(egui::Label::new(message.as_str()).wrap());
+                                            if matches!(picker.state, State::Loading) {
+                                                // Waiting for the service: the activity arc instead of
+                                                // the text, which stays as the tooltip and accessible name.
+                                                ui.add_space(crate::app::theme::space::LG);
+                                                widgets::loading(ui, message);
+                                            } else {
+                                                ui.add(egui::Label::new(message.as_str()).wrap());
+                                            }
                                         }
                                         if status.is_some() { return; }
                                         ui.add_space(crate::app::theme::space::SM);

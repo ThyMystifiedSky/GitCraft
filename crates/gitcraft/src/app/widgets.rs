@@ -838,6 +838,35 @@ pub fn paint_badge_frame(painter: &egui::Painter, rect: Rect, ink: Color32, neut
     painter.rect(rect, CornerRadius::same(radius::pill(rect.height())), tint, Stroke::new(1.0, ink.gamma_multiply(0.35)), StrokeKind::Inside);
 }
 
+/// The activity indicator: a 3/4 arc turning with the frame time, shown while background work runs
+/// (a toolbar button's job, the status bar, [`loading`]). Paints one arc at `center`; requests a
+/// repaint so it keeps turning.
+pub fn activity_arc(ui: &Ui, center: egui::Pos2, radius: f32, stroke: f32, color: Color32) {
+    let t = ui.input(|i| i.time) as f32;
+    ui.painter().add(egui::Shape::line(
+        (0..=24).map(|k| {
+            let a = t * 6.0 + k as f32 / 24.0 * std::f32::consts::TAU * 0.75;
+            pos2(center.x + radius * a.cos(), center.y + radius * a.sin())
+        }).collect(),
+        Stroke::new(stroke, color),
+    ));
+    ui.ctx().request_repaint();
+}
+
+/// The arc's radius in a form, a step larger than the toolbar's, so it reads over a whole list.
+const LOADING_RADIUS: f32 = 10.0;
+
+/// A list that is still loading, such as the Clone dialog's repositories: the activity arc centred in
+/// the form, with room around it. `label` ("Loading repositories…") is its tooltip and accessible
+/// name, so screen readers still hear what it waits for, though nothing is painted as text.
+pub fn loading(ui: &mut Ui, label: &str) {
+    // `space::XL` of quiet above and below the arc, so the list does not jump in when it arrives.
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 2.0 * space::XL + 2.0 * LOADING_RADIUS), Sense::hover());
+    activity_arc(ui, rect.center(), LOADING_RADIUS, 2.0, ACCENT);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ProgressIndicator, true, label));
+    response.tip(label);
+}
+
 /// The width a pop-up menu of [`menu_row`]s needs for `labels`, at least `min`. Pop-ups grow to whatever
 /// they are given, so set it with `ui.set_width` before adding rows.
 /// `column` is whether the rows keep the tick column ([`menu_row`]'s `column`).

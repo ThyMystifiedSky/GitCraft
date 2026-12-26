@@ -614,4 +614,53 @@ mod tests {
         let tree = render_accesskit(&mut app, &ctx, vec![]);
         assert!(!tree.iter().any(|(_, node)| node.label() == Some(refresh) || node.label() == Some(connect)));
     }
+
+    /// While the repositories load, the form shows the turning arc instead of the text, and screen
+    /// readers still hear "Loading repositories…" from the indicator.
+    #[test]
+    fn the_loading_state_paints_an_indicator_not_the_text() {
+        let (mut app, ctx) = picker_app("github");
+        // A read marker keeps the renders below from asking the service, so it stays Loading.
+        app.clone_fetches.insert("github".into(), 777);
+        let label = tr!("dialogs-loading-repositories");
+        let mut render = || {
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1160.0, 860.0),
+                    )),
+                    ..Default::default()
+                },
+                |_| app.draw_dialog(&ctx),
+            );
+            out.textures_delta.clear();
+            let text = out
+                .shapes
+                .iter()
+                .filter_map(|shape| match &shape.shape {
+                    egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            let nodes = out
+                .platform_output
+                .accesskit_update
+                .expect("accessibility tree")
+                .nodes;
+            (text, nodes)
+        };
+        // A first frame warms the context up; it paints nothing of the dialog yet.
+        render();
+        let (text, nodes) = render();
+        assert!(
+            !text.iter().any(|t| t.contains(label)),
+            "the loading message is not painted as text"
+        );
+        let indicator = nodes
+            .iter()
+            .find(|(_, node)| node.label() == Some(label))
+            .unwrap_or_else(|| panic!("the loading message is announced to screen readers"));
+        assert_eq!(indicator.1.role(), egui::Role::ProgressIndicator);
+    }
 }
