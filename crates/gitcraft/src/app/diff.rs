@@ -13,7 +13,7 @@ use super::theme::{ACCENT, BAD, GOOD, p};
 use super::widgets::{self, Kind, REMOVED};
 use egui::{Align2, Color32, CornerRadius, FontId, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use gitcraft_core::actions::Action;
-use gitcraft_core::files::{FileVersions, PatchOp};
+use gitcraft_core::files::{FileVersions, ImageKind, PatchOp};
 use gitcraft_core::git::{DiffAlgorithm, DiffLine, DiffLineKind, DiffOptions, DiffSource, WORKDIR, Whitespace};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, mpsc};
@@ -557,7 +557,10 @@ impl App {
     pub(crate) fn diff_loaded(&mut self, tab: u64, key: String, generation: u64, versions: FileVersions, lines: Option<Vec<DiffLine>>, options: DiffOptions, editorconfig: gitcraft_core::editorconfig::EditorConfig) {
         let Some(entry) = self.diffs.get_mut(&(tab, key.clone())).filter(|e| e.generation == generation) else { return };
         entry.editorconfig = editorconfig;
-        let images = (versions.old_image.is_some() || versions.new_image.is_some()).then(|| [
+        // SVG sides carry image data too, but until the picture view knows `ImageKind` only
+        // raster files replace their text diff with pictures.
+        let images = (versions.image_kind == Some(ImageKind::Raster)
+            && (versions.old_image.is_some() || versions.new_image.is_some())).then(|| [
             versions.old_image.as_deref().and_then(|url| ImageSide::read(&key, "old", url)),
             versions.new_image.as_deref().and_then(|url| ImageSide::read(&key, "new", url)),
         ]);
