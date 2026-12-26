@@ -197,7 +197,7 @@ pub fn small(ui: &mut Ui, kind: Kind, text: &str) -> Response {
 }
 
 /// The smallest pointer target, so that a small icon stays easy to hit.
-const MIN_TARGET: f32 = 20.0;
+pub const MIN_TARGET: f32 = 20.0;
 
 /// A bare icon that lights up under the pointer. It follows `ui.is_enabled()`; `tip` is also its
 /// accessible name.

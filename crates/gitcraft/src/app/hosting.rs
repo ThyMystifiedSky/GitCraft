@@ -1211,6 +1211,10 @@ impl App {
         self.hosted.clear();
         self.hosted_cache.clear();
         self.hosted_request = super::unique_id();
+        // The Clone dialog's session cache is out of date, and reads in flight are of an older
+        // generation, so they cannot refill it.
+        self.clone_repos.clear();
+        self.clone_generation = self.clone_generation.wrapping_add(1);
         self.open_pr_queries.invalidate(None);
         self.reset_launchpad();
     }

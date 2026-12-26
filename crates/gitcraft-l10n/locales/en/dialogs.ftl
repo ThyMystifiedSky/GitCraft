@@ -51,7 +51,13 @@ dialogs-sparse-paths-example =
     docs/
     README.md
 dialogs-loading-repositories = Loading repositories…
-dialogs-connect-to-browse = Connect your { $service } account to browse repositories, or choose Clone with URL.
+# The Clone dialog's sidebar header; Refresh and the connect button sit to its right.
+dialogs-sources = Sources
+dialogs-refresh-repositories = Refresh repositories
+# Shown when the chosen source has no connected account. Points to the connect button in the
+# header above the source list.
+dialogs-connect-button-to-browse =
+    Connect your { $service } account with the connect button above to browse repositories.
 dialogs-no-clone-repositories = No repositories with a web clone URL are available. You can still use Clone with URL.
 dialogs-repository-to-clone = Repository to clone
 dialogs-private-repository-choice = { $name } (private)

@@ -167,6 +167,33 @@ enum InitTargets {
     Failed(String),
 }
 
+/// What the Clone dialog last loaded for a service, kept for the whole session in memory.
+/// A failed read is never kept, so Refresh can try again.
+pub(super) enum CloneRepos {
+    Disconnected,
+    Ready(Vec<clone_picker::Choice>),
+}
+
+impl CloneRepos {
+    fn state(&self) -> clone_picker::State {
+        match self {
+            CloneRepos::Disconnected => clone_picker::State::Disconnected,
+            CloneRepos::Ready(repos) => clone_picker::State::Ready(repos.clone()),
+        }
+    }
+}
+
+/// The cache holds exactly what a picker shows while it rests on that service.
+impl PartialEq<clone_picker::State> for CloneRepos {
+    fn eq(&self, state: &clone_picker::State) -> bool {
+        match (self, state) {
+            (CloneRepos::Disconnected, clone_picker::State::Disconnected) => true,
+            (CloneRepos::Ready(ours), clone_picker::State::Ready(theirs)) => ours == theirs,
+            _ => false,
+        }
+    }
+}
+
 impl HostedInit {
     fn ready(&self) -> Option<&[publishing::Target]> {
         match &self.targets {
@@ -826,6 +853,8 @@ impl App {
     }
 
     pub(super) fn refresh_init_connection(&mut self, service: &str) {
+        // The Clone dialog reads the service again, and its cached list is out of date.
+        self.clone_repos.remove(service);
         if let Some(dialog) = &mut self.dialog
             && let Some(picker) = &mut dialog.clone_picker
             && picker.matches(service)
@@ -973,14 +1002,40 @@ impl App {
                 };
                 let body_height = if stacked { body_height - sidebar_height } else { body_height };
                 let layout = if stacked { egui::Layout::top_down(egui::Align::Min) } else { egui::Layout::left_to_right(egui::Align::Min) };
+                // The Clone dialog's sidebar header: Refresh and Manage connection for the chosen source.
+                let clone_header = dialog.clone_picker.as_ref().zip(dialog.sidebar.as_ref())
+                    .map(|(picker, (_, source))| picker.header_actions(source, dialog.busy.is_some()));
                 ui.with_layout(layout, |ui| {
                     if let Some((items, active)) = dialog.sidebar.as_mut() {
                         // Its own scroll area, so every source stays reachable when the dialog is short.
                         ui.vertical(|ui| {
                             ui.set_width(sidebar_width);
-                            egui::ScrollArea::vertical().id_salt(("sources", token)).min_scrolled_height(0.0).max_height(sidebar_height).auto_shrink([false, false]).show(ui, |ui| {
+                            let list_height = (sidebar_height - if clone_header.is_some() { crate::app::theme::size::BAR } else { 0.0 }).max(0.0);
+                            if let Some((refresh, manage, disconnected)) = clone_header {
+                                let (bar, _) = ui.allocate_exact_size(vec2(sidebar_width, crate::app::theme::size::BAR), Sense::hover());
+                                ui.painter().rect_filled(bar, CornerRadius::ZERO, c.panel2);
+                                ui.painter().line_segment([bar.right_top(), bar.right_bottom()], Stroke::new(1.0, c.line));
+                                ui.painter().line_segment([bar.left_bottom(), bar.right_bottom()], Stroke::new(1.0, c.line));
+                                // The actions sit at the right on one line; connect keeps its place when refresh appears.
+                                let w = widgets::MIN_TARGET;
+                                let mut right = bar.right() - crate::app::theme::space::SM;
+                                if manage {
+                                    let tip = if disconnected { tr!("dialogs-connect-account") } else { tr!("dialogs-manage-connection") };
+                                    let rect = Rect::from_min_size(pos2(right - w, bar.center().y - w / 2.0), Vec2::splat(w));
+                                    if widgets::icon_button_at(ui, rect, ui.scope_id().with(("clone_connect", token)), Icon::Plug, tip, true).clicked() {
+                                        connect = Some(active.clone());
+                                    }
+                                    right -= w + crate::app::theme::space::SM;
+                                }
+                                if refresh && widgets::icon_button_at(ui, Rect::from_min_size(pos2(right - w, bar.center().y - w / 2.0), Vec2::splat(w)), ui.scope_id().with(("clone_refresh", token)), Icon::RotateCcw, tr!("dialogs-refresh-repositories"), true).clicked() {
+                                    reload_targets = true;
+                                }
+                                let caption = widgets::fit(ui, tr!("dialogs-sources"), super::fonts::semibold(text::CAPTION), c.fg2, right - crate::app::theme::space::XS - bar.left() - crate::app::theme::space::LG);
+                                ui.painter().galley(pos2(bar.left() + crate::app::theme::space::LG, bar.center().y - caption.size().y / 2.0), caption, c.fg2);
+                            }
+                            egui::ScrollArea::vertical().id_salt(("sources", token)).min_scrolled_height(0.0).max_height(list_height).auto_shrink([false, false]).show(ui, |ui| {
                                 let row_h = crate::app::theme::size::NAV_ROW;
-                                let (side, _) = ui.allocate_exact_size(vec2(ui.available_width(), (items.len() as f32 * row_h + 8.0).max(sidebar_height)), Sense::hover());
+                                let (side, _) = ui.allocate_exact_size(vec2(ui.available_width(), (items.len() as f32 * row_h + 8.0).max(list_height)), Sense::hover());
                                 ui.painter().rect_filled(side, CornerRadius::ZERO, c.panel2);
                                 ui.painter().line_segment([side.right_top(), side.right_bottom()], Stroke::new(1.0, c.line));
                                 for (i, (id, label, enabled)) in items.iter().enumerate() {
@@ -1052,25 +1107,13 @@ impl App {
                                     if picker.hosted() {
                                         let status = match &picker.state {
                                             State::Loading => Some(tr!("dialogs-loading-repositories").to_owned()),
-                                            State::Disconnected => Some(tr!("dialogs-connect-to-browse", service = hosting::label(&source))),
+                                            State::Disconnected => Some(tr!("dialogs-connect-button-to-browse", service = hosting::label(&source))),
                                             State::Failed(error) => Some(error.clone()),
                                             State::Ready(repos) if repos.is_empty() => Some(tr!("dialogs-no-clone-repositories").to_owned()),
                                             State::Ready(_) => None,
                                         };
                                         if let Some(message) = &status {
                                             ui.add(egui::Label::new(message.as_str()).wrap());
-                                        }
-                                        if !matches!(picker.state, State::Loading) && dialog.busy.is_none() {
-                                            ui.horizontal_wrapped(|ui| {
-                                                let disconnected = matches!(picker.state, State::Disconnected);
-                                                if !disconnected && widgets::button(ui, Kind::Default, None, tr!("repo-refresh"), 26.0, true).clicked() {
-                                                    reload_targets = true;
-                                                }
-                                                let label = if disconnected { tr!("dialogs-connect-account") } else { tr!("dialogs-manage-connection") };
-                                                if widgets::button(ui, Kind::Default, Some(Icon::Plug), label, 26.0, true).clicked() {
-                                                    connect = Some(source.clone());
-                                                }
-                                            });
                                         }
                                         if status.is_some() { return; }
                                         ui.add_space(crate::app::theme::space::SM);
@@ -1165,6 +1208,10 @@ impl App {
             return;
         }
         if reload_targets && let Some(picker) = &mut dialog.clone_picker {
+            // Refresh reads the service again: the session cache for it is out of date.
+            if let Some((_, source)) = &dialog.sidebar {
+                self.clone_repos.remove(source);
+            }
             picker.reset(&mut dialog.values);
             dialog.error = None;
         }
