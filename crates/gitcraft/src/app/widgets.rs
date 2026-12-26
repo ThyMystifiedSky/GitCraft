@@ -1166,6 +1166,225 @@ pub fn overlay_header(ui: &mut Ui, width: f32, title: &str, close_tip: &str) -> 
     close
 }
 
+// --- Pane headers and grips ---
+
+/// A pane header's fill: the toolbar colour at this opacity over the panel, one step from the
+/// content below it.
+pub const PANE_HEADER_FILL: f32 = 0.6;
+/// A pane header's edge under it: the theme's shade at this opacity.
+const PANE_HEADER_EDGE: f32 = 0.3;
+/// A pane header's side padding: where its mark, or an unmarked title, starts.
+const PANE_HEADER_PAD: f32 = 12.0;
+/// Where a pane header's title starts behind a mark.
+const PANE_HEADER_TITLE_X: f32 = 34.0;
+/// The room between a pane header's title, its detail and its actions.
+const PANE_HEADER_GAP: f32 = 8.0;
+
+/// What leads the title of a [`pane_header`].
+pub enum HeaderMark<'a> {
+    /// Nothing: the title starts at the header's padding.
+    None,
+    /// A 14 px icon in a colour.
+    Icon(Icon, Color32),
+    /// A painted 14 px mark, such as [`status_mark`].
+    Paint(&'a dyn Fn(&Ui, Rect)),
+}
+
+/// The title of a [`pane_header`].
+pub enum HeaderTitle<'a> {
+    /// Semibold body text in the full ink, cut short with an ellipsis.
+    Text(&'a str),
+    /// A path in body text, cut short from the middle, with the full path as its tooltip.
+    Path(&'a str),
+    /// A path split into its directory in the secondary colour and its file name in the full ink,
+    /// cut short at the end.
+    SplitPath { dir: &'a str, name: &'a str },
+}
+
+/// When a [`pane_header`]'s pane closes on Escape.
+#[derive(Clone, Copy)]
+pub struct EscapeClose {
+    /// Ignore Escape while a text field has the keyboard.
+    pub unless_typing: bool,
+    /// Ignore Escape while a dialog or a pop-up is open.
+    pub unless_modal: bool,
+}
+
+impl EscapeClose {
+    /// Escape is left to the caller, which may have more conditions of its own.
+    pub const NEVER: Self = Self { unless_typing: false, unless_modal: false };
+    /// Escape closes while no field has the keyboard and no dialog is open.
+    pub const UNLESS_TYPING: Self = Self { unless_typing: true, unless_modal: false };
+    /// Escape closes while no field has the keyboard and no dialog or pop-up is open.
+    pub const UNLESS_IDLE: Self = Self { unless_typing: true, unless_modal: true };
+}
+
+/// The options of a [`pane_header`]. Build one with [`PaneHeader::new`] and the `mark`, `detail`,
+/// `close` and `escape` builders; whatever isn't set is left out.
+pub struct PaneHeader<'a> {
+    mark: HeaderMark<'a>,
+    title: HeaderTitle<'a>,
+    /// Secondary text after the title, such as a file path or a count: body-row text in the
+    /// secondary colour, cut short with an ellipsis before the actions.
+    detail: Option<&'a str>,
+    /// The close button: its icon and its tooltip, which is also its accessible name.
+    close: Option<(Icon, &'a str)>,
+    escape: EscapeClose,
+}
+
+impl<'a> PaneHeader<'a> {
+    pub fn new(title: HeaderTitle<'a>) -> Self {
+        Self { mark: HeaderMark::None, title, detail: None, close: None, escape: EscapeClose::NEVER }
+    }
+
+    pub fn mark(mut self, mark: HeaderMark<'a>) -> Self {
+        self.mark = mark;
+        self
+    }
+
+    pub fn detail(mut self, detail: &'a str) -> Self {
+        self.detail = Some(detail);
+        self
+    }
+
+    pub fn close(mut self, icon: Icon, tip: &'a str) -> Self {
+        self.close = Some((icon, tip));
+        self
+    }
+
+    pub fn escape(mut self, escape: EscapeClose) -> Self {
+        self.escape = escape;
+        self
+    }
+}
+
+/// A pane header: the `size::BAR` bar over a pane opened over another view, such as the merge
+/// conflict tool, file history, the diff path bar, a pull request or the rebase plan. It is one
+/// step from the panel under it: the toolbar colour at [`PANE_HEADER_FILL`] and a shade line under
+/// it. It holds a leading 14 px mark, the title, an optional detail after the title, the pane's
+/// actions right to left and the close button at the far right; the title and detail end with an
+/// ellipsis 8 px before what the actions leave of them. `actions` runs after the close button in a
+/// right to left layout, so the first control it adds sits left of that button. Returns whether the
+/// pane should close: the close button clicked, or Escape pressed where `escape` allows it. Screens
+/// whose Escape rules say more, such as the conflict tool's editor and find bar or the rebase plan
+/// while a message is edited, keep their own key handling and pass [`EscapeClose::NEVER`].
+pub fn pane_header(ui: &mut Ui, id: egui::Id, header: PaneHeader<'_>, actions: impl FnOnce(&mut Ui)) -> bool {
+    let c = p();
+    let w = ui.available_width();
+    let (bar, _) = ui.allocate_exact_size(vec2(w, sizes::BAR), Sense::hover());
+    ui.painter().rect_filled(bar, CornerRadius::ZERO, c.toolbar.gamma_multiply(PANE_HEADER_FILL));
+    ui.painter().line_segment([bar.left_bottom(), bar.right_bottom()], Stroke::new(1.0, c.black(PANE_HEADER_EDGE)));
+    let title_x = bar.left() + if matches!(header.mark, HeaderMark::None) { PANE_HEADER_PAD } else { PANE_HEADER_TITLE_X };
+    let mark_rect = Rect::from_min_size(pos2(bar.left() + PANE_HEADER_PAD, bar.center().y - 7.0), Vec2::splat(sizes::ICON));
+    match header.mark {
+        HeaderMark::None => {}
+        HeaderMark::Icon(icon, ink) => icons::paint(ui, mark_rect, icon, sizes::ICON, ink),
+        HeaderMark::Paint(mark) => mark(ui, mark_rect),
+    }
+    let mut close = false;
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(bar.shrink2(vec2(8.0, 0.0))).layout(egui::Layout::right_to_left(egui::Align::Center)));
+    if let Some((icon, tip)) = &header.close
+        && icon_button(&mut child, *icon, 16.0, tip).clicked()
+    {
+        close = true;
+    }
+    actions(&mut child);
+    // The title and detail end one gap before the actions, as `section_head` does.
+    let used = child.min_rect();
+    let actions_left = if used.width() > 0.0 { used.left() - PANE_HEADER_GAP } else { bar.right() - 8.0 };
+    match header.title {
+        HeaderTitle::Text(title) => {
+            let font = super::fonts::semibold(text::BODY);
+            let title_w = ui.painter().layout_no_wrap(title.to_owned(), font.clone(), Color32::WHITE).size().x;
+            let title_room = match header.detail {
+                Some(detail) => {
+                    let detail_x = title_x + title_w + PANE_HEADER_GAP;
+                    let g = fit(ui, detail, FontId::proportional(text::ROW), c.fg2, (actions_left - detail_x).max(0.0));
+                    ui.painter().galley(pos2(detail_x, bar.center().y - g.size().y / 2.0), g, c.fg2);
+                    (detail_x - PANE_HEADER_GAP - title_x).min(actions_left - title_x).max(0.0)
+                }
+                None => (actions_left - title_x).max(0.0),
+            };
+            let g = fit(ui, title, font, c.white(1.0), title_room);
+            ui.painter().galley(pos2(title_x, bar.center().y - g.size().y / 2.0), g, c.white(1.0));
+        }
+        HeaderTitle::Path(path) => {
+            let room = (actions_left - title_x).max(0.0);
+            let g = fit_path(ui, path, FontId::proportional(text::BODY), c.fg, room);
+            ui.painter().galley(pos2(title_x, bar.center().y - g.size().y / 2.0), g, c.fg);
+            let path_rect = Rect::from_min_size(pos2(title_x, bar.top()), vec2(room, bar.height()));
+            ui.interact(path_rect, id.with("title"), Sense::hover()).tip(path);
+        }
+        HeaderTitle::SplitPath { dir, name } => {
+            let room = (actions_left - title_x).max(0.0);
+            let mut job = egui::text::LayoutJob::default();
+            job.append(dir, 0.0, egui::TextFormat::simple(FontId::proportional(text::BODY), c.fg2));
+            job.append(name, 0.0, egui::TextFormat::simple(FontId::proportional(text::BODY), c.white(1.0)));
+            job.wrap = egui::text::TextWrapping::truncate_at_width(room);
+            let g = ui.painter().layout_job(job);
+            ui.painter().galley(pos2(title_x, bar.center().y - g.size().y / 2.0), g, c.fg);
+        }
+    }
+    let typing = header.escape.unless_typing && ui.ctx().egui_wants_keyboard_input();
+    let modal = header.escape.unless_modal && (super::dialog_open(ui.ctx()) || egui::Popup::is_any_open(ui.ctx()));
+    if !typing && !modal && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        close = true;
+    }
+    close
+}
+
+/// A vertical drag grip: a 100 × 4 px pill centred in the room given, quiet (`white(0.1)`) until
+/// the pointer is over it or it is dragged, then `ACCENT`, with the vertical-resize cursor. A row
+/// as wide as the pane and `height` tall is allocated for it, so a hit at least 20 px tall is easy
+/// to find. The drag state stays with the caller: use the response's `drag_started` and
+/// `total_drag_delta`, as the working form and the commit description do.
+pub fn drag_grip(ui: &mut Ui, id: egui::Id, width: f32, height: f32) -> Response {
+    let (grip, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    let response = ui.interact(grip, id, Sense::drag());
+    let lit = response.hovered() || response.dragged();
+    let bar = Rect::from_center_size(grip.center(), vec2(100.0, 4.0));
+    ui.painter().rect_filled(bar, CornerRadius::same(radius::pill(bar.height().min(bar.width()))), if lit { ACCENT } else { p().white(0.1) });
+    if lit {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
+    }
+    response
+}
+
+/// A compact segmented control for a painted row, such as the rebase plan's action keys: segments
+/// of even width in a track edged with a faint line, each one choice of a set for screen readers
+/// (`RadioButton`), tinted with its own status colour while chosen and bare under the pointer
+/// otherwise. `items` are `(letter, colour, name)`; the bold `CAPTION` letter is painted in the
+/// colour while chosen, and `name` is the accessible name and the tooltip of its segment. Make
+/// `track` one 22 px segment wide per item and 20 px tall. Returns the index of a segment clicked
+/// this frame. It follows `ui.is_enabled()`.
+pub fn segmented_compact(ui: &mut Ui, track: Rect, id: egui::Id, items: &[(&str, Color32, String)], selected: usize) -> Option<usize> {
+    let c = p();
+    ui.painter().rect_stroke(track, CornerRadius::same(radius::SM), Stroke::new(1.0, c.white(0.1)), StrokeKind::Inside);
+    let enabled = ui.is_enabled();
+    let corner = CornerRadius::same(radius::SM);
+    let mut clicked = None;
+    let seg_w = track.width() / items.len().max(1) as f32;
+    for (k, (letter, ink, name)) in items.iter().enumerate() {
+        let seg = Rect::from_min_size(pos2(track.left() + k as f32 * seg_w, track.top()), vec2(seg_w, track.height()));
+        let on = k == selected;
+        let response = ui.interact(seg, id.with(k), if enabled { Sense::click() } else { Sense::hover() });
+        response.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, enabled, on, name));
+        focus_ring(ui, &response, seg, corner);
+        let response = response.tip(name.as_str());
+        // A status tint with the letter in the full colour, as the guide asks of status colours.
+        if on {
+            ui.painter().rect(seg.shrink(1.0), corner, ink.gamma_multiply(0.22), Stroke::new(1.0, ink.gamma_multiply(0.7)), StrokeKind::Inside);
+        } else if response.hovered() {
+            ui.painter().rect_filled(seg.shrink(1.0), corner, c.white(0.05));
+        }
+        ui.painter().text(seg.center(), Align2::CENTER_CENTER, *letter, super::fonts::bold(text::CAPTION), if on { *ink } else if response.hovered() { c.fg } else { c.fg3 });
+        if enabled && response.clicked() {
+            clicked = Some(k);
+        }
+    }
+    clicked
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

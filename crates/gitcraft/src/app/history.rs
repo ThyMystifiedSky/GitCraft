@@ -4,7 +4,7 @@
 use super::widgets::Tip;
 use super::App;
 use super::ctxmenu::Later;
-use super::icons::{self, Icon};
+use super::icons::Icon;
 use super::repo::{DiffTarget, HistoryMode, HistoryTarget, Loaded, RepoTab, Selection};
 use super::theme::{GOOD, p};
 use super::widgets::{self, MODIFIED, REMOVED, lane_color};
@@ -115,38 +115,19 @@ impl App {
         let selected = target.sha.as_ref().and_then(|s| h.entries.iter().find(|e| e.commit.sha == *s));
         let current = selected.or(h.entries.first()).map(|e| (e.commit.sha.clone(), e.path.clone(), e.original_path.clone(), e.commit.parents.first().cloned()));
         let blame_file = if target.sha == target.start || target.sha.is_none() { Some(target.file.clone()) } else { selected.map(|e| e.path.clone()) };
-        let w = ui.available_width();
-        let (bar, _) = ui.allocate_exact_size(vec2(w, crate::app::theme::size::BAR), Sense::hover());
-        ui.painter().rect_filled(bar, CornerRadius::ZERO, c.toolbar.gamma_multiply(0.6));
-        ui.painter().line_segment([bar.left_bottom(), bar.right_bottom()], Stroke::new(1.0, c.black(0.3)));
-        icons::paint(ui, Rect::from_min_size(pos2(bar.left() + 12.0, bar.center().y - 7.0), Vec2::splat(14.0)), Icon::History, 14.0, c.link);
-        let title = ui.painter().text(pos2(bar.left() + 34.0, bar.center().y), Align2::LEFT_CENTER, tr!("repo-file-history"), super::fonts::semibold(text::BODY), c.white(1.0));
         let mut set: Option<HistoryTarget> = None;
-        let mut close = false;
-        let mut right = ui.new_child(egui::UiBuilder::new().max_rect(bar.shrink2(vec2(8.0, 0.0))).layout(egui::Layout::right_to_left(egui::Align::Center)));
-        right.spacing_mut().item_spacing.x = crate::app::theme::space::SM;
-        if widgets::icon_button(&mut right, Icon::X, 16.0, tr!("repo-close-esc")).clicked() {
-            close = true;
-        }
-        if target.mode == HistoryMode::Blame {
-            widgets::checkbox(&mut right, &mut h.ignore_revs, tr!("repo-ignore-revisions"), crate::app::theme::text::CAPTION).tip(tr!("repo-apply-gits-blame-ignore-lists-including"));
-        }
         // History / Blame switch.
         let modes = [HistoryMode::History, HistoryMode::Blame];
         let items = [(Some(Icon::History), tr!("repo-history")), (Some(Icon::ScanLine), tr!("repo-blame"))];
         let selected = modes.iter().position(|m| *m == target.mode).unwrap_or(0);
-        let seg_id = right.scope_id().with("hmode");
-        if let Some(i) = widgets::segmented(&mut right, seg_id, None, crate::app::theme::size::CONTROL_SM, &items, selected) {
-            set = Some(HistoryTarget { mode: modes[i].clone(), ..target.clone() });
-        }
-        let room = right.available_width() - (title.right() - bar.left()) - 8.0;
-        let g = widgets::fit(ui, &target.file, FontId::proportional(text::ROW), c.fg2, room.max(20.0));
-        ui.painter().galley(pos2(title.right() + 8.0, bar.center().y - g.size().y / 2.0), g, c.fg2);
-        if !ui.ctx().egui_wants_keyboard_input() && !super::dialog_open(ui.ctx()) && !egui::Popup::is_any_open(ui.ctx())
-            && ui.input(|i| i.key_pressed(egui::Key::Escape))
-        {
-            close = true;
-        }
+        let close = widgets::pane_header(ui, ui.scope_id().with("history_header"), widgets::PaneHeader::new(widgets::HeaderTitle::Text(tr!("repo-file-history"))).mark(widgets::HeaderMark::Icon(Icon::History, c.link)).detail(&target.file).close(Icon::X, tr!("repo-close-esc")).escape(widgets::EscapeClose::UNLESS_IDLE), |right| {
+            if target.mode == HistoryMode::Blame {
+                widgets::checkbox(right, &mut h.ignore_revs, tr!("repo-ignore-revisions"), crate::app::theme::text::CAPTION).tip(tr!("repo-apply-gits-blame-ignore-lists-including"));
+            }
+            if let Some(i) = widgets::segmented(right, right.scope_id().with("hmode"), None, crate::app::theme::size::CONTROL_SM, &items, selected) {
+                set = Some(HistoryTarget { mode: modes[i].clone(), ..target.clone() });
+            }
+        });
         // List and detail.
         let body = ui.available_rect_before_wrap();
         let list = Rect::from_min_size(body.min, vec2(250.0, body.height()));

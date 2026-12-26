@@ -1738,27 +1738,15 @@ impl App {
             _ => None,
         }).unwrap_or_default();
         let w = ui.available_width();
-        let (bar, _) = ui.allocate_exact_size(vec2(w, crate::app::theme::size::BAR), Sense::hover());
-        ui.painter().rect_filled(bar, CornerRadius::ZERO, c.toolbar.gamma_multiply(0.6));
-        ui.painter().line_segment([bar.left_bottom(), bar.right_bottom()], Stroke::new(1.0, c.black(0.3)));
-        icons::paint(ui, Rect::from_min_size(pos2(bar.left() + 12.0, bar.center().y - 7.0), Vec2::splat(14.0)), Icon::GitPullRequest, 14.0, GOOD);
         let title = format!("#{number} {}", pr.as_ref().map(|p| s(p, "title")).unwrap_or_default());
-        let g = widgets::fit(ui, &title, super::fonts::semibold(text::BODY), c.white(1.0), w - 110.0);
-        ui.painter().galley(pos2(bar.left() + 34.0, bar.center().y - g.size().y / 2.0), g, c.white(1.0));
-        let mut close = false;
-        let mut right = ui.new_child(egui::UiBuilder::new().max_rect(bar.shrink2(vec2(8.0, 0.0))).layout(egui::Layout::right_to_left(egui::Align::Center)));
-        if widgets::icon_button(&mut right, Icon::X, 16.0, tr!("hosting-close-esc")).clicked() {
-            close = true;
-        }
-        if let Some(prv) = &pr
-            && widgets::icon_button(&mut right, Icon::ExternalLink, 14.0, tr!("hosting-open-in-browser")).clicked()
-        {
-            let u = s(prv, "url");
-            later.push(Box::new(move |app| app.open_url(&u)));
-        }
-        if !ui.ctx().egui_wants_keyboard_input() && !super::dialog_open(ui.ctx()) && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-            close = true;
-        }
+        let close = widgets::pane_header(ui, ui.scope_id().with("pr_header"), widgets::PaneHeader::new(widgets::HeaderTitle::Text(&title)).mark(widgets::HeaderMark::Icon(Icon::GitPullRequest, GOOD)).close(Icon::X, tr!("hosting-close-esc")).escape(widgets::EscapeClose::UNLESS_TYPING), |ui| {
+            if let Some(prv) = &pr
+                && widgets::icon_button(ui, Icon::ExternalLink, 14.0, tr!("hosting-open-in-browser")).clicked()
+            {
+                let u = s(prv, "url");
+                later.push(Box::new(move |app| app.open_url(&u)));
+            }
+        });
         if close {
             r.ui.pr = None;
             return;
@@ -2358,30 +2346,18 @@ impl App {
         }
         let issue = h.and_then(|h| h.issues.items.iter().find(|i| issue_identity(i) == id)).cloned();
         let w = ui.available_width();
-        let (bar, _) = ui.allocate_exact_size(vec2(w, crate::app::theme::size::BAR), Sense::hover());
-        ui.painter().rect_filled(bar, CornerRadius::ZERO, c.toolbar.gamma_multiply(0.6));
-        ui.painter().line_segment([bar.left_bottom(), bar.right_bottom()], Stroke::new(1.0, c.black(0.3)));
-        icons::paint(ui, Rect::from_min_size(pos2(bar.left() + 12.0, bar.center().y - 7.0), Vec2::splat(14.0)), Icon::CircleDot, 14.0, GOOD);
         let label = issue.as_ref().map(|i| {
             let key = s(i, "key");
             format!("{} {}", if key.is_empty() { format!("#{}", i["number"].as_u64().unwrap_or(0)) } else { key }, s(i, "title"))
         }).unwrap_or_else(|| tr!("hosting-issue").into());
-        let g = widgets::fit(ui, &label, super::fonts::semibold(text::BODY), c.white(1.0), w - 110.0);
-        ui.painter().galley(pos2(bar.left() + 34.0, bar.center().y - g.size().y / 2.0), g, c.white(1.0));
-        let mut close = false;
-        let mut right = ui.new_child(egui::UiBuilder::new().max_rect(bar.shrink2(vec2(8.0, 0.0))).layout(egui::Layout::right_to_left(egui::Align::Center)));
-        if widgets::icon_button(&mut right, Icon::X, 16.0, tr!("hosting-close-esc")).clicked() {
-            close = true;
-        }
-        if let Some(i) = &issue
-            && widgets::icon_button(&mut right, Icon::ExternalLink, 14.0, tr!("hosting-open-in-browser")).clicked()
-        {
-            let u = s(i, "url");
-            later.push(Box::new(move |app| app.open_url(&u)));
-        }
-        if !ui.ctx().egui_wants_keyboard_input() && !super::dialog_open(ui.ctx()) && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-            close = true;
-        }
+        let close = widgets::pane_header(ui, ui.scope_id().with("issue_header"), widgets::PaneHeader::new(widgets::HeaderTitle::Text(&label)).mark(widgets::HeaderMark::Icon(Icon::CircleDot, GOOD)).close(Icon::X, tr!("hosting-close-esc")).escape(widgets::EscapeClose::UNLESS_TYPING), |ui| {
+            if let Some(i) = &issue
+                && widgets::icon_button(ui, Icon::ExternalLink, 14.0, tr!("hosting-open-in-browser")).clicked()
+            {
+                let u = s(i, "url");
+                later.push(Box::new(move |app| app.open_url(&u)));
+            }
+        });
         if close {
             r.ui.issue = None;
             return;

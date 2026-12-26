@@ -897,43 +897,6 @@ impl App {
             ui.painter().rect_filled(bar, CornerRadius::ZERO, super::theme::WARN.gamma_multiply(0.1));
             ui.painter().text(pos2(bar.left() + 12.0, bar.center().y), Align2::LEFT_CENTER, tr!("diff-some-bytes-could-not-be-decoded"), FontId::proportional(text::SMALL), super::theme::WARN);
         }
-        // Path bar.
-        let (bar, _) = ui.allocate_exact_size(vec2(w, crate::app::theme::size::BAR), Sense::hover());
-        ui.painter().rect_filled(bar, CornerRadius::ZERO, c.toolbar.gamma_multiply(0.6));
-        ui.painter().line_segment([bar.left_bottom(), bar.right_bottom()], Stroke::new(1.0, c.black(0.3)));
-        let path_icon = Rect::from_min_size(pos2(bar.left() + 12.0, bar.center().y - 7.0), Vec2::splat(14.0));
-        if status == ' ' {
-            icons::paint(ui, path_icon, Icon::FileText, 14.0, c.fg2);
-        } else {
-            widgets::status_mark(ui, path_icon, status);
-        }
-        let mut right = bar.right() - 8.0;
-        let back = Rect::from_min_size(pos2(right - 24.0, bar.center().y - 12.0), Vec2::splat(24.0));
-        let return_label = match target.source {
-            DiffSource::Commit(_) => tr!("diff-back-to-commit-details-esc"),
-            DiffSource::Range(..) => tr!("diff-back-to-comparison-esc"),
-            _ => tr!("diff-back-to-working-changes-esc"),
-        };
-        let return_button = widgets::icon_button_at(ui, back, ui.scope_id().with("diff_close"), Icon::ArrowLeft, return_label, true);
-        if return_button.clicked() {
-            r.ui.diff = None;
-        }
-        right -= 30.0;
-        let mut bar_ui = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(pos2(bar.left() + 32.0, bar.top()), pos2(right, bar.bottom()))).layout(egui::Layout::right_to_left(egui::Align::Center)));
-        bar_ui.spacing_mut().item_spacing.x = crate::app::theme::space::SM;
-        if can_unstage && widgets::small(&mut bar_ui, Kind::Default, tr!("diff-unstage-file")).clicked() {
-            let f = target.file.clone();
-            later.push(Box::new(move |app| app.act_quiet(tab, Action::Unstage { paths: vec![f] }, true)));
-        }
-        if can_stage && widgets::small(&mut bar_ui, Kind::Success, tr!("diff-stage-file")).clicked() {
-            let f = target.file.clone();
-            later.push(Box::new(move |app| app.act_quiet(tab, Action::Stage { paths: vec![f] }, true)));
-        }
-        let spare_metadata = w >= 320.0 || !(can_stage || can_unstage);
-        if let Some(v) = v && spare_metadata {
-            let encoding = if v.binary { tr!("diff-binary") } else { v.encoding.as_str() };
-            bar_ui.label(egui::RichText::new(encoding).size(text::CAPTION).color(c.fg3));
-        }
         // Lines removed and added: from the hunks, or from the whole-file comparison in the
         // Inline and Split views.
         let counts = if mode == "hunk" {
@@ -941,17 +904,41 @@ impl App {
         } else {
             cache.and_then(|c| c.comparison.as_ref()).filter(|(matched, _)| *matched == matching).map(|(_, cmp)| (cmp.removed, cmp.added))
         };
-        if let Some((removed, added)) = counts.filter(|_| !r.diff_ui.file_view && spare_metadata) {
-            bar_ui.label(egui::RichText::new(format!("−{removed}")).size(text::CAPTION).color(REMOVED));
-            bar_ui.label(egui::RichText::new(format!("+{added}")).size(text::CAPTION).color(GOOD));
+        let spare_metadata = w >= 320.0 || !(can_stage || can_unstage);
+        // Path bar.
+        let mark = |ui: &Ui, rect: Rect| {
+            if status == ' ' {
+                icons::paint(ui, rect, Icon::FileText, 14.0, c.fg2);
+            } else {
+                widgets::status_mark(ui, rect, status);
+            }
+        };
+        let return_label = match target.source {
+            DiffSource::Commit(_) => tr!("diff-back-to-commit-details-esc"),
+            DiffSource::Range(..) => tr!("diff-back-to-comparison-esc"),
+            _ => tr!("diff-back-to-working-changes-esc"),
+        };
+        let closed = widgets::pane_header(ui, ui.scope_id().with("diff_path_bar"), widgets::PaneHeader::new(widgets::HeaderTitle::SplitPath { dir, name }).mark(widgets::HeaderMark::Paint(&mark)).close(Icon::ArrowLeft, return_label), |bar_ui| {
+            if can_unstage && widgets::small(bar_ui, Kind::Default, tr!("diff-unstage-file")).clicked() {
+                let f = target.file.clone();
+                later.push(Box::new(move |app| app.act_quiet(tab, Action::Unstage { paths: vec![f] }, true)));
+            }
+            if can_stage && widgets::small(bar_ui, Kind::Success, tr!("diff-stage-file")).clicked() {
+                let f = target.file.clone();
+                later.push(Box::new(move |app| app.act_quiet(tab, Action::Stage { paths: vec![f] }, true)));
+            }
+            if let Some(v) = v && spare_metadata {
+                let encoding = if v.binary { tr!("diff-binary") } else { v.encoding.as_str() };
+                bar_ui.label(egui::RichText::new(encoding).size(text::CAPTION).color(c.fg3));
+            }
+            if let Some((removed, added)) = counts.filter(|_| !r.diff_ui.file_view && spare_metadata) {
+                bar_ui.label(egui::RichText::new(format!("−{removed}")).size(text::CAPTION).color(REMOVED));
+                bar_ui.label(egui::RichText::new(format!("+{added}")).size(text::CAPTION).color(GOOD));
+            }
+        });
+        if closed {
+            r.ui.diff = None;
         }
-        let rest = bar_ui.available_width();
-        let mut job = egui::text::LayoutJob::default();
-        job.append(dir, 0.0, egui::TextFormat::simple(FontId::proportional(text::BODY), c.fg2));
-        job.append(name, 0.0, egui::TextFormat::simple(FontId::proportional(text::BODY), c.white(1.0)));
-        job.wrap = egui::text::TextWrapping::truncate_at_width(rest);
-        let g = ui.painter().layout_job(job);
-        ui.painter().galley(pos2(bar.left() + 34.0, bar.center().y - g.size().y / 2.0), g, c.fg);
         if let Some(old) = v.and_then(|v| v.original_path.as_deref()) {
             rename_paths(ui, old, &target.file, later);
         }

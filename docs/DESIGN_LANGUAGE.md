@@ -181,6 +181,7 @@ A command is a button, never a link: Refresh, Retry, Load more, Clear, Select al
 - **`toggle_chip`** is an option that stays on, such as Inline Blame, Outline, Aa or Fit. It looks like a Default button and turns accent-tinted while on. Use it in toolbars instead of `toggle_value`, and use a checkbox when the setting is part of a form.
 - **`icon_toggle`** is the icon-only version for a dense toolbar, such as the diff view's display toggles. It is bare like an icon button while off.
 - **`segmented`** shows two to five mutually exclusive views or values, such as Path or Tree, HTTPS or SSH, or Side by Side or Overlay. It is a recessed track with the chosen segment raised on a thumb. Pass a width to spread the segments evenly, or `None` to size them to their labels. Use it instead of `selectable_label` rows, hand-painted halves or a row of buttons with a Primary one.
+- **`segmented_compact`** is the version for a painted row, such as the rebase plan's action keys: 22 × 20 px segments in a track edged with a faint line, each a radio choice to screen readers, tinted with its own status colour while chosen, its letter in bold `CAPTION`, with the choice's name as its accessible name and tooltip. Pass the track rectangle, an id, the `(letter, colour, name)` items and the chosen index.
 
 ### Checkbox: `widgets::checkbox`
 
@@ -256,6 +257,18 @@ The left sidebar has its own header, `left::section_head` (and `section_inner` i
 - Rows under it are `section_row` for items, and `action_row` for commands such as "Apply a patch file…": an icon and a label that ends with an ellipsis when the sidebar is narrow, with the full text as the tooltip. Don't put links or a row of buttons with a fixed indent in a sidebar section: they can't shrink.
 - A control among the rows, such as the Pull Requests state filter, is a child too. Put `space::XS` above and below it, start it at `left::child_indent(depth)` (where the rows' icons start: 12 px plus 16 per level), end it `left::ROW_PAD` (12 px) before the right edge, and raise `interact_size.y` to `CONTROL_SM`. Rows that paint themselves take their indent and right padding from the same two values, so nothing drifts out of line.
 
+### Pane headers: `widgets::pane_header`
+
+The bar over a pane that opens over another view: the merge conflict tool, file history, the diff's path bar, a pull request or issue, the rebase plan. One `size::BAR` row across the pane, filled with the toolbar colour at `widgets::PANE_HEADER_FILL` (60 %), one step from the panel under it, with a shade line (`black(0.3)`) under that. It holds, in order:
+
+- A 14 px leading mark at 12 px: an icon in a colour, or a painted mark such as `status_mark`. With no mark, the title starts at 12 px instead.
+- The title at 34 px, in semibold `BODY` and the full ink. A path title keeps its own shape: a whole path is body text cut short from the middle with the full path as its tooltip, and the diff's path bar splits the directory (secondary colour) from the file name (full ink). An optional detail follows 8 px behind the title, in `ROW` and the secondary colour — a file path or a count.
+- The pane's actions right to left, and the close button at the far right: an `icon_button` whose tooltip is also its accessible name, and names Esc where the pane closes on Escape.
+
+The title and detail end with an ellipsis 8 px before what the actions leave of them. Escape is opt-in with `EscapeClose`: `UNLESS_TYPING` ignores it while a field has the keyboard, `UNLESS_IDLE` also while a dialog or pop-up is open, and screens with rules of their own — the conflict tool hands Escape to its output editor and find bar first, the rebase plan closes from its key block — keep that handling and pass `NEVER`. Give each header its own id.
+
+The right panel's `panel_header` (see [Window chrome](#window-chrome)) stays its own piece: it is a section header with no fill and a centred composition, so it doesn't build on `pane_header`.
+
 ### Row actions: `ctxmenu::attach_row`
 
 A row with a context menu also gets a "⋮" button at its right end (`ROW_ACTIONS_W` wide) that opens the same menu, so that the menu is reachable without a right click. Leave that room free when you lay out the row.
@@ -308,6 +321,7 @@ Reach for these before painting your own:
 - `lane_color`, `mix` and `mix_over`: graph lane colours, and a colour blended over the app background or a given one.
 - `avatar_url`: the picture address for an author, used with `paint_avatar_url`.
 - `splitter`: a draggable divider between panes.
+- `drag_grip`: a 100 × 4 px pill that lights in `ACCENT` under the pointer or while dragged, for dragging the height of a form or a description; the drag state stays with the caller.
 - `format_date` and `timeline`: dates and "n days ago".
 
 ### Notifications
