@@ -103,7 +103,6 @@ dialogs-repository-created-and-branch-pushed = リポジトリを作成し、ブ
 dialogs-repository-created-and-remote-attached = リポジトリが作成され、リモートがアタッチされました
 dialogs-review-publishing = レビュー・パブリッシング
 dialogs-repository-created = リポジトリを作成しました
-dialogs-loading-destinations = ローディングデスティネーション…
 dialogs-connect-your-account-to-create-a = { $service } アカウントを接続してリポジトリを作成します。
 dialogs-no-destinations-are-available-for-this = この接続に対して目的地がありません。
 dialogs-connect-account = アカウントを接続

@@ -103,7 +103,6 @@ dialogs-repository-created-and-branch-pushed = Το αποθετήριο δημ�
 dialogs-repository-created-and-remote-attached = Δημιουργήθηκε αποθετήριο και συνδέθηκε απομακρυσμένο.
 dialogs-review-publishing = Δημοσίευση Ανασκόπησης
 dialogs-repository-created = Το αποθετήριο δημιουργήθηκε
-dialogs-loading-destinations = Φόρτωση προορισμών…
 dialogs-connect-your-account-to-create-a = Συνδέστε το λογαριασμό σας { $service } για να δημιουργήσετε ένα αποθετήριο εκεί.
 dialogs-no-destinations-are-available-for-this = Δεν υπάρχουν διαθέσιμοι προορισμοί για αυτή τη σύνδεση.
 dialogs-connect-account = Συνδέστε το λογαριασμό σας

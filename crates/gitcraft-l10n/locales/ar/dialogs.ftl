@@ -103,7 +103,6 @@ dialogs-repository-created-and-branch-pushed = تم إنشاء المستودع 
 dialogs-repository-created-and-remote-attached = تم إنشاء المستودع وتم ربط المستودع البعيد
 dialogs-review-publishing = مراجعة النشر
 dialogs-repository-created = تم إنشاء المستودع
-dialogs-loading-destinations = تحميل الوجهات…
 dialogs-connect-your-account-to-create-a = اربط حساب { $service } الخاص بك لإنشاء مستودع هناك.
 dialogs-no-destinations-are-available-for-this = لا توجد وجهات متاحة لهذا الاتصال.
 dialogs-connect-account = ربط الحساب

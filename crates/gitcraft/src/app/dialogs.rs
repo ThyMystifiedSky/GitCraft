@@ -103,7 +103,7 @@ static NEXT_TOKEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::
 /// The body height of the Clone and New/Init dialogs (those with a source sidebar and a picker):
 /// one height whatever the form or its state shows, so switching sources or waiting for a list
 /// doesn't move the dialog. The form scrolls when it is taller; the screen clamps it.
-const PICKER_BODY_HEIGHT: f32 = 560.0;
+const PICKER_BODY_HEIGHT: f32 = 580.0;
 
 #[allow(clippy::type_complexity)]
 pub enum Body {
@@ -1200,8 +1200,14 @@ impl App {
                                 if let Some(init) = dialog.hosted_init.as_ref().filter(|_| source != "local") {
                                     let status = if init.source == source { &init.targets } else { &InitTargets::Loading };
                                     let label = hosting::label(&source);
+                                    if matches!(status, InitTargets::Loading) {
+                                        // Waiting for the service: the activity arc with its
+                                        // label, centred in the room the form has left, as the
+                                        // Clone picker shows while its list loads.
+                                        widgets::loading(ui, tr!("dialogs-fetching-data"));
+                                        return;
+                                    }
                                     let message = match status {
-                                        InitTargets::Loading => Some(tr!("dialogs-loading-destinations").to_owned()),
                                         InitTargets::Disconnected => Some(tr!("dialogs-connect-your-account-to-create-a", service = label)),
                                         InitTargets::Ready(targets) if targets.is_empty() => Some(tr!("dialogs-no-destinations-are-available-for-this").into()),
                                         InitTargets::Failed(error) => Some(error.clone()),
@@ -1211,19 +1217,17 @@ impl App {
                                         ui.label(RichText::new(label).font(crate::app::fonts::semibold(text::TITLE)).color(c.white(1.0)));
                                         ui.add_space(crate::app::theme::space::SM);
                                         ui.add(egui::Label::new(RichText::new(message).size(text::BODY).color(c.fg2)).wrap());
-                                        if !matches!(status, InitTargets::Loading) {
-                                            ui.add_space(crate::app::theme::space::MD);
-                                            ui.horizontal_wrapped(|ui| {
-                                                let disconnected = matches!(status, InitTargets::Disconnected);
-                                                let action = if disconnected { tr!("dialogs-connect-account") } else { tr!("dialogs-manage-connection") };
-                                                if widgets::button(ui, Kind::Default, Some(Icon::Plug), action, crate::app::theme::size::CONTROL, true).clicked() {
-                                                    connect = Some(source.clone());
-                                                }
-                                                if !disconnected && widgets::button(ui, Kind::Default, None, tr!("dialogs-retry"), crate::app::theme::size::CONTROL, true).clicked() {
-                                                    reload_targets = true;
-                                                }
-                                            });
-                                        }
+                                        ui.add_space(crate::app::theme::space::MD);
+                                        ui.horizontal_wrapped(|ui| {
+                                            let disconnected = matches!(status, InitTargets::Disconnected);
+                                            let action = if disconnected { tr!("dialogs-connect-account") } else { tr!("dialogs-manage-connection") };
+                                            if widgets::button(ui, Kind::Default, Some(Icon::Plug), action, crate::app::theme::size::CONTROL, true).clicked() {
+                                                connect = Some(source.clone());
+                                            }
+                                            if !disconnected && widgets::button(ui, Kind::Default, None, tr!("dialogs-retry"), crate::app::theme::size::CONTROL, true).clicked() {
+                                                reload_targets = true;
+                                            }
+                                        });
                                         return;
                                     }
                                 } else if let Some(picker) = &dialog.clone_picker {
@@ -1907,6 +1911,55 @@ fn headless_hosted_create_prompts_for_connection_and_requires_a_destination() {
     dialog.values.0.insert("owner".into(), Value::Text("org:team".into()));
     assert_eq!(dialog.values.text("visibility"), "private");
     assert!(dialog.blocked().is_none());
+}
+
+/// While the destinations load, the New Repository dialog shows the same labelled, centred
+/// indicator as the Clone picker ("Fetching data…" under the arc), not a plain message.
+#[test]
+fn headless_init_dialog_loading_paints_the_centred_fetching_indicator() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+    let mut app = App::new(&cc, super::StartOptions::default(), crate::settings::Store::in_memory());
+    app.init_dialog();
+    let dialog = app.dialog.as_mut().unwrap();
+    // A scan marker and a request marker keep the renders below from reading the service in the
+    // background, so the destinations stay Loading.
+    dialog.connections_request = 1;
+    dialog.sidebar.as_mut().unwrap().1 = "github".into();
+    dialog.hosted_init = Some(HostedInit { source: "github".into(), request: 1, ..Default::default() });
+    let label = tr!("dialogs-fetching-data");
+    let render = |app: &mut App| {
+        let mut out = ctx.run_ui(
+            egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1160.0, 860.0))), ..Default::default() },
+            |_| app.draw_dialog(&ctx),
+        );
+        out.textures_delta.clear();
+        let text = out.shapes.iter().filter_map(|shape| match &shape.shape {
+            egui::Shape::Text(t) => Some((t.galley.text().to_owned(), t.visual_bounding_rect())),
+            _ => None,
+        }).collect::<Vec<_>>();
+        let nodes = out.platform_output.accesskit_update.expect("accessibility tree").nodes;
+        (text, nodes)
+    };
+    // A first frame warms the context up; it paints nothing of the dialog yet.
+    render(&mut app);
+    let (text, nodes) = render(&mut app);
+    let painted = text.iter().find(|(t, _)| t == label)
+        .unwrap_or_else(|| panic!("the fetching label is painted under the arc")).1;
+    let indicator = &nodes.iter()
+        .find(|(_, node)| node.role() == egui::Role::ProgressIndicator && node.label() == Some(label))
+        .unwrap_or_else(|| panic!("the loading label is announced to screen readers")).1;
+    // The indicator centres itself in the form's room: it spans that column (not the 195 px
+    // sidebar), and the label sits on its middle line, hanging under the arc.
+    let bounds = indicator.bounds().expect("indicator bounds");
+    assert!((bounds.x1 - bounds.x0) as f32 > 300.0, "the indicator fills the form column, not the sidebar");
+    let bounds_center_x = ((bounds.x0 + bounds.x1) / 2.0) as f32;
+    assert!(
+        (painted.center().x - bounds_center_x).abs() < 1.0,
+        "the label sits on the indicator's middle line"
+    );
+    assert!(!text.iter().any(|(t, _)| t == "Loading destinations…"), "the old plain message is gone");
 }
 
 #[test]

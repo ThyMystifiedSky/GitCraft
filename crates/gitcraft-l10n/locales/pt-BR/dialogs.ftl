@@ -103,7 +103,6 @@ dialogs-repository-created-and-branch-pushed = Repositório criado e branch envi
 dialogs-repository-created-and-remote-attached = Repositório criado e remoto anexado
 dialogs-review-publishing = Review Publishing (em inglês)
 dialogs-repository-created = Repositório criado
-dialogs-loading-destinations = A carregar destinos…
 dialogs-connect-your-account-to-create-a = Conecte sua conta { $service } para criar um repositório lá.
 dialogs-no-destinations-are-available-for-this = Não há destinos disponíveis para esta conexão.
 dialogs-connect-account = Conectar conta

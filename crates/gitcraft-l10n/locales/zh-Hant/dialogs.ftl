@@ -98,7 +98,6 @@ dialogs-repository-created-and-branch-pushed = 儲存庫已建立，分支已推
 dialogs-repository-created-and-remote-attached = 儲存庫已建立，遠端已關聯
 dialogs-review-publishing = 審閱發布
 dialogs-repository-created = 儲存庫已建立
-dialogs-loading-destinations = 正在載入目標…
 dialogs-connect-your-account-to-create-a = 連線你的 { $service } 帳戶，才能在那裡建立儲存庫。
 dialogs-no-destinations-are-available-for-this = 此連線沒有可用的目標。
 dialogs-connect-account = 連線帳戶

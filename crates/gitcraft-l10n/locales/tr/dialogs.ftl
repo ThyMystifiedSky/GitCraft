@@ -103,7 +103,6 @@ dialogs-repository-created-and-branch-pushed = Depo oluşturuldu ve dal gönderi
 dialogs-repository-created-and-remote-attached = Depo oluşturuldu ve uzak bağlandı
 dialogs-review-publishing = Yayınlama incele
 dialogs-repository-created = Depo oluşturuldu
-dialogs-loading-destinations = Hedefleri yükleme…
 dialogs-connect-your-account-to-create-a = Bir depo oluşturmak için { $service } hesabınızı bağlayın.
 dialogs-no-destinations-are-available-for-this = Bu bağlantı için hedef bulunmamaktadır.
 dialogs-connect-account = Hesap Bağla

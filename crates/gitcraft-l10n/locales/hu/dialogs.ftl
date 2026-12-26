@@ -103,7 +103,6 @@ dialogs-repository-created-and-branch-pushed = Adattár létrehozva és branch p
 dialogs-repository-created-and-remote-attached = Tároló létrehozva és távoli csatlakoztatva
 dialogs-review-publishing = Review Publishing könyvek
 dialogs-repository-created = A tároló létrejött
-dialogs-loading-destinations = Úti célok betöltése…
 dialogs-connect-your-account-to-create-a = Csatlakoztassa a { $service }-es fiókját, hogy ott hozzon létre egy tárolót.
 dialogs-no-destinations-are-available-for-this = Ehhez a járathoz nincs elérhető úti cél.
 dialogs-connect-account = Fiók csatlakoztatása

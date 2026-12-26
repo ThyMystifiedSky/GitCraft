@@ -103,7 +103,6 @@ dialogs-repository-created-and-branch-pushed = Repository aangemaakt en branch g
 dialogs-repository-created-and-remote-attached = Repository aangemaakt en remote toegevoegd
 dialogs-review-publishing = Review Publishing BV
 dialogs-repository-created = Repository aangemaakt
-dialogs-loading-destinations = Bestemmingen worden geladen…
 dialogs-connect-your-account-to-create-a = Verbind je { $service } account om daar een repository te maken.
 dialogs-no-destinations-are-available-for-this = Voor deze verbinding zijn geen bestemmingen beschikbaar.
 dialogs-connect-account = Account verbinden met

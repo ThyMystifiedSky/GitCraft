@@ -103,7 +103,6 @@ dialogs-repository-created-and-branch-pushed = Репозиторій створ
 dialogs-repository-created-and-remote-attached = Репозиторій створено та віддалений додано.
 dialogs-review-publishing = Публікація
 dialogs-repository-created = Створено сховище
-dialogs-loading-destinations = Завантаження місць призначення…
 dialogs-connect-your-account-to-create-a = З’ єднайте ваш обліковий запис { $service }, щоб створити там сховище.
 dialogs-no-destinations-are-available-for-this = Для цього з' єднання немає доступних місць призначення.
 dialogs-connect-account = З' єднати обліковий запис

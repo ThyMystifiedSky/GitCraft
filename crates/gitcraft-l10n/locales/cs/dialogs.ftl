@@ -103,7 +103,6 @@ dialogs-repository-created-and-branch-pushed = Repozitář vytvořen a větev od
 dialogs-repository-created-and-remote-attached = Repozitář vytvořen a vzdálený připojen.
 dialogs-review-publishing = Přehled Publikování
 dialogs-repository-created = Repozitář byl vytvořen
-dialogs-loading-destinations = Načítání destinací…
 dialogs-connect-your-account-to-create-a = Připojte svůj účet { $service } a vytvořte si tam úložiště.
 dialogs-no-destinations-are-available-for-this = Pro toto spojení nejsou k dispozici žádné destinace.
 dialogs-connect-account = Připojit účet

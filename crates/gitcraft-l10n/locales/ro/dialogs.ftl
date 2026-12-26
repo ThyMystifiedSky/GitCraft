@@ -103,7 +103,6 @@ dialogs-repository-created-and-branch-pushed = Depozitul creat și ramura împin
 dialogs-repository-created-and-remote-attached = Depozit creat și remote atașat
 dialogs-review-publishing = Editura de recenzii
 dialogs-repository-created = Depozitul a fost creat
-dialogs-loading-destinations = Se încarcă destinaţiile…
 dialogs-connect-your-account-to-create-a = Conectează contul { $service } pentru a crea un depozit acolo.
 dialogs-no-destinations-are-available-for-this = Nu există destinații disponibile pentru această conexiune.
 dialogs-connect-account = Conectează contul

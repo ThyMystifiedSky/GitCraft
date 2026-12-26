@@ -103,7 +103,6 @@ dialogs-repository-created-and-branch-pushed = สร้างคลังโค
 dialogs-repository-created-and-remote-attached = สร้าง repository และเชื่อมต่อ remote แล้ว
 dialogs-review-publishing = ตรวจสอบการเผยแพร่
 dialogs-repository-created = สร้างคลังโค้ดแล้ว
-dialogs-loading-destinations = กำลังโหลดปลายทาง…
 dialogs-connect-your-account-to-create-a = เชื่อมต่อ { $service } account ของคุณเพื่อสร้าง repository ที่นั่น
 dialogs-no-destinations-are-available-for-this = ไม่มีจุดหมายสำหรับการเชื่อมต่อนี้
 dialogs-connect-account = เชื่อมต่อบัญชีผู้ใช้

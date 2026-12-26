@@ -103,7 +103,6 @@ dialogs-repository-created-and-branch-pushed = 저장소 생성 및 브랜치 �
 dialogs-repository-created-and-remote-attached = 저장소 생성 및 원격 연결 완료
 dialogs-review-publishing = 게시물 검토
 dialogs-repository-created = 저장소 생성됨
-dialogs-loading-destinations = 대상 로드…
 dialogs-connect-your-account-to-create-a = 해당 위치에 저장소를 생성하려면 { $service } 계정을 연결하세요.
 dialogs-no-destinations-are-available-for-this = 이 연결에 대한 목적지가 없습니다.
 dialogs-connect-account = 계정 연결

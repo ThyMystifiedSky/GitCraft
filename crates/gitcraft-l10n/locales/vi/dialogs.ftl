@@ -103,7 +103,6 @@ dialogs-repository-created-and-branch-pushed = Repository đã tạo và nhánh 
 dialogs-repository-created-and-remote-attached = Kho mã được tạo và remote được đính kèm
 dialogs-review-publishing = Nhà xuất bản Review
 dialogs-repository-created = Kho mã đã được tạo
-dialogs-loading-destinations = Tải đích…
 dialogs-connect-your-account-to-create-a = Kết nối tài khoản { $service } của bạn để tạo kho mã ở đó.
 dialogs-no-destinations-are-available-for-this = Không có đích đến nào khả dụng cho kết nối này.
 dialogs-connect-account = Kết nối tài khoản

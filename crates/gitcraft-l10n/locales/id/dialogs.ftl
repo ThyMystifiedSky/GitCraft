@@ -103,7 +103,6 @@ dialogs-repository-created-and-branch-pushed = Repositori diciptakan dan cabang 
 dialogs-repository-created-and-remote-attached = Repositori dibuat dan remote terlampir
 dialogs-review-publishing = Tinjau Publikasi
 dialogs-repository-created = Repositori diciptakan
-dialogs-loading-destinations = Memuat tujuan…
 dialogs-connect-your-account-to-create-a = Sambungkan akun { $service } Anda untuk membuat repositori di sana.
 dialogs-no-destinations-are-available-for-this = Tidak ada tujuan yang tersedia untuk sambungan ini.
 dialogs-connect-account = Sambungkan Akun

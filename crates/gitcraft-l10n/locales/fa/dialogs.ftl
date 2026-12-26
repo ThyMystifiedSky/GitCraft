@@ -103,7 +103,6 @@ dialogs-repository-created-and-branch-pushed = مخزن ایجاد شد و شا�
 dialogs-repository-created-and-remote-attached = مخزن ایجاد شد و راه دور متصل شد
 dialogs-review-publishing = بررسی انتشار
 dialogs-repository-created = مخزن ایجاد شد
-dialogs-loading-destinations = بارگذاری مقصدها…
 dialogs-connect-your-account-to-create-a = حساب { $service } خود را برای ایجاد یک مخزن در آنجا متصل کنید.
 dialogs-no-destinations-are-available-for-this = هیچ مقصدی برای این اتصال در دسترس نیست.
 dialogs-connect-account = اتصال حساب
