@@ -1215,6 +1215,8 @@ impl App {
         // generation, so they cannot refill it.
         self.clone_repos.clear();
         self.clone_generation = self.clone_generation.wrapping_add(1);
+        // The sources badge counts the accounts again rather than showing a stale connected count.
+        self.reset_dialog_connections();
         self.open_pr_queries.invalidate(None);
         self.reset_launchpad();
     }

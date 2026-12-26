@@ -301,7 +301,7 @@ Use `.tip(text)` from `widgets::Tip`, never `on_hover_text`. It draws the themed
 Reach for these before painting your own:
 
 - `chevron`: the disclosure chevron of trees and headers.
-- `activity_arc`: the turning arc shown while background work runs (see [Motion](#states)); `loading` is the form version with room around it and the waiting message as its tooltip and accessible name.
+- `activity_arc`: the turning arc shown while background work runs (see [Motion](#states)); `loading` is the form version: the arc with its waiting label under it, centred in the room the form has left, and the label as its accessible name.
 - `status_mark`: the 14 px file-status mark.
 - `counts`: the "✎ n + n − n" change counts.
 - `paint_avatar_source` and `paint_avatar_url`: a round author picture, or initials on the author's colour (`author_color`, `initials`).
@@ -317,6 +317,8 @@ A toast is a `panel2` card with an `LG` radius and an edge in its status colour.
 ### Dialogs: `dialogs::Dialog`
 
 A semibold `TITLE` with a close button, then the body, then a footer with the actions on the right: Cancel, then the primary action last. Form dialogs lay their fields out in a label column and a control column, one `CONTROL` line per field. Use the existing `Dialog` and `Field` kinds rather than building a window. In that grid:
+
+- The Clone and New/Init dialogs (those with a source sidebar and a picker) keep one body height whatever they show, so switching sources or waiting for a list doesn't move the dialog: the form scrolls inside it, and the source sidebar fills the same height. Other dialogs size their body to their content.
 
 - A **folder field** (`FieldKind::Folder`) has a Browse button with a folder icon, `space::SM` after the field, ending on the same right edge as the fields above and below.
 - A **destination** (`FieldKind::Destination`) is a read-only well, not a line of text: a faint fill with a `line` edge, a folder mark (accent once there is a path), and the path in monospace, shortened from the middle (`fit_path`) with the full path as its tooltip. On Windows it shows one separator throughout.

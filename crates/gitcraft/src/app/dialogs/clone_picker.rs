@@ -244,6 +244,13 @@ impl App {
         if let Some(cached) = state.cached() {
             self.clone_repos.insert(source.to_owned(), cached);
         }
+        // The read also says whether the service's account is connected, which the sources badge
+        // counts without a scan of its own.
+        match &state {
+            State::Ready(_) => self.merge_dialog_connection(source, true),
+            State::Disconnected => self.merge_dialog_connection(source, false),
+            State::Failed(_) | State::Loading => {}
+        }
         if let Some(d) = self.dialog.as_mut()
             && let Some(picker) = &mut d.clone_picker
             && picker.matches(source)
@@ -387,6 +394,8 @@ mod tests {
         d.sidebar.as_mut().unwrap().1 = source.into();
         let picker = d.clone_picker.as_mut().unwrap();
         picker.switch(source, &mut d.values);
+        // A scan marker keeps the renders below from reading the accounts in the background.
+        d.connections_request = 1;
         app.dialog = Some(d);
         (app, ctx)
     }
@@ -615,14 +624,14 @@ mod tests {
         assert!(!tree.iter().any(|(_, node)| node.label() == Some(refresh) || node.label() == Some(connect)));
     }
 
-    /// While the repositories load, the form shows the turning arc instead of the text, and screen
-    /// readers still hear "Loading repositories…" from the indicator.
+    /// While the repositories load, the form shows the turning arc with "Fetching data…" under it,
+    /// centred in the body, and screen readers hear the label from a ProgressIndicator.
     #[test]
-    fn the_loading_state_paints_an_indicator_not_the_text() {
+    fn the_loading_state_paints_a_labelled_centred_indicator() {
         let (mut app, ctx) = picker_app("github");
         // A read marker keeps the renders below from asking the service, so it stays Loading.
         app.clone_fetches.insert("github".into(), 777);
-        let label = tr!("dialogs-loading-repositories");
+        let label = tr!("dialogs-fetching-data");
         let mut render = || {
             let mut out = ctx.run_ui(
                 egui::RawInput {
@@ -639,7 +648,7 @@ mod tests {
                 .shapes
                 .iter()
                 .filter_map(|shape| match &shape.shape {
-                    egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                    egui::Shape::Text(t) => Some((t.galley.text().to_owned(), t.visual_bounding_rect())),
                     _ => None,
                 })
                 .collect::<Vec<_>>();
@@ -653,14 +662,87 @@ mod tests {
         // A first frame warms the context up; it paints nothing of the dialog yet.
         render();
         let (text, nodes) = render();
-        assert!(
-            !text.iter().any(|t| t.contains(label)),
-            "the loading message is not painted as text"
-        );
+        let painted = text
+            .iter()
+            .find(|(t, _)| t == label)
+            .map(|(_, rect)| *rect)
+            .unwrap_or_else(|| panic!("the loading label is painted under the arc"));
         let indicator = nodes
             .iter()
             .find(|(_, node)| node.label() == Some(label))
-            .unwrap_or_else(|| panic!("the loading message is announced to screen readers"));
+            .unwrap_or_else(|| panic!("the loading label is announced to screen readers"));
         assert_eq!(indicator.1.role(), egui::Role::ProgressIndicator);
+        // The indicator centres itself in the room the form has left: its bounds are that room, a
+        // body-wide column (not the 195 px sidebar), and the label sits on its middle line,
+        // hanging under the arc in the middle of the room.
+        let bounds = indicator.1.bounds().expect("indicator bounds");
+        let (bounds_center_x, bounds_center_y, bounds_width, bounds_height) = (
+            ((bounds.x0 + bounds.x1) / 2.0) as f32,
+            ((bounds.y0 + bounds.y1) / 2.0) as f32,
+            (bounds.x1 - bounds.x0) as f32,
+            (bounds.y1 - bounds.y0) as f32,
+        );
+        assert!(bounds_width > 300.0, "the indicator fills the form column, not the sidebar");
+        assert!(
+            (painted.center().x - bounds_center_x).abs() < 1.0,
+            "the label sits on the indicator's middle line"
+        );
+        let hang = painted.center().y - bounds_center_y;
+        assert!(hang > 0.0 && hang < bounds_height / 4.0, "the label hangs under the centred arc, not at an edge");
+    }
+
+    /// The dialog keeps one height whatever its state shows or which source is chosen, so switching
+    /// sources or waiting for a list doesn't move it; the form scrolls instead.
+    #[test]
+    fn the_dialog_keeps_one_height_in_its_states_and_sources() {
+        let (mut app, ctx) = picker_app("github");
+        // A read marker keeps the renders below from asking the service, so it stays Loading.
+        app.clone_fetches.insert("github".into(), 777);
+        let footer = |app: &mut App, ctx: &egui::Context| {
+            render_accesskit(app, ctx, vec![]);
+            ctx.data(|d| d.get_temp::<egui::Rect>(egui::Id::NULL.with("dialog_footer")))
+                .expect("footer rect")
+        };
+        let loading = footer(&mut app, &ctx);
+        // With room on the screen, the body is the design height exactly: the loading indicator
+        // fills it, so its bounds say how tall the body is.
+        let indicator_height = {
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1160.0, 1200.0),
+                    )),
+                    ..Default::default()
+                },
+                |_| app.draw_dialog(&ctx),
+            );
+            out.textures_delta.clear();
+            let nodes = out.platform_output.accesskit_update.expect("accessibility tree").nodes;
+            nodes
+                .iter()
+                .find(|(_, node)| node.label() == Some(tr!("dialogs-fetching-data")))
+                .expect("the loading indicator")
+                .1
+                .bounds()
+                .expect("indicator bounds")
+                .height() as f32
+        };
+        assert_eq!(indicator_height, super::super::PICKER_BODY_HEIGHT, "the body is the design height when the screen has the room");
+        {
+            let d = app.dialog.as_mut().unwrap();
+            d.clone_picker.as_mut().unwrap().state = State::Disconnected;
+        }
+        assert_eq!(footer(&mut app, &ctx), loading, "Disconnected keeps the dialog's height");
+        {
+            let d = app.dialog.as_mut().unwrap();
+            d.clone_picker.as_mut().unwrap().state = State::Ready(Vec::new());
+        }
+        assert_eq!(footer(&mut app, &ctx), loading, "Ready keeps the dialog's height");
+        {
+            let d = app.dialog.as_mut().unwrap();
+            d.sidebar.as_mut().unwrap().1 = "url".into();
+        }
+        assert_eq!(footer(&mut app, &ctx), loading, "the URL source keeps the dialog's height");
     }
 }

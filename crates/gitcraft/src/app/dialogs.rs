@@ -5,6 +5,7 @@
 
 mod clone_picker;
 use super::icons::{self, Icon};
+use super::repo::Loaded;
 use super::theme::p;
 use super::widgets::{self, Kind, REMOVED, Tip};
 use super::App;
@@ -99,6 +100,11 @@ pub struct Choice {
 /// Tells dialogs apart, so work a dialog started only changes that same dialog.
 static NEXT_TOKEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
+/// The body height of the Clone and New/Init dialogs (those with a source sidebar and a picker):
+/// one height whatever the form or its state shows, so switching sources or waiting for a list
+/// doesn't move the dialog. The form scrolls when it is taller; the screen clamps it.
+const PICKER_BODY_HEIGHT: f32 = 560.0;
+
 #[allow(clippy::type_complexity)]
 pub enum Body {
     /// Text and buttons.
@@ -145,6 +151,11 @@ pub struct Dialog {
     hosted_init: Option<HostedInit>,
     clone_picker: Option<clone_picker::Picker>,
     clone_suggestion: Option<CloneSuggestion>,
+    /// What each hosting service in the sidebar's account is (connected), once a background scan or
+    /// a picker read has said so: the sources badge counts them. `None` until then.
+    connections: Option<HashMap<String, bool>>,
+    /// The connection scan in flight, so it starts once and its reply only fits this request.
+    connections_request: u64,
     first_frame: bool,
     picked: Option<(std::rc::Rc<dyn Fn(&mut App, usize)>, usize)>,
 }
@@ -227,6 +238,8 @@ impl Dialog {
             hosted_init: None,
             clone_picker: None,
             clone_suggestion: None,
+            connections: None,
+            connections_request: 0,
             first_frame: true,
             picked: None,
         }
@@ -855,6 +868,8 @@ impl App {
     pub(super) fn refresh_init_connection(&mut self, service: &str) {
         // The Clone dialog reads the service again, and its cached list is out of date.
         self.clone_repos.remove(service);
+        // The sources badge counts the accounts again rather than showing a stale connected count.
+        self.reset_dialog_connections();
         if let Some(dialog) = &mut self.dialog
             && let Some(picker) = &mut dialog.clone_picker
             && picker.matches(service)
@@ -868,6 +883,75 @@ impl App {
         {
             dialog.values.0.remove("owner");
             init.reload();
+        }
+    }
+
+    /// Scan the sidebar's hosting services for connected accounts, once per dialog, away from the
+    /// window: the sources badge counts them. What the Integrations page already read is used as it
+    /// is, and a picker read that answers first keeps the badge up to date cheaply.
+    fn update_dialog_connections(&mut self, dialog: &mut Dialog) {
+        if dialog.clone_picker.is_none() {
+            // Only the Clone dialog's sidebar header shows the badge.
+            return;
+        }
+        let Some(sidebar) = &dialog.sidebar else { return };
+        let services: Vec<String> = sidebar.0.iter().map(|(id, _, _)| id.clone())
+            .filter(|id| id != "url" && id != "local").collect();
+        if services.is_empty() || dialog.connections.is_some() || dialog.connections_request != 0 {
+            return;
+        }
+        if let Some(Loaded::Ready(list)) = &self.prefs_data.statuses {
+            let states: HashMap<String, bool> = services.iter().filter_map(|service| {
+                list.iter().find(|status| &status.id == service).map(|status| (service.clone(), status.connected))
+            }).collect();
+            if states.len() == services.len() {
+                dialog.connections = Some(states);
+                return;
+            }
+        }
+        let request = NEXT_TOKEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        dialog.connections_request = request;
+        let token = dialog.token;
+        self.spawn(move || {
+            // One read per service, as the Integrations page does; a service whose account cannot
+            // be looked up is simply not connected.
+            let handles: Vec<_> = services.iter().map(|service| {
+                let service = service.clone();
+                std::thread::spawn(move || (service.clone(), hosting::has_connection(&service).unwrap_or(false)))
+            }).collect();
+            let mut states: HashMap<String, bool> = services.iter().map(|service| (service.clone(), false)).collect();
+            for handle in handles {
+                if let Ok((service, connected)) = handle.join() {
+                    states.insert(service, connected);
+                }
+            }
+            super::Msg::Apply(Box::new(move |app: &mut App| {
+                let Some(dialog) = app.dialog.as_mut().filter(|d| d.token == token) else { return };
+                if dialog.connections_request != request { return; }
+                dialog.connections_request = 0;
+                dialog.connections = Some(states);
+            }))
+        });
+    }
+
+    /// The accounts changed: the sources badge reads them again instead of showing a stale count.
+    pub(super) fn reset_dialog_connections(&mut self) {
+        if let Some(dialog) = &mut self.dialog {
+            dialog.connections = None;
+            dialog.connections_request = 0;
+        }
+    }
+
+    /// A Clone read for `service` came back and shows whether its account is connected: fold it
+    /// into the open dialog's badge without a scan.
+    fn merge_dialog_connection(&mut self, service: &str, connected: bool) {
+        let Some(dialog) = &mut self.dialog else { return };
+        let Some(sidebar) = &dialog.sidebar else { return };
+        if !sidebar.0.iter().any(|(id, _, _)| id == service) {
+            return;
+        }
+        if let Some(states) = &mut dialog.connections {
+            states.insert(service.to_owned(), connected);
         }
     }
 
@@ -906,6 +990,7 @@ impl App {
             picker.reset(&mut dialog.values);
         }
         self.update_clone_source(&mut dialog);
+        self.update_dialog_connections(&mut dialog);
         if let Some(init) = &mut dialog.hosted_init {
             if init.connecting && self.prefs.is_some() {
                 self.dialog = Some(dialog);
@@ -990,21 +1075,38 @@ impl App {
                 }
                 let body_height = (max_height - 40.0 - footer_height - 32.0).max(0.0);
                 let sidebar_width = if stacked { width } else { 195.0 };
-                // Beside the form, the source list runs its full height: as tall as the form was last
-                // frame, at least 320 px, and never taller than the dialog has room for.
+                let margin = if resizable_height.is_some() { 12 } else { 16 };
+                // Beside the form, the source list runs the body's full height. The Clone and
+                // New/Init dialogs (those with a `clone_picker` or `hosted_init`) keep one height
+                // whatever they show, so switching sources or waiting for a list doesn't move the
+                // dialog: the form scrolls when it is taller. The others match the form's height as
+                // it was last frame, at least 320 px, and never taller than the dialog has room for.
                 let body_height_id = egui::Id::NULL.with(("dialog_body_height", token));
                 let last_body = ui.data(|data| data.get_temp::<f32>(body_height_id)).unwrap_or(0.0);
-                let sidebar_height = if stacked { (body_height / 3.0).min(100.0) } else { last_body.max(320.0).min(body_height) };
+                let fixed_body = dialog.clone_picker.is_some() || dialog.hosted_init.is_some();
+                let fixed_content = PICKER_BODY_HEIGHT.min(body_height);
+                let sidebar_height = if stacked {
+                    (body_height / 3.0).min(100.0)
+                } else if fixed_body {
+                    fixed_content + 2.0 * f32::from(margin)
+                } else {
+                    last_body.max(320.0).min(body_height)
+                };
                 let body_width = if dialog.sidebar.is_some() && !stacked {
                     width - sidebar_width - ui.spacing().item_spacing.x
                 } else {
                     width
                 };
-                let body_height = if stacked { body_height - sidebar_height } else { body_height };
+                let body_height = if stacked { body_height - sidebar_height } else if fixed_body { fixed_content } else { body_height };
                 let layout = if stacked { egui::Layout::top_down(egui::Align::Min) } else { egui::Layout::left_to_right(egui::Align::Min) };
                 // The Clone dialog's sidebar header: Refresh and Manage connection for the chosen source.
                 let clone_header = dialog.clone_picker.as_ref().zip(dialog.sidebar.as_ref())
                     .map(|(picker, (_, source))| picker.header_actions(source, dialog.busy.is_some()));
+                // The sources badge's count: how many of the sidebar's hosting services have an
+                // account, once a background scan or a picker read has said so. Until then the badge
+                // shows only the total rather than a wrong connected count.
+                let connections = dialog.connections.as_ref()
+                    .map(|states| (states.values().filter(|connected| **connected).count(), states.len()));
                 ui.with_layout(layout, |ui| {
                     if let Some((items, active)) = dialog.sidebar.as_mut() {
                         // Its own scroll area, so every source stays reachable when the dialog is short.
@@ -1030,11 +1132,20 @@ impl App {
                                 if refresh && widgets::icon_button_at(ui, Rect::from_min_size(pos2(right - w, bar.center().y - w / 2.0), Vec2::splat(w)), ui.scope_id().with(("clone_refresh", token)), Icon::RotateCcw, tr!("dialogs-refresh-repositories"), true).clicked() {
                                     reload_targets = true;
                                 }
-                                // The header: an accent icon, the title and a count of the sources,
-                                // on one line with the actions at the right. The title ends before
-                                // the count badge, and the badge before the buttons.
-                                let count = items.len().to_string();
-                                let count_galley = widgets::badge_galley(ui, &count, widgets::Tone::Neutral);
+                                // The header: an accent icon, the title and a badge counting the
+                                // hosting services ("N/M" connected once known, in an accent tone
+                                // when one is), on one line with the actions at the right. The
+                                // title ends before the badge, and the badge before the buttons.
+                                let total = items.iter().filter(|(id, _, _)| id != "url" && id != "local").count();
+                                let (count, tone, tip) = match connections {
+                                    Some((connected, _)) => (
+                                        tr!("dialogs-sources-connected-count", connected = connected, total = total),
+                                        if connected > 0 { widgets::Tone::Accent } else { widgets::Tone::Neutral },
+                                        tr!("dialogs-sources-connected-tooltip", connected = connected, total = total),
+                                    ),
+                                    None => (total.to_string(), widgets::Tone::Neutral, tr!("dialogs-sources").to_owned()),
+                                };
+                                let count_galley = widgets::badge_galley(ui, &count, tone);
                                 let icon_x = bar.left() + crate::app::theme::space::LG;
                                 icons::paint(ui, Rect::from_min_size(pos2(icon_x, bar.center().y - crate::app::theme::size::ICON / 2.0), Vec2::splat(crate::app::theme::size::ICON)), Icon::Cloud, crate::app::theme::size::ICON, crate::app::theme::ACCENT);
                                 let text_x = icon_x + crate::app::theme::size::ICON + crate::app::theme::space::XS;
@@ -1042,7 +1153,11 @@ impl App {
                                 let title = widgets::fit(ui, tr!("dialogs-sources"), super::fonts::semibold(text::BODY), c.white(1.0), (badge_end - widgets::badge_width(&count_galley) - crate::app::theme::space::SM - text_x).max(0.0));
                                 let title_w = title.size().x;
                                 ui.painter().galley(pos2(text_x, bar.center().y - title.size().y / 2.0), title, c.white(1.0));
-                                widgets::paint_badge(ui.painter(), pos2(text_x + title_w + crate::app::theme::space::SM, bar.center().y), count_galley, widgets::Tone::Neutral);
+                                let badge_rect = widgets::paint_badge(ui.painter(), pos2(text_x + title_w + crate::app::theme::space::SM, bar.center().y), count_galley, tone);
+                                // The badge reads its count to the pointer and screen readers.
+                                let badge = ui.interact(badge_rect, ui.scope_id().with(("sources_badge", token)), Sense::hover());
+                                badge.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &tip));
+                                badge.tip(&tip);
                             }
                             egui::ScrollArea::vertical().id_salt(("sources", token)).min_scrolled_height(0.0).max_height(list_height).auto_shrink([false, false]).show(ui, |ui| {
                                 let row_h = crate::app::theme::size::NAV_ROW;
@@ -1078,7 +1193,6 @@ impl App {
                     }
                     let body_rect = ui.vertical(|ui| {
                         ui.set_width(body_width);
-                        let margin = if resizable_height.is_some() { 12 } else { 16 };
                         egui::Frame::new().inner_margin(egui::Margin::same(margin)).show(ui, |ui| {
                             let draw_body = |ui: &mut Ui| {
                                 ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
@@ -1117,7 +1231,7 @@ impl App {
                                     if !picker.matches(&source) { return; }
                                     if picker.hosted() {
                                         let status = match &picker.state {
-                                            State::Loading => Some(tr!("dialogs-loading-repositories").to_owned()),
+                                            State::Loading => Some(tr!("dialogs-fetching-data").to_owned()),
                                             State::Disconnected => Some(tr!("dialogs-connect-button-to-browse", service = hosting::label(&source))),
                                             State::Failed(error) => Some(error.clone()),
                                             State::Ready(repos) if repos.is_empty() => Some(tr!("dialogs-no-clone-repositories").to_owned()),
@@ -1125,9 +1239,8 @@ impl App {
                                         };
                                         if let Some(message) = &status {
                                             if matches!(picker.state, State::Loading) {
-                                                // Waiting for the service: the activity arc instead of
-                                                // the text, which stays as the tooltip and accessible name.
-                                                ui.add_space(crate::app::theme::space::LG);
+                                                // Waiting for the service: the activity arc with its
+                                                // label, centred in the room the form has left.
                                                 widgets::loading(ui, message);
                                             } else {
                                                 ui.add(egui::Label::new(message.as_str()).wrap());
@@ -1670,6 +1783,8 @@ fn headless_repository_dialogs_keep_the_form_beside_the_sidebar() {
             (false, "Clone with URL", "Clone a Repo", "Clone Repository"),
         ] {
             if init { app.init_dialog(); } else { app.clone_dialog("https://example.invalid/project.git"); }
+            // A scan marker keeps the renders below from reading the accounts in the background.
+            app.dialog.as_mut().unwrap().connections_request = 1;
             if !init {
                 app.dialog.as_mut().unwrap().values.0.insert("shallow".into(), Value::Flag(true));
             }
@@ -1697,6 +1812,51 @@ fn headless_repository_dialogs_keep_the_form_beside_the_sidebar() {
 }
 
 #[test]
+fn headless_sources_badge_counts_connected_services_once_known() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+    let mut app = App::new(&cc, super::StartOptions::default(), crate::settings::Store::in_memory());
+    app.clone_dialog("");
+    {
+        let d = app.dialog.as_mut().unwrap();
+        // A scan marker keeps the renders below from reading the accounts in the background.
+        d.connections_request = 1;
+    }
+    let render = |app: &mut App, events| {
+        let mut output = ctx.run_ui(
+            egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1160.0, 860.0))), events, ..Default::default() },
+            |_| app.draw_dialog(&ctx),
+        );
+        output.textures_delta.clear();
+        output
+    };
+    // A first frame warms the context up; it paints nothing of the dialog yet.
+    render(&mut app, Vec::new());
+    // Until the counts are known, the badge shows only how many services there are.
+    let output = render(&mut app, Vec::new());
+    assert!(output.shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Text(t) if t.galley.text() == "11")), "the badge shows the service count alone");
+    // Once known, the badge reads "connected/total" and says so to a screen reader.
+    {
+        let d = app.dialog.as_mut().unwrap();
+        let mut states: HashMap<String, bool> = SERVICE_SOURCES.iter().map(|(id, _)| (id.to_string(), false)).collect();
+        for id in ["github", "gitlab", "codeberg"] {
+            states.insert(id.into(), true);
+        }
+        d.connections = Some(states);
+    }
+    let output = render(&mut app, Vec::new());
+    assert!(output.shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Text(t) if t.galley.text() == "3/11")), "the badge counts the connected services");
+    let tip = tr!("dialogs-sources-connected-tooltip", connected = 3, total = 11);
+    assert!(
+        output.platform_output.accesskit_update.expect("accessibility tree").nodes.iter()
+            .any(|(_, node)| node.role() == egui::Role::Label
+                && [node.label(), node.value()].contains(&Some(tip.as_str()))),
+        "the badge is announced with its count"
+    );
+}
+
+#[test]
 fn headless_hosted_create_prompts_for_connection_and_requires_a_destination() {
     let ctx = egui::Context::default();
     let cc = eframe::CreationContext::_new_kittest(ctx.clone());
@@ -1714,6 +1874,8 @@ fn headless_hosted_create_prompts_for_connection_and_requires_a_destination() {
     };
     app.init_dialog();
     let dialog = app.dialog.as_mut().unwrap();
+    // A scan marker keeps the renders below from reading the accounts in the background.
+    dialog.connections_request = 1;
     dialog.values.0.insert("name".into(), Value::Text("draft-project".into()));
     dialog.sidebar.as_mut().unwrap().1 = "github".into();
     dialog.hosted_init = Some(HostedInit {

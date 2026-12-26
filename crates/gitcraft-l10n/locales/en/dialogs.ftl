@@ -50,9 +50,14 @@ dialogs-sparse-paths-example =
     src/
     docs/
     README.md
-dialogs-loading-repositories = Loading repositories…
+# Shown under the activity indicator while a service's repositories are read.
+dialogs-fetching-data = Fetching data…
 # The Clone dialog's sidebar header; Refresh and the connect button sit to its right.
 dialogs-sources = Sources
+# The badge after it: $connected of the $total hosting services in the list have an account.
+dialogs-sources-connected-count = { $connected }/{ $total }
+# The badge's tooltip and what a screen reader reads for it.
+dialogs-sources-connected-tooltip = { $connected } of { $total } services connected
 dialogs-refresh-repositories = Refresh repositories
 # Shown when the chosen source has no connected account. Points to the connect button in the
 # header above the source list.

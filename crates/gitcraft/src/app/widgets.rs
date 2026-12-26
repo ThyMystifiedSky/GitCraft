@@ -853,18 +853,27 @@ pub fn activity_arc(ui: &Ui, center: egui::Pos2, radius: f32, stroke: f32, color
     ui.ctx().request_repaint();
 }
 
-/// The arc's radius in a form, a step larger than the toolbar's, so it reads over a whole list.
-const LOADING_RADIUS: f32 = 10.0;
+/// The arc's radius in a form: a step larger than the toolbar's, so it reads over a whole list.
+const LOADING_RADIUS: f32 = 19.0;
 
-/// A list that is still loading, such as the Clone dialog's repositories: the activity arc centred in
-/// the form, with room around it. `label` ("Loading repositories…") is its tooltip and accessible
-/// name, so screen readers still hear what it waits for, though nothing is painted as text.
-pub fn loading(ui: &mut Ui, label: &str) {
-    // `space::XL` of quiet above and below the arc, so the list does not jump in when it arrives.
-    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 2.0 * space::XL + 2.0 * LOADING_RADIUS), Sense::hover());
-    activity_arc(ui, rect.center(), LOADING_RADIUS, 2.0, ACCENT);
+/// The arc's stroke in a form, a little thicker to match the larger radius.
+const LOADING_STROKE: f32 = 2.5;
+
+/// A list that is still loading, such as the Clone dialog's repositories: the activity arc with its
+/// waiting label ("Fetching data…") under it, centred in the room the form has left, so a
+/// fixed-height body keeps the pair in its middle. The label is the indicator's accessible name.
+/// Returns the room it centred in.
+pub fn loading(ui: &mut Ui, label: &str) -> Rect {
+    let c = p();
+    let label_galley = ui.painter().layout_no_wrap(label.to_owned(), FontId::proportional(text::BODY), c.fg2);
+    let group = 2.0 * LOADING_RADIUS + space::MD + label_galley.size().y;
+    // The room left in the form; never less than the arc and its label, so a short form scrolls.
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ui.available_height().max(group)), Sense::hover());
+    let top = rect.center().y - group / 2.0;
+    activity_arc(ui, pos2(rect.center().x, top + LOADING_RADIUS), LOADING_RADIUS, LOADING_STROKE, ACCENT);
+    ui.painter().galley(pos2(rect.center().x - label_galley.size().x / 2.0, top + 2.0 * LOADING_RADIUS + space::MD), label_galley, c.fg2);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ProgressIndicator, true, label));
-    response.tip(label);
+    rect
 }
 
 /// The width a pop-up menu of [`menu_row`]s needs for `labels`, at least `min`. Pop-ups grow to whatever
@@ -1128,6 +1137,37 @@ mod tests {
         let t = Local.with_ymd_and_hms(2024, 3, 7, 15, 4, 5).unwrap().timestamp();
         assert_eq!(format_date(t, "MM/DD/YYYY @ h:mm A"), "03/07/2024 @ 3:04 PM");
         assert_eq!(format_date(t, "MMMM D, YYYY [at] HH:mm"), "March 7, 2024 at 15:04");
+    }
+
+    /// The arc and its label sit as one group centred in the room left: the same space above the
+    /// arc as below the label, both on the room's middle line.
+    #[test]
+    fn loading_centres_the_arc_and_its_label_in_the_room_left() {
+        let ctx = egui::Context::default();
+        let room = Rect::from_min_size(pos2(40.0, 30.0), vec2(300.0, 500.0));
+        let draw = |ui: &mut Ui| {
+            egui::Area::new(egui::Id::NULL).fixed_pos(room.min).show(ui, |ui| {
+                ui.set_max_size(room.size());
+                let rect = loading(ui, "Fetching data…");
+                assert_eq!(rect, room, "the indicator takes the room it centres in");
+            });
+        };
+        // A first frame warms the context up; it paints nothing yet.
+        let mut warm = ctx.run_ui(egui::RawInput { screen_rect: Some(room), ..Default::default() }, draw);
+        warm.textures_delta.clear();
+        let mut out = ctx.run_ui(egui::RawInput { screen_rect: Some(room), ..Default::default() }, draw);
+        out.textures_delta.clear();
+        let label = out.shapes.iter().find_map(|shape| match &shape.shape {
+            egui::Shape::Text(t) if t.galley.text() == "Fetching data…" => Some(t.visual_bounding_rect()),
+            _ => None,
+        }).unwrap_or_else(|| panic!("the label is painted under the arc"));
+        let points = out.shapes.iter().find_map(|shape| match &shape.shape {
+            egui::Shape::Path(path) if path.points.len() == 25 => Some(path.points.clone()),
+            _ => None,
+        }).expect("the arc is painted");
+        let arc = Rect::from_points(&points);
+        assert!((arc.center().x - room.center().x).abs() < 1.0 && (label.center().x - room.center().x).abs() < 1.0, "the arc and its label are centred horizontally");
+        assert!((arc.top() - room.top() - (room.bottom() - label.bottom())).abs() < 1.0, "the group is centred vertically");
     }
 
     #[test]
