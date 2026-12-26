@@ -1453,8 +1453,9 @@ const SEARCH_TEXT_INSET: f32 = 6.0;
 /// right end ([`SearchMark`]), in the hint's quiet colour. `SearchMark::Clear` keeps a Search mark at
 /// the left and, once there is text, a clear X at the right end that empties the field.
 /// When `escape_clears`, Escape pressed while the field has focus clears it and lets go of the
-/// focus, as the sidebar's filter does. Returns the edit's response, so the caller can move focus
-/// into the field or act on Enter and on changes.
+/// focus, as the sidebar's filter does; an Escape a dialog or pop-up is asking for leaves the text
+/// alone. Returns the edit's response, so the caller can move focus into the field or act on Enter
+/// and on changes.
 #[allow(clippy::too_many_arguments)]
 pub fn search_field(ui: &mut Ui, id: egui::Id, text: &mut String, hint: &str, width: f32, height: f32, font: f32, mark: SearchMark, escape_clears: bool) -> Response {
     let c = p();
@@ -1496,7 +1497,16 @@ pub fn search_field(ui: &mut Ui, id: egui::Id, text: &mut String, hint: &str, wi
             text.clear();
         }
     }
-    if escape_clears && response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+    // This egui releases a focused field at the start of the pass when an unclaimed Escape
+    // arrives, so the field sees the blur itself instead of the key press with the focus: the
+    // text goes when the blur was Escape's doing, and stays when a dialog or pop-up was asking
+    // for the key. Losing the focus any other way, to a click elsewhere or Tab, keeps it too.
+    if escape_clears
+        && response.lost_focus()
+        && !super::dialog_open(ui.ctx())
+        && !egui::Popup::is_any_open(ui.ctx())
+        && ui.input(|i| i.key_pressed(egui::Key::Escape))
+    {
         text.clear();
         response.surrender_focus();
     }
@@ -1630,32 +1640,72 @@ mod tests {
         assert!(!marks.contains_key(&0));
     }
 
-    /// Escape pressed in a focused search field lets go of the focus.
+    /// Escape pressed in a focused search field clears the text and lets go of the focus when
+    /// `escape_clears` is set, only lets go of the focus when it is not, and never clears when a
+    /// dialog is asking for the key; losing the focus any other way keeps the text.
     #[test]
     fn escape_lets_go_of_a_focused_search_field() {
-        let ctx = egui::Context::default();
-        let id = egui::Id::unique("search_field_test");
-        let mut text = String::from("needle");
-        let mut focus = true;
-        let mut draw = |ui: &mut Ui| {
-            let response = search_field(ui, id, &mut text, "Filter", 200.0, sizes::CONTROL_SM, text::SMALL, SearchMark::Leading, true);
-            if focus {
-                focus = false;
-                response.request_focus();
-            }
-        };
         let input = |events: Vec<egui::Event>| egui::RawInput {
             screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 300.0))),
             events,
             ..Default::default()
         };
-        ctx.run_ui(input(vec![]), &mut draw).textures_delta.clear();
+        let key = |key: egui::Key| egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE };
+        // One pass of a search field; the caller focuses it with `request_focus` between passes.
+        let pass = |ctx: &egui::Context, id: egui::Id, text: &mut String, escape_clears: bool, events: Vec<egui::Event>| {
+            ctx.run_ui(input(events), |ui| {
+                let _ = search_field(ui, id, text, "Filter", 200.0, sizes::CONTROL_SM, text::SMALL, SearchMark::Leading, escape_clears);
+            })
+            .textures_delta.clear();
+        };
+
+        // With escape_clears, Escape empties the field and lets go of the focus.
+        let ctx = egui::Context::default();
+        let id = egui::Id::unique("search_field_esc_clears");
+        let mut text = String::from("needle");
+        pass(&ctx, id, &mut text, true, vec![]);
+        ctx.memory_mut(|m| m.request_focus(id));
         assert!(ctx.memory(|m| m.has_focus(id)), "the field holds the focus");
         // This egui releases a field's focus at the start of the pass when Escape arrives,
         // unless the field's focus filter claims the key, so the field sees the blur itself.
-        let escape = egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE };
-        ctx.run_ui(input(vec![escape]), &mut draw).textures_delta.clear();
+        pass(&ctx, id, &mut text, true, vec![key(egui::Key::Escape)]);
+        assert!(text.is_empty(), "Escape clears the field");
         assert!(!ctx.memory(|m| m.has_focus(id)), "Escape lets go of the focus");
+
+        // Without escape_clears the text stays; the field still lets go, as the graph's overlay
+        // expects when it consumes the Escape itself.
+        let ctx = egui::Context::default();
+        let id = egui::Id::unique("search_field_esc_keeps");
+        let mut text = String::from("needle");
+        pass(&ctx, id, &mut text, false, vec![]);
+        ctx.memory_mut(|m| m.request_focus(id));
+        assert!(ctx.memory(|m| m.has_focus(id)), "the field holds the focus");
+        pass(&ctx, id, &mut text, false, vec![key(egui::Key::Escape)]);
+        assert_eq!(text, "needle", "Escape without escape_clears leaves the text");
+        assert!(!ctx.memory(|m| m.has_focus(id)), "the field still lets go of the focus");
+
+        // Losing the focus for another reason (Enter ends input in a single-line field) keeps it.
+        let ctx = egui::Context::default();
+        let id = egui::Id::unique("search_field_enter_keeps");
+        let mut text = String::from("needle");
+        pass(&ctx, id, &mut text, true, vec![]);
+        ctx.memory_mut(|m| m.request_focus(id));
+        pass(&ctx, id, &mut text, true, vec![key(egui::Key::Enter)]);
+        assert_eq!(text, "needle", "a blur that was not Escape leaves the text");
+        assert!(!ctx.memory(|m| m.has_focus(id)), "the field let go of the focus");
+
+        // An Escape a dialog is asking for closes the dialog and leaves the filter alone.
+        let ctx = egui::Context::default();
+        let id = egui::Id::unique("search_field_dialog_keeps");
+        let mut text = String::from("needle");
+        pass(&ctx, id, &mut text, true, vec![]);
+        ctx.memory_mut(|m| m.request_focus(id));
+        assert!(ctx.memory(|m| m.has_focus(id)), "the field holds the focus");
+        // The flag `app::dialog_open` reads, set the way `App::update` sets it while a dialog shows.
+        ctx.data_mut(|d| d.insert_temp(egui::Id::NULL.with("dialog_open"), true));
+        pass(&ctx, id, &mut text, true, vec![key(egui::Key::Escape)]);
+        assert_eq!(text, "needle", "an Escape meant for a dialog leaves the text");
+        assert!(!ctx.memory(|m| m.has_focus(id)), "the field let go of the focus");
     }
 
     /// The swatches paint one dot per lane colour and hand back a click on one of them.
