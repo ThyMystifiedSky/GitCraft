@@ -232,6 +232,10 @@ impl App {
     /// The accounts changed: every saved list is as out of date as the session ones, which the
     /// caller clears at the same time.
     pub(crate) fn forget_all_hosted(&mut self) {
+        if self.hosted_disk.is_none() && self.settings.flag("hostedCacheOnDisk", false) {
+            // A profile can enable persistence in the same change that replaces its hosts.
+            self.hosted_disk = Some(Disk::default());
+        }
         let Some(disk) = &mut self.hosted_disk else { return };
         disk.forget_all();
         self.queue_hosted_disk_save();
@@ -245,12 +249,17 @@ impl App {
         if self.hosted_disk.is_some() || !self.settings.flag("hostedCacheOnDisk", false) {
             return;
         }
-        let (disk, damaged) = load(&path());
+        let (disk, replace) = if self.hosted_disk_writing {
+            // The previous copy is still being removed. Start fresh and queue this copy after it.
+            (Disk::default(), true)
+        } else {
+            load(&path())
+        };
         let config = self.hosting_config();
         let disk = disk.usable(self.hosted_ttl(), &|service| account_of(service, &config));
         self.hosted_disk = Some(disk);
         self.restore_hosted_disk();
-        if damaged {
+        if replace {
             self.queue_hosted_disk_save();
         }
     }

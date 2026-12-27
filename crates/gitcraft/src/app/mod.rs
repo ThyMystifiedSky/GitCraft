@@ -278,6 +278,8 @@ pub struct App {
     pub(crate) focus_left_filter: std::cell::Cell<bool>,
     /// Cached diffs, by tab and file.
     pub(crate) diffs: HashMap<(u64, String), diff::DiffCache>,
+    /// A pixel comparison can outlive its tab or diff cache entry.
+    image_comparison_running: bool,
     /// Whether an SVG change opens in its Image pane this session, as last picked.
     pub(crate) svg_image_view: bool,
     shown_tab: u64,
@@ -315,6 +317,8 @@ pub struct App {
     pub(crate) pr_stack: Option<(u64, String, String)>,
     /// The preferences revision the backend last heard about.
     pub(crate) synced: u64,
+    /// The hosting settings used by the current session caches.
+    synced_hosting: gitcraft_core::hosting::Config,
     pub(crate) prefs: Option<prefs_ui::PrefsUi>,
     pub(crate) prefs_data: prefs_ui::PrefsData,
     vs_themes: vs_themes::Catalog,
@@ -474,6 +478,7 @@ impl App {
             left_peek: false,
             focus_left_filter: std::cell::Cell::new(false),
             diffs: HashMap::new(),
+            image_comparison_running: false,
             shown_tab: 0,
             palette: None,
             palette_files: None,
@@ -495,6 +500,7 @@ impl App {
             recompose_pending: None,
             pr_stack: None,
             synced: 0,
+            synced_hosting: Default::default(),
             prefs: None,
             prefs_data: Default::default(),
             vs_themes: Default::default(),
@@ -533,6 +539,7 @@ impl App {
         let ttl = app.hosted_ttl();
         app.clone_repos.set_ttl(ttl);
         app.init_targets.set_ttl(ttl);
+        app.synced_hosting = app.hosting_config();
         app.load_hosted_disk();
         // Long jobs report progress to the status bar.
         let inbox = app.inbox.clone();
@@ -1153,7 +1160,8 @@ impl App {
             self.shot_since = Instant::now();
             return;
         }
-        let busy = self.diffs.values().any(|d| matches!(d.versions, Some(repo::Loaded::Loading)) || d.comparing.is_some() || d.difference_wanted.is_some())
+        let busy = self.image_comparison_running
+            || self.diffs.values().any(|d| matches!(d.versions, Some(repo::Loaded::Loading)) || d.comparing.is_some())
             || self.repos.values().any(|r| r.history_ui.loading || matches!(r.conflict_ui.info, Some(repo::Loaded::Loading)));
         if self.shot_at > 0 && (self.frames < self.shot_at + self.shot_wait || (busy && self.shot_since.elapsed() < timeout)) {
             return;

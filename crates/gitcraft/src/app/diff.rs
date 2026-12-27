@@ -85,7 +85,6 @@ pub struct DiffCache {
     /// The Difference-mode comparison of [`Self::images`] and what it was computed from,
     /// and the one in flight, so none is started twice for the same sensitivity.
     pub difference: Option<(image_view::DifferenceKey, Result<image_compare::Difference, String>)>,
-    pub difference_wanted: Option<image_view::DifferenceKey>,
     /// The file's EditorConfig, read with its versions.
     pub editorconfig: gitcraft_core::editorconfig::EditorConfig,
 }
@@ -631,11 +630,12 @@ impl App {
         });
     }
 
-    /// Compare the two versions of a picture off the UI thread, for Difference mode. Only
-    /// one comparison runs per diff at a time, for the sensitivity last asked for.
+    /// Compare one picture at a time. Completion repaints the Image view, which can then
+    /// request the latest sensitivity, file, or tab without queuing outdated comparisons.
     pub(crate) fn want_image_difference(&mut self, tab: u64, key: String, wanted: image_view::DifferenceKey) {
-        let Some(entry) = self.diffs.get_mut(&(tab, key.clone())) else { return };
-        if entry.difference.as_ref().is_some_and(|(key, _)| *key == wanted) || entry.difference_wanted == Some(wanted) {
+        if self.image_comparison_running { return; }
+        let Some(entry) = self.diffs.get(&(tab, key.clone())) else { return };
+        if entry.difference.as_ref().is_some_and(|(key, _)| *key == wanted) {
             return;
         }
         let (Some(old), Some(new)) = entry.images.as_ref().map_or((None, None), |images| (images[0].as_ref(), images[1].as_ref())) else { return };
@@ -645,9 +645,9 @@ impl App {
         };
         let Some(kind) = kind else { return };
         let (old, new) = (old.bytes.clone(), new.bytes.clone());
-        entry.difference_wanted = Some(wanted);
+        self.image_comparison_running = true;
         self.spawn(move || {
-            let result = image_view::compare(&old, &new, kind, wanted.threshold, image_view::highlight());
+            let result = image_view::compare(&old, &new, kind, wanted);
             super::Msg::Apply(Box::new(move |app: &mut App| {
                 app.image_difference_loaded(tab, key, generation, wanted, result);
             }))
@@ -656,9 +656,9 @@ impl App {
 
     /// A finished picture comparison: only the cache entry that asked for it takes it.
     fn image_difference_loaded(&mut self, tab: u64, key: String, generation: u64, wanted: image_view::DifferenceKey, result: Result<image_compare::Difference, String>) {
-        if let Some(entry) = self.diffs.get_mut(&(tab, key)).filter(|e| e.generation == generation && e.difference_wanted == Some(wanted)) {
+        self.image_comparison_running = false;
+        if let Some(entry) = self.diffs.get_mut(&(tab, key)).filter(|e| e.generation == generation) {
             entry.difference = Some((wanted, result));
-            entry.difference_wanted = None;
         }
     }
 
@@ -3893,8 +3893,8 @@ mod image_pane {
         app.settings.set("diffImageMode", "difference");
         let old = image_view::ImageSide::read(&key, "old", &urls[0]).unwrap();
         let new = image_view::ImageSide::read(&key, "new", &urls[1]).unwrap();
-        let wanted = image_view::DifferenceKey { old: old.hash, new: new.hash, threshold: 16 };
-        let result = image_view::compare(&old.bytes, &new.bytes, ImageKind::Raster, 16, image_view::highlight()).unwrap();
+        let wanted = image_view::DifferenceKey { old: old.hash, new: new.hash, threshold: 16, max_texture_side: ctx.input(|input| input.max_texture_side) };
+        let result = image_view::compare(&old.bytes, &new.bytes, ImageKind::Raster, wanted).unwrap();
         assert_eq!(result.changed(), 1, "one of the four pixels changed");
         app.diffs.get_mut(&(1, key.clone())).unwrap().difference = Some((wanted, Ok(result)));
         render(&ctx, &app, &mut repo, &target, vec![]);
@@ -3912,13 +3912,45 @@ mod image_pane {
         app.settings.set("diffImageMode", "difference");
         let old = image_view::ImageSide::read(&key, "old", &urls[0]).unwrap();
         let new = image_view::ImageSide::read(&key, "new", &urls[1]).unwrap();
-        let wanted = image_view::DifferenceKey { old: old.hash, new: new.hash, threshold: 16 };
-        let result = image_view::compare(&old.bytes, &new.bytes, ImageKind::Raster, 16, image_view::highlight()).unwrap();
+        let wanted = image_view::DifferenceKey { old: old.hash, new: new.hash, threshold: 16, max_texture_side: ctx.input(|input| input.max_texture_side) };
+        let result = image_view::compare(&old.bytes, &new.bytes, ImageKind::Raster, wanted).unwrap();
         assert_eq!(result.changed(), 0);
         app.diffs.get_mut(&(1, key.clone())).unwrap().difference = Some((wanted, Ok(result)));
         render(&ctx, &app, &mut repo, &target, vec![]);
         let (output, _) = render(&ctx, &app, &mut repo, &target, vec![]);
         assert!(has(&texts(&output), tr!("diff-images-identical")), "{:?}", texts(&output));
+    }
+
+    #[test]
+    fn a_pending_comparison_keeps_its_own_mask_until_the_latest_result_arrives() {
+        let (ctx, mut app, mut repo, target, key, urls) = setup(ImageKind::Raster, [true, true], false);
+        app.settings.set("diffImageMode", "difference");
+        let old = image_view::ImageSide::read(&key, "old", &urls[0]).unwrap();
+        let new = image_view::ImageSide::read(&key, "new", &urls[1]).unwrap();
+        let wanted = image_view::DifferenceKey {
+            old: old.hash, new: new.hash, threshold: 16, max_texture_side: ctx.input(|input| input.max_texture_side),
+        };
+        let previous = image_view::DifferenceKey { threshold: 255, ..wanted };
+        let stale = image_view::compare(&old.bytes, &new.bytes, ImageKind::Raster, previous).unwrap();
+        app.diffs.get_mut(&(1, key.clone())).unwrap().difference = Some((previous, Ok(stale)));
+        app.image_comparison_running = true;
+        render(&ctx, &app, &mut repo, &target, vec![]);
+        let (output, later) = render(&ctx, &app, &mut repo, &target, vec![]);
+        assert!(later.is_empty(), "another threshold waits for the active comparison");
+        assert!(has(&texts(&output), tr!("diff-images-identical")));
+
+        let latest = image_view::compare(&old.bytes, &new.bytes, ImageKind::Raster, wanted).unwrap();
+        app.image_difference_loaded(1, key, 1, wanted, Ok(latest));
+        let mut later = Vec::new();
+        let mut output = ctx.run_ui(
+            RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 640.0))), ..Default::default() },
+            |ui| app.diff_view(ui, 1, &mut repo, &target, &mut later),
+        );
+        let uploaded_mask = output.textures_delta.set.values().flatten().any(|upload| upload.image.size() == [2, 2]);
+        output.textures_delta.clear();
+        assert!(later.is_empty());
+        assert!(has(&texts(&output), &tr!("diff-image-pixels-changed", count = 1, percent = "25.0")));
+        assert!(uploaded_mask, "the new result uploads its own mask");
     }
 
     #[test]

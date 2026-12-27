@@ -69,6 +69,7 @@ pub(crate) struct DifferenceKey {
     pub(crate) old: u64,
     pub(crate) new: u64,
     pub(crate) threshold: u8,
+    pub(crate) max_texture_side: usize,
 }
 
 /// One version of the picture: an [`egui::Image`] over its bytes, which Difference mode
@@ -83,6 +84,7 @@ pub(super) struct ImageSide {
     pub(super) bytes: std::sync::Arc<[u8]>,
     /// The hash of [`Self::bytes`].
     pub(super) hash: u64,
+    vector: bool,
 }
 
 impl ImageSide {
@@ -101,7 +103,18 @@ impl ImageSide {
                 .with_guessed_format().ok().and_then(|reader| reader.into_dimensions().ok())
         };
         let image = egui::Image::from_bytes(uri, bytes.clone()).fit_to_fraction(Vec2::splat(1.0));
-        Some(Self { image, dimensions, bytes, hash })
+        Some(Self { image, dimensions, bytes, hash, vector })
+    }
+
+    fn texture(&self, ui: &Ui) -> egui::load::TextureLoadResult {
+        let max_side = ui.input(|input| input.max_texture_side);
+        if !self.vector && let Some((width, height)) = self.dimensions
+            && (width as usize > max_side || height as usize > max_side)
+        {
+            return Err(egui::load::LoadError::Loading(tr!("diff-image-too-large", width = width, height = height)));
+        }
+        let preview_side = max_side.min(1024) as f32;
+        self.image.load_for_size(ui.ctx(), Vec2::splat(preview_side / ui.pixels_per_point()))
     }
 }
 
@@ -197,11 +210,14 @@ pub(super) fn show(ui: &mut Ui, app: &App, tab: u64, key: &str, images: &[Option
     });
     ui.add_space(space::SM);
 
+    if mode == ImageMode::Difference {
+        difference(ui, &mut state, app, tab, key, images, later);
+        ui.data_mut(|data| data.insert_temp(id, state));
+        return;
+    }
     // Resolve the cached textures at a bounded SVG raster size. Raster image sizes use the
     // file headers, so fit and 100 % are independent of the panel width and desktop scaling.
-    let textures = images.each_ref().map(|side| side.as_ref().map(|side| {
-        side.image.load_for_size(ui.ctx(), Vec2::splat(1024.0 / ui.pixels_per_point()))
-    }));
+    let textures = images.each_ref().map(|side| side.as_ref().map(|side| side.texture(ui)));
     let sizes = std::array::from_fn::<_, 2, _>(|index| {
         images[index].as_ref().and_then(|side| side.dimensions)
             .map(|(width, height)| vec2(width as f32, height as f32))
@@ -212,7 +228,7 @@ pub(super) fn show(ui: &mut Ui, app: &App, tab: u64, key: &str, images: &[Option
     match mode {
         ImageMode::Side | ImageMode::Onion => sides(ui, &mut state, images, &textures, &sizes, mode == ImageMode::Onion),
         ImageMode::Swipe => swipe(ui, id, &mut state, &textures, &sizes),
-        ImageMode::Difference => difference(ui, &mut state, app, tab, key, images, later),
+        ImageMode::Difference => unreachable!("Difference uses only the comparison texture"),
     }
     ui.data_mut(|data| data.insert_temp(id, state));
 }
@@ -391,28 +407,27 @@ fn corner_label(painter: &egui::Painter, rect: egui::Rect, at: Align2, text: &st
 /// in the accent colour. While the newest comparison runs, the last one stays on show.
 fn difference(ui: &mut Ui, state: &mut CompareState, app: &App, tab: u64, key: &str, images: &[Option<ImageSide>; 2], later: &mut Vec<Later>) {
     let (Some(old), Some(new)) = (&images[0], &images[1]) else { return };
-    let wanted = DifferenceKey { old: old.hash, new: new.hash, threshold: state.threshold };
+    let max_texture_side = ui.input(|input| input.max_texture_side);
+    let wanted = DifferenceKey { old: old.hash, new: new.hash, threshold: state.threshold, max_texture_side };
     let entry = app.diffs.get(&(tab, key.to_owned()));
     let computed = entry.and_then(|entry| entry.difference.as_ref());
-    let in_flight = entry.is_some_and(|entry| entry.difference_wanted == Some(wanted));
-    if !computed.is_some_and(|(key, _)| *key == wanted) && !in_flight {
+    if !computed.is_some_and(|(key, _)| *key == wanted) && !app.image_comparison_running {
         let (tab, key) = (tab, key.to_owned());
         later.push(Box::new(move |app: &mut App| app.want_image_difference(tab, key, wanted)));
     }
     // While the newest comparison runs, the last one stays on show.
-    let shown = computed.filter(|(key, _)| *key == wanted).or(computed);
+    let shown = computed.filter(|(key, _)| key.max_texture_side <= max_texture_side);
     let c = p();
     match shown {
-        Some((_, Ok(result))) => {
+        Some((shown_key, Ok(result))) => {
             let world = vec2(result.width() as f32, result.height() as f32);
             let canvas = vec2(ui.available_width().max(1.0), canvas_height(ui, false));
             let (scale, pan_limit) = fit_and_pan(state, world, canvas, ui.pixels_per_point());
-            // A mask for another comparison may be on hand: upload only when it differs.
-            let shown_key = shown.map(|(key, _)| *key);
-            if state.mask.as_ref().is_none_or(|(key, _)| Some(*key) != shown_key) {
+            // Cache the displayed result, which can still belong to the previous threshold.
+            if state.mask.as_ref().is_none_or(|(key, _)| key != shown_key) {
                 let image = egui::ColorImage::from_rgba_unmultiplied([result.width() as usize, result.height() as usize], result.mask_rgba());
                 let texture = ui.ctx().load_texture("image-difference", image, egui::TextureOptions::LINEAR);
-                state.mask = Some((wanted, texture));
+                state.mask = Some((*shown_key, texture));
             }
             let texture = state.mask.as_ref().expect("a mask is on hand").1.clone();
             let (rect, response) = ui.allocate_exact_size(canvas, Sense::drag());
@@ -458,12 +473,12 @@ fn difference_notes(ui: &mut Ui, result: &super::image_compare::Difference) {
 /// Decodes both versions and measures their difference, off the UI thread. Both SVG sides
 /// render at one shared size, the larger of the two intrinsic sizes, so equal scenes
 /// compare equal whatever size each file declares.
-pub(crate) fn compare(old: &[u8], new: &[u8], kind: ImageKind, threshold: u8, highlight: [u8; 4]) -> Result<super::image_compare::Difference, String> {
-    match kind {
+pub(crate) fn compare(old: &[u8], new: &[u8], kind: ImageKind, wanted: DifferenceKey) -> Result<super::image_compare::Difference, String> {
+    let (old, new) = match kind {
         ImageKind::Raster => {
             let old = super::image_compare::decode(old, ImageKind::Raster, None)?;
             let new = super::image_compare::decode(new, ImageKind::Raster, None)?;
-            Ok(super::image_compare::difference(&old, &new, threshold, highlight))
+            (old, new)
         }
         ImageKind::Vector => {
             let shared = match (super::image_compare::svg_size(old), super::image_compare::svg_size(new)) {
@@ -472,14 +487,15 @@ pub(crate) fn compare(old: &[u8], new: &[u8], kind: ImageKind, threshold: u8, hi
             };
             let old = super::image_compare::decode(old, ImageKind::Vector, shared)?;
             let new = super::image_compare::decode(new, ImageKind::Vector, shared)?;
-            Ok(super::image_compare::difference(&old, &new, threshold, highlight))
+            (old, new)
         }
-    }
+    };
+    super::image_compare::difference(&old, &new, wanted.threshold, highlight(), wanted.max_texture_side)
 }
 
 /// The colour changed pixels are painted in: the theme's accent, at full strength, so it
 /// reads over the faded picture in the dark and light themes alike.
-pub(crate) fn highlight() -> [u8; 4] {
+fn highlight() -> [u8; 4] {
     let [red, green, blue, _] = ACCENT.to_array();
     [red, green, blue, 255]
 }

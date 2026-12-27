@@ -45,9 +45,13 @@ impl Pixels {
     }
 }
 
-/// The most pixels a side is decoded at. Larger pictures are scaled down first, so a
-/// comparison stays bounded: about 16 megapixels are 64 MiB per side and for the mask.
+/// The pixel budget for each decoded side and the comparison canvas (64 MiB of RGBA).
 const MAX_PIXELS: u64 = 16 * 1024 * 1024;
+
+fn canvas_fits(width: u32, height: u32, max_side: usize, max_pixels: u64) -> bool {
+    width as usize <= max_side && height as usize <= max_side
+        && u64::from(width) * u64::from(height) <= max_pixels
+}
 
 /// Decodes picture bytes to pixels, for a change whose kind [`ImageKind`] describes.
 /// `svg_size` renders an SVG side at an exact size, so both sides of a comparison can share
@@ -118,7 +122,8 @@ pub(crate) fn svg_size(bytes: &[u8]) -> Option<(u32, u32)> {
 /// The largest width × height within `max_pixels` that keeps the aspect of the given size.
 fn scaled_within(width: u32, height: u32, max_pixels: u64) -> (u32, u32) {
     let (width, height) = (f64::from(width.max(1)), f64::from(height.max(1)));
-    let scale = (max_pixels as f64 / (width * height)).sqrt();
+    // The shorter side still occupies one pixel after rounding.
+    let scale = (max_pixels as f64 / (width * height)).sqrt().min(max_pixels as f64 / width.max(height));
     ((width * scale).floor().max(1.0) as u32, (height * scale).floor().max(1.0) as u32)
 }
 
@@ -196,9 +201,12 @@ fn faded(pixel: &[u8; 4]) -> [u8; 4] {
 /// the sizes differ) or when any of its RGBA bytes differs by more than `threshold`, alpha
 /// included. `highlight` is the RGBA the mask paints changed pixels with; the UI passes its
 /// theme colour. Single-threaded on purpose: the Image view calls this off the UI thread.
-pub(crate) fn difference(before: &Pixels, after: &Pixels, threshold: u8, highlight: [u8; 4]) -> Difference {
+pub(crate) fn difference(before: &Pixels, after: &Pixels, threshold: u8, highlight: [u8; 4], max_side: usize) -> Result<Difference, String> {
     let width = before.width.max(after.width);
     let height = before.height.max(after.height);
+    if !canvas_fits(width, height, max_side, MAX_PIXELS) {
+        return Err(tr!("diff-image-too-large", width = width, height = height));
+    }
     let size_mismatch = before.width != after.width || before.height != after.height;
     let mut changed: u64 = 0;
     let mut mask = vec![0u8; width as usize * height as usize * 4];
@@ -217,7 +225,7 @@ pub(crate) fn difference(before: &Pixels, after: &Pixels, threshold: u8, highlig
             *out = pixel;
         }
     }
-    Difference {
+    Ok(Difference {
         width,
         height,
         changed,
@@ -225,7 +233,7 @@ pub(crate) fn difference(before: &Pixels, after: &Pixels, threshold: u8, highlig
         mask_rgba: mask,
         size_mismatch,
         downscaled: before.downscaled || after.downscaled,
-    }
+    })
 }
 
 #[cfg(test)]
@@ -253,10 +261,22 @@ mod tests {
     const HIGHLIGHT: [u8; 4] = [255, 90, 0, 255];
 
     #[test]
+    fn the_union_must_fit_both_the_pixel_budget_and_texture_limit() {
+        assert!(canvas_fits(4, 2, 4, 8));
+        assert!(canvas_fits(2, 4, 4, 8));
+        assert!(!canvas_fits(4, 4, 4, 8));
+        let before = raster(4, 2, &[A; 8]);
+        let after = raster(2, 4, &[A; 8]);
+        assert!(difference(&before, &after, 0, HIGHLIGHT, 3).is_err());
+        assert_eq!(difference(&before, &after, 0, HIGHLIGHT, 4).unwrap().total(), 16);
+        assert_eq!(scaled_within(1_000, 1, 100), (100, 1));
+    }
+
+    #[test]
     fn identical_pictures_change_nothing() {
         let before = raster(2, 2, &[A, A, A, A]);
         let after = raster(2, 2, &[A, A, A, A]);
-        let difference = difference(&before, &after, 0, HIGHLIGHT);
+        let difference = difference(&before, &after, 0, HIGHLIGHT, usize::MAX).unwrap();
         assert_eq!(difference.changed(), 0);
         assert_eq!(difference.total(), 4);
         assert!(!difference.size_mismatch());
@@ -270,7 +290,7 @@ mod tests {
     fn one_changed_pixel_is_counted_and_highlighted() {
         let before = raster(2, 2, &[A, A, A, A]);
         let after = raster(2, 2, &[A, B, A, A]);
-        let difference = difference(&before, &after, 0, HIGHLIGHT);
+        let difference = difference(&before, &after, 0, HIGHLIGHT, usize::MAX).unwrap();
         assert_eq!(difference.changed(), 1);
         // The changed pixel is painted in the highlight colour, the others stay faded.
         assert_eq!(&difference.mask_rgba()[0..8], [19, 19, 19, 77, 255, 90, 0, 255].as_slice());
@@ -282,15 +302,15 @@ mod tests {
         let before = raster(1, 1, &[A]);
         // A difference of exactly 5 is not more than a threshold of 5.
         let after = raster(1, 1, &[quiet]);
-        assert_eq!(difference(&before, &after, 5, HIGHLIGHT).changed(), 0);
-        assert_eq!(difference(&before, &after, 4, HIGHLIGHT).changed(), 1);
+        assert_eq!(difference(&before, &after, 5, HIGHLIGHT, usize::MAX).unwrap().changed(), 0);
+        assert_eq!(difference(&before, &after, 4, HIGHLIGHT, usize::MAX).unwrap().changed(), 1);
     }
 
     #[test]
     fn sizes_outside_the_overlap_count_as_changed() {
         let before = raster(2, 2, &[A, A, A, A]);
         let after = raster(3, 3, &[A, A, A, A, A, A, A, A, A]);
-        let difference = difference(&before, &after, 0, HIGHLIGHT);
+        let difference = difference(&before, &after, 0, HIGHLIGHT, usize::MAX).unwrap();
         assert!(difference.size_mismatch());
         assert_eq!((difference.width(), difference.height()), (3, 3));
         assert_eq!(difference.total(), 9);
@@ -310,9 +330,9 @@ mod tests {
     fn transparency_differences_count() {
         let before = raster(1, 1, &[[255, 255, 255, 0]]);
         let after = raster(1, 1, &[[255, 255, 255, 255]]);
-        assert_eq!(difference(&before, &after, 0, HIGHLIGHT).changed(), 1);
+        assert_eq!(difference(&before, &after, 0, HIGHLIGHT, usize::MAX).unwrap().changed(), 1);
         // Under a threshold that alpha (255) crosses but the colours do not.
-        assert_eq!(difference(&before, &after, 128, HIGHLIGHT).changed(), 1);
+        assert_eq!(difference(&before, &after, 128, HIGHLIGHT, usize::MAX).unwrap().changed(), 1);
     }
 
     #[test]
@@ -351,7 +371,7 @@ mod tests {
         let capped_svg = decode_capped(svg, ImageKind::Vector, None, 100).unwrap();
         assert!(capped_svg.downscaled());
         assert_eq!((capped_svg.width(), capped_svg.height()), (10, 10));
-        let difference = difference(&capped, &capped, 0, HIGHLIGHT);
+        let difference = difference(&capped, &capped, 0, HIGHLIGHT, usize::MAX).unwrap();
         assert_eq!(difference.changed(), 0);
         assert!(difference.downscaled());
     }

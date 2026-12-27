@@ -69,9 +69,17 @@ pub struct PrefsData {
     pub config: HashMap<String, Loaded<HashMap<String, String>>>,
     pub account: Option<Loaded<gitcraft_core::accounts::AccountInfo>>,
     pub statuses: Option<Loaded<Vec<gitcraft_core::hosting::ServiceStatus>>>,
+    statuses_request: u64,
     /// The preferences task running, which turns its buttons off.
     /// The tasks running, by name: Find Automatically and Test Connection (and the rest) never share one flag.
     pub busy: Vec<String>,
+}
+
+impl PrefsData {
+    pub(super) fn invalidate_statuses(&mut self) {
+        self.statuses = None;
+        self.statuses_request = 0;
+    }
 }
 
 /// How a field's edit is saved.
@@ -483,7 +491,7 @@ impl App {
                 }
                 i[k] = value;
                 self.settings.set("integrations", i);
-                self.prefs_data.statuses = None;
+                self.prefs_data.invalidate_statuses();
             }
         }
     }
@@ -530,11 +538,15 @@ impl App {
             return;
         }
         p.statuses = Some(Loaded::Loading);
-        self.spawn(|| {
+        let request = super::unique_id();
+        p.statuses_request = request;
+        self.spawn(move || {
             let handles: Vec<_> = SERVICES.iter().map(|s| std::thread::spawn(move || gitcraft_core::hosting::status(s.id))).collect();
             let list: Vec<_> = handles.into_iter().filter_map(|h| h.join().ok()).collect();
             super::Msg::Apply(Box::new(move |app: &mut App| {
-                app.prefs_data.statuses = Some(Loaded::Ready(list));
+                if app.prefs_data.statuses_request == request {
+                    app.prefs_data.statuses = Some(Loaded::Ready(list));
+                }
             }))
         });
     }
@@ -1801,7 +1813,6 @@ impl App {
             gitcraft_core::hosting::whoami_id(id)
         }, move |app, _| {
             app.toast(true, if method == "gh" { tr!("prefs-connected-to-with-the-github-cli", service = label) } else { tr!("prefs-connected-to", service = label) });
-            app.prefs_data.statuses = None;
             app.hosting_changed();
             app.refresh_init_connection(id);
         });
@@ -1820,7 +1831,6 @@ impl App {
             Ok(())
         }, move |app, ()| {
             app.toast(true, ok);
-            app.prefs_data.statuses = None;
             app.hosting_changed();
             app.refresh_init_connection(id);
         });

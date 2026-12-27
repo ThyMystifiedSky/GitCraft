@@ -16,6 +16,7 @@ prefs-profile-icon = Profile Icon
 prefs-profile-name-2 = Profile Name
 prefs-edit-profile-2 = Edit Profile
 prefs-profile-multiple-authors = Git has multiple values for { $key }. Choose one before switching profiles.
+prefs-profile-signing-setting-overridden = Git still reports a different value for { $key }. Check your global Git configuration and its includes, then try again.
 prefs-profile-save-pending = Preferences are read-only. GitCraft will retry saving your profile switch and edits when it can write again.
 prefs-profile-changed-retry = Preferences changed in another window. Check the current profile and try again.
 prefs-this-profile-is-no-longer-available = This profile is no longer available.

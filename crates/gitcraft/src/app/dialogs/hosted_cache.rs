@@ -114,10 +114,11 @@ impl<T> HostedCache<T> {
     /// The service's read of `request` finished: release its place, and say whether its result
     /// still fits this cache (a connect or disconnect overtook it otherwise).
     pub(in crate::app) fn finish(&mut self, service: &str, generation: u64, request: u64) -> bool {
-        if self.in_flight.get(service).is_some_and(|&in_flight| in_flight == request) {
-            self.in_flight.remove(service);
+        if self.generation != generation || self.in_flight.get(service) != Some(&request) {
+            return false;
         }
-        self.generation == generation
+        self.in_flight.remove(service);
+        true
     }
 
     /// Which generation of the accounts the cache is on.
@@ -129,6 +130,7 @@ impl<T> HostedCache<T> {
     /// generation, so they cannot refill the cache.
     pub(in crate::app) fn hosting_changed(&mut self) {
         self.entries.clear();
+        self.in_flight.clear();
         self.generation = self.generation.wrapping_add(1);
     }
 }
@@ -155,9 +157,11 @@ mod tests {
         cache.begin("gitlab", 8);
         cache.hosting_changed();
         assert!(cache.get("github").is_none() && cache.get("gitlab").is_none(), "the accounts changed");
+        assert!(!cache.reading("gitlab"), "the new connection can start a read immediately");
+        cache.begin("gitlab", 9);
         assert!(!cache.finish("gitlab", generation, 8), "the stale reply is dropped");
-        assert!(!cache.reading("gitlab"), "the stale read released its place");
-        cache.finish("gitlab", cache.generation(), 8);
+        assert!(cache.reading("gitlab"), "the stale reply did not release the newer request");
+        assert!(cache.finish("gitlab", cache.generation(), 9));
         cache.insert("gitlab", 3);
         assert_eq!(cache.get("gitlab"), Some(&3));
         cache.remove("gitlab");

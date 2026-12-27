@@ -949,14 +949,29 @@ impl App {
         self.forget_hosted(service);
         // The sources badge counts the accounts again rather than showing a stale connected count.
         self.reset_dialog_connections();
+        if let Some(dialog) = &mut self.dialog {
+            Self::reset_hosted_source(dialog, service);
+        }
+    }
+
+    pub(super) fn reset_hosted_dialog(&mut self) {
+        self.reset_dialog_connections();
         if let Some(dialog) = &mut self.dialog
-            && let Some(picker) = &mut dialog.clone_picker
+            && let Some((_, source)) = &dialog.sidebar
+            && !matches!(source.as_str(), "local" | "url")
+        {
+            let source = source.clone();
+            Self::reset_hosted_source(dialog, &source);
+        }
+    }
+
+    fn reset_hosted_source(dialog: &mut Dialog, service: &str) {
+        if let Some(picker) = &mut dialog.clone_picker
             && picker.matches(service)
         {
             picker.reset(&mut dialog.values);
         }
-        if let Some(dialog) = &mut self.dialog
-            && dialog.busy.is_none()
+        if dialog.busy.is_none()
             && let Some(init) = &mut dialog.hosted_init
             && init.source == service
         {
@@ -1964,8 +1979,31 @@ fn a_connection_change_clears_every_cached_destinations_list() {
     assert!(!app.init_targets.get("azure").is_some());
     assert!(!app.init_targets.reading("azure"), "the stale read released its place");
     // A read of the new generation is kept.
+    app.init_targets.begin("gitlab", 4);
     app.init_targets_loaded("gitlab", 0, app.init_targets.generation(), 4, InitTargets::Disconnected);
     assert!(matches!(app.init_targets.get("gitlab"), Some(InitTargets::Disconnected)));
+}
+
+#[test]
+fn changing_a_configured_host_retires_the_open_dialogs_destinations() {
+    let (mut app, _) = init_app("gitlab-self");
+    app.settings.set("integrations", serde_json::json!({"gitlabHost": "old.example.com"}));
+    app.sync_backend();
+    let mut dialog = app.dialog.take().unwrap();
+    app.init_targets.insert("gitlab-self", one_target());
+    app.update_init_source(&mut dialog);
+    assert_eq!(dialog.values.text("owner"), "org:team");
+    app.dialog = Some(dialog);
+
+    let previous = app.init_targets.generation();
+    app.settings.set("integrations", serde_json::json!({"gitlabHost": "new.example.com"}));
+    app.sync_backend();
+
+    assert_ne!(app.init_targets.generation(), previous);
+    assert!(app.init_targets.get("gitlab-self").is_none());
+    let dialog = app.dialog.as_ref().unwrap();
+    assert!(dialog.values.text("owner").is_empty());
+    assert!(matches!(dialog.hosted_init.as_ref().unwrap().targets, InitTargets::Loading));
 }
 
 /// An app with the New/Init dialog open and `source` chosen, as a click on the sidebar row would.

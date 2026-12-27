@@ -1207,6 +1207,7 @@ impl App {
     pub(crate) fn hosting_changed(&mut self) {
         self.hosted.clear();
         self.hosted_cache.clear();
+        self.hosted_picker = None;
         self.hosted_request = super::unique_id();
         // The dialogs' session caches are out of date, and reads in flight are of an older
         // generation, so they cannot refill them: the Clone dialog's repository lists and the
@@ -1215,8 +1216,8 @@ impl App {
         self.init_targets.hosting_changed();
         // The on-disk copies of the dialogs' lists are as out of date as the session ones.
         self.forget_all_hosted();
-        // The sources badge counts the accounts again rather than showing a stale connected count.
-        self.reset_dialog_connections();
+        self.prefs_data.invalidate_statuses();
+        self.reset_hosted_dialog();
         self.open_pr_queries.invalidate(None);
         self.reset_launchpad();
     }

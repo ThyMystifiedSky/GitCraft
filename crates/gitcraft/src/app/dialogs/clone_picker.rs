@@ -568,6 +568,7 @@ mod tests {
         assert!(!app.clone_repos.get("azure").is_some(), "the stale read cannot refill the cache");
         assert!(!app.clone_repos.reading("azure"), "the stale read released its place");
         // A read of the new generation is kept.
+        app.clone_repos.begin("gitlab", 4);
         app.clone_repos_loaded("gitlab", app.clone_repos.generation(), 4, State::Disconnected);
         assert!(matches!(app.clone_repos.get("gitlab"), Some(CloneRepos::Disconnected)));
     }

@@ -78,14 +78,20 @@ impl App {
         if let Ok(r) = serde_json::from_value(runtime) {
             gitcraft_core::prefs::set_runtime(r);
         }
-        gitcraft_core::hosting::set_config(self.hosting_config());
+        let hosting = self.hosting_config();
+        let hosting_changed = self.synced_hosting != hosting;
+        self.synced_hosting = hosting.clone();
+        gitcraft_core::hosting::set_config(hosting);
         gitcraft_core::ai::set_config(self.ai_config());
+        if hosting_changed {
+            self.hosting_changed();
+        }
         // The dialogs' hosted lists keep the lifetime Preferences names, and the on-disk copy of
         // them follows its switch at once: turning it on reads the file, turning it off removes it.
         let ttl = self.hosted_ttl();
         self.clone_repos.set_ttl(ttl);
         self.init_targets.set_ttl(ttl);
-        if s.flag("hostedCacheOnDisk", false) {
+        if self.settings.flag("hostedCacheOnDisk", false) {
             self.load_hosted_disk();
         } else {
             self.unload_hosted_disk();
@@ -766,6 +772,31 @@ mod tests {
         // Old records gain the choices in use when they are left.
         assert_eq!((&app.profiles()[2]["signCommits"], &app.profiles()[2]["signTags"]), (&serde_json::json!(false), &serde_json::json!(true)));
         assert_eq!((&app.profiles()[2]["signingKey"], &app.profiles()[2]["signingFormat"]), (&serde_json::json!("~/.ssh/two.pub"), &serde_json::json!("ssh")));
+
+        let global = root.join("global.gitconfig");
+        let included = root.join("included.gitconfig");
+        let direct = std::fs::read_to_string(&global).unwrap();
+        std::fs::write(&global, format!("[include]\n\tpath = included.gitconfig\n{direct}")).unwrap();
+        std::fs::write(&included, "[gpg]\n\tformat = ssh\n").unwrap();
+        assert_eq!(git().4, "ssh");
+        let mut profiles = app.profiles();
+        profiles[1]["signingFormat"] = serde_json::json!("");
+        profiles[1]["signingKey"] = serde_json::json!("");
+        app.settings.set_root("profiles", profiles);
+        app.switch_profile(1);
+        assert_eq!(app.settings.active_profile_id(), "p2");
+        assert_eq!(git().4, "openpgp", "the default format overrides an earlier include");
+
+        std::fs::write(&included, "[gpg]\n\tformat = ssh\n[user]\n\tsigningkey = INCLUDEDKEY\n").unwrap();
+        let before = git();
+        assert_eq!(before.3, "INCLUDEDKEY");
+        let mut profiles = app.profiles();
+        profiles[2]["signingKey"] = serde_json::json!("");
+        profiles[2]["signCommits"] = serde_json::json!(true);
+        app.settings.set_root("profiles", profiles);
+        app.switch_profile(2);
+        assert_eq!(app.settings.active_profile_id(), "p2", "an inherited signing key blocks the switch");
+        assert_eq!(git(), before, "the failed switch rolls back its author and signing writes");
         std::fs::write(root.join("passed"), "").unwrap();
     }
 
