@@ -248,6 +248,38 @@ fn formatter_pipes_share_the_original_deadline() {
     held.join().unwrap();
 }
 
+const STDERR_LIMIT: usize = 64 * 1024;
+
+/// Git may emit a warning per path. Keep reading so a full pipe cannot stop an
+/// index update. Preserve the first diagnostics and the final error in place.
+fn git_stderr(mut pipe: impl Read) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    let _ = (&mut pipe).take(STDERR_LIMIT as u64).read_to_end(&mut bytes);
+    if bytes.len() < STDERR_LIMIT { return bytes; }
+
+    const GAP: &[u8] = b"\n[...]\n";
+    let (head, tail) = bytes.split_at_mut(STDERR_LIMIT / 2);
+    let mut next = 0;
+    let mut truncated = false;
+    loop {
+        match pipe.read(&mut tail[next..]) {
+            Ok(0) => break,
+            Ok(n) => {
+                truncated = true;
+                next = (next + n) % tail.len();
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => break,
+        }
+    }
+    if truncated {
+        tail.rotate_left(next);
+        let start = head.len() - GAP.len();
+        head[start..].copy_from_slice(GAP);
+    }
+    bytes
+}
+
 /// Also tells whether Git itself stopped with a fatal error (exit code 128).
 #[allow(clippy::too_many_arguments)]
 fn execute_once(mut command: Command, limit: usize, input: Option<Vec<u8>>, talk: Option<Talk>, context: &Context, timeout: &'static str, discard_stdout: bool, invocation: Invocation) -> (ReadOutput, bool) {
@@ -268,7 +300,18 @@ fn execute_once(mut command: Command, limit: usize, input: Option<Vec<u8>>, talk
     fn reader(mut pipe: impl Read + Send + 'static, limit: usize, overflow: Arc<AtomicBool>, closed: std::sync::mpsc::Sender<()>) -> std::thread::JoinHandle<Vec<u8>> {
         std::thread::spawn(move || { let mut bytes = Vec::new(); let _ = (&mut pipe).take(limit as u64 + 1).read_to_end(&mut bytes); if bytes.len() > limit { overflow.store(true, Ordering::Release); bytes.truncate(limit); } let _ = closed.send(()); bytes })
     }
-    let stderr = reader(child.stderr.take().unwrap(), 64 * 1024, overflow.clone(), closed.clone());
+    let stderr = child.stderr.take().unwrap();
+    let stderr = match invocation {
+        Invocation::Formatter => reader(stderr, STDERR_LIMIT, overflow.clone(), closed.clone()),
+        Invocation::Git(_) => {
+            let closed = closed.clone();
+            std::thread::spawn(move || {
+                let bytes = git_stderr(stderr);
+                let _ = closed.send(());
+                bytes
+            })
+        }
+    };
     let (stdout, writer) = match talk {
         // The conversation reads stdout itself; stderr still says when Git exits.
         Some(talk) => {
@@ -508,6 +551,53 @@ mod tests {
             assert_eq!(run(command, 4096, None).ok, ok, "{script}");
             assert!(started.elapsed() >= Duration::from_millis(900), "{script} was reported before it exited");
         }
+    }
+
+    #[test]
+    fn diagnostics_preserve_short_output_and_wrap_the_tail() {
+        for len in [0, STDERR_LIMIT - 1, STDERR_LIMIT, STDERR_LIMIT + 1, 4 * STDERR_LIMIT + 37] {
+            let input: Vec<u8> = (0..len).map(|i| (i % 251) as u8).collect();
+            let output = git_stderr(input.as_slice());
+            if len <= STDERR_LIMIT {
+                assert_eq!(output, input);
+            } else {
+                assert_eq!(output.len(), STDERR_LIMIT);
+                assert!(output.starts_with(&input[..STDERR_LIMIT / 2 - 7]));
+                assert!(output.ends_with(&input[len - STDERR_LIMIT / 2..]));
+            }
+        }
+    }
+
+    #[test]
+    fn staging_many_line_ending_warnings_preserves_the_index() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path();
+        assert!(crate::git::run(path, &["init", "-q"]).ok);
+        std::fs::write(path.join(".gitattributes"), b"*.txt text eol=crlf\n").unwrap();
+        for i in 0..1000 {
+            std::fs::write(path.join(format!("example-file-{i:04}.txt")), b"line\n").unwrap();
+        }
+        let result = crate::git::run(path, &["-c", "core.safecrlf=warn", "add", "-A"]);
+        assert!(result.ok, "{}", result.stderr);
+        assert!(result.stderr.contains("example-file-0000.txt"));
+        assert!(result.stderr.contains("example-file-0999.txt"));
+        assert!(result.stderr.len() <= 64 * 1024);
+        let files = crate::git::run(path, &["ls-files", "-z"]);
+        assert!(files.ok);
+        assert_eq!(files.stdout.matches('\0').count(), 1001);
+    }
+
+    #[test]
+    fn noisy_git_failure_keeps_the_real_error_and_exit_code() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut command = crate::git::git_cmd(dir.path());
+        command.args(["-c", "alias.noisy=!echo first >&2; i=0; while test $i -lt 3000; do echo another-long-warning-message >&2; i=$((i+1)); done; echo last >&2; exit 42", "noisy"]);
+        let result = run_bytes(command, 64, None);
+        assert!(!result.ok);
+        assert_eq!(result.exit_code, Some(42));
+        assert!(result.stderr.starts_with(b"first"));
+        assert!(result.stderr.ends_with(b"last\n"));
+        assert!(result.stderr.len() <= 64 * 1024);
     }
 
     #[test]
