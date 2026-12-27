@@ -2,6 +2,11 @@ name: Tests
 
 on:
   workflow_call:
+    inputs:
+      macos-intel:
+        description: Run the macOS test job on the Intel hosted pool
+        type: boolean
+        default: false
   pull_request:
   push:
     branches: [main]
@@ -26,7 +31,7 @@ jobs:
             platform: Windows
           - runner: ubuntu-22.04
             platform: Linux
-          - runner: macos-latest
+          - runner: ${{ inputs.macos-intel && 'macos-15-intel' || 'macos-latest' }}
             platform: macOS
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
