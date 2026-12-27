@@ -70,7 +70,7 @@ jobs:
           cargo install cargo-audit --version 0.22.2 --locked
           # Check that every enabled target uses the backport before ignoring
           # the advisory on it and the inactive 4.x entry in Cargo.lock.
-          zbus=$(cargo tree --locked --workspace --target all --all-features --prefix none --format '{p}' \
+          zbus=$(cargo tree --color never --locked --workspace --target all --all-features --prefix none --format '{p}' \
             | awk '/^zbus v/ { sub(/ \(\*\)$/, ""); print }' | sort -u)
           if [[ "$zbus" != "zbus v5.19.0 ($PWD/third_party/zbus-5.19.0)" ]]; then
             echo "::error::Unexpected zbus dependency graph. Recheck RUSTSEC-2026-0724."
