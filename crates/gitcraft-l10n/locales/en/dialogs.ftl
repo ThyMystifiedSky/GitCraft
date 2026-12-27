@@ -121,6 +121,7 @@ dialogs-service-destination-repository-visibility-local =
 dialogs-create-and-attach = Create and Attach
 dialogs-create-and-push = Create and Push
 dialogs-review-hosted-publishing = Review hosted publishing
+dialogs-hosted-publish-connection-changed = The hosting connection changed. Go back and choose the destination again.
 dialogs-back = Back
 dialogs-connecting-remote = Connecting remote…
 dialogs-creating-repository = Creating repository…

@@ -781,6 +781,7 @@ impl App {
 
     fn review_existing_publish(&mut self, tab: u64, path: &str, request: publishing::PublishRequest, destination: String) {
         let previous = self.dialog.take();
+        let generation = self.init_targets.generation();
         let visibility = publishing::visibility_options(&request.service, &request.target)
             .iter().find(|(id, _)| *id == request.visibility).map_or(request.visibility.as_str(), |(_, name)| gitcraft_l10n::text(name));
         let reference = format!("refs/heads/{}", request.branch);
@@ -794,10 +795,21 @@ impl App {
         let path = path.to_owned();
         let label = if request.head.is_empty() { tr!("dialogs-create-and-attach") } else { tr!("dialogs-create-and-push") };
         let mut dialog = Dialog::new(tr!("dialogs-review-hosted-publishing"), Body::Info(summary)).width(590.0)
-            .choice(tr!("dialogs-back"), Kind::Default, move |app, _| app.dialog = previous)
+            .choice(tr!("dialogs-back"), Kind::Default, move |app, _| {
+                app.dialog = previous;
+                if app.init_targets.generation() != generation {
+                    app.reset_hosted_dialog();
+                }
+            })
             .retry_choice(label, Kind::Primary, move |app, values| {
                 let Some(dialog) = app.dialog.as_mut() else { return };
                 let saved_url = values.text("createdUrl");
+                // Resuming an already-created repository uses its recorded URL. A new
+                // publish must still have the connection whose destination was reviewed.
+                if saved_url.is_empty() && app.init_targets.generation() != generation {
+                    dialog.error = Some(tr!("dialogs-hosted-publish-connection-changed").into());
+                    return;
+                }
                 dialog.error = None;
                 dialog.busy = Some(if saved_url.is_empty() { tr!("dialogs-creating-repository") } else { tr!("dialogs-connecting-remote") }.into());
                 let token = dialog.token;
@@ -971,8 +983,7 @@ impl App {
         {
             picker.reset(&mut dialog.values);
         }
-        if dialog.busy.is_none()
-            && let Some(init) = &mut dialog.hosted_init
+        if let Some(init) = &mut dialog.hosted_init
             && init.source == service
         {
             dialog.values.0.remove("owner");
@@ -2310,6 +2321,22 @@ fn hosted_remote_review_pins_the_destination_and_reuses_the_form() {
     assert_eq!(dialog.values.text("owner"), "org:team");
     assert_eq!(dialog.values.text("repository"), "sample-project");
     assert_eq!(dialog.values.text("name"), "publish");
+
+    // A different connection invalidates a pending review and the form it saved.
+    let values = dialog.values.clone();
+    submit(&mut app, &values);
+    app.hosting_changed();
+    let review = app.dialog.as_ref().unwrap();
+    let publish = review.choices[1].again.clone().unwrap();
+    publish(&mut app, &Values::default());
+    let mut review = app.dialog.take().unwrap();
+    assert_eq!(review.error.as_deref(), Some(tr!("dialogs-hosted-publish-connection-changed")));
+    assert!(review.busy.is_none(), "the rejected review never starts a publish");
+    let back = review.choices.remove(0);
+    (back.then)(&mut app, &Values::default());
+    let dialog = app.dialog.as_ref().unwrap();
+    assert!(dialog.values.text("owner").is_empty());
+    assert_eq!(dialog.values.text("repository"), "sample-project");
 }
 
 #[test]
