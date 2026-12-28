@@ -10,9 +10,13 @@ use super::{App, CloneRepos, InitTargets};
 use crate::app::Msg;
 use gitcraft_core::hosting::Config;
 use gitcraft_core::publishing::Target;
+use gitcraft_core::settings_file::write_atomic;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::fs::{self, File};
+use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// The format of the file. Anything written under another number is ignored and replaced, so an
@@ -21,15 +25,19 @@ const VERSION: u32 = 1;
 
 /// The whole copy: one entry per service, each holding what that service answered with.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub(in crate::app) struct Disk {
+struct Disk {
     version: u32,
+    #[serde(default)]
+    generation: u64,
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    service_generations: HashMap<String, u64>,
     #[serde(default)]
     services: HashMap<String, ServiceEntries>,
 }
 
 impl Default for Disk {
     fn default() -> Self {
-        Disk { version: VERSION, services: HashMap::new() }
+        Disk { version: VERSION, generation: 0, service_generations: HashMap::new(), services: HashMap::new() }
     }
 }
 
@@ -82,14 +90,21 @@ impl Disk {
             Some(Saved { account: account.to_owned(), kept_at, list: targets });
     }
 
-    /// Drop the service's lists, so the next read starts the copy for it again.
-    fn forget(&mut self, service: &str) {
-        self.services.remove(service);
+    fn generation_for(&self, service: &str) -> Generation {
+        Generation { all: self.generation, service: self.service_generations.get(service).copied().unwrap_or_default() }
     }
 
-    /// Drop every list: the accounts changed, or the person asked to clear the cache.
+    /// Drop this service's lists and invalidate its outstanding reads.
+    fn forget(&mut self, service: String) {
+        self.services.remove(&service);
+        *self.service_generations.entry(service).or_default() += 1;
+    }
+
+    /// Drop the saved lists and invalidate every outstanding read.
     fn forget_all(&mut self) {
+        self.generation += 1;
         self.services.clear();
+        self.service_generations.clear();
     }
 
     /// The lists that may be shown again: those read for the accounts signed in now, and, with a
@@ -163,118 +178,180 @@ pub(in crate::app) fn path() -> PathBuf {
     gitcraft_core::paths::state_dir().join("hosted-cache.json")
 }
 
-/// What the file held. A missing file is an empty copy; a damaged one, or one of another format
-/// version, is ignored (`true`) so the next save replaces it.
-pub(in crate::app) fn load(path: &Path) -> (Disk, bool) {
-    match std::fs::read(path) {
-        Ok(bytes) => match serde_json::from_slice::<Disk>(&bytes) {
-            Ok(disk) if disk.version == VERSION => (disk, false),
-            _ => (Disk::default(), true),
-        },
-        Err(_) => (Disk::default(), false),
-    }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(in crate::app) struct Generation {
+    all: u64,
+    service: u64,
 }
 
-/// Write the lists: first beside the file, then moved over it, so a half-written copy is never
-/// left behind for the next start.
-pub(in crate::app) fn save(path: &Path, disk: &Disk) -> std::io::Result<()> {
-    let bytes = serde_json::to_vec_pretty(disk).map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let pending = path.with_extension("json.pending");
-    std::fs::write(&pending, bytes)?;
-    std::fs::rename(&pending, path)
+/// One ordered disk operation. Keep operations carry the generation from before the network
+/// request, so a clear in another process can discard an older response.
+pub(in crate::app) enum Operation {
+    ReadGeneration { service: String, reply: mpsc::Sender<Generation> },
+    Keep { generation: Generation, service: String, account: String, kept_at: u64, list: List },
+    Forget(String),
+    Clear,
+    Remove,
+    Repair,
 }
 
-/// Take the file away (the copy was switched off, or the person asked to clear the cache).
-pub(in crate::app) fn remove(path: &Path) -> std::io::Result<()> {
-    match std::fs::remove_file(path) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+pub(in crate::app) enum List {
+    Repos(Vec<StoredRepo>),
+    Targets(Vec<Target>),
+}
+
+fn optional_file(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
     }
 }
 
+fn json_error(error: serde_json::Error) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, error)
+}
+
+/// When the copy is removed, keep a generation floor beside it so a stale response cannot
+/// recreate the removed file. An old version of the file has generation zero.
+fn load(path: &Path) -> io::Result<(Disk, bool)> {
+    let bytes = optional_file(path)?;
+    let floor = optional_file(&path.with_extension("json.generation"))?
+        .map_or(Ok(0), |bytes| serde_json::from_slice::<u64>(&bytes).map_err(json_error))?;
+    let empty = || Disk { generation: floor, ..Default::default() };
+    let Some(bytes) = bytes else { return Ok((empty(), false)) };
+    Ok(match serde_json::from_slice::<Disk>(&bytes) {
+        Ok(disk) if disk.version != VERSION => (empty(), true),
+        Ok(disk) if disk.generation >= floor => (disk, false),
+        Ok(_) => (empty(), false),
+        Err(_) => (empty(), true),
+    })
+}
+
+fn save(path: &Path, disk: &Disk) -> io::Result<()> {
+    write_atomic(path, &serde_json::to_vec_pretty(disk).map_err(json_error)?)
+}
+
+fn remove(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
+/// Serialize the read, merge and replacement with other processes. Keep the lock file so
+/// subsequent processes always lock the same file, including after removing the cached lists.
+fn apply(path: &Path, operation: Operation) -> io::Result<()> {
+    fs::create_dir_all(path.parent().ok_or(io::ErrorKind::InvalidInput)?)?;
+    let lock = File::options().write(true).create(true).truncate(false).open(path.with_extension("json.lock"))?;
+    lock.lock()?;
+    let (mut disk, damaged) = load(path)?;
+    match operation {
+        Operation::ReadGeneration { service, reply } => {
+            let _ = reply.send(disk.generation_for(&service));
+            return Ok(());
+        }
+        Operation::Keep { generation, service, account, kept_at, list } => {
+            if generation != disk.generation_for(&service) {
+                return Ok(());
+            }
+            match list {
+                List::Repos(repos) => disk.keep_repos(&service, &account, kept_at, repos),
+                List::Targets(targets) => disk.keep_targets(&service, &account, kept_at, targets),
+            }
+        }
+        Operation::Forget(service) => disk.forget(service),
+        Operation::Clear => disk.forget_all(),
+        Operation::Remove => {
+            let floor = disk.generation + 1;
+            write_atomic(&path.with_extension("json.generation"), &serde_json::to_vec(&floor).map_err(json_error)?)?;
+            return remove(path);
+        }
+        Operation::Repair if !damaged => return Ok(()),
+        Operation::Repair => {}
+    }
+    save(path, &disk)
+}
+
 impl App {
-    /// Mirror the Clone dialog's repository list for the service into the on-disk copy and save
-    /// it away from the window. Nothing is written while the copy is off.
-    pub(super) fn keep_hosted_repos(&mut self, service: &str, repos: &[Choice]) {
-        if self.hosted_disk.is_none() {
-            return;
+    /// Record the disk generation after earlier changes from this window and before starting
+    /// the network fetch. The fetch worker can wait for the response away from the UI thread.
+    pub(super) fn hosted_disk_generation(&mut self, service: &str) -> Option<mpsc::Receiver<Generation>> {
+        if !self.hosted_disk_enabled {
+            return None;
         }
-        let account = account_of(service, &self.hosting_config());
-        let stored: Vec<StoredRepo> = repos.iter().map(StoredRepo::from).collect();
-        let Some(disk) = &mut self.hosted_disk else { return };
-        disk.keep_repos(service, &account, kept_at_now(), stored);
-        self.queue_hosted_disk_save();
+        let (reply, receive) = mpsc::channel();
+        self.queue_hosted_disk(Operation::ReadGeneration { service: service.to_owned(), reply });
+        Some(receive)
     }
 
-    /// The same for the destinations of the New Repository and Add Remote dialogs.
-    pub(super) fn keep_hosted_targets(&mut self, service: &str, targets: &[Target]) {
-        if self.hosted_disk.is_none() {
-            return;
-        }
-        let account = account_of(service, &self.hosting_config());
-        let Some(disk) = &mut self.hosted_disk else { return };
-        disk.keep_targets(service, &account, kept_at_now(), targets.to_vec());
-        self.queue_hosted_disk_save();
+    pub(super) fn keep_hosted_repos(&mut self, generation: Generation, service: &str, repos: &[Choice]) {
+        self.keep_hosted(generation, service, List::Repos(repos.iter().map(StoredRepo::from).collect()));
     }
 
-    /// The service's lists are out of date (Refresh or a reconnect read it again): drop its
-    /// saved copy, so the next read starts it again.
+    pub(super) fn keep_hosted_targets(&mut self, generation: Generation, service: &str, targets: &[Target]) {
+        self.keep_hosted(generation, service, List::Targets(targets.to_vec()));
+    }
+
+    fn keep_hosted(&mut self, generation: Generation, service: &str, list: List) {
+        if self.hosted_disk_enabled {
+            let account = account_of(service, &self.hosting_config());
+            self.queue_hosted_disk(Operation::Keep {
+                generation, service: service.to_owned(), account, kept_at: kept_at_now(), list,
+            });
+        }
+    }
+
+    /// Drop this service's cached lists. Other services can still be restored next time.
     pub(crate) fn forget_hosted(&mut self, service: &str) {
-        let Some(disk) = &mut self.hosted_disk else { return };
-        disk.forget(service);
-        self.queue_hosted_disk_save();
-    }
-
-    /// The accounts changed: every saved list is as out of date as the session ones, which the
-    /// caller clears at the same time.
-    pub(crate) fn forget_all_hosted(&mut self) {
-        if self.hosted_disk.is_none() && self.settings.flag("hostedCacheOnDisk", false) {
-            // A profile can enable persistence in the same change that replaces its hosts.
-            self.hosted_disk = Some(Disk::default());
+        if self.hosted_disk_enabled {
+            self.queue_hosted_disk(Operation::Forget(service.to_owned()));
         }
-        let Some(disk) = &mut self.hosted_disk else { return };
-        disk.forget_all();
-        self.queue_hosted_disk_save();
     }
 
-    /// Read the on-disk copy and show its lists again where the lifetime allows: at the start,
-    /// and when the copy is switched on. A copy already being kept is left as it is, so reads
-    /// the windows made since are not replaced with what the file held. Damaged copies are
-    /// replaced at once.
+    pub(crate) fn forget_all_hosted(&mut self) {
+        if !self.hosted_disk_enabled && self.settings.flag("hostedCacheOnDisk", false) {
+            // A profile can enable persistence in the same change that replaces its hosts.
+            self.hosted_disk_enabled = true;
+        }
+        if self.hosted_disk_enabled {
+            self.queue_hosted_disk(Operation::Clear);
+        }
+    }
+
+    /// Restore the lists at startup or when the copy is enabled. The worker rechecks a damaged
+    /// file before repairing it in case another process has already replaced it.
     pub(crate) fn load_hosted_disk(&mut self) {
-        if self.hosted_disk.is_some() || !self.settings.flag("hostedCacheOnDisk", false) {
+        if self.hosted_disk_enabled || !self.settings.flag("hostedCacheOnDisk", false) {
             return;
         }
-        let (disk, replace) = if self.hosted_disk_writing {
-            // The previous copy is still being removed. Start fresh and queue this copy after it.
-            (Disk::default(), true)
-        } else {
-            load(&path())
-        };
-        let config = self.hosting_config();
-        let disk = disk.usable(self.hosted_ttl(), &|service| account_of(service, &config));
-        self.hosted_disk = Some(disk);
-        self.restore_hosted_disk();
-        if replace {
-            self.queue_hosted_disk_save();
+        self.hosted_disk_enabled = true;
+        if self.hosted_disk_writing {
+            // A disable in this window is still removing the previous copy.
+            return;
+        }
+        match load(&path()) {
+            Ok((disk, damaged)) => {
+                let config = self.hosting_config();
+                let usable = disk.usable(self.hosted_ttl(), &|service| account_of(service, &config));
+                self.restore_hosted_disk(usable);
+                if damaged {
+                    self.queue_hosted_disk(Operation::Repair);
+                }
+            }
+            Err(error) => eprintln!("GitCraft: the saved hosting lists could not be read: {error}"),
         }
     }
 
-    /// The copy was switched off: take it away, file and all.
     pub(crate) fn unload_hosted_disk(&mut self) {
-        if self.hosted_disk.take().is_some() {
-            self.queue_hosted_disk_save();
+        if std::mem::take(&mut self.hosted_disk_enabled) {
+            self.queue_hosted_disk(Operation::Remove);
         }
     }
 
-    /// Put the copy's lists back into the session caches, so the dialogs show them at once. The
-    /// copy holds only lists `usable` let through, and each keeps the moment it was first read.
-    fn restore_hosted_disk(&mut self) {
-        let Some(disk) = self.hosted_disk.clone() else { return };
+    /// Restore lists that passed the lifetime and account checks, with their original read time.
+    fn restore_hosted_disk(&mut self, disk: Disk) {
         for (service, entries) in disk.services {
             if let Some(saved) = entries.repos
                 && let Some(kept_at) = kept_instant(saved.kept_at)
@@ -290,32 +367,27 @@ impl App {
         }
     }
 
-    /// One save runs at a time; a change while it runs is saved when it is done, so the file
-    /// always ends up holding what the windows last wrote, in the order they wrote it.
-    fn queue_hosted_disk_save(&mut self) {
-        if self.hosted_disk_writing {
-            self.hosted_disk_dirty = true;
+    fn queue_hosted_disk(&mut self, operation: Operation) {
+        self.hosted_disk_queue.push(operation);
+        self.flush_hosted_disk();
+    }
+
+    fn flush_hosted_disk(&mut self) {
+        if self.hosted_disk_writing || self.hosted_disk_queue.is_empty() {
             return;
         }
         self.hosted_disk_writing = true;
-        self.hosted_disk_dirty = false;
-        let on = self.hosted_disk.is_some();
-        let disk = self.hosted_disk.clone();
+        let operations = std::mem::take(&mut self.hosted_disk_queue);
         self.spawn(move || {
             let path = path();
-            let outcome = if on {
-                disk.as_ref().map(|disk| save(&path, disk))
-            } else {
-                Some(remove(&path))
-            };
-            if let Some(Err(error)) = outcome {
-                eprintln!("GitCraft: the saved hosting lists could not be written: {error}");
-            }
-            Msg::Apply(Box::new(move |app: &mut App| {
-                app.hosted_disk_writing = false;
-                if app.hosted_disk_dirty {
-                    app.queue_hosted_disk_save();
+            for operation in operations {
+                if let Err(error) = apply(&path, operation) {
+                    eprintln!("GitCraft: the saved hosting lists could not be updated: {error}");
                 }
+            }
+            Msg::Apply(Box::new(|app: &mut App| {
+                app.hosted_disk_writing = false;
+                app.flush_hosted_disk();
             }))
         });
     }
@@ -353,7 +425,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("hosted-cache.json");
         let disk = written(&path);
-        let (loaded, damaged) = load(&path);
+        let (loaded, damaged) = load(&path).unwrap();
         assert!(!damaged, "a copy this version wrote can be read again");
         assert_eq!(loaded, disk);
     }
@@ -364,10 +436,10 @@ mod tests {
         let path = dir.path().join("hosted-cache.json");
         for body in ["", "not json at all", r#"{"version":99,"services":{}}"#, r#"{"services":{}}"#, "[1,2,3]"] {
             std::fs::write(&path, body).unwrap();
-            let (disk, damaged) = load(&path);
+            let (disk, damaged) = load(&path).unwrap();
             assert!(damaged && disk.services.is_empty(), "{body} holds nothing usable");
             save(&path, &disk).unwrap();
-            let (reread, damaged) = load(&path);
+            let (reread, damaged) = load(&path).unwrap();
             assert!(!damaged, "the replaced copy reads again");
             assert_eq!(reread, Disk::default());
         }
@@ -376,7 +448,7 @@ mod tests {
     #[test]
     fn a_missing_copy_is_empty_and_not_rewritten_for_its_own_sake() {
         let dir = tempfile::tempdir().unwrap();
-        let (disk, damaged) = load(&dir.path().join("hosted-cache.json"));
+        let (disk, damaged) = load(&dir.path().join("hosted-cache.json")).unwrap();
         assert_eq!(disk, Disk::default());
         assert!(!damaged);
     }
@@ -412,7 +484,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("hosted-cache.json");
         written(&path);
-        let (disk, damaged) = load(&path);
+        let (disk, damaged) = load(&path).unwrap();
         assert!(!damaged);
         let usable = disk.usable(Ttl::Session, &|_| String::new());
         assert!(usable.services.is_empty(), "a session's lists end when the session does");
@@ -427,19 +499,66 @@ mod tests {
         assert!(usable.services.contains_key("github"), "a list from after a clock change is not retired as ancient");
     }
 
+    fn keep(generation: Generation, service: &str, list: List) -> Operation {
+        Operation::Keep { generation, service: service.into(), account: String::new(), kept_at: kept_at_now(), list }
+    }
+
     #[test]
-    fn switching_the_copy_off_takes_its_file_away() {
+    fn concurrent_writers_merge_their_own_lists() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("hosted-cache.json");
+        let gate = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                gate.wait();
+                apply(&path, keep(Generation::default(), "github", List::Repos(vec![repo("acme/api", "https://github.com/acme/api")]))).unwrap();
+            });
+            scope.spawn(|| {
+                gate.wait();
+                apply(&path, keep(Generation::default(), "github", List::Targets(vec![target("acme")]))).unwrap();
+                apply(&path, keep(Generation::default(), "gitlab", List::Targets(vec![target("team")]))).unwrap();
+            });
+        });
+        let (disk, damaged) = load(&path).unwrap();
+        assert!(!damaged);
+        assert!(disk.services["github"].repos.is_some());
+        assert!(disk.services["github"].targets.is_some());
+        assert!(disk.services["gitlab"].targets.is_some());
+    }
+
+    #[test]
+    fn stale_reads_cannot_restore_a_forgotten_service() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("hosted-cache.json");
         written(&path);
+        apply(&path, Operation::Forget("github".into())).unwrap();
+        apply(&path, keep(Generation::default(), "github", List::Targets(vec![target("stale")]))).unwrap();
+        apply(&path, keep(Generation::default(), "gitea", List::Targets(vec![target("team")]))).unwrap();
+        let (disk, _) = load(&path).unwrap();
+        assert!(!disk.services.contains_key("github"));
+        assert_eq!(disk.services["gitea"].targets.as_ref().unwrap().list, vec![target("team")]);
+        let (reply, receive) = mpsc::channel();
+        apply(&path, Operation::ReadGeneration { service: "github".into(), reply }).unwrap();
+        apply(&path, keep(receive.recv().unwrap(), "github", List::Targets(vec![target("fresh")]))).unwrap();
+        assert_eq!(load(&path).unwrap().0.services["github"].targets.as_ref().unwrap().list, vec![target("fresh")]);
+        apply(&path, Operation::Clear).unwrap();
+        apply(&path, keep(disk.generation_for("github"), "github", List::Targets(vec![target("stale")]))).unwrap();
+        assert!(load(&path).unwrap().0.services.is_empty());
+    }
+
+    #[test]
+    fn switching_the_copy_off_takes_its_file_away_and_rejects_an_old_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("hosted-cache.json");
+        written(&path);
+        apply(&path, Operation::Remove).unwrap();
+        apply(&path, keep(Generation::default(), "github", List::Targets(vec![target("stale")]))).unwrap();
+        assert!(!path.exists());
+        let current = load(&path).unwrap().0.generation_for("github");
+        apply(&path, keep(current, "github", List::Targets(vec![target("fresh")]))).unwrap();
         assert!(path.exists());
-        remove(&path).unwrap();
-        assert!(!path.exists(), "the copy is gone");
-        remove(&path).unwrap();
-        assert!(!path.exists(), "removing it again is not an error");
-        // A pending half-write left beside the file is not the file.
-        std::fs::write(path.with_extension("json.pending"), b"{").unwrap();
-        remove(&path).unwrap();
-        assert!(path.with_extension("json.pending").exists(), "only the copy itself goes");
+        apply(&path, Operation::Remove).unwrap();
+        apply(&path, Operation::Remove).unwrap();
+        assert!(!path.exists());
     }
 }

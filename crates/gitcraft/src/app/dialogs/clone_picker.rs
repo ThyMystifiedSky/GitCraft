@@ -238,17 +238,19 @@ impl App {
         let generation = self.clone_repos.generation();
         let source = source.clone();
         self.clone_repos.begin(&source, request);
+        let disk = self.hosted_disk_generation(&source);
         self.spawn(move || {
+            let disk_generation = disk.and_then(|reply| reply.recv_timeout(std::time::Duration::from_secs(1)).ok());
             let state = load(&source).unwrap_or_else(State::Failed);
             super::super::Msg::Apply(Box::new(move |app| {
-                app.clone_repos_loaded(&source, generation, request, state);
+                app.clone_repos_loaded(&source, generation, request, disk_generation, state);
             }))
         });
     }
 
     /// A read for `source` finished: keep it for the session unless it failed or a connect or
     /// disconnect (an older generation) overtook it, and give it to any open picker for the service.
-    fn clone_repos_loaded(&mut self, source: &str, generation: u64, request: u64, state: State) {
+    fn clone_repos_loaded(&mut self, source: &str, generation: u64, request: u64, disk_generation: Option<super::hosted_disk::Generation>, state: State) {
         if !self.clone_repos.finish(source, generation, request) {
             return;
         }
@@ -256,8 +258,8 @@ impl App {
             self.clone_repos.insert(source, cached);
         }
         // The same answer is mirrored into the on-disk copy, where the preference asks for it.
-        if let State::Ready(repos) = &state {
-            self.keep_hosted_repos(source, repos);
+        if let (Some(generation), State::Ready(repos)) = (disk_generation, &state) {
+            self.keep_hosted_repos(generation, source, repos);
         }
         // The read also says whether the service's account is connected, which the sources badge
         // counts without a scan of its own.
@@ -559,6 +561,7 @@ mod tests {
             "azure",
             generation,
             3,
+            None,
             State::Ready(vec![choice(repo(
                 "org/demo",
                 "https://azure.example.org/org/demo.git",
@@ -569,7 +572,7 @@ mod tests {
         assert!(!app.clone_repos.reading("azure"), "the stale read released its place");
         // A read of the new generation is kept.
         app.clone_repos.begin("gitlab", 4);
-        app.clone_repos_loaded("gitlab", app.clone_repos.generation(), 4, State::Disconnected);
+        app.clone_repos_loaded("gitlab", app.clone_repos.generation(), 4, None, State::Disconnected);
         assert!(matches!(app.clone_repos.get("gitlab"), Some(CloneRepos::Disconnected)));
     }
 
@@ -582,7 +585,7 @@ mod tests {
         }
         // A read for the picker is in flight, and it fails.
         app.clone_repos.begin("github", 42);
-        app.clone_repos_loaded("github", app.clone_repos.generation(), 42, State::Failed("offline".into()));
+        app.clone_repos_loaded("github", app.clone_repos.generation(), 42, None, State::Failed("offline".into()));
         assert!(!app.clone_repos.get("github").is_some(), "failures are never cached");
         assert!(!app.clone_repos.reading("github"), "the failed read released its place");
         assert!(matches!(

@@ -82,8 +82,7 @@ pub struct DiffCache {
     /// The hunk highlighting being worked out (dark).
     pub highlighting: Option<bool>,
     images: Option<[Option<image_view::ImageSide>; 2]>,
-    /// The Difference-mode comparison of [`Self::images`] and what it was computed from,
-    /// and the one in flight, so none is started twice for the same sensitivity.
+    /// The most recent completed Difference comparison across all open diffs.
     pub difference: Option<(image_view::DifferenceKey, Result<image_compare::Difference, String>)>,
     /// The file's EditorConfig, read with its versions.
     pub editorconfig: gitcraft_core::editorconfig::EditorConfig,
@@ -657,9 +656,15 @@ impl App {
     /// A finished picture comparison: only the cache entry that asked for it takes it.
     fn image_difference_loaded(&mut self, tab: u64, key: String, generation: u64, wanted: image_view::DifferenceKey, result: Result<image_compare::Difference, String>) {
         self.image_comparison_running = false;
-        if let Some(entry) = self.diffs.get_mut(&(tab, key)).filter(|e| e.generation == generation) {
-            entry.difference = Some((wanted, result));
+        let cache_key = (tab, key);
+        if self.diffs.get(&cache_key).is_none_or(|entry| entry.generation != generation) {
+            return;
         }
+        // Keep one result across tabs. Even a single mask can be tens of megabytes.
+        for entry in self.diffs.values_mut() {
+            entry.difference = None;
+        }
+        self.diffs.get_mut(&cache_key).expect("comparison cache still present").difference = Some((wanted, result));
     }
 
     /// Save the editor's text to the working-folder copy. Returns whether a save was started.
@@ -3951,6 +3956,26 @@ mod image_pane {
         assert!(later.is_empty());
         assert!(has(&texts(&output), &tr!("diff-image-pixels-changed", count = 1, percent = "25.0")));
         assert!(uploaded_mask, "the new result uploads its own mask");
+    }
+
+    #[test]
+    fn only_the_latest_difference_mask_is_kept_across_tabs() {
+        let (ctx, mut app, _repo, _target, key, urls) = setup(ImageKind::Raster, [true, true], false);
+        let old = image_view::ImageSide::read(&key, "old", &urls[0]).unwrap();
+        let new = image_view::ImageSide::read(&key, "new", &urls[1]).unwrap();
+        let wanted = image_view::DifferenceKey { old: old.hash, new: new.hash, threshold: 16, max_texture_side: ctx.input(|input| input.max_texture_side) };
+        let compare = || image_view::compare(&old.bytes, &new.bytes, ImageKind::Raster, wanted);
+        let first = (1, key.clone());
+        let second = (2, key.clone());
+        app.diffs.insert(second.clone(), DiffCache { generation: 2, ..Default::default() });
+
+        app.image_difference_loaded(1, key.clone(), 1, wanted, compare());
+        assert!(app.diffs[&first].difference.is_some());
+        app.image_difference_loaded(2, key.clone(), 1, wanted, compare());
+        assert!(app.diffs[&first].difference.is_some(), "a stale completion must not evict the current result");
+        app.image_difference_loaded(2, key, 2, wanted, compare());
+        assert!(app.diffs[&first].difference.is_none());
+        assert!(app.diffs[&second].difference.is_some());
     }
 
     #[test]

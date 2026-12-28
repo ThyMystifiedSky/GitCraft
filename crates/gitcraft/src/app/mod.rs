@@ -348,13 +348,10 @@ pub struct App {
     clone_repos: dialogs::hosted_cache::HostedCache<dialogs::CloneRepos>,
     /// The New/Init and Add Remote dialogs' destinations per service, kept for the chosen lifetime.
     init_targets: dialogs::hosted_cache::HostedCache<dialogs::InitTargets>,
-    /// The same lists on disk (`hostedCacheOnDisk`), shown again at the next start. `None` while
-    /// the copy is off.
-    hosted_disk: Option<dialogs::hosted_disk::Disk>,
-    /// Whether one save of the on-disk copy is running away from the window.
+    /// Mirror hosted lists to disk when the preference is enabled.
+    hosted_disk_enabled: bool,
     hosted_disk_writing: bool,
-    /// The on-disk copy changed while its save ran: it is written again when that one is done.
-    hosted_disk_dirty: bool,
+    hosted_disk_queue: Vec<dialogs::hosted_disk::Operation>,
     /// A Start a Pull Request dialog waiting for AI text: tab, branch, target.
     /// The pull request form waiting for its AI text: the tab, branch, target, draft choice and the request's id.
     pub(crate) pr_waiting: Option<(u64, String, String, bool, u64)>,
@@ -521,9 +518,9 @@ impl App {
             hosted_request: 0,
             clone_repos: Default::default(),
             init_targets: Default::default(),
-            hosted_disk: None,
+            hosted_disk_enabled: false,
             hosted_disk_writing: false,
-            hosted_disk_dirty: false,
+            hosted_disk_queue: Vec::new(),
             pr_waiting: None,
             primary: None,
             pending_clones: Vec::new(),

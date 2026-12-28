@@ -900,7 +900,9 @@ impl App {
         init.request = request;
         self.init_targets.begin(source, request);
         let (token, service) = (dialog.token, source.clone());
+        let disk = self.hosted_disk_generation(&service);
         self.spawn(move || {
+            let disk_generation = disk.and_then(|reply| reply.recv_timeout(std::time::Duration::from_secs(1)).ok());
             let targets = match hosting::has_connection(&service).and_then(|connected| {
                 if connected { publishing::targets(&service).map(Some) } else { Ok(None) }
             }) {
@@ -909,7 +911,7 @@ impl App {
                 Err(error) => InitTargets::Failed(error),
             };
             super::Msg::Apply(Box::new(move |app| {
-                app.init_targets_loaded(&service, token, generation, request, targets);
+                app.init_targets_loaded(&service, token, generation, request, disk_generation, targets);
             }))
         });
     }
@@ -917,7 +919,7 @@ impl App {
     /// An Init destinations read for `service` came back: keep it for the session unless it
     /// failed or a connect or disconnect (an older generation) overtook it, and give it to the
     /// open dialog. As with a clone, only the dialog that asked (`token`) changes.
-    fn init_targets_loaded(&mut self, service: &str, token: u64, generation: u64, request: u64, targets: InitTargets) {
+    fn init_targets_loaded(&mut self, service: &str, token: u64, generation: u64, request: u64, disk_generation: Option<hosted_disk::Generation>, targets: InitTargets) {
         if !self.init_targets.finish(service, generation, request) {
             return;
         }
@@ -932,8 +934,8 @@ impl App {
             self.init_targets.insert(service, cached);
         }
         // The same answer is mirrored into the on-disk copy, where the preference asks for it.
-        if let InitTargets::Ready(targets) = &targets {
-            self.keep_hosted_targets(service, targets);
+        if let (Some(generation), InitTargets::Ready(targets)) = (disk_generation, &targets) {
+            self.keep_hosted_targets(generation, service, targets);
         }
         if let Some(dialog) = self.dialog.as_mut().filter(|dialog| dialog.token == token)
             && let Some(init) = dialog.hosted_init.as_mut().filter(|init| init.request == request)
@@ -1946,7 +1948,7 @@ fn a_failed_destinations_read_is_never_cached_or_retried_on_its_own() {
     assert!(app.init_targets.reading("github"));
     // The read fails.
     app.dialog = Some(d);
-    app.init_targets_loaded("github", token, app.init_targets.generation(), 42, InitTargets::Failed("offline".into()));
+    app.init_targets_loaded("github", token, app.init_targets.generation(), 42, None, InitTargets::Failed("offline".into()));
     let mut d = app.dialog.take().unwrap();
     assert!(!app.init_targets.get("github").is_some(), "failures are never cached");
     assert!(!app.init_targets.reading("github"), "the failed read released its place");
@@ -1986,12 +1988,12 @@ fn a_connection_change_clears_every_cached_destinations_list() {
     );
     assert_ne!(app.init_targets.generation(), generation, "reads in flight are now of an older generation");
     // The read that was running when the accounts changed cannot refill the cache.
-    app.init_targets_loaded("azure", 0, generation, 3, one_target());
+    app.init_targets_loaded("azure", 0, generation, 3, None, one_target());
     assert!(!app.init_targets.get("azure").is_some());
     assert!(!app.init_targets.reading("azure"), "the stale read released its place");
     // A read of the new generation is kept.
     app.init_targets.begin("gitlab", 4);
-    app.init_targets_loaded("gitlab", 0, app.init_targets.generation(), 4, InitTargets::Disconnected);
+    app.init_targets_loaded("gitlab", 0, app.init_targets.generation(), 4, None, InitTargets::Disconnected);
     assert!(matches!(app.init_targets.get("gitlab"), Some(InitTargets::Disconnected)));
 }
 

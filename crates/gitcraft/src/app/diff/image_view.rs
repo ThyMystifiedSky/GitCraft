@@ -133,8 +133,7 @@ fn data_url_bytes(url: &str) -> Option<Vec<u8>> {
 }
 
 /// What the Image view keeps between frames: the zoom and pan shared by every mode, the
-/// onion skin's fade, the swipe divider's place, the difference sensitivity, and the
-/// difference mask uploaded as a texture so far.
+/// onion skin's fade, the swipe divider's place, and the difference sensitivity.
 #[derive(Clone)]
 struct CompareState {
     zoom_percent: Option<u16>,
@@ -145,13 +144,11 @@ struct CompareState {
     split: f32,
     /// Difference: how large a difference per colour channel still counts as unchanged.
     threshold: u8,
-    /// The difference mask uploaded as a texture, with the comparison it was uploaded for.
-    mask: Option<(DifferenceKey, egui::TextureHandle)>,
 }
 
 impl Default for CompareState {
     fn default() -> Self {
-        Self { zoom_percent: None, pan: Vec2::ZERO, opacity: 50, split: 0.5, threshold: 16, mask: None }
+        Self { zoom_percent: None, pan: Vec2::ZERO, opacity: 50, split: 0.5, threshold: 16 }
     }
 }
 
@@ -423,13 +420,19 @@ fn difference(ui: &mut Ui, state: &mut CompareState, app: &App, tab: u64, key: &
             let world = vec2(result.width() as f32, result.height() as f32);
             let canvas = vec2(ui.available_width().max(1.0), canvas_height(ui, false));
             let (scale, pan_limit) = fit_and_pan(state, world, canvas, ui.pixels_per_point());
-            // Cache the displayed result, which can still belong to the previous threshold.
-            if state.mask.as_ref().is_none_or(|(key, _)| key != shown_key) {
-                let image = egui::ColorImage::from_rgba_unmultiplied([result.width() as usize, result.height() as usize], result.mask_rgba());
-                let texture = ui.ctx().load_texture("image-difference", image, egui::TextureOptions::LINEAR);
-                state.mask = Some((*shown_key, texture));
-            }
-            let texture = state.mask.as_ref().expect("a mask is on hand").1.clone();
+            // Retain one uploaded mask for the window, rather than one in each file's view state.
+            // Its key belongs to the displayed result, which may be for the previous threshold.
+            let id = egui::Id::unique("gitcraft-image-difference-texture");
+            let cached = ui.data_mut(|data| data.get_temp::<(DifferenceKey, egui::TextureHandle)>(id));
+            let texture = match cached {
+                Some((key, texture)) if key == *shown_key => texture,
+                _ => {
+                    let image = egui::ColorImage::from_rgba_unmultiplied([result.width() as usize, result.height() as usize], result.mask_rgba());
+                    let texture = ui.ctx().load_texture("image-difference", image, egui::TextureOptions::LINEAR);
+                    ui.data_mut(|data| data.insert_temp(id, (*shown_key, texture.clone())));
+                    texture
+                }
+            };
             let (rect, response) = ui.allocate_exact_size(canvas, Sense::drag());
             if pan_limit != Vec2::ZERO {
                 state.pan += response.drag_delta();
