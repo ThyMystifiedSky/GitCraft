@@ -13,6 +13,7 @@ use crate::app::theme::text;
 use crate::app::widgets::Tip as _;
 
 const DETAILS_MIN_WIDTH: f32 = 300.0;
+const PREFERRED_CENTRE_WIDTH: f32 = 440.0;
 
 impl App {
     pub(super) fn repo_screen(&mut self, ui: &mut Ui, tab: u64, path: &str) {
@@ -123,7 +124,7 @@ impl App {
                 let split = Rect::from_min_size(pos2(right.left() - 2.0, body.top()), vec2(2.0, body.height()));
                 let response = widgets::splitter(ui, split, ui.scope_id().with("right_split"), true);
                 if let Some(width) = dragged_details_size(&response, right_w, true) {
-                    let w = width.clamp(DETAILS_MIN_WIDTH, 640.0);
+                    let w = details_width(body.width(), width);
                     later.push(Box::new(move |app| app.settings.set("rightWidth", w.round())));
                 }
             }
@@ -242,6 +243,12 @@ pub(super) fn dragged_details_size(response: &egui::Response, size: f32, vertica
     Some(start - if vertical { delta.x } else { delta.y })
 }
 
+// Leave the preferred centre width when possible. fit_panels also accounts for
+// the left panel and splitters, including after a window resize.
+fn details_width(body: f32, preferred: f32) -> f32 {
+    preferred.clamp(DETAILS_MIN_WIDTH, (body - PREFERRED_CENTRE_WIDTH).max(DETAILS_MIN_WIDTH))
+}
+
 fn bottom_panel_height(height: f32, preferred: f32, panel_min: f32) -> f32 {
     let available = (height - 2.0).max(0.0);
     let centre_min = 100.0_f32.min(available / 2.0);
@@ -262,7 +269,7 @@ fn fit_panels(body: f32, mut left_w: f32, mut right_w: f32, mut show_left: bool,
     let min_r = if show_right { DETAILS_MIN_WIDTH.min(right_w) } else { 0.0 };
     // A splitter is drawn beside each panel that is shown (a hidden left panel is only a strip, with none).
     let splitters = |left: bool, right: bool| 4.0 * f32::from(u8::from(left) + u8::from(right));
-    let preferred_centre = 440.0_f32.min(body - 504.0).max(centre_min);
+    let preferred_centre = PREFERRED_CENTRE_WIDTH.min(body - 504.0).max(centre_min);
     let most = body - centre_min - splitters(show_left, show_right);
     let room = (body - preferred_centre - splitters(show_left, show_right)).max(most.min(min_l + min_r));
     if left_w + right_w > room {
@@ -332,6 +339,16 @@ mod tests {
         assert_eq!(bottom_panel_height(800.0, 0.0, 428.0), 428.0);
         assert_eq!(bottom_panel_height(800.0, 0.0, 538.0), 538.0);
         assert_eq!(bottom_panel_height(500.0, 0.0, 538.0), 398.0);
+    }
+
+    #[test]
+    fn a_wide_details_panel_fits_long_paths_and_shrinks_with_the_window() {
+        let width = super::details_width(1920.0, 1000.0);
+        assert_eq!(width, 1000.0);
+        assert_eq!(fit_panels(1920.0, 381.0, width, true, true, false).1, width);
+        let (left, right, _, _) = fit_panels(1060.0, 381.0, width, true, true, false);
+        assert!(right >= DETAILS_MIN_WIDTH && left + right <= 620.0);
+        assert_eq!(super::details_width(320.0, 1000.0), DETAILS_MIN_WIDTH);
     }
 
     #[test]
