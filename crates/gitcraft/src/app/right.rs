@@ -2319,6 +2319,16 @@ mod tests {
             tree.nodes.iter().filter_map(|(_, node)| node.label().map(str::to_owned)).collect()
         }
 
+        fn header_action(&mut self, label: &str) -> super::Action {
+            self.click(label);
+            assert_eq!(self.later.len(), 1);
+            let mut paused = super::super::repo::RepoTab::new("example");
+            paused.running = Some("test".into());
+            self.app.repos.insert(1, paused);
+            self.later.pop().unwrap()(&mut self.app);
+            self.app.repos.remove(&1).unwrap().only_queued_action()
+        }
+
         fn picked(&self) -> Vec<&str> {
             self.repo.work.picked.paths.iter().map(String::as_str).collect()
         }
@@ -2382,20 +2392,24 @@ mod tests {
     fn list_buttons_follow_highlighted_files_and_filter_changes() {
         use egui::{Modifiers, PointerButton::Primary};
         let mut lists = Lists::new();
-        assert!(lists.labels().contains(&"Stage All Changes".into()));
+        use super::Action;
+        assert!(matches!(lists.header_action("Stage All Changes"), Action::StageAll));
+        assert!(matches!(lists.header_action("Unstage All Changes"), Action::UnstageAll));
         lists.click("a");
-        assert!(lists.labels().contains(&"Stage 1 file".into()));
+        assert!(matches!(lists.header_action("Stage 1 file"), Action::Stage { paths } if paths == ["a"]));
         lists.click_with("c", Primary, Modifiers::COMMAND);
         assert!(lists.labels().contains(&"Stage 2 files".into()));
         assert!(lists.labels().contains(&"Unstage All Changes".into()));
-        lists.click("Stage 2 files");
-        assert_eq!(lists.later.len(), 1);
+        assert!(matches!(lists.header_action("Stage 2 files"), Action::Stage { paths } if paths == ["a", "c"]));
+        lists.repo.work.file_filter = "c".into();
+        assert!(matches!(lists.header_action("Stage 1 file"), Action::Stage { paths } if paths == ["c"]));
+        lists.repo.work.file_filter.clear();
         lists.click_with("y", Primary, Modifiers::COMMAND);
-        assert!(lists.labels().contains(&"Unstage 1 file".into()));
+        assert!(matches!(lists.header_action("Unstage 1 file"), Action::Unstage { paths } if paths == ["y"]));
         lists.click_with("x", Primary, Modifiers::SHIFT);
-        assert!(lists.labels().contains(&"Unstage 2 files".into()));
+        assert!(matches!(lists.header_action("Unstage 2 files"), Action::Unstage { paths } if paths == ["x", "y"]));
         lists.repo.work.file_filter = "y".into();
-        assert!(lists.labels().contains(&"Unstage 1 file".into()));
+        assert!(matches!(lists.header_action("Unstage 1 file"), Action::Unstage { paths } if paths == ["y"]));
         assert_eq!(lists.picked(), ["y"]);
         assert!(!lists.labels().contains(&"Stage 1 file".into()));
     }
