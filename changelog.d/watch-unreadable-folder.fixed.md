@@ -1,0 +1,1 @@
+Commits, branches and file edits made outside GitCraft show up again in a repository that contains a folder you cannot read, such as a database volume created by a container. One such folder used to stop GitCraft from watching the whole repository.

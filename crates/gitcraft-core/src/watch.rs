@@ -429,6 +429,31 @@ mod registration_tests {
         drop(watch);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn an_unreadable_folder_does_not_hide_commits_made_outside_the_app() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = tempfile::tempdir().unwrap(); let root = folder.path().canonicalize().unwrap();
+        assert!(crate::git::run(&root, &["init", "-q"]).ok);
+        // Such as a database volume that a container created for another user.
+        let locked = root.join("volumes/pgdata"); std::fs::create_dir_all(&locked).unwrap();
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        // Root reads every folder, so there is nothing to test.
+        if std::fs::read_dir(&locked).is_ok() { return; }
+        let full = Arc::new(AtomicUsize::new(0)); let count = full.clone();
+        let watch = start(&root, move |all| { if all { count.fetch_add(1, Ordering::SeqCst); } }, |_| {});
+        let plan = crate::watch_plan::WatchPlan::read(&root);
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let (watch, plan) = (watch.unwrap(), plan.unwrap());
+        // The system refuses to watch it too, which would turn every watch into slow polling.
+        assert!(!plan.registrations.contains(&locked));
+        assert!(plan.registrations.contains(&root.join("volumes")));
+        std::thread::sleep(Duration::from_millis(3000)); let baseline = full.load(Ordering::SeqCst);
+        assert!(crate::git::run(&root, &["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-q", "--allow-empty", "-m", "outside"]).ok);
+        wait_until("commit made outside the app", || full.load(Ordering::SeqCst) > baseline);
+        drop(watch);
+    }
+
     #[test]
     fn real_events_follow_new_directories_ignore_edits_and_tracked_exceptions() {
         let folder=tempfile::tempdir().unwrap();let root=folder.path().canonicalize().unwrap();assert!(crate::git::run(&root,&["init","-q"]).ok);

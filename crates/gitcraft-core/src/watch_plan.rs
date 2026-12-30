@@ -89,6 +89,12 @@ impl WatchPlan {
             let entries = match std::fs::read_dir(&directory) {
                 Ok(entries) => entries,
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                // Git skips a folder this user cannot read, such as a container's database volume. The
+                // system refuses to watch it too, so leave it out and keep watching everything else.
+                Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied && directory != root => {
+                    self.directories.remove(&directory);
+                    continue;
+                }
                 Err(error) => return Err(tr!("core-system-cannot-watch", directory = directory.display(), error = error)),
             };
             for entry in entries {
