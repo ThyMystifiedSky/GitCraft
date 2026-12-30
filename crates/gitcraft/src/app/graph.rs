@@ -340,6 +340,22 @@ impl Col {
             Col::Changes => "changes",
         }
     }
+
+    fn min_width(self) -> f32 {
+        match self {
+            Col::Refs => m::REF_ZONE_MIN_WIDTH as f32,
+            Col::Graph => m::GRAPH_ZONE_MIN_WIDTH as f32,
+            Col::Message => m::MESSAGE_ZONE_MIN_WIDTH as f32,
+            Col::Author => 80.0,
+            Col::Date => 100.0,
+            Col::Sha => 60.0,
+            Col::Changes => 80.0,
+        }
+    }
+
+    fn max_width(self) -> f32 {
+        if self == Col::Message { 10000.0 } else { 1600.0 }
+    }
 }
 
 #[derive(Clone, Copy, Debug, serde::Deserialize, serde::Serialize, PartialEq)]
@@ -468,7 +484,7 @@ pub fn hover_segment(repo: &RepoView, index: &HashMap<String, usize>, labelled: 
     out
 }
 
-/// Widths of the columns for a pane `pane` wide.
+/// Widths of the columns as shown in a pane.
 struct Layout {
     refs: f32,
     graph: f32,
@@ -481,69 +497,104 @@ impl Layout {
     fn content(&self) -> f32 {
         self.refs + self.graph + self.msg + self.extras.iter().map(|e| e.1).sum::<f32>()
     }
-}
 
-fn layout(cols: &Columns, widths: &HashMap<String, f32>, lanes: u16, pane: f32) -> Layout {
-    let lanes_w = GUTTER + (lanes.max(1) as f32) * LANE + PAD * 2.0;
-    let min = |c: Col| match c {
-        Col::Refs => m::REF_ZONE_MIN_WIDTH as f32,
-        Col::Graph => m::GRAPH_ZONE_MIN_WIDTH as f32,
-        Col::Message => m::MESSAGE_ZONE_MIN_WIDTH as f32,
-        Col::Author => 80.0,
-        Col::Date => 100.0,
-        Col::Sha => 60.0,
-        Col::Changes => 80.0,
-    };
-    let max = |c: Col| min(c).max(if c == Col::Message { 10000.0 } else { 1600.0 });
-    let sized = |c: Col, fallback: f32| widths.get(c.key()).filter(|w| w.is_finite()).map_or(fallback, |w| w.clamp(min(c), max(c)));
-    let custom = widths.values().any(|w| w.is_finite());
-    let extra_w = |c: Col| match c {
-        Col::Author => sized(c, m::AUTHOR_ZONE_DEFAULT_WIDTH as f32),
-        Col::Date => sized(c, m::DATE_TIME_ZONE_DEFAULT_WIDTH as f32),
-        Col::Sha => sized(c, m::SHA_ZONE_WIDTH as f32),
-        _ => sized(c, m::CHANGES_ZONE_DEFAULT_WIDTH as f32),
-    };
-    let wanted: Vec<Col> = [(Col::Author, cols.author), (Col::Date, cols.date), (Col::Sha, cols.sha), (Col::Changes, cols.changes)].into_iter().filter(|(_, on)| *on).map(|(c, _)| c).collect();
-    let base_ref = if cols.refs { sized(Col::Refs, m::REF_ZONE_DEFAULT_WIDTH as f32) } else { 0.0 };
-    let base_graph = if cols.graph { sized(Col::Graph, (m::GRAPH_ZONE_DEFAULT_WIDTH as f32).min(108.0)) } else { 0.0 };
-    let custom_graph = widths.get("graph").is_some_and(|w| w.is_finite());
-    let ref_min = if cols.refs { m::REF_ZONE_MIN_WIDTH as f32 } else { 0.0 };
-    let graph_min = if cols.graph { m::GRAPH_ZONE_MIN_WIDTH as f32 } else { 0.0 };
-    let msg_min = m::MESSAGE_ZONE_MIN_WIDTH as f32;
-    let preferred_msg = (pane * 0.6).clamp(msg_min, m::MESSAGE_ZONE_DEFAULT_WIDTH as f32);
-    let mut extras: Vec<(Col, f32)> = Vec::new();
-    for c in wanted {
-        let used: f32 = extras.iter().map(|e| e.1).sum::<f32>() + extra_w(c);
-        if custom || pane - used - ref_min - graph_min >= preferred_msg {
-            extras.push((c, extra_w(c)));
+    fn width(&self, col: Col) -> f32 {
+        match col {
+            Col::Refs => self.refs,
+            Col::Graph => self.graph,
+            Col::Message => self.msg,
+            _ => self.extras.iter().find(|e| e.0 == col).map_or(0.0, |e| e.1),
         }
     }
-    let extras_w: f32 = extras.iter().map(|e| e.1).sum();
-    // Metadata columns can scroll horizontally when their saved widths exceed the pane.
-    // Reserve visible space for branch labels, lanes and messages before placing them.
-    let extras_budget = (pane - base_ref - base_graph - preferred_msg).max(0.0);
-    let primary_w = pane - extras_w.min(extras_budget);
-    let roomy = custom || primary_w >= base_ref + base_graph + m::MESSAGE_ZONE_DEFAULT_WIDTH as f32;
-    let msg_reserve = preferred_msg.min((primary_w - ref_min - graph_min).max(msg_min));
-    let refs = if !cols.refs {
-        0.0
-    } else if roomy {
-        base_ref.min(primary_w - graph_min - msg_reserve).max(ref_min)
-    } else {
-        ref_min.max(base_ref.min(primary_w * 0.42).min(primary_w - graph_min - msg_reserve)).round()
-    };
-    let graph = if !cols.graph {
-        0.0
-    } else {
-        let auto_graph = if roomy { lanes_w.max(base_graph) } else { lanes_w };
-        let wanted = if custom_graph { base_graph } else { auto_graph.min(360.0) };
-        // A width the user dragged can take the room up to the message minimum; the automatic
-        // width keeps the larger message reserve.
-        let limit = if custom_graph { primary_w - refs - msg_min } else { (pane * 0.5).min(primary_w - refs - msg_reserve) };
-        wanted.min(limit.max(graph_min)).max(graph_min)
-    };
-    let msg = sized(Col::Message, msg_min.max(primary_w - refs - graph));
+}
+
+/// Width the message column keeps while the other columns can still shrink.
+const MESSAGE_RESERVE: f32 = 200.0;
+
+/// Fits the columns into a pane `pane` wide. `widths` holds the widths the user chose and is only
+/// read, so the chosen widths return as soon as the pane has room for them. In a smaller pane the
+/// message gives up its spare room first, then every column shrinks by the same factor down to
+/// its minimum, then the message shrinks to its own. Only below that do the columns scroll.
+fn layout(cols: &Columns, widths: &HashMap<String, f32>, lanes: u16, pane: f32) -> Layout {
+    let lanes_w = GUTTER + (lanes.max(1) as f32) * LANE + PAD * 2.0;
+    let saved = |c: Col| widths.get(c.key()).filter(|w| w.is_finite()).map(|w| w.clamp(c.min_width(), c.max_width()));
+    // Each column's preferred width and the least it shrinks to beside a readable message.
+    let mut fitted: Vec<(Col, f32, f32)> = [
+        (Col::Refs, cols.refs, m::REF_ZONE_DEFAULT_WIDTH as f32),
+        (Col::Graph, cols.graph, lanes_w.clamp(108.0, 360.0)),
+        (Col::Author, cols.author, m::AUTHOR_ZONE_DEFAULT_WIDTH as f32),
+        (Col::Date, cols.date, m::DATE_TIME_ZONE_DEFAULT_WIDTH as f32),
+        (Col::Sha, cols.sha, m::SHA_ZONE_WIDTH as f32),
+        (Col::Changes, cols.changes, m::CHANGES_ZONE_DEFAULT_WIDTH as f32),
+    ]
+    .into_iter()
+    .filter(|(_, on, _)| *on)
+    .map(|(c, _, default)| (c, saved(c).unwrap_or(default), c.min_width()))
+    .collect();
+    let saved_msg = saved(Col::Message);
+    let msg = saved_msg.unwrap_or(MESSAGE_RESERVE);
+    fitted.push((Col::Message, msg, msg.min(MESSAGE_RESERVE)));
+    let factor = shrink_factor(&fitted, pane);
+    let shown = |col: Col| fitted.iter().find(|(c, ..)| *c == col).map_or(0.0, |(_, wanted, min)| (wanted * factor).max(*min));
+    let extras: Vec<(Col, f32)> = [Col::Author, Col::Date, Col::Sha, Col::Changes].into_iter().map(|c| (c, shown(c))).filter(|e| e.1 > 0.0).collect();
+    let (refs, graph) = (shown(Col::Refs), shown(Col::Graph));
+    let room = pane - refs - graph - extras.iter().map(|e| e.1).sum::<f32>();
+    // Without a chosen width the message fills the pane.
+    let msg = saved_msg.map_or(room, |_| shown(Col::Message).min(room)).max(Col::Message.min_width());
     Layout { refs, graph, msg, extras, lane_overflow: lanes > 1 && graph < lanes_w }
+}
+
+/// The factor, at most 1, that makes the `(column, preferred, minimum)` widths fit in `pane` when
+/// no column goes below its minimum; 0 when even the minimums don't fit.
+fn shrink_factor(cols: &[(Col, f32, f32)], pane: f32) -> f32 {
+    let mut at_min = vec![false; cols.len()];
+    loop {
+        let (mut fixed, mut flexible) = (0.0, 0.0);
+        for ((_, wanted, min), held) in cols.iter().zip(&at_min) {
+            if *held { fixed += min } else { flexible += wanted }
+        }
+        if flexible <= 0.0 {
+            return 0.0;
+        }
+        let factor = ((pane - fixed) / flexible).clamp(0.0, 1.0);
+        let mut changed = false;
+        for ((_, wanted, min), held) in cols.iter().zip(&mut at_min) {
+            if !*held && wanted * factor < *min {
+                *held = true;
+                changed = true;
+            }
+        }
+        if !changed {
+            return factor;
+        }
+    }
+}
+
+/// The width to save for `col` so that it is shown `target` wide. While the columns are shrunk to
+/// fit, that is wider than what is shown, and the other columns keep the widths chosen for them.
+/// `None` when the column can't get any closer to `target`.
+fn width_for(cols: &Columns, widths: &HashMap<String, f32>, lanes: u16, pane: f32, col: Col, target: f32) -> Option<f32> {
+    let mut trial = widths.clone();
+    let mut shown = |width: f32| {
+        trial.insert(col.key().into(), width);
+        layout(cols, &trial, lanes, pane).width(col)
+    };
+    let target = target.clamp(col.min_width(), col.max_width());
+    if (layout(cols, widths, lanes, pane).width(col) - target).abs() < 0.01 {
+        return None;
+    }
+    if (shown(target) - target).abs() < 0.01 {
+        return Some(target);
+    }
+    let (mut low, mut high) = (target, col.max_width());
+    if shown(high) < target {
+        return None;
+    }
+    for _ in 0..24 {
+        let middle = (low + high) / 2.0;
+        if shown(middle) < target { low = middle } else { high = middle }
+    }
+    Some(high)
 }
 
 /// The selection moved by the keyboard (j/k, arrows, Home/End; with Shift along the history).
@@ -791,7 +842,8 @@ impl App {
 
         // ---- Header row (and the bars under it) ----
         let pane_w = ui.available_width();
-        let lay = layout(&cols, widths, v.graph.width.saturating_add(lanes.extra()), pane_w - 12.0);
+        let lane_count = v.graph.width.saturating_add(lanes.extra());
+        let lay = layout(&cols, widths, lane_count, pane_w - 12.0);
         let scroll_id = ui.scope_id().with(("graph_scroll", tab));
         let scroll_x = ui.data(|d| d.get_temp::<f32>(scroll_id.with("x"))).unwrap_or(0.0);
         let (head_rect, _) = ui.allocate_exact_size(vec2(pane_w, HEADER), Sense::hover());
@@ -800,7 +852,6 @@ impl App {
         let header_painter = ui.painter().with_clip_rect(head_rect);
         let font = crate::app::fonts::semibold(text::CAPTION);
         let mut x = head_rect.left() - scroll_x;
-        let custom = widths.values().any(|w| w.is_finite());
         let mut resize: Option<(Col, Option<f32>)> = None;
         let mut handle = |ui: &mut Ui, col: Col, right: f32, width: f32| {
             let rect = Rect::from_min_max(pos2(right - 3.0, head_rect.top()), pos2(right + 3.0, head_rect.bottom()));
@@ -989,37 +1040,15 @@ impl App {
             handle(ui, *col, x, *w);
         }
         if let Some((col, value)) = resize {
-            let (refs_now, graph_now) = (lay.refs, lay.graph);
-            let (refs_on, graph_on) = (cols.refs, cols.graph);
-            let min = match col {
-                Col::Refs => m::REF_ZONE_MIN_WIDTH as f32,
-                Col::Graph => m::GRAPH_ZONE_MIN_WIDTH as f32,
-                Col::Message => m::MESSAGE_ZONE_MIN_WIDTH as f32,
-                Col::Author => 80.0,
-                Col::Date => 100.0,
-                Col::Sha => 60.0,
-                Col::Changes => 80.0,
-            };
-            let path = layout_path;
-            later.push(Box::new(move |app| app.change_graph_presentation(&path, |layout| {
-                let w = &mut layout.widths;
-                match value {
-                    None => {
-                        w.remove(col.key());
-                    }
-                    Some(value) => {
-                        if !custom {
-                            if refs_on {
-                                w.insert("refs".into(), refs_now);
-                            }
-                            if graph_on {
-                                w.insert("graph".into(), graph_now);
-                            }
-                        }
-                        w.insert(col.key().into(), value.clamp(min, if col == Col::Message { 10000.0 } else { 1600.0_f32.max(min) }).round());
-                    }
-                }
-            })));
+            let saved = value.map(|shown| width_for(&cols, widths, lane_count, pane_w - 12.0, col, shown));
+            if saved != Some(None) {
+                later.push(Box::new(move |app| app.change_graph_presentation(&layout_path, |layout| {
+                    match saved.flatten() {
+                        None => layout.widths.remove(col.key()),
+                        Some(width) => layout.widths.insert(col.key().into(), width),
+                    };
+                })));
+            }
         }
         let _ = msg_left;
 
@@ -2389,16 +2418,61 @@ mod tests {
 
     use super::*;
 
+    const ALL_COLUMNS: Columns = Columns { refs: true, graph: true, description: true, author: true, date: true, sha: true, changes: true };
+
     #[test]
-    fn columns_give_way_to_the_message_in_narrow_panes() {
+    fn every_column_stays_visible_while_the_pane_shrinks() {
+        let chosen = HashMap::from([("author".into(), 300.0), ("date".into(), 260.0), ("graph".into(), 400.0)]);
+        let with_message = HashMap::from([("message".into(), 700.0), ("author".into(), 300.0)]);
+        for widths in [HashMap::new(), chosen, with_message] {
+            let mut last: Option<Layout> = None;
+            for pane in (440..2400).step_by(7) {
+                let pane = pane as f32;
+                let lay = layout(&ALL_COLUMNS, &widths, 12, pane);
+                assert_eq!(lay.extras.len(), 4);
+                assert!(lay.content() <= pane + 0.1, "{pane}: content {}", lay.content());
+                for col in [Col::Refs, Col::Graph, Col::Message, Col::Author, Col::Date, Col::Sha, Col::Changes] {
+                    assert!(lay.width(col) >= col.min_width(), "{pane}: {}", col.key());
+                    // Widening the pane never narrows a column.
+                    assert!(last.as_ref().is_none_or(|l| l.width(col) <= lay.width(col) + 0.1), "{pane}: {}", col.key());
+                }
+                last = Some(lay);
+            }
+        }
+        // Below the minimums the columns scroll instead of disappearing.
+        let tiny = layout(&ALL_COLUMNS, &HashMap::new(), 12, 300.0);
+        assert_eq!(tiny.extras.len(), 4);
+        assert!(tiny.content() > 300.0);
+    }
+
+    #[test]
+    fn chosen_widths_shrink_in_proportion_and_return_with_the_room() {
+        let widths = HashMap::from([("refs".into(), 200.0), ("graph".into(), 200.0), ("author".into(), 400.0), ("date".into(), 300.0)]);
         let cols = Columns { author: true, date: true, ..Columns::default() };
-        let wide = layout(&cols, &HashMap::new(), 3, 1400.0);
-        assert_eq!(wide.extras.len(), 2);
-        assert_eq!(wide.refs, m::REF_ZONE_DEFAULT_WIDTH as f32);
-        let narrow = layout(&cols, &HashMap::new(), 3, 300.0);
-        assert!(narrow.extras.is_empty());
-        assert!(narrow.msg >= m::MESSAGE_ZONE_MIN_WIDTH as f32);
-        assert!(narrow.refs >= m::REF_ZONE_MIN_WIDTH as f32);
+        let roomy = layout(&cols, &widths, 3, 1300.0);
+        assert_eq!((roomy.refs, roomy.graph, roomy.msg), (200.0, 200.0, MESSAGE_RESERVE));
+        assert_eq!(roomy.extras, [(Col::Author, 400.0), (Col::Date, 300.0)]);
+        // 550 points for columns that want 1100: each gets half of its width.
+        let tight = layout(&cols, &widths, 3, 750.0);
+        assert!((tight.refs - 100.0).abs() < 0.1 && (tight.graph - 100.0).abs() < 0.1);
+        assert!((tight.extras[0].1 - 200.0).abs() < 0.1 && (tight.extras[1].1 - 150.0).abs() < 0.1);
+        assert_eq!(tight.msg.round(), MESSAGE_RESERVE);
+    }
+
+    #[test]
+    fn dragging_a_shrunk_column_sets_its_shown_width_and_keeps_the_other_widths() {
+        let widths = HashMap::from([("author".into(), 400.0), ("date".into(), 300.0)]);
+        for target in [100.0, 180.0, 230.0, 260.0] {
+            let saved = width_for(&ALL_COLUMNS, &widths, 3, 900.0, Col::Author, target).unwrap();
+            let mut next = widths.clone();
+            next.insert("author".into(), saved);
+            assert!((layout(&ALL_COLUMNS, &next, 3, 900.0).width(Col::Author) - target).abs() < 0.1, "{target}");
+        }
+        // With room to spare the saved width is the shown one, and an impossible width is ignored.
+        assert_eq!(width_for(&ALL_COLUMNS, &widths, 3, 2400.0, Col::Author, 500.0), Some(500.0));
+        assert_eq!(width_for(&ALL_COLUMNS, &widths, 3, 900.0, Col::Author, 850.0), None);
+        // Pushing a column that is already at its minimum doesn't forget its chosen width.
+        assert_eq!(width_for(&ALL_COLUMNS, &widths, 3, 440.0, Col::Author, 70.0), None);
     }
 
     #[test]
@@ -2415,12 +2489,12 @@ mod tests {
     }
 
     #[test]
-    fn a_dragged_graph_width_can_grow_to_the_message_minimum() {
+    fn a_dragged_graph_width_leaves_a_readable_message() {
         let mut widths = HashMap::new();
         widths.insert("graph".into(), 1000.0);
         let lay = layout(&Columns::default(), &widths, 20, 900.0);
         assert!(lay.graph > 450.0);
-        assert_eq!(lay.msg, m::MESSAGE_ZONE_MIN_WIDTH as f32);
+        assert_eq!(lay.msg.round(), MESSAGE_RESERVE);
     }
 
     #[test]
@@ -2431,39 +2505,17 @@ mod tests {
     }
 
     #[test]
-    fn saved_metadata_column_widths_keep_branch_labels_and_messages_readable() {
-        let cols = Columns { author: true, date: true, sha: true, changes: true, ..Columns::default() };
-        let widths = HashMap::from([("author".into(), 450.0), ("date".into(), 450.0)]);
-        for pane in [480.0, 900.0, 2500.0] {
-            let lay = layout(&cols, &widths, 187, pane);
-            let visible_message = (pane - lay.refs - lay.graph).min(lay.msg);
-            assert!(visible_message >= m::MESSAGE_ZONE_DEFAULT_WIDTH as f32 * 0.85, "{pane}: message width {visible_message}");
-            assert_eq!(lay.refs, m::REF_ZONE_DEFAULT_WIDTH as f32);
-            assert_eq!(lay.extras.len(), 4);
-            assert_eq!(lay.extras[0].1, 450.0);
-        }
-    }
-
-    #[test]
-    fn desktop_graph_reserves_visible_columns_at_4k_and_scaled_narrow_widths() {
-        let columns = Columns { author: true, date: true, sha: true, changes: true, ..Columns::default() };
+    fn wide_saved_columns_fit_at_4k_and_scaled_narrow_widths() {
         let metadata = HashMap::from([("author".into(), 750.0), ("date".into(), 800.0)]);
         let mut wide_graph = metadata.clone();
         wide_graph.insert("graph".into(), 1600.0);
-        let message_min = m::MESSAGE_ZONE_MIN_WIDTH as f32;
-        let ref_min = m::REF_ZONE_MIN_WIDTH as f32;
         for scale in [1.0, 1.25, 1.5, 2.0] {
             // 4K physical width with the repository and details panels taking 560 logical points.
             let desktop = 3840.0 / scale - 560.0;
-            for width in [desktop, 680.0 / scale] {
-                for saved in [&metadata, &wide_graph] {
-                    let geometry = layout(&columns, saved, 187, width);
-                    let visible_message = (width - geometry.refs - geometry.graph).min(geometry.msg);
-                    assert!(geometry.refs >= ref_min, "{scale}× at {width} pt");
-                    assert!(visible_message >= message_min, "{scale}× at {width} pt: visible message {visible_message}");
-                    assert_eq!(geometry.extras[0].1, 750.0);
-                    assert_eq!(geometry.extras[1].1, 800.0);
-                }
+            for saved in [&metadata, &wide_graph] {
+                let lay = layout(&ALL_COLUMNS, saved, 187, desktop);
+                assert!(lay.content() <= desktop + 0.1, "{scale}×");
+                assert!(lay.msg >= MESSAGE_RESERVE - 0.1, "{scale}×: message {}", lay.msg);
             }
         }
     }
