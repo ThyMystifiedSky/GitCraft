@@ -572,6 +572,7 @@ fn shrink_factor(cols: &[(Col, f32, f32)], pane: f32) -> f32 {
 
 /// The width to save for `col` so that it is shown `target` wide. While the columns are shrunk to
 /// fit, that is wider than what is shown, and the other columns keep the widths chosen for them.
+/// A `target` beyond what the pane allows takes the column as far as it goes.
 /// `None` when the column can't get any closer to `target`.
 fn width_for(cols: &Columns, widths: &HashMap<String, f32>, lanes: u16, pane: f32, col: Col, target: f32) -> Option<f32> {
     let mut trial = widths.clone();
@@ -579,17 +580,15 @@ fn width_for(cols: &Columns, widths: &HashMap<String, f32>, lanes: u16, pane: f3
         trial.insert(col.key().into(), width);
         layout(cols, &trial, lanes, pane).width(col)
     };
-    let target = target.clamp(col.min_width(), col.max_width());
-    if (layout(cols, widths, lanes, pane).width(col) - target).abs() < 0.01 {
+    let now = layout(cols, widths, lanes, pane).width(col);
+    let target = target.clamp(col.min_width(), col.max_width()).min(shown(col.max_width()).max(now));
+    if (now - target).abs() < 0.01 {
         return None;
     }
     if (shown(target) - target).abs() < 0.01 {
         return Some(target);
     }
     let (mut low, mut high) = (target, col.max_width());
-    if shown(high) < target {
-        return None;
-    }
     for _ in 0..24 {
         let middle = (low + high) / 2.0;
         if shown(middle) < target { low = middle } else { high = middle }
@@ -2468,11 +2467,27 @@ mod tests {
             next.insert("author".into(), saved);
             assert!((layout(&ALL_COLUMNS, &next, 3, 900.0).width(Col::Author) - target).abs() < 0.1, "{target}");
         }
-        // With room to spare the saved width is the shown one, and an impossible width is ignored.
+        // With room to spare the saved width is the shown one.
         assert_eq!(width_for(&ALL_COLUMNS, &widths, 3, 2400.0, Col::Author, 500.0), Some(500.0));
-        assert_eq!(width_for(&ALL_COLUMNS, &widths, 3, 900.0, Col::Author, 850.0), None);
         // Pushing a column that is already at its minimum doesn't forget its chosen width.
         assert_eq!(width_for(&ALL_COLUMNS, &widths, 3, 440.0, Col::Author, 70.0), None);
+    }
+
+    #[test]
+    fn a_resize_step_past_the_limit_takes_the_column_to_it() {
+        let cols = Columns::default();
+        let mut widths = HashMap::from([("graph".into(), 1400.0)]);
+        let limit = layout(&cols, &HashMap::from([("graph".into(), Col::Graph.max_width())]), 3, 900.0).graph;
+        let now = layout(&cols, &widths, 3, 900.0).graph;
+        assert!(now < limit && now + 10.0 > limit, "{now} of {limit}");
+        for step in [10.0, 50.0] {
+            let saved = width_for(&cols, &widths, 3, 900.0, Col::Graph, now + step).unwrap();
+            let next = HashMap::from([("graph".into(), saved)]);
+            assert!((layout(&cols, &next, 3, 900.0).graph - limit).abs() < 0.1, "{step}");
+        }
+        // At the limit another step changes nothing.
+        widths.insert("graph".into(), Col::Graph.max_width());
+        assert_eq!(width_for(&cols, &widths, 3, 900.0, Col::Graph, limit + 10.0), None);
     }
 
     #[test]
