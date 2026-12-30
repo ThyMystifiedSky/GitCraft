@@ -423,7 +423,7 @@ impl App {
                     continue;
                 }
                 if let Some(error) = &service.error {
-                    ui.add(egui::Label::new(RichText::new(error).size(text::SMALL).color(WARN)).wrap());
+                    ui.add(egui::Label::new(RichText::new(error).size(text::SMALL).color(c.legible(WARN))).wrap());
                     continue;
                 }
                 let repos: Vec<&HostedRepo> = service.repos.iter().filter(|repo| {
@@ -597,7 +597,7 @@ impl App {
             let mut note = |count: usize, status: &str, color| {
                 if count > 0 {
                     ui.label(RichText::new("·").size(text::SMALL).color(c.fg3));
-                    ui.label(RichText::new(tr!("repo-workspace-status-count", status = status, count = count)).size(text::SMALL).color(color));
+                    ui.label(RichText::new(tr!("repo-workspace-status-count", status = status, count = count)).size(text::SMALL).color(c.legible(color)));
                 }
             };
             note(conflicts, "conflicts", BAD);
@@ -1001,7 +1001,7 @@ fn workspace_row(ui: &mut Ui, repo: &WorkspaceRepo, status: Option<&Status>) -> 
     let status_text = if repo.path.is_empty() {
         Some((tr!("repo-not-cloned").to_owned(), c.fg3))
     } else if !local {
-        Some((tr!("repo-folder-not-found").to_owned(), BAD))
+        Some((tr!("repo-folder-not-found").to_owned(), c.legible(BAD)))
     } else {
         match status {
             Some(status) if !status.fresh => Some((tr!("repo-checking").to_owned(), c.fg3)),
@@ -1122,13 +1122,13 @@ fn workspace_row(ui: &mut Ui, repo: &WorkspaceRepo, status: Option<&Status>) -> 
 
 fn status_label(status: &Status) -> (String, egui::Color32) {
     if status.unavailable.is_some() {
-        (tr!("repo-unavailable").to_owned(), BAD)
+        (tr!("repo-unavailable").to_owned(), p().legible(BAD))
     } else if status.conflicted {
-        (tr!("repo-conflicts").to_owned(), BAD)
+        (tr!("repo-conflicts").to_owned(), p().legible(BAD))
     } else if status.changes > 0 {
-        (tr!("workspaces-change-count", count = status.changes), WARN)
+        (tr!("workspaces-change-count", count = status.changes), p().legible(WARN))
     } else {
-        (tr!("repo-clean").to_owned(), GOOD)
+        (tr!("repo-clean").to_owned(), p().legible(GOOD))
     }
 }
 

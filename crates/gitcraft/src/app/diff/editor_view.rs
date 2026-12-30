@@ -161,7 +161,7 @@ fn show_file_editor(
             d.json_check = Some((revision, json_syntax_error(shown)));
         }
         if let Some((_, Some(error))) = &d.json_check {
-            ui.label(egui::RichText::new(tr!("diff-json-syntax-error", error = error)).color(REMOVED));
+            ui.label(egui::RichText::new(tr!("diff-json-syntax-error", error = error)).color(crate::app::theme::p().legible(REMOVED)));
         }
     }
     if file.editable || shown.len() <= VIRTUAL_PREVIEW_THRESHOLD {
@@ -1380,7 +1380,7 @@ fn editor(
                 if prefs.numbers && (!spacers || line.removed.is_none()) {
                     let number = line.removed.unwrap_or(line.original) + 1;
                     let ink = if line.removed.is_some() {
-                        REMOVED
+                        c.legible(REMOVED)
                     } else {
                         c.white(0.33)
                     };

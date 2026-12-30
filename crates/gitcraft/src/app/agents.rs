@@ -453,7 +453,7 @@ impl App {
                         widgets::note(ui, tr!("agents-finding-saved-sessions"));
                     }
                     Some(Loaded::Failed(_)) => {
-                        ui.label(RichText::new(tr!("agents-could-not-read-saved-sessions")).size(text::SMALL).color(BAD));
+                        ui.label(RichText::new(tr!("agents-could-not-read-saved-sessions")).size(text::SMALL).color(c.legible(BAD)));
                     }
                     _ => {}
                 }
@@ -588,13 +588,13 @@ impl App {
                         Some(Ok(s)) => {
                             let (total, added, deleted, modified) = super::right::working_changes(s);
                             if added > 0 {
-                                ui.label(RichText::new(format!("+{added}")).size(text::SMALL).color(GOOD));
+                                ui.label(RichText::new(format!("+{added}")).size(text::SMALL).color(c.legible(GOOD)));
                             }
                             if modified > 0 {
-                                ui.label(RichText::new(format!("✎{modified}")).size(text::SMALL).color(WARN));
+                                ui.label(RichText::new(format!("✎{modified}")).size(text::SMALL).color(c.legible(WARN)));
                             }
                             if deleted > 0 {
-                                ui.label(RichText::new(format!("−{deleted}")).size(text::SMALL).color(BAD));
+                                ui.label(RichText::new(format!("−{deleted}")).size(text::SMALL).color(c.legible(BAD)));
                             }
                             if total == 0 {
                                 ui.label(RichText::new(tr!("agents-no-file-changes")).size(text::SMALL).color(c.fg3));

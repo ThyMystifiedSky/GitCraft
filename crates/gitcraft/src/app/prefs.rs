@@ -349,7 +349,7 @@ impl App {
                     let (status, color) = match entry.status {
                         WorkspaceFolderStatus::Repository(_) => ("", c.fg2),
                         WorkspaceFolderStatus::Duplicate => (tr!("prefs-duplicate-repository"), c.fg3),
-                        WorkspaceFolderStatus::Missing => (tr!("prefs-folder-is-missing"), super::theme::WARN),
+                        WorkspaceFolderStatus::Missing => (tr!("prefs-folder-is-missing"), c.legible(super::theme::WARN)),
                         WorkspaceFolderStatus::NotRepository => (tr!("prefs-no-git-repository"), c.fg3),
                         WorkspaceFolderStatus::NonLocal => (tr!("prefs-local-folder-required"), c.fg3),
                     };
@@ -580,7 +580,7 @@ impl App {
             let installing = self.update.phase == super::updater::Phase::Installing;
             ui.horizontal(|ui| {
                 let (r, _) = ui.allocate_exact_size(egui::vec2(14.0, 16.0), egui::Sense::hover());
-                icons::paint(ui, r, Icon::TriangleAlert, 14.0, WARN);
+                icons::paint(ui, r, Icon::TriangleAlert, 14.0, c.legible(WARN));
                 let text = if installing {
                     tr!("app-installing-gitcraft-update").to_owned()
                 } else if ready {

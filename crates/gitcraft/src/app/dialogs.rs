@@ -1307,11 +1307,11 @@ impl App {
                                 }
                                 if let Some(e) = &dialog.error {
                                     ui.add_space(crate::app::theme::space::SM);
-                                    ui.add(egui::Label::new(RichText::new(e).size(text::SMALL).color(REMOVED)).wrap());
+                                    ui.add(egui::Label::new(RichText::new(e).size(text::SMALL).color(c.legible(REMOVED))).wrap());
                                 }
                                 if let Some(reason) = blocked.as_ref().filter(|r| !r.is_empty()) {
                                     ui.add_space(crate::app::theme::space::SM);
-                                    ui.label(RichText::new(reason).size(text::SMALL).color(REMOVED));
+                                    ui.label(RichText::new(reason).size(text::SMALL).color(c.legible(REMOVED)));
                                 }
                             };
                             if let Some(height) = resizable_height {
@@ -1737,7 +1737,7 @@ widgets::text_area(ui, &mut text, &f.placeholder, width, *rows, true);
                     }
                     if f.key == "depth" && !values.text("depth").trim().parse::<u32>().is_ok_and(|depth| depth > 0) {
                         ui.add_space(2.0);
-                        ui.label(RichText::new(tr!("dialogs-enter-a-commit-depth-of-at")).size(text::CAPTION).color(REMOVED));
+                        ui.label(RichText::new(tr!("dialogs-enter-a-commit-depth-of-at")).size(text::CAPTION).color(c.legible(REMOVED)));
                     } else if !f.help.is_empty() {
                         ui.add_space(2.0);
                         ui.horizontal(|ui| {

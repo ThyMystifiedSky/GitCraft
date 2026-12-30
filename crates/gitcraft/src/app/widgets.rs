@@ -122,7 +122,7 @@ fn button_impl(ui: &mut Ui, kind: Kind, icon: Option<Icon>, text: &str, accessib
     let enabled = enabled && ui.is_enabled();
     let (size, pad) = button_metrics(height);
     let text_color = match kind {
-        Kind::Danger => REMOVED,
+        Kind::Danger => c.legible(REMOVED),
         Kind::Default => c.fg,
         _ => Color32::WHITE,
     };
@@ -265,6 +265,7 @@ pub fn counts(ui: &Ui, painter: &egui::Painter, x: f32, y: f32, counts: [usize; 
         if n == 0 {
             continue;
         }
+        let color = p().legible(color);
         let font = super::fonts::semibold(size);
         if i == 0 {
             icons::paint(ui, Rect::from_min_size(pos2(cx, y - size / 2.0), Vec2::splat(size)), Icon::Pencil, size - 1.0, color);
@@ -288,7 +289,7 @@ pub fn status_mark(ui: &Ui, rect: Rect, status: char) {
     if status == 'M' {
         let r = Rect::from_center_size(rect.center(), Vec2::splat(14.0));
         ui.painter().rect_filled(r, CornerRadius::same(radius::XS), MODIFIED.gamma_multiply(0.2));
-        icons::paint(ui, r, Icon::Pencil, 10.0, MODIFIED);
+        icons::paint(ui, r, Icon::Pencil, 10.0, p().legible(MODIFIED));
         return;
     }
     let (color, ch) = match status {
@@ -302,7 +303,7 @@ pub fn status_mark(ui: &Ui, rect: Rect, status: char) {
     let r = Rect::from_center_size(rect.center(), Vec2::splat(14.0));
     ui.painter().rect_filled(r, CornerRadius::same(radius::XS), color.gamma_multiply(0.2));
     // The mark's glyph fills its 14 px box, below the text scale on purpose.
-    ui.painter().text(r.center(), Align2::CENTER_CENTER, ch, FontId::proportional(10.0), color);
+    ui.painter().text(r.center(), Align2::CENTER_CENTER, ch, FontId::proportional(10.0), p().legible(color));
 }
 
 /// Link-coloured text that opens something: a web page, a file, a folder or another view. It is
@@ -671,7 +672,7 @@ fn menu_row_with(ui: &mut Ui, lead: MenuLead<'_>, label: &str, tag: Option<&str>
     if hover {
         ui.painter().rect_filled(rect, CornerRadius::same(radius::SM), c.white(if response.is_pointer_button_down_on() { 0.06 } else { 0.09 }));
     }
-    let ink = if danger { REMOVED } else if hover { c.white(1.0) } else { c.fg }.gamma_multiply(if enabled { 1.0 } else { DISABLED });
+    let ink = if danger { c.legible(REMOVED) } else if hover { c.white(1.0) } else { c.fg }.gamma_multiply(if enabled { 1.0 } else { DISABLED });
     let mut x = rect.left() + 8.0;
     if column {
         if checked == Some(true) {
@@ -721,7 +722,7 @@ impl Tone {
         let c = p();
         match self {
             Tone::Accent => if c.dark { ACCENT } else { ACCENT_FILL },
-            Tone::Warn => super::theme::WARN,
+            Tone::Warn => c.legible(super::theme::WARN),
             Tone::Neutral => c.fg2,
             Tone::Merged => if c.dark { super::theme::MERGED } else { super::theme::MERGED_INK },
         }
@@ -797,7 +798,7 @@ pub fn stage_card(ui: &mut Ui, number: u32, done: bool, mark_tip: &str, title: &
                 let (rect, response) = ui.allocate_exact_size(vec2(mark, mark), Sense::hover());
                 response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, mark_tip));
                 response.tip(mark_tip);
-                let ink = if done { GOOD } else { c.fg2 };
+                let ink = if done { c.legible(GOOD) } else { c.fg2 };
                 let tint = if done { GOOD.gamma_multiply(0.16) } else { c.white(0.08) };
                 ui.painter().rect(rect, CornerRadius::same(radius::pill(mark)), tint, Stroke::new(1.0, ink.gamma_multiply(0.35)), StrokeKind::Inside);
                 if done {
@@ -842,7 +843,7 @@ pub fn paint_badge(painter: &egui::Painter, left_center: egui::Pos2, galley: std
 /// A [`badge`] in a status colour (`GOOD`, `WARN`, `BAD`, `AI`…) rather than a [`Tone`], such as an AI
 /// confidence or an agent's state.
 pub fn status_badge(ui: &mut Ui, label: &str, ink: Color32) -> Response {
-    let galley = ui.painter().layout_no_wrap(label.to_owned(), super::fonts::semibold(text::MICRO), ink);
+    let galley = ui.painter().layout_no_wrap(label.to_owned(), super::fonts::semibold(text::MICRO), p().legible(ink));
     let (rect, response) = ui.allocate_exact_size(vec2(badge_width(&galley), BADGE_HEIGHT), Sense::hover());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, label));
     paint_badge_frame(ui.painter(), rect, ink, false);
@@ -1396,7 +1397,7 @@ pub fn segmented_compact(ui: &mut Ui, track: Rect, id: egui::Id, items: &[(&str,
         } else if response.hovered() {
             ui.painter().rect_filled(seg.shrink(1.0), corner, c.white(0.05));
         }
-        ui.painter().text(seg.center(), Align2::CENTER_CENTER, *letter, super::fonts::bold(text::CAPTION), if on { *ink } else if response.hovered() { c.fg } else { c.fg3 });
+        ui.painter().text(seg.center(), Align2::CENTER_CENTER, *letter, super::fonts::bold(text::CAPTION), if on { c.legible(*ink) } else if response.hovered() { c.fg } else { c.fg3 });
         if enabled && response.clicked() {
             clicked = Some(k);
         }
@@ -1551,7 +1552,7 @@ pub fn toast(ui: &mut Ui, ok: bool, message: &str, width: f32, copy: Option<&str
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
                 ui.spacing_mut().item_spacing.x = space::SM;
                 let (mark, _) = ui.allocate_exact_size(Vec2::new(sizes::ICON, 20.0), Sense::hover());
-                icons::paint(ui, mark, if ok { Icon::CheckCircle2 } else { Icon::AlertTriangle }, sizes::ICON, status);
+                icons::paint(ui, mark, if ok { Icon::CheckCircle2 } else { Icon::AlertTriangle }, sizes::ICON, c.legible(status));
                 ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
                     // Aligns the message's first line with the mark, as in a 20 px row.
                     ui.add_space(space::XS - 1.0);

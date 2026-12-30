@@ -287,6 +287,20 @@ impl Palette {
     pub fn black(&self, a: f32) -> Color32 {
         alpha(self.shade, a)
     }
+
+    /// `color` as text or an icon. The status colours are bright enough to read on dark panels; light
+    /// themes darken them, keeping the hue, so they also read on pale panels and on their own tint.
+    pub fn legible(&self, color: Color32) -> Color32 {
+        /// The most luminance that keeps 4.5:1 against a light panel under a 20% tint.
+        const MAX: f32 = 0.1;
+        let linear = egui::Rgba::from(color);
+        let luminance = 0.2126 * linear.r() + 0.7152 * linear.g() + 0.0722 * linear.b();
+        if self.dark || luminance <= MAX {
+            return color;
+        }
+        let k = MAX / luminance;
+        egui::Rgba::from_rgba_premultiplied(linear.r() * k, linear.g() * k, linear.b() * k, linear.a()).into()
+    }
 }
 
 static CURRENT: RwLock<Option<Palette>> = RwLock::new(None);
@@ -572,6 +586,23 @@ mod tests {
                 assert!(contrast(c.fg2, bg) >= 4.5, "{theme:?}: secondary text {:.1}", contrast(c.fg2, bg));
             }
         }
+    }
+
+    #[test]
+    fn status_text_is_readable_in_light_themes() {
+        for theme in [Theme::Light, Theme::LightHc] {
+            let c = Palette::of(theme);
+            for color in [GOOD, BAD, WARN, ACCENT, MERGED, crate::app::widgets::REMOVED] {
+                let ink = c.legible(color);
+                for bg in [c.app, c.panel, c.panel2, c.toolbar, c.menu_bg] {
+                    let tint = bg.lerp_to_gamma(color, 0.2);
+                    for bg in [bg, tint] {
+                        assert!(contrast(ink, bg) >= 4.5, "{theme:?}: {color:?} on {bg:?}: {:.1}", contrast(ink, bg));
+                    }
+                }
+            }
+        }
+        assert_eq!(Palette::of(Theme::Dark).legible(WARN), WARN, "dark themes keep the full colour");
     }
 
     #[test]

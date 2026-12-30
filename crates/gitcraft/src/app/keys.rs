@@ -1042,7 +1042,7 @@ impl App {
                                     if clashes.is_empty() { "" } else { "!" }
                                 } else { scope_caption };
                                 let tag = ui.painter().text(pos2(kr.left() - 8.0, row.center().y), Align2::RIGHT_CENTER, scope_caption, FontId::proportional(text::CAPTION),
-                                    if clashes.is_empty() { c.fg3 } else { WARN });
+                                    if clashes.is_empty() { c.fg3 } else { c.legible(WARN) });
                                 ui.interact(tag, ui.scope_id().with(("scope", cmd.id)), Sense::hover()).tip(tip);
                                 let command = self.command_label(cmd);
                                 let command_text = widgets::fit(ui, &command, FontId::proportional(text::BODY), c.fg,
@@ -1069,7 +1069,7 @@ impl App {
                                         }
                                     });
                                     if !overlaps.is_empty() {
-                                        ui.add(egui::Label::new(egui::RichText::new(tr!("commands-default-also-assigned-to", overlaps = overlaps.join(", "))).size(text::CAPTION).color(WARN)).wrap());
+                                        ui.add(egui::Label::new(egui::RichText::new(tr!("commands-default-also-assigned-to", overlaps = overlaps.join(", "))).size(text::CAPTION).color(c.legible(WARN))).wrap());
                                     }
                                     ui.add_space(crate::app::theme::space::XS);
                                 }

@@ -232,7 +232,7 @@ fn local_repo_card(ui: &mut Ui, tab: &super::Tab, repo: &RepoTab, overview: Opti
                 if let Some(view) = overview {
                     ui.label(RichText::new(&view.branch).size(text::SMALL).color(c.link));
                     if view.conflicted {
-                        ui.label(RichText::new(tr!("repo-conflicts")).size(text::SMALL).color(BAD));
+                        ui.label(RichText::new(tr!("repo-conflicts")).size(text::SMALL).color(c.legible(BAD)));
                     } else if let Some(operation) = &view.operation {
                         let label = match operation.as_str() {
                             "merging" => tr!("repo-merge-in-progress"),
@@ -241,7 +241,7 @@ fn local_repo_card(ui: &mut Ui, tab: &super::Tab, repo: &RepoTab, overview: Opti
                             "reverting" => tr!("repo-revert-in-progress"),
                             _ => tr!("repo-git-operation-in-progress"),
                         };
-                        ui.label(RichText::new(label).size(text::SMALL).color(WARN));
+                        ui.label(RichText::new(label).size(text::SMALL).color(c.legible(WARN)));
                     }
                 }
             });
@@ -251,7 +251,7 @@ fn local_repo_card(ui: &mut Ui, tab: &super::Tab, repo: &RepoTab, overview: Opti
             ui.add_space(crate::app::theme::space::XS);
             if let Some(error) = error {
                 let status = if overview.is_some() { tr!("repo-repository-unavailable-showing-last-known-detail") } else { tr!("repo-repository-unavailable") };
-                ui.add(egui::Label::new(RichText::new(status).size(text::SMALL).color(BAD)).truncate()).tip(error);
+                ui.add(egui::Label::new(RichText::new(status).size(text::SMALL).color(c.legible(BAD))).truncate()).tip(error);
             }
             if let Some(view) = overview {
                 ui.horizontal_wrapped(|ui| {
@@ -264,7 +264,7 @@ fn local_repo_card(ui: &mut Ui, tab: &super::Tab, repo: &RepoTab, overview: Opti
                     ui.label(RichText::new(changes).size(text::SMALL).color(c.fg2));
                     ui.label(RichText::new(tr!("repo-linked-worktrees", count = linked)).size(text::SMALL).color(c.fg2));
                     let (status, ink) = fetch_label(repo, view.has_remote, now, interval);
-                    let response = ui.label(RichText::new(status).size(text::SMALL).color(ink));
+                    let response = ui.label(RichText::new(status).size(text::SMALL).color(c.legible(ink)));
                     if response.hovered() && view.has_remote {
                         let (success, _) = repo.fetch_history.summary();
                         if let Some(success) = success {

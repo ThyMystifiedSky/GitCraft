@@ -487,7 +487,7 @@ impl App {
             (Some(b), _) => b.clone(),
             (None, Some(Loaded::Ready(i))) => i.clone(),
             (None, Some(Loaded::Failed(e))) => {
-                ui.label(egui::RichText::new(e).size(text::BODY).color(REMOVED));
+                ui.label(egui::RichText::new(e).size(text::BODY).color(c.legible(REMOVED)));
                 return;
             }
             _ => {
@@ -867,7 +867,7 @@ impl App {
                         } else if marker {
                             ui.painter().rect_filled(row, CornerRadius::ZERO, BAD.gamma_multiply(0.1));
                         }
-                        ui.painter().text(pos2(row.left() + 12.0, row.center().y), Align2::LEFT_CENTER, l, font.clone(), if marker { REMOVED } else { c.white(0.85) });
+                        ui.painter().text(pos2(row.left() + 12.0, row.center().y), Align2::LEFT_CENTER, l, font.clone(), if marker { c.legible(REMOVED) } else { c.white(0.85) });
                     }
                 });
             }

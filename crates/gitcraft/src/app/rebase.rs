@@ -508,7 +508,7 @@ impl App {
                 }
                 x = track.right() + crate::app::theme::space::SM;
                 let (_, slabel, _, scolor) = STEPS.iter().find(|s| s.0 == it.action).cloned().unwrap_or(STEPS[0].clone());
-                ui.painter().text(pos2(x, top.center().y), Align2::LEFT_CENTER, gitcraft_l10n::text(slabel), super::fonts::semibold(text::CAPTION), scolor);
+                ui.painter().text(pos2(x, top.center().y), Align2::LEFT_CENTER, gitcraft_l10n::text(slabel), super::fonts::semibold(text::CAPTION), c.legible(scolor));
                 // The step names share a column as wide as the longest translated name.
                 let step_column = STEPS.iter().map(|s| ui.painter().layout_no_wrap(gitcraft_l10n::text(s.1).to_owned(), super::fonts::semibold(text::CAPTION), scolor).size().x).fold(0.0, f32::max);
                 x += step_column + crate::app::theme::space::SM;

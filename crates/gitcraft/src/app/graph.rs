@@ -959,7 +959,7 @@ impl App {
                 if eye_resp.hovered() {
                     ui.painter().rect_filled(eye.shrink2(vec2(0.0, 3.0)), CornerRadius::same(crate::app::theme::radius::SM), c.white(0.09));
                 }
-                let ink = if eye_resp.hovered() { c.white(1.0) } else { WARN };
+                let ink = if eye_resp.hovered() { c.white(1.0) } else { c.legible(WARN) };
                 icons::paint(ui, Rect::from_min_size(pos2(eye.left() + 4.0, eye.center().y - 6.5), Vec2::splat(13.0)), Icon::EyeOff, 13.0, ink);
                 ui.painter().text(pos2(eye.left() + 21.0, eye.center().y), Align2::LEFT_CENTER, label, FontId::proportional(text::CAPTION), ink);
                 egui::Popup::menu(&eye_resp).show(|ui| {
@@ -1740,7 +1740,7 @@ impl App {
                             tip.popup = tip.popup.align(egui::RectAlign::TOP).frame(widgets::tooltip_frame());
                             let text = author_tip(&commit.author, &commit.email);
                             tip.show(|ui| {
-                                ui.style_mut().visuals.override_text_color = Some(Color32::WHITE);
+                                ui.style_mut().visuals.override_text_color = Some(c.fg);
                                 ui.add(egui::Label::new(text).wrap_mode(egui::TextWrapMode::Extend));
                             });
                         }
@@ -1912,7 +1912,7 @@ impl App {
                                 jump = Some(true);
                             }
                             if let Some(error) = &r.page_error {
-                                ui.label(egui::RichText::new(tr!("graph-could-not-load-older-commits")).size(text::CAPTION).color(WARN)).tip(error);
+                                ui.label(egui::RichText::new(tr!("graph-could-not-load-older-commits")).size(text::CAPTION).color(c.legible(WARN))).tip(error);
                             }
                         }
                     });

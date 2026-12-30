@@ -376,7 +376,7 @@ impl FileFind {
                     }
                 }
                 if self.too_large {
-                    ui.colored_label(crate::app::widgets::REMOVED, tr!("diff-the-result-would-be-larger-than"));
+                    ui.colored_label(crate::app::theme::p().legible(crate::app::widgets::REMOVED), tr!("diff-the-result-would-be-larger-than"));
                 }
             }
         });
