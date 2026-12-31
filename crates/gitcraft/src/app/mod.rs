@@ -998,7 +998,7 @@ impl App {
         let candidates = self.tabs.iter().filter_map(|tab| {
             let path = tab.path()?;
             if self.related_tab(tab, &paths) || self.repo_pull_busy(path)
-                || self.repo(tab.id).is_some_and(|r| r.running.is_some() || r.view.is_none() && r.loading)
+                || self.repo(tab.id).is_some_and(|r| r.has_pending_action() || r.view.is_none() && r.loading)
                 || self.term_panels.get(&tab.id).is_some_and(|panel| !panel.sessions.is_empty())
             {
                 return None;
@@ -1014,7 +1014,7 @@ impl App {
         })) { return; }
         let lost_focus = candidates.contains(&self.active);
         let count = candidates.len();
-        for id in candidates { self.close_tab_now(id); }
+        for id in candidates { self.close_tab_with_history(id, count.max(20)); }
         if lost_focus {
             let next = self.tabs.iter().find(|tab| self.related_tab(tab, &paths))
                 .or_else(|| self.tabs.iter().find(|tab| tab.kind == TabKind::Start));
@@ -1024,6 +1024,10 @@ impl App {
     }
 
     fn close_tab_now(&mut self, id: u64) {
+        self.close_tab_with_history(id, 20);
+    }
+
+    fn close_tab_with_history(&mut self, id: u64, limit: usize) {
         let Some(at) = self.tabs.iter().position(|t| t.id == id) else { return };
         let tab = self.tabs.remove(at);
         if let Some(path) = tab.path() { self.engine.jobs.close_tab(std::path::Path::new(path)); }
@@ -1040,9 +1044,7 @@ impl App {
         self.diffs.retain(|k, _| k.0 != id);
         if tab.kind != TabKind::Launchpad {
             self.closed.push(tab);
-            if self.closed.len() > 20 {
-                self.closed.remove(0);
-            }
+            self.closed.drain(..self.closed.len().saturating_sub(limit));
         }
         if self.active == id {
             let next = self.tabs.get(at).or_else(|| self.tabs.get(at.wrapping_sub(1))).or(self.tabs.last());

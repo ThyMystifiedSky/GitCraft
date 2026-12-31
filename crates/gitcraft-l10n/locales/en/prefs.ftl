@@ -53,12 +53,6 @@ prefs-ssh-key-created-and-its-public = SSH key created and its public key copied
 prefs-choose-a-repository-to-open-in = Choose a repository to open in a new window
 prefs-choose-the-folder-of-an-existing = Choose the folder of an existing Git repository.
 prefs-could-not-open-a-new-window = Could not open a new window: { $error }
-prefs-could-not-remove-credentials-for-integration =
-    { $count ->
-        [one] Could not remove credentials for { $count } integration. Try again.
-       *[other] Could not remove credentials for { $count } integrations. Try again.
-    }
-prefs-signed-out-of-every-integration = Signed out of every integration
 prefs-filter-notifications = Filter notifications
 prefs-notification-options = Notification options
 # The tooltip and accessible name of the ⋮ button on a row of the profiles list.
@@ -439,7 +433,6 @@ prefs-edit-profile = Edit profile
 prefs-switch-to-this-profile = Switch to this profile
 prefs-delete-profile = Delete profile
 prefs-current-profile-identity-global-git-config = Current profile identity (global Git config)
-prefs-connect-your-services-to-see-pull = Connect your services to see pull requests and issues in the left panel and the Launchpad, clone your repositories, create pull requests, add SSH keys, and let Git push and pull over HTTPS with the same sign-in. Tokens are kept in the system's credential store.
 # A list heading, in capitals where the language uses them.
 prefs-hosting-services-heading = HOSTING SERVICES
 # A list heading, in capitals where the language uses them.
@@ -454,7 +447,6 @@ prefs-connect-2 = Connect { $service }
 prefs-waiting-for-the-browser = Waiting for the browser…
 prefs-use-github-cli-sign-in = Use GitHub CLI sign-in
 prefs-personal-access-token = Personal Access Token
-prefs-replace-token = Replace token
 prefs-paste-token = paste token
 prefs-save-token = Save Token
 prefs-token-saved = Token saved
@@ -729,3 +721,17 @@ prefs-clear-hosting-cache = Clear cached data
 prefs-clear-hosting-cache-help = Forgets every remembered repository and destination list now, in memory and on disk.
 prefs-cleared-hosting-cache = Remembered repository and destination lists were cleared.
 prefs-close-unrelated = Close unrelated tabs when switching to this profile
+prefs-profile-signed-out = Disconnected all integrations for this profile. Saved accounts are still available.
+prefs-profile-connection = { $service } ? { $account }
+prefs-profile-account = Account for this profile
+prefs-original-connection = Original connection
+prefs-git-credential-source = Git over HTTPS
+prefs-git-credential-source-help = Your Git configuration keeps your credential helpers and folder rules. GitCraft still uses your selected accounts for hosting features.
+prefs-use-connected-account = Use the connected account
+prefs-use-git-config = Use my Git configuration
+prefs-browser-username = Browser sign-in
+prefs-browser-username-hint = Username or email (optional)
+prefs-remove-account = Remove account
+prefs-remove-account-warning = Remove this credential from the system store? Every profile using it will lose access. To disconnect only this profile, choose None instead.
+prefs-account-saved-only = Account saved. Select it in Integrations to use it in this profile.
+prefs-integrations-by-profile = Choose an account for each service in this profile. Connect another account to add it to the list. Tokens stay in your system credential store.

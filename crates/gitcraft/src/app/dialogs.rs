@@ -1020,7 +1020,7 @@ impl App {
             // be looked up is simply not connected.
             let handles: Vec<_> = services.iter().map(|service| {
                 let service = service.clone();
-                std::thread::spawn(move || (service.clone(), hosting::has_connection(&service).unwrap_or(false)))
+                std::thread::spawn(hosting::inherit(move || (service.clone(), hosting::has_connection(&service).unwrap_or(false))))
             }).collect();
             let mut states: HashMap<String, bool> = services.iter().map(|service| (service.clone(), false)).collect();
             for handle in handles {

@@ -49,12 +49,6 @@ prefs-ssh-key-created-and-its-public = Clé SSH créée et sa clé publique copi
 prefs-choose-a-repository-to-open-in = Choisissez un dépôt à ouvrir dans une nouvelle fenêtre
 prefs-choose-the-folder-of-an-existing = Choisissez le dossier d’un dépôt Git existant.
 prefs-could-not-open-a-new-window = Impossible d’ouvrir une nouvelle fenêtre : { $error }
-prefs-could-not-remove-credentials-for-integration =
-    { $count ->
-        [one] Impossible de supprimer les identifiants de { $count } intégration. Réessayez.
-       *[other] Impossible de supprimer les identifiants de { $count } intégrations. Réessayez.
-    }
-prefs-signed-out-of-every-integration = Déconnecté de toutes les intégrations
 prefs-filter-notifications = Filtrer les notifications
 prefs-notification-options = Options de notification
 prefs-mark-all-as-read = Tout marquer comme lu
@@ -427,7 +421,6 @@ prefs-edit-profile = Modifier le profil
 prefs-switch-to-this-profile = Passer à ce profil
 prefs-delete-profile = Supprimer le profil
 prefs-current-profile-identity-global-git-config = Identité du profil actuel (configuration Git globale)
-prefs-connect-your-services-to-see-pull = Connectez vos services pour voir les pull requests et les tickets dans le panneau de gauche et le Launchpad, cloner vos dépôts, créer des pull requests, ajouter des clés SSH et laisser Git pousser et tirer via HTTPS avec la même connexion. Les jetons sont conservés dans le magasin d’identifiants du système.
 # A list heading, in capitals where the language uses them.
 prefs-hosting-services-heading = SERVICES D’HÉBERGEMENT
 # A list heading, in capitals where the language uses them.
@@ -442,7 +435,6 @@ prefs-connect-2 = Connecter { $service }
 prefs-waiting-for-the-browser = En attente du navigateur…
 prefs-use-github-cli-sign-in = Utiliser la connexion de la CLI GitHub
 prefs-personal-access-token = Jeton d’accès personnel
-prefs-replace-token = Remplacer le jeton
 prefs-paste-token = coller le jeton
 prefs-save-token = Enregistrer le jeton
 prefs-token-saved = Jeton enregistré

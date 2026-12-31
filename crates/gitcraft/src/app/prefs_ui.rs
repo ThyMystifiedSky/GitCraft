@@ -541,7 +541,7 @@ impl App {
         let request = super::unique_id();
         p.statuses_request = request;
         self.spawn(move || {
-            let handles: Vec<_> = SERVICES.iter().map(|s| std::thread::spawn(move || gitcraft_core::hosting::status(s.id))).collect();
+            let handles: Vec<_> = SERVICES.iter().map(|s| std::thread::spawn(gitcraft_core::hosting::inherit(move || gitcraft_core::hosting::status(s.id)))).collect();
             let list: Vec<_> = handles.into_iter().filter_map(|h| h.join().ok()).collect();
             super::Msg::Apply(Box::new(move |app: &mut App| {
                 if app.prefs_data.statuses_request == request {
@@ -1646,7 +1646,22 @@ impl App {
     fn integrations_section(&mut self, ui: &mut Ui, pui: &mut PrefsUi) {
         let c = p();
         h(ui, tr!("prefs-integrations"));
-        note(ui, tr!("prefs-connect-your-services-to-see-pull"));
+        note(ui, tr!("prefs-integrations-by-profile"));
+        row(ui, tr!("prefs-git-credential-source"), tr!("prefs-git-credential-source-help"), None, None, false, |ui| {
+            let mut use_git = self.settings.flag("useGitCredentials", false);
+            let old = use_git;
+            let connected = tr!("prefs-use-connected-account");
+            let git = tr!("prefs-use-git-config");
+            widgets::combo("git_credentials").selected_text(if use_git { git } else { connected })
+                .width(ui.available_width().min(280.0)).show_ui(ui, |ui| {
+                    ui.selectable_value(&mut use_git, false, connected);
+                    ui.selectable_value(&mut use_git, true, git);
+                });
+            if use_git != old {
+                self.settings.set("useGitCredentials", use_git);
+                self.sync_backend();
+            }
+        });
         self.want_statuses();
         self.want_account();
         let statuses: Vec<gitcraft_core::hosting::ServiceStatus> = match &self.prefs_data.statuses {
@@ -1724,21 +1739,54 @@ impl App {
                 }
                 let connected = st.as_ref().is_some_and(|x| x.connected);
                 let busy = !self.prefs_data.busy.is_empty();
-                if !connected && (svc.browser || svc.gh) {
+                let login_key = format!("login:{}", svc.id);
+                let current = self.hosting_config();
+                let endpoint = gitcraft_core::hosting::account_endpoint(svc.id, &current);
+                let mut selected = current.accounts.get(svc.id).map_or("legacy", |a| if a.key.is_empty() { "none" } else { &a.key }).to_owned();
+                let previous = selected.clone();
+                let saved = self.saved_accounts();
+                let accounts = saved.iter().filter(|a| a.service == svc.id && a.endpoint == endpoint);
+                let legacy = tr!("prefs-original-connection");
+                let none = tr!("prefs-none");
+                let shown = accounts.clone().find(|a| a.key == selected).map_or(if selected == "legacy" { legacy } else { none }, |a| a.name.as_str());
+                row(ui, tr!("prefs-profile-account"), "", None, None, false, |ui| {
+                    ui.add_enabled_ui(!busy, |ui| {
+                        widgets::combo(("profile_account", svc.id)).selected_text(shown)
+                            .width(ui.available_width().min(280.0)).show_ui(ui, |ui| {
+                                ui.selectable_value(&mut selected, "none".into(), none);
+                                ui.selectable_value(&mut selected, "legacy".into(), legacy);
+                                for account in accounts {
+                                    ui.selectable_value(&mut selected, account.key.clone(), &account.name);
+                                }
+                            });
+                    });
+                });
+                if previous != selected {
+                    self.choose_account(svc.id, &selected);
+                    pui.buffers.remove(&format!("token:{}", svc.id));
+                    return;
+                }
+                if svc.browser {
+                    row(ui, tr!("prefs-browser-username"), "", None, None, false, |ui| {
+                        let buf = pui.buffers.entry(login_key.clone()).or_default();
+                        field(ui, buf, tr!("prefs-browser-username-hint"), ui.available_width(), TextVisibility::Visible, FontId::proportional(text::BODY), &login_key);
+                    });
+                }
+                if svc.browser || svc.gh {
                     row(ui, tr!("prefs-connect"), if svc.browser { tr!("prefs-opens-your-browser-to-sign-in") } else { "" }, None, None, false, |ui| {
                         let id = svc.id;
                         let label = svc.label;
                         if svc.browser && pbutton(ui, &if self.prefs_data.busy.iter().any(|b| b == "browser") { tr!("prefs-waiting-for-the-browser").to_owned() } else { tr!("prefs-connect-2", service = label) }, Kind::Primary, !busy && ready) {
-                            self.sign_in(id, "browser", label);
+                            self.sign_in(id, "browser", label, pui.buffers.remove(&login_key).unwrap_or_default());
                         }
                         if svc.gh && pbutton(ui, tr!("prefs-use-github-cli-sign-in"), Kind::Default, !busy) {
-                            self.sign_in(id, "gh", label);
+                            self.sign_in(id, "gh", label, String::new());
                         }
                     });
                 }
                 let token_id = format!("token:{}", svc.id);
                 let url = token_url(svc.id, &integrations);
-                row(ui, if connected { tr!("prefs-replace-token") } else { tr!("prefs-personal-access-token") }, gitcraft_l10n::text(svc.token_help), None, None, false, |ui| {
+                row(ui, tr!("prefs-personal-access-token"), gitcraft_l10n::text(svc.token_help), None, None, false, |ui| {
                     let buf = pui.buffers.entry(token_id.clone()).or_default();
                     let w = ui.available_width() - 110.0;
                     field(ui, buf, tr!("prefs-paste-token"), w, TextVisibility::Masked, FontId::proportional(text::BODY), &token_id);
@@ -1759,7 +1807,11 @@ impl App {
                 if connected {
                     row(ui, tr!("prefs-connection"), "", None, None, false, |ui| {
                         if pbutton(ui, tr!("prefs-disconnect"), Kind::Danger, !busy) {
-                            self.set_token(svc.id, String::new(), &tr!("prefs-disconnected-from", service = svc.label));
+                            self.choose_account(svc.id, "none");
+                            self.toast(true, tr!("prefs-disconnected-from", service = svc.label));
+                        }
+                        if pbutton(ui, tr!("prefs-remove-account"), Kind::Danger, !busy) {
+                            self.remove_hosting_account(svc.id, selected.clone());
                         }
                     });
                 }
@@ -1805,34 +1857,50 @@ impl App {
         acc.ssh_keys.iter().find(|k| k.path.contains("id_ed25519")).or(acc.ssh_keys.first()).map(|k| (k.path.clone(), k.public.clone()))
     }
 
-    fn sign_in(&mut self, id: &'static str, method: &'static str, label: &'static str) {
-        self.prefs_task(method, move || {
-            let token = if method == "gh" { gitcraft_core::hosting::gh_cli_token()? } else { gitcraft_core::hosting::browser_sign_in(id)? };
-            gitcraft_core::hosting::save_sign_in(id, &token, method != "gh")?;
-            gitcraft_core::hosting::sync_git_credentials();
-            gitcraft_core::hosting::whoami_id(id)
-        }, move |app, _| {
-            app.toast(true, if method == "gh" { tr!("prefs-connected-to-with-the-github-cli", service = label) } else { tr!("prefs-connected-to", service = label) });
-            app.hosting_changed();
-            app.refresh_init_connection(id);
-        });
+    fn remove_hosting_account(&mut self, id: &'static str, key: String) {
+        let owner = self.settings.profile_id();
+        let config = self.hosting_config();
+        self.show_dialog(super::dialogs::Dialog::confirm_with(tr!("prefs-remove-account"), tr!("prefs-remove-account-warning"),
+            tr!("prefs-remove"), true, move |app, _| {
+                if app.settings.profile_id() != owner || app.hosting_config() != config { return; }
+                app.prefs_task("token", move || gitcraft_core::hosting::remove_account(id), move |app, ()| {
+                    let mut saved = app.saved_accounts();
+                    saved.retain(|a| a.service != id || a.key != key);
+                    app.settings.set_root("hostingAccounts", saved);
+                    if app.settings.profile_id() == owner && app.account_choices().get(id).map_or("legacy", String::as_str) == key {
+                        app.choose_account(id, "none");
+                    }
+                    app.hosting_changed();
+                });
+            }));
+    }
+
+    fn sign_in(&mut self, id: &'static str, method: &'static str, label: &'static str, username: String) {
+        let ok = if method == "gh" { tr!("prefs-connected-to-with-the-github-cli", service = label) } else { tr!("prefs-connected-to", service = label) };
+        self.connect_account(id, method, None, username, ok);
     }
 
     fn set_token(&mut self, id: &'static str, token: String, ok: &str) {
-        let ok = ok.to_owned();
-        let integrations: Value = self.settings.get("integrations").unwrap_or_default();
-        let forgejo_address = integrations["forgejoHost"].as_str().unwrap_or_default().to_owned();
-        self.prefs_task("token", move || {
-            if id == "forgejo" && !token.trim().is_empty() {
-                gitcraft_core::hosting::verify_forgejo_token(&forgejo_address, token.trim())?;
+        self.connect_account(id, "token", Some(token.trim().to_owned()), String::new(), ok.to_owned());
+    }
+
+    fn connect_account(&mut self, id: &'static str, method: &'static str, token: Option<String>, username: String, ok: String) {
+        let owner = self.settings.profile_id();
+        let before = self.hosting_config();
+        let key = format!("{:x}{:08x}{:016x}", chrono::Utc::now().timestamp_micros(), std::process::id(), super::unique_id());
+        self.prefs_task(method, move || {
+            let token = if method == "gh" { Some(gitcraft_core::hosting::gh_cli_token()?) } else { token };
+            gitcraft_core::hosting::connect(id, key, token, username.trim())
+        }, move |app, account| {
+            let mut saved = app.saved_accounts();
+            saved.push(account.clone());
+            app.settings.set_root("hostingAccounts", saved);
+            if app.settings.profile_id() == owner && before == app.hosting_config() {
+                app.choose_account(id, &account.key);
+                app.toast(true, ok);
+            } else {
+                app.toast(true, tr!("prefs-account-saved-only"));
             }
-            gitcraft_core::hosting::save_secret_manually(&gitcraft_core::hosting::secret_name(id), token.trim())?;
-            gitcraft_core::hosting::sync_git_credentials();
-            Ok(())
-        }, move |app, ()| {
-            app.toast(true, ok);
-            app.hosting_changed();
-            app.refresh_init_connection(id);
         });
     }
 

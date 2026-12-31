@@ -594,7 +594,7 @@ impl App {
                     }
                 });
                 ui.add_space(crate::app::theme::space::SM);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.allocate_ui_with_layout(vec2(ui.available_width(), crate::app::theme::size::CONTROL), Layout::right_to_left(egui::Align::Center), |ui| {
                     if widgets::button(ui, Kind::Primary, None, tr!("workspaces-save-changes"), crate::app::theme::size::CONTROL, !form.name.trim().is_empty()).clicked() {
                         actions.save_edit = true;
                     }
@@ -648,7 +648,7 @@ impl App {
                     });
                 }
                 ui.add_space(crate::app::theme::space::SM);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.allocate_ui_with_layout(vec2(ui.available_width(), crate::app::theme::size::CONTROL), Layout::right_to_left(egui::Align::Center), |ui| {
                     if widgets::button(ui, Kind::Primary, None, tr!("workspaces-create-workspace"), crate::app::theme::size::CONTROL, !form.name.trim().is_empty()).clicked() {
                         actions.create = true;
                     }

@@ -44,13 +44,7 @@ prefs-choose-a-repository-to-open-in = Välj ett arkiv att öppna i ett nytt fö
 prefs-choose-the-folder-of-an-existing = Välj mappen för en befintlig Git-lagringsplats.
 prefs-could-not-open-a-new-window = Kunde inte öppna ett nytt fönster: { $error }
 
-prefs-could-not-remove-credentials-for-integration =
-    { $count ->
-        [one] Det gick inte att ta bort autentiseringsuppgifter för { $count } integrering. Försök igen.
-       *[other] Det gick inte att ta bort autentiseringsuppgifter för { $count } integreringar. Försök igen.
-    }
 
-prefs-signed-out-of-every-integration = Utloggad från alla integrationer
 prefs-filter-notifications = Filtrera meddelanden
 prefs-notification-options = Meddelandeförvalda
 prefs-mark-all-as-read = Markera alla som lästa
@@ -421,7 +415,6 @@ prefs-edit-profile = Redigera profil »
 prefs-switch-to-this-profile = Byt till denna profil
 prefs-delete-profile = Ta bort profil
 prefs-current-profile-identity-global-git-config = Nuvarande profilidentitet (global Git-konfiguration)
-prefs-connect-your-services-to-see-pull = Koppla dina tjänster för att se pull-förfrågningar och issues i vänstertavlan och Launchpad, klona dina arkiv, skapa pull-förfrågningar, lägg till SSH-nycklar, och låt Git skicka och hämta över HTTPS med samma inloggning. Tokens sparas i systemets behörighetsförvaring.
 prefs-hosting-services-heading = Tjänster för värdtjänster
 prefs-issue-trackers-heading = Problemspårare
 prefs-is-not-connected = { $service } är inte ansluten
@@ -434,7 +427,6 @@ prefs-connect-2 = Anslut { $service }
 prefs-waiting-for-the-browser = Väntar på webbläsaren…
 prefs-use-github-cli-sign-in = Använd GitHub CLI-inloggning
 prefs-personal-access-token = Personlig åtkomsttoken
-prefs-replace-token = Ersätt token
 prefs-paste-token = klistra in token
 prefs-save-token = Spara token
 prefs-token-saved = Token sparad

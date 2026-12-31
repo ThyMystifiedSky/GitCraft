@@ -44,13 +44,7 @@ prefs-choose-a-repository-to-open-in = Wählen Sie ein Repository aus, das in ei
 prefs-choose-the-folder-of-an-existing = Wählen Sie den Ordner eines vorhandenen Git-Repositories aus.
 prefs-could-not-open-a-new-window = Ein neues Fenster konnte nicht geöffnet werden: { $error }
 
-prefs-could-not-remove-credentials-for-integration =
-    { $count ->
-        [one] Anmeldeinformationen für { $count } Integration konnten nicht entfernt werden. Versuchen Sie es erneut.
-       *[other] Anmeldeinformationen für { $count } Integrationen konnten nicht entfernt werden. Versuchen Sie es erneut.
-    }
 
-prefs-signed-out-of-every-integration = Aus jeder Integration abgemeldet
 prefs-filter-notifications = Benachrichtigungen filtern
 prefs-notification-options = Optionen für Benachrichtigungen
 prefs-mark-all-as-read = Alle als gelesen markieren
@@ -421,7 +415,6 @@ prefs-edit-profile = Profil bearbeiten »
 prefs-switch-to-this-profile = Zu diesem Profil wechseln
 prefs-delete-profile = Profil löschen »
 prefs-current-profile-identity-global-git-config = Aktuelle Profilidentität (globale Git-Konfiguration)
-prefs-connect-your-services-to-see-pull = Verbinden Sie Ihre Dienste, um Pull-Anfragen und Probleme im linken Bereich und im Launchpad anzuzeigen, klonen Sie Ihre Repositories, erstellen Sie Pull- Anfragen, fügen Sie SSH-Schlüssel hinzu und lassen Sie Git Push und Pull über HTTPS mit derselben Anmeldung ausführen. Token werden im Anmeldeinformationsspeicher des Systems gespeichert.
 prefs-hosting-services-heading = Hosting-Dienstleistungen
 prefs-issue-trackers-heading = Issue-Tracker
 prefs-is-not-connected = { $service } ist nicht verbunden
@@ -434,7 +427,6 @@ prefs-connect-2 = { $service } verbinden
 prefs-waiting-for-the-browser = Warten auf den Browser…
 prefs-use-github-cli-sign-in = GitHub CLI-Anmeldung verwenden
 prefs-personal-access-token = Persönliches Zugriffstoken
-prefs-replace-token = Token ersetzen
 prefs-paste-token = Token einfügen
 prefs-save-token = Token speichern
 prefs-token-saved = Token gespeichert

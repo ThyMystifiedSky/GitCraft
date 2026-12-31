@@ -875,7 +875,7 @@ impl App {
         self.update_busy();
         let inbox = self.inbox.clone();
         let ctx = self.ctx.clone();
-        std::thread::spawn(move || {
+        std::thread::spawn(gitcraft_core::hosting::inherit(move || {
             let queue: Arc<Mutex<Vec<(String, SyncOptions)>>> = Arc::new(Mutex::new(paths.into_iter().zip(modes).collect()));
             let expected_remotes = Arc::new(expected_remotes);
             let done = Arc::new(std::sync::atomic::AtomicUsize::new(0));
@@ -883,7 +883,7 @@ impl App {
             let workers: Vec<_> = (0..3.min(total)).map(|_| {
                 let (q, done, failed, engine, inbox, ctx) = (queue.clone(), done.clone(), failed.clone(), engine.clone(), inbox.clone(), ctx.clone());
                 let expected_remotes = expected_remotes.clone();
-                std::thread::spawn(move || loop {
+                std::thread::spawn(gitcraft_core::hosting::inherit(move || loop {
                     let Some((path, options)) = q.lock().unwrap_or_else(|e| e.into_inner()).pop() else { break };
                     let remote = expected_remotes.get(&path).map_or("", String::as_str);
                     let result = engine.sync_checkout(&path, remote, options.pull, options.initialize_submodules);
@@ -912,7 +912,7 @@ impl App {
                         }
                     })));
                     ctx.request_repaint();
-                })
+                }))
             }).collect();
             for w in workers {
                 let _ = w.join();
@@ -929,7 +929,7 @@ impl App {
                 app.reload_all();
             })));
             ctx.request_repaint();
-        });
+        }));
     }
 
     /// Human-readable pull steps and their underlying Git output, newest first.

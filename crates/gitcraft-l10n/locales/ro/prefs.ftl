@@ -45,14 +45,7 @@ prefs-choose-a-repository-to-open-in = Alegeți un depozit pentru a deschide în
 prefs-choose-the-folder-of-an-existing = Alegeți folderul unui depozit Git existent.
 prefs-could-not-open-a-new-window = Nu s-a putut deschide o fereastră nouă: { $error }
 
-prefs-could-not-remove-credentials-for-integration =
-    { $count ->
-        [one] Nu s-au putut elimina acreditările pentru { $count } integrare. Încercați din nou.
-        [few] Nu s-au putut elimina acreditările pentru { $count } integrări. Încercați din nou.
-       *[other] Nu s-au putut elimina acreditările pentru { $count } de integrări. Încercați din nou.
-    }
 
-prefs-signed-out-of-every-integration = Deconectat de la fiecare integrare
 prefs-filter-notifications = Filtrați notificările
 prefs-notification-options = Opțiuni de notificare
 prefs-mark-all-as-read = Marcați toate ca citite
@@ -424,7 +417,6 @@ prefs-edit-profile = Editează profilul
 prefs-switch-to-this-profile = Comutați la acest profil
 prefs-delete-profile = Șterge profilul tău
 prefs-current-profile-identity-global-git-config = Identitatea profilului curent (configurare globală Git)
-prefs-connect-your-services-to-see-pull = Conectați-vă serviciile pentru a vedea solicitările și problemele de tragere în panoul din stânga și în Launchpad, clonați depozitele, creați solicitări de tragere, adăugați chei SSH și lăsați Git să împingă și să tragă prin HTTPS cu aceeași conectare. Tokenele sunt păstrate în depozitul de acreditări al sistemului.
 prefs-hosting-services-heading = Servicii de hosting
 prefs-issue-trackers-heading = Urmăritori de probleme
 prefs-is-not-connected = { $service } nu este conectat
@@ -437,7 +429,6 @@ prefs-connect-2 = Conectează { $service }
 prefs-waiting-for-the-browser = Așteptând browserul…
 prefs-use-github-cli-sign-in = Utilizați conectarea GitHub CLI
 prefs-personal-access-token = Token de acces personal
-prefs-replace-token = Înlocuiește tokenul
 prefs-paste-token = lipește token
 prefs-save-token = Salvează tokenul
 prefs-token-saved = Token salvat

@@ -43,12 +43,6 @@ prefs-ssh-key-created-and-its-public = Clave SSH creada y clave pública copiada
 prefs-choose-a-repository-to-open-in = Elige un repositorio para abrirlo en una ventana nueva
 prefs-choose-the-folder-of-an-existing = Elige la carpeta de un repositorio de Git existente.
 prefs-could-not-open-a-new-window = No se pudo abrir una ventana nueva: { $error }
-prefs-could-not-remove-credentials-for-integration =
-    { $count ->
-        [one] No se pudieron quitar las credenciales de { $count } integración. Vuelve a intentarlo.
-       *[other] No se pudieron quitar las credenciales de { $count } integraciones. Vuelve a intentarlo.
-    }
-prefs-signed-out-of-every-integration = Se cerró la sesión en todas las integraciones
 prefs-filter-notifications = Filtrar notificaciones
 prefs-notification-options = Opciones de notificaciones
 prefs-mark-all-as-read = Marcar todas como leídas
@@ -418,7 +412,6 @@ prefs-edit-profile = Editar perfil
 prefs-switch-to-this-profile = Cambiar a este perfil
 prefs-delete-profile = Eliminar perfil
 prefs-current-profile-identity-global-git-config = Identidad del perfil actual (configuración global de Git)
-prefs-connect-your-services-to-see-pull = Conecta tus servicios para ver pull requests e incidencias en el panel izquierdo y en el Launchpad, clonar tus repositorios, crear pull requests, añadir claves SSH y dejar que Git envíe y traiga por HTTPS con el mismo inicio de sesión. Los tokens se guardan en el almacén de credenciales del sistema.
 # A list heading, in capitals where the language uses them.
 prefs-hosting-services-heading = SERVICIOS DE ALOJAMIENTO
 # A list heading, in capitals where the language uses them.
@@ -433,7 +426,6 @@ prefs-connect-2 = Conectar { $service }
 prefs-waiting-for-the-browser = Esperando al navegador…
 prefs-use-github-cli-sign-in = Usar el inicio de sesión de GitHub CLI
 prefs-personal-access-token = Token de acceso personal
-prefs-replace-token = Reemplazar token
 prefs-paste-token = pega el token
 prefs-save-token = Guardar token
 prefs-token-saved = Token guardado

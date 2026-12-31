@@ -44,13 +44,7 @@ prefs-choose-a-repository-to-open-in = یک مخزن را برای باز کرد
 prefs-choose-the-folder-of-an-existing = پوشۀ یک مخزن Git موجود را انتخاب کنید.
 prefs-could-not-open-a-new-window = نتوانست پنجره جدیدی باز شود: { $error }
 
-prefs-could-not-remove-credentials-for-integration =
-    { $count ->
-        [one] نتوانستیم اعتبارنامه‌ها را برای { $count } ادغام حذف کنیم. دوباره تلاش کنید.
-       *[other] نتوانستیم اعتبارنامه‌ها را برای { $count } ادغام حذف کنیم. دوباره تلاش کنید.
-    }
 
-prefs-signed-out-of-every-integration = از هر ادغامی خارج شده‌اید
 prefs-filter-notifications = فیلتر اعلان‌ها
 prefs-notification-options = گزینه‌های اطلاع‌رسانی
 prefs-mark-all-as-read = نشان‌دار کردن همۀ پیامها به عنوان خوانده شده
@@ -421,7 +415,6 @@ prefs-edit-profile = ویرایش پروفایل
 prefs-switch-to-this-profile = سودهی به این پروفایل
 prefs-delete-profile = حذف پروفایل
 prefs-current-profile-identity-global-git-config = هویت پروفایل جاری) پیکربندی جهانی Git (
-prefs-connect-your-services-to-see-pull = سرویس‌های خود را برای مشاهده درخواست‌های ادغام و مسائل در پنل سمت چپ و Launchpad، مخازن خود را کلون کنید، درخواست‌های ادغام ایجاد کنید، کلیدهای SSH اضافه کنید، و اجازه دهید Git از طریق HTTPS با همان ورود به سیستم ارسال و دریافت کند. توکن‌ها در فروشگاه اعتبارنامه‌های سیستم ذخیره می‌شوند.
 prefs-hosting-services-heading = خدمات میزبانی
 prefs-issue-trackers-heading = ردیاب‌های مسئله
 prefs-is-not-connected = { $service } متصل نیست
@@ -434,7 +427,6 @@ prefs-connect-2 = اتصال { $service }
 prefs-waiting-for-the-browser = در انتظار مرورگر…
 prefs-use-github-cli-sign-in = استفاده از ورود GitHub CLI
 prefs-personal-access-token = نشان دسترسی شخصی
-prefs-replace-token = جایگزینی توکن
 prefs-paste-token = جای‌گذاری توکن
 prefs-save-token = ذخیره توکن
 prefs-token-saved = توکن ذخیره شد

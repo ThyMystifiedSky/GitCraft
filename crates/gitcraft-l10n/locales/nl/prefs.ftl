@@ -44,13 +44,7 @@ prefs-choose-a-repository-to-open-in = Kies een repository om in een nieuw venst
 prefs-choose-the-folder-of-an-existing = Kies de map van een bestaande Git-opslagplaats.
 prefs-could-not-open-a-new-window = Konde een nieuw venster niet openen: { $error }
 
-prefs-could-not-remove-credentials-for-integration =
-    { $count ->
-        [one] Kan referenties voor { $count } integratie niet verwijderen. Probeer het opnieuw.
-       *[other] Kan referenties voor { $count } integraties niet verwijderen. Probeer het opnieuw.
-    }
 
-prefs-signed-out-of-every-integration = Uitgelogd van elke integratie
 prefs-filter-notifications = Filter meldingen
 prefs-notification-options = Opties voor meldingen
 prefs-mark-all-as-read = Alle gemarkeerd als gelezen
@@ -421,7 +415,6 @@ prefs-edit-profile = Profiel bewerken »
 prefs-switch-to-this-profile = Schakel over naar dit profiel
 prefs-delete-profile = Profiel verwijderen »
 prefs-current-profile-identity-global-git-config = Huidige profielidentiteit (algemene Git-configuratie)
-prefs-connect-your-services-to-see-pull = Sluit je services aan om pull-verzoeken en problemen in het linkerdeelvenster en het Launchpad te zien, kloon je repositories, maak pull-vervraagingen, voeg SSH-sleutels toe en laat Git pushen en pullen via HTTPS met dezelfde aanmelding. Tokens worden bewaard in de aanmeldingsgegevens van het systeem.
 prefs-hosting-services-heading = Hosting diensten
 prefs-issue-trackers-heading = ISSUETRACKERS
 prefs-is-not-connected = { $service } is niet verbonden
@@ -434,7 +427,6 @@ prefs-connect-2 = Verbind { $service }
 prefs-waiting-for-the-browser = Wachten op de browser…
 prefs-use-github-cli-sign-in = Gebruik GitHub CLI-aanmelding
 prefs-personal-access-token = Persoonlijk toegangstoken
-prefs-replace-token = Token vervangen
 prefs-paste-token = plak token
 prefs-save-token = Token opslaan
 prefs-token-saved = Token opgeslagen

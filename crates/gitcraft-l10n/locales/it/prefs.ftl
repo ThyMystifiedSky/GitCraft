@@ -44,13 +44,7 @@ prefs-choose-a-repository-to-open-in = Scegliere un repository da aprire in una 
 prefs-choose-the-folder-of-an-existing = Scegli la cartella di un repository Git esistente.
 prefs-could-not-open-a-new-window = Impossibile aprire una nuova finestra: { $error }
 
-prefs-could-not-remove-credentials-for-integration =
-    { $count ->
-        [one] Impossibile rimuovere le credenziali per { $count } integrazione. Riprova.
-       *[other] Impossibile rimuovere le credenziali per { $count } integrazioni. Riprova.
-    }
 
-prefs-signed-out-of-every-integration = Esci da ogni integrazione
 prefs-filter-notifications = Filtra le notifiche
 prefs-notification-options = Opzioni di notifica
 prefs-mark-all-as-read = Segna tutto come letto
@@ -421,7 +415,6 @@ prefs-edit-profile = Modifica profilo »
 prefs-switch-to-this-profile = Passa a questo profilo
 prefs-delete-profile = Elimina il profilo
 prefs-current-profile-identity-global-git-config = Identità del profilo corrente (configurazione globale di Git)
-prefs-connect-your-services-to-see-pull = Collega i tuoi servizi per visualizzare le richieste di pull e i problemi nel pannello di sinistra e nel Launchpad, clona i tuoi repository, crea richieste di pulling, aggiungi chiavi SSH e consenti a Git di eseguire push e pull su HTTPS con lo stesso accesso.
 prefs-hosting-services-heading = Servizi di hosting
 prefs-issue-trackers-heading = TRACCIER
 prefs-is-not-connected = { $service } non è connesso
@@ -434,7 +427,6 @@ prefs-connect-2 = Connetti { $service }
 prefs-waiting-for-the-browser = Aspettando il browser…
 prefs-use-github-cli-sign-in = Utilizzare GitHub CLI per l'accesso
 prefs-personal-access-token = Token di accesso personale
-prefs-replace-token = Sostituire il token
 prefs-paste-token = Incollare il token
 prefs-save-token = Salvare il token
 prefs-token-saved = Token salvato

@@ -362,6 +362,22 @@ mod tests {
     }
 
     #[test]
+    fn cancelling_unrelated_tab_cleanup_leaves_all_drafts_and_tabs_in_place() {
+        let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut app = App::new(&cc, Default::default(), crate::settings::Store::in_memory());
+        let clean = app.repo_tab_id("clean");
+        let dirty = app.repo_tab_id("dirty");
+        app.repo_mut(clean).unwrap().loading = false;
+        let repo = app.repo_mut(dirty).unwrap();
+        repo.loading = false;
+        repo.diff_ui = editing("notes");
+        app.close_unrelated(vec!["other".into()]);
+        assert!(app.dialog.take().is_some());
+        assert!(app.repo(clean).is_some());
+        assert_eq!(app.repo(dirty).unwrap().diff_ui.draft.as_deref(), Some("edited"));
+    }
+
+    #[test]
     fn a_previous_file_save_cannot_release_the_successor_or_offer_conversion() {
         let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
         let mut app = App::new(&cc, Default::default(), crate::settings::Store::in_memory());

@@ -46,15 +46,7 @@ prefs-choose-a-repository-to-open-in = Выберите хранилище дл�
 prefs-choose-the-folder-of-an-existing = Выберите папку существующего хранилища Git.
 prefs-could-not-open-a-new-window = Не удалось открыть новое окно: { $error }
 
-prefs-could-not-remove-credentials-for-integration =
-    { $count ->
-        [one] Не удалось удалить учетные данные для { $count } интеграции. Попробуйте еще раз.
-        [few] Не удалось удалить учетные данные для { $count } интеграций. Попробуйте еще раз.
-        [many] Не удалось удалить учетные данные для { $count } интеграций. Попробуйте еще раз.
-       *[other] Не удалось удалить учетные данные для { $count } интеграций. Попробуйте еще раз.
-    }
 
-prefs-signed-out-of-every-integration = Выполнен выход из всех интеграций
 prefs-filter-notifications = Уведомления фильтров
 prefs-notification-options = Параметры уведомления
 prefs-mark-all-as-read = Отметить все как прочитанные
@@ -427,7 +419,6 @@ prefs-edit-profile = Изменить профиль
 prefs-switch-to-this-profile = Переключиться на этот профиль
 prefs-delete-profile = Удалить профиль
 prefs-current-profile-identity-global-git-config = Текущий профиль (глобальная конфигурация Git)
-prefs-connect-your-services-to-see-pull = Подключите сервисы для просмотра запросов на слияние и проблем в левой панели и Launchpad, клонируйте репозитории, создавайте запросы на слияние, добавляйте SSH-ключи и позволяйте Git отправлять и получать через HTTPS с той же аутентификацией. Токены хранятся в хранилище учетных данных системы.
 prefs-hosting-services-heading = Услуги хостинга
 prefs-issue-trackers-heading = ТРАССИРОВЩИКИ ЗАДАЧ
 prefs-is-not-connected = { $service } не подключен
@@ -440,7 +431,6 @@ prefs-connect-2 = Соедините { $service }
 prefs-waiting-for-the-browser = Ожидание браузера…
 prefs-use-github-cli-sign-in = Используйте GitHub CLI вход
 prefs-personal-access-token = Персональный токен доступа
-prefs-replace-token = Заменить токен
 prefs-paste-token = Вставить токен
 prefs-save-token = Сохранить токен
 prefs-token-saved = Сохранённый токен

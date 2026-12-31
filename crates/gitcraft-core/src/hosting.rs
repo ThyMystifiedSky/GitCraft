@@ -81,6 +81,7 @@ fn delete_legacy_keyutils(name: &str) -> Result<(), String> {
 }
 
 fn secret_lookup(name: &str) -> Result<Option<Secret>, String> {
+    if name.ends_with("-disconnected-token") { return Ok(None); }
     let secret = {
         let mut cache = secret_cache().lock().unwrap_or_else(|error| error.into_inner());
         if let Some((_, secret)) = cache.get(name).filter(|(expires, _)| *expires > Instant::now()) {
@@ -168,7 +169,7 @@ pub fn secret_set(name: &str, value: &str) -> Result<(), String> {
 
 static MANAGED_SIGN_IN: Mutex<()> = Mutex::new(());
 
-fn managed_name(id: &str) -> String { format!("{id}-managed-sign-in") }
+fn managed_name(id: &str) -> String { format!("{}-managed-sign-in", account_key(id)) }
 
 fn managed_supported(id: &str) -> bool { matches!(id, "github" | "gitlab" | "bitbucket" | "azure") }
 
@@ -178,15 +179,6 @@ pub fn save_secret_manually(name: &str, value: &str) -> Result<(), String> {
         secret_set(&managed_name(id), "")?;
     }
     secret_set(name, value)
-}
-
-pub fn save_sign_in(id: &str, token: &str, managed: bool) -> Result<(), String> {
-    if !SERVICES.contains(&id) { return Err(tr!("core-hosting-unknown-integration").into()); }
-    let _guard = crate::read_jobs::lock(&MANAGED_SIGN_IN)?;
-    if managed_supported(id) { secret_set(&managed_name(id), "")?; }
-    secret_set(&secret_name(id), token)?;
-    if managed && managed_supported(id) { secret_set(&managed_name(id), "gcm")?; }
-    Ok(())
 }
 
 /// The supported integrations, in display order.
@@ -214,13 +206,34 @@ pub fn label(id: &str) -> &'static str {
 
 /// Name of a service's token in the credential store ("github-token" and "gitlab-token" as before).
 pub fn secret_name(id: &str) -> String {
-    format!("{id}-token")
+    format!("{}-token", account_key(id))
+}
+
+fn account_key(id: &str) -> String {
+    match config().accounts.get(id) {
+        None => id.to_owned(), // Existing profiles share the pre-upgrade entry until edited.
+        Some(account) if account.service == id && !account.key.is_empty() && account.key.bytes().all(|b| b.is_ascii_hexdigit()) =>
+            format!("{id}-account-{}", account.key),
+        Some(_) => format!("{id}-disconnected"),
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct AccountRef {
+    pub key: String,
+    pub name: String,
+    pub service: String,
+    pub endpoint: String,
 }
 
 /// Hosts, user names and organisations for the services (not secret).
 #[derive(Deserialize, Serialize, Clone, Default, Debug, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Config {
+    #[serde(skip)]
+    pub accounts: HashMap<String, AccountRef>,
+    #[serde(skip)]
+    pub use_git_config: bool,
     pub github_enterprise_host: String,
     pub gitlab_host: String,
     /// Bitbucket user name for an app password / API token (empty: the token is an OAuth / access token).
@@ -244,14 +257,42 @@ pub struct Config {
 
 static CONFIG: RwLock<Option<Config>> = RwLock::new(None);
 
+thread_local! {
+    static OPERATION_SECRETS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+    static OPERATION: std::cell::RefCell<Option<Config>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Keep a job's API endpoint, account and Git credential policy together through
+/// profile switches. Restore the previous context even on a pooled thread panic.
+pub fn with_config<T>(snapshot: Config, work: impl FnOnce() -> T) -> T {
+    struct Restore(Option<Config>, Vec<String>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            OPERATION.with(|slot| slot.replace(self.0.take()));
+            OPERATION_SECRETS.with(|slot| slot.replace(std::mem::take(&mut self.1)));
+        }
+    }
+    let _restore = Restore(OPERATION.with(|slot| slot.replace(Some(snapshot))), OPERATION_SECRETS.with(|slot| slot.take()));
+    work()
+}
+
+pub fn inherit<T>(work: impl FnOnce() -> T) -> impl FnOnce() -> T {
+    let snapshot = config();
+    move || with_config(snapshot, work)
+}
+
 pub fn set_config(c: Config) {
     if let Ok(mut w) = CONFIG.write() {
-        *w = Some(c);
+        if w.as_ref() != Some(&c) {
+            crate::git::set_host_tokens(Vec::new());
+            *w = Some(c);
+        }
     }
 }
 
 pub fn config() -> Config {
-    CONFIG.read().ok().and_then(|c| c.clone()).unwrap_or_default()
+    OPERATION.with(|slot| slot.borrow().clone())
+        .or_else(|| CONFIG.read().ok().and_then(|c| c.clone())).unwrap_or_default()
 }
 
 fn clean_host(h: &str) -> String {
@@ -337,6 +378,14 @@ pub fn configured_origin_matches(id: &str, origin: &str) -> bool {
     configured_https(&host_of(id)).is_some_and(|url| url.origin().ascii_serialization() == origin)
 }
 
+pub fn account_endpoint(id: &str, c: &Config) -> String {
+    match id {
+        "forgejo" => c.forgejo_host.trim().trim_end_matches('/').to_owned(),
+        "azure-server" => c.azure_server_collection.trim().trim_end_matches('/').to_owned(),
+        _ => host_of_config(id, c),
+    }
+}
+
 pub fn api_base(id: &str) -> String {
     let h = host_of(id);
     match id {
@@ -366,9 +415,13 @@ pub enum Auth {
 
 pub fn auth(id: &str) -> Result<Auth, String> {
     let token = secret_value(&secret_name(id))?.ok_or_else(|| tr!("core-hosting-connect-first-preferences-integrations", service = label(id)))?;
-    if managed_supported(id) && secret_value(&managed_name(id))?.as_deref() == Some("gcm") {
+    if managed_supported(id) && secret_value(&managed_name(id))?.is_some() {
         return Ok(Auth::Managed(id.to_owned(), token));
     }
+    token_auth(id, token)
+}
+
+fn token_auth(id: &str, token: String) -> Result<Auth, String> {
     let c = config();
     Ok(match id {
         "github" | "github-enterprise" | "bitbucket-server" | "jira-server" => Auth::Bearer(token),
@@ -538,7 +591,11 @@ fn http_page_request(method: &str, url: &str, auth: &Auth, body: Option<Value>, 
                     let hint = if status == 403 { format!(" - {}", tr!("core-hosting-the-token-may-be-missing-a")) } else { String::new() };
                     // Redact before truncating, which could leave a partial token in the message.
                     let message = redact_http_error(message.to_owned(), auth);
-                    return Err(format!("{status}: {}{hint}", message.chars().take(300).collect::<String>()));
+                    let message = message.chars().take(300).collect::<String>();
+                    let message = if matches!(status, 401 | 403 | 404) {
+                        account_error(url, &message)
+                    } else { message };
+                    return Err(format!("{status}: {message}{hint}"));
                 }
                 return Ok(HttpPage { value, link, next_page, continuation });
             }
@@ -642,10 +699,27 @@ pub struct ServiceStatus {
 
 /// Who the saved token belongs to ("Connected as ...").
 pub fn whoami_id(id: &str) -> Result<String, String> {
-    let get = |path: &str| http("GET", &format!("{}{path}", api_base(id)), &auth(id)?, None);
+    let auth = auth(id)?;
+    // Record the owner of a still-valid pre-upgrade sign-in before any refresh.
+    if let Auth::Managed(_, token) = &auth {
+        let marker = managed_name(id);
+        if secret_value(&marker)?.as_deref() == Some("gcm") {
+            let (owner, name) = managed_identity(id, token)?;
+            let _guard = crate::read_jobs::lock(&MANAGED_SIGN_IN)?;
+            if secret_value(&secret_name(id))?.as_ref() == Some(token) && secret_value(&marker)?.as_deref() == Some("gcm") {
+                secret_set(&marker, &serde_json::json!([owner, name]).to_string())?;
+            }
+            return Ok(name);
+        }
+    }
+    account_name(id, &auth)
+}
+
+fn account_name(id: &str, auth: &Auth) -> Result<String, String> {
+    let get = |path: &str| http("GET", &format!("{}{path}", api_base(id)), auth, None);
     let v = match id {
         "github" | "github-enterprise" | "gitea" | "codeberg" => return get("/user").map(|v| s(&v["login"])),
-        "forgejo" => return forgejo_account(&config().forgejo_host, &auth(id)?),
+        "forgejo" => return forgejo_account(&config().forgejo_host, auth),
         "gitlab" | "gitlab-self" => return get("/user").map(|v| s(&v["username"])),
         "bitbucket" => get("/user")?,
         "bitbucket-server" => {
@@ -653,7 +727,7 @@ pub fn whoami_id(id: &str) -> Result<String, String> {
             let u = config().bitbucket_server_user;
             return Ok(if u.trim().is_empty() { tr!("core-hosting-token-accepted").into() } else { u });
         }
-        "azure" => http("GET", "https://app.vssps.visualstudio.com/_apis/profile/profiles/me?api-version=7.1", &auth(id)?, None)?,
+        "azure" => http("GET", "https://app.vssps.visualstudio.com/_apis/profile/profiles/me?api-version=7.1", auth, None)?,
         "azure-server" => get("/_apis/connectionData")?["authenticatedUser"].clone(),
         "jira" | "jira-server" => get("/myself")?,
         "trello" => get("/members/me")?,
@@ -699,33 +773,112 @@ fn gcm_host(id: &str) -> Result<String, String> {
 }
 
 /// Browser sign-in through Git Credential Manager, which keeps its own refresh credential.
-pub fn browser_sign_in(id: &str) -> Result<String, String> {
-    let host = gcm_host(id)?;
-    let output = gcm(&host, "fill", format!("protocol=https\nhost={host}\n\n"), true);
-    let password = credential_field(&output.stdout, "password");
-    if !output.ok || password.is_empty() {
-        let error = output.stderr.trim();
-        return Err(if error.contains("not a git command") || error.contains("credential-manager' is not") {
-            tr!("core-hosting-git-credential-manager-is-unavailable-install").into()
-        } else if error.is_empty() { tr!("core-hosting-the-sign-in-was-cancelled").into() }
-        else { crate::git::redact_diagnostic(error) });
+// Keep redaction local to the running operation even when the next profile
+// replaces the global credential list. Never wait for the OS keychain in a log call.
+pub(crate) fn redact_operation_tokens(value: &mut String) {
+    OPERATION_SECRETS.with(|secrets| {
+        for token in secrets.borrow().iter() {
+            *value = value.replace(token, "[redacted]");
+        }
+    });
+}
+
+pub fn account_error(url: &str, message: &str) -> String {
+    let c = config();
+    let host = url::Url::parse(url).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or_default();
+    for (id, account) in &c.accounts {
+        let domain = host_of_config(id, &c);
+        if !account.name.is_empty() && !domain.is_empty() && (host == domain || host.ends_with(&format!(".{domain}"))) {
+            return tr!("core-hosting-account-error", account = &account.name, error = message);
+        }
     }
-    let username = credential_field(&output.stdout, "username");
-    let _ = gcm(&host, "approve", format!("protocol=https\nhost={host}\nusername={username}\npassword={password}\n\n"), false);
-    Ok(password.to_owned())
+    message.to_owned()
+}
+
+// The stable provider ID is checked on every refresh. Display names, email
+// addresses and Git Credential Manager's generic user names are not identities.
+fn managed_identity(id: &str, token: &str) -> Result<(String, String), String> {
+    let url = if id == "azure" { "https://app.vssps.visualstudio.com/_apis/profile/profiles/me?api-version=7.1".into() }
+        else { format!("{}/user", api_base(id)) };
+    let auth = if id == "azure" && !token.starts_with("eyJ") { Auth::Basic(String::new(), token.into()) }
+        else { Auth::Bearer(token.into()) };
+    let data = http("GET", &url, &auth, None)?;
+    let key = if id == "bitbucket" { &data["uuid"] } else { &data["id"] };
+    let identity = key.as_str().map(str::to_owned).or_else(|| key.as_u64().map(|n| n.to_string()))
+        .filter(|key| !key.is_empty()).ok_or_else(|| tr!("core-hosting-unknown-account").to_string())?;
+    let name = ["login", "username", "nickname", "emailAddress", "displayName", "display_name"]
+        .iter().find_map(|key| data[*key].as_str()).unwrap_or(&identity).to_owned();
+    Ok((identity, name))
+}
+
+fn gcm_input(host: &str, username: &str) -> Result<String, String> {
+    if username.contains(['\r', '\n', '\0']) { return Err(tr!("core-hosting-unknown-account").into()); }
+    let user = if username.is_empty() { String::new() } else { format!("username={username}\n") };
+    Ok(format!("protocol=https\nhost={host}\n{user}\n"))
+}
+
+/// Verify before publishing a new key. Replacing a connection never overwrites
+/// a credential selected in another profile or an operation already in flight.
+pub fn connect(id: &str, key: String, token: Option<String>, username: &str) -> Result<AccountRef, String> {
+    if !SERVICES.contains(&id) || key.is_empty() || !key.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(tr!("core-hosting-unknown-integration").into());
+    }
+    let (token, name, managed) = if let Some(token) = token {
+        let name = account_name(id, &token_auth(id, token.clone())?)?;
+        (token, name, None)
+    } else {
+        let host = gcm_host(id)?;
+        let input = gcm_input(&host, username)?;
+        let output = gcm(&host, "fill", input, true);
+        let password = credential_field(&output.stdout, "password");
+        if !output.ok || password.is_empty() {
+            return Err(if output.stderr.contains("not a git command") {
+                tr!("core-hosting-git-credential-manager-is-unavailable-install").into()
+            } else { tr!("core-hosting-the-sign-in-was-cancelled").into() });
+        }
+        let (identity, name) = managed_identity(id, password)?;
+        let user = credential_field(&output.stdout, "username");
+        if !username.is_empty() && !username.eq_ignore_ascii_case(&name) && (matches!(id, "github" | "gitlab") || !username.eq_ignore_ascii_case(user)) {
+            return Err(tr!("core-hosting-unknown-account").into());
+        }
+        let _ = gcm(&host, "approve", format!("protocol=https\nhost={host}\nusername={user}\npassword={password}\n\n"), false);
+        (password.to_owned(), name, Some(serde_json::json!([identity, user]).to_string()))
+    };
+    // Never persist a credential echoed back by a service as its display name.
+    if token.is_empty() || name.trim().is_empty() || name.contains(&token) || name.chars().any(char::is_control) {
+        return Err(tr!("core-hosting-unknown-account").into());
+    }
+    let account = AccountRef { key, name, service: id.into(), endpoint: account_endpoint(id, &config()) };
+    let mut c = config();
+    c.accounts.insert(id.into(), account.clone());
+    with_config(c, || {
+        let _guard = crate::read_jobs::lock(&MANAGED_SIGN_IN)?;
+        if let Some(marker) = managed { secret_set(&managed_name(id), &marker)?; }
+        secret_set(&secret_name(id), &token)
+    })?;
+    Ok(account)
+}
+
+pub fn remove_account(id: &str) -> Result<(), String> {
+    let _guard = crate::read_jobs::lock(&MANAGED_SIGN_IN)?;
+    if managed_supported(id) { secret_set(&managed_name(id), "")?; }
+    secret_set(&secret_name(id), "")
 }
 
 fn refresh_managed_sign_in(id: &str, expired: &str) -> Result<Option<String>, String> {
     crate::read_jobs::check()?;
-    let _guard = crate::read_jobs::lock(&MANAGED_SIGN_IN)?;
-    if secret_value(&managed_name(id))?.as_deref() != Some("gcm") { return Ok(None); }
     let key = secret_name(id);
-    if let Some(current) = secret_value(&key)?.filter(|current| current != expired) { return Ok(Some(current)); }
+    let Some(marker) = secret_value(&managed_name(id))? else { return Ok(None) };
+    // A pre-upgrade token with no known owner must be reconnected if already expired.
+    let Ok((owner, user)) = serde_json::from_str::<(String, String)>(&marker) else { return Ok(None) };
     let host = gcm_host(id)?;
-    let output = gcm(&host, "fill", format!("protocol=https\nhost={host}\n\n"), false);
+    let output = gcm(&host, "fill", gcm_input(&host, &user)?, false);
     let token = credential_field(&output.stdout, "password");
     if !output.ok || token.is_empty() || token == expired { return Ok(None); }
-    if secret_value(&managed_name(id))?.as_deref() != Some("gcm") { return Ok(None); }
+    if managed_identity(id, token)?.0 != owner { return Err(tr!("core-hosting-unknown-account").into()); }
+    let _guard = crate::read_jobs::lock(&MANAGED_SIGN_IN)?;
+    if secret_value(&managed_name(id))?.as_deref() != Some(&marker) { return Ok(None); }
+    if secret_value(&key)?.as_deref() != Some(expired) { return secret_value(&key); }
     secret_set(&key, token)?;
     sync_git_credentials();
     Ok(Some(token.to_owned()))
@@ -758,6 +911,30 @@ pub fn sync_git_credentials() {
     }
     let _reset = Reset;
     let c = config();
+    let (t, complete) = git_tokens();
+    let Ok(current) = CONFIG.read() else { return };
+    if current.as_ref() == Some(&c) {
+        crate::git::set_host_tokens(t);
+        GIT_CREDENTIALS_STALE.store(!complete, std::sync::atomic::Ordering::Release);
+    }
+}
+
+pub(crate) fn operation_tokens() -> Option<Vec<(String, String, String)>> {
+    OPERATION.with(|slot| slot.borrow().is_some()).then(|| {
+        let tokens = git_tokens().0;
+        OPERATION_SECRETS.with(|slot| {
+            let mut secrets = slot.borrow_mut();
+            for (_, _, token) in &tokens {
+                if !token.is_empty() && !secrets.contains(token) { secrets.push(token.clone()); }
+            }
+        });
+        tokens
+    })
+}
+
+fn git_tokens() -> (Vec<(String, String, String)>, bool) {
+    let c = config();
+    if c.use_git_config { return (Vec::new(), true); }
     let mut t = Vec::new();
     let mut complete = true;
     for id in ["github", "github-enterprise", "gitlab", "gitlab-self", "bitbucket", "bitbucket-server", "azure", "azure-server", "gitea", "forgejo", "codeberg"] {
@@ -795,8 +972,7 @@ pub fn sync_git_credentials() {
             t.push((credential_scope, user, tok));
         }
     }
-    crate::git::set_host_tokens(t);
-    GIT_CREDENTIALS_STALE.store(!complete, std::sync::atomic::Ordering::Release);
+    (t, complete)
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -1073,6 +1249,48 @@ pub fn branch_for_issue(number: u64, title: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn account_snapshots_keep_git_and_api_credentials_together() {
+        fn snapshot(key: &str, name: &str) -> Config {
+            let mut c = Config::default();
+            for id in SERVICES { c.accounts.insert(id.into(), AccountRef::default()); }
+            c.accounts.insert("github".into(), AccountRef {
+                key: key.into(), name: name.into(), service: "github".into(), endpoint: "github.com".into(),
+            });
+            c
+        }
+        let work = snapshot("aa11", "work");
+        let personal = snapshot("bb22", "personal");
+        // Synthetic cache entries prevent any access to the system credential store.
+        for (key, value) in [("aa11", "fixture-one"), ("bb22", "fixture-two")] {
+            let mut cache = secret_cache().lock().unwrap();
+            let expires = Instant::now() + Duration::from_secs(60);
+            let secret = Secret { value: value.into(), persisted: true };
+            cache.insert(format!("github-account-{key}-token"), (expires, Some(secret)));
+            cache.insert(format!("github-account-{key}-managed-sign-in"), (expires, None));
+        }
+        let delayed = with_config(work.clone(), || inherit(|| {
+            assert!(matches!(auth("github").unwrap(), Auth::Bearer(t) if t == "fixture-one"));
+            let cmd = crate::git::git_command(std::path::Path::new("."), &["fetch", "origin"]);
+            assert!(cmd.get_envs().any(|(k,v)| k == "GITCRAFT_TOKEN_0" && v == Some(std::ffi::OsStr::new("fixture-one"))));
+            assert!(!crate::git::redact_diagnostic("fixture-one").contains("fixture-one"));
+            assert!(account_error("https://github.com/org/repo", "403").contains("work"));
+        }));
+        with_config(personal, || {
+            std::thread::spawn(delayed).join().unwrap();
+            assert_eq!(git_tokens().0[0].2, "fixture-two");
+            assert!(!has_connection("gitlab").unwrap());
+        });
+        with_config(Config { use_git_config: true, ..work }, || {
+            let cmd = crate::git::git_command(std::path::Path::new("."), &["push", "origin"]);
+            assert!(!cmd.get_envs().any(|(k,v)| k == "GIT_CONFIG_COUNT" && v.is_some()));
+            assert!(matches!(auth("github").unwrap(), Auth::Bearer(t) if t == "fixture-one"));
+        });
+        with_config(Config::default(), || assert_eq!(secret_name("github"), "github-token"));
+        assert!(gcm_input("github.com", "user\nhost=other").is_err());
+        assert!(gcm_input("github.com", "work").unwrap().contains("username=work"));
+    }
 
     #[test]
     fn ssh_addresses_become_https() {

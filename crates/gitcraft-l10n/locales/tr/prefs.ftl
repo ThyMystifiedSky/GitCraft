@@ -44,13 +44,7 @@ prefs-choose-a-repository-to-open-in = Yeni bir pencerede açılacak bir depo se
 prefs-choose-the-folder-of-an-existing = Mevcut bir Git deposunun dizinini seçin.
 prefs-could-not-open-a-new-window = Yeni bir pencere açılamadı: { $error }
 
-prefs-could-not-remove-credentials-for-integration =
-    { $count ->
-        [one] { $count } entegrasyon için kimlik bilgileri kaldırılamadı. Tekrar deneyelim.
-       *[other] { $count } entegrasyon için kimlik bilgileri kaldırılamadı. Tekrar deneyelim.
-    }
 
-prefs-signed-out-of-every-integration = Her entegrasyden çıkış
 prefs-filter-notifications = Filtre bildirimleri
 prefs-notification-options = Bildirim seçenekleri
 prefs-mark-all-as-read = Hepsini okunmuş olarak işaretle
@@ -421,7 +415,6 @@ prefs-edit-profile = Profili Düzenle
 prefs-switch-to-this-profile = Bu profile geçin
 prefs-delete-profile = Profili sil
 prefs-current-profile-identity-global-git-config = Mevcut profil kimliği (küresel Git ayarları)
-prefs-connect-your-services-to-see-pull = Sol panelde ve Launchpad'de çekme isteği ve sorunları görmek için hizmetlerinize bağlanın, depolarınızı klonlayın, çekme isteğini oluşturun, SSH anahtarları ekleyin ve Git'in aynı girişle HTTPS üzerinden itme ve çekmesine izin verin. Tokenler sistemin kimlik deposu içinde tutulur.
 prefs-hosting-services-heading = BARINMA HİZMETLERİ
 prefs-issue-trackers-heading = Sorun takipçileri
 prefs-is-not-connected = { $service } bağlı değil
@@ -434,7 +427,6 @@ prefs-connect-2 = { $service }'e bağlan
 prefs-waiting-for-the-browser = Tarayıcının gelmesini bekliyorum…
 prefs-use-github-cli-sign-in = GitHub CLI girişini kullan
 prefs-personal-access-token = Kişisel Erişim Tokeni
-prefs-replace-token = Token'ı değiştir
 prefs-paste-token = Token yapıştır
 prefs-save-token = Token'ı Kaydet
 prefs-token-saved = Token kaydedildi

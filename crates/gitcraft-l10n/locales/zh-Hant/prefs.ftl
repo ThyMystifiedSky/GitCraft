@@ -39,8 +39,6 @@ prefs-ssh-key-created-and-its-public = SSH 金鑰已建立，公鑰已複製
 prefs-choose-a-repository-to-open-in = 選擇要在新視窗中開啟的儲存庫
 prefs-choose-the-folder-of-an-existing = 請選擇現有 Git 儲存庫的資料夾。
 prefs-could-not-open-a-new-window = 無法開啟新視窗：{ $error }
-prefs-could-not-remove-credentials-for-integration = 無法移除 { $count } 個整合的憑證。請重試。
-prefs-signed-out-of-every-integration = 已登出所有整合
 prefs-filter-notifications = 篩選通知
 prefs-notification-options = 通知選項
 prefs-mark-all-as-read = 全部標記為已讀
@@ -407,7 +405,6 @@ prefs-edit-profile = 編輯個人資料
 prefs-switch-to-this-profile = 切換到此個人資料
 prefs-delete-profile = 刪除個人資料
 prefs-current-profile-identity-global-git-config = 目前個人資料身份（全域 Git 設定）
-prefs-connect-your-services-to-see-pull = 連線你的服務後，即可在左側面板和 Launchpad 中檢視拉取請求和議題、複製儲存庫、建立拉取請求、新增 SSH 金鑰，並讓 Git 使用同一登入透過 HTTPS 推送和拉取。權杖儲存在系統憑證儲存中。
 # A list heading, in capitals where the language uses them.
 prefs-hosting-services-heading = 託管服務
 # A list heading, in capitals where the language uses them.
@@ -422,7 +419,6 @@ prefs-connect-2 = 連線 { $service }
 prefs-waiting-for-the-browser = 正在等待瀏覽器…
 prefs-use-github-cli-sign-in = 使用 GitHub CLI 登入
 prefs-personal-access-token = 個人存取權杖
-prefs-replace-token = 替換權杖
 prefs-paste-token = 貼上權杖
 prefs-save-token = 儲存權杖
 prefs-token-saved = 權杖已儲存

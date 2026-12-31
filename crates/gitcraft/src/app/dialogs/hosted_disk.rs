@@ -159,7 +159,7 @@ fn kept_instant(kept_at: u64) -> Option<Instant> {
 pub(in crate::app) fn account_of(service: &str, config: &Config) -> String {
     let host = |h: &str| h.trim().trim_start_matches("https://").trim_start_matches("http://").trim_end_matches('/').to_lowercase();
     let user = |u: &str| u.trim().to_lowercase();
-    match service {
+    let base = match service {
         "github-enterprise" => host(&config.github_enterprise_host),
         "gitlab-self" => host(&config.gitlab_host),
         "bitbucket" => user(&config.bitbucket_user),
@@ -170,6 +170,10 @@ pub(in crate::app) fn account_of(service: &str, config: &Config) -> String {
         "forgejo" => format!("{}/{}", host(&config.forgejo_host), user(&config.forgejo_user)),
         "codeberg" => user(&config.codeberg_user),
         _ => String::new(),
+    };
+    match config.accounts.get(service) {
+        Some(account) => format!("{base}#account:{}", account.key),
+        None => base,
     }
 }
 
