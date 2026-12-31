@@ -46,15 +46,7 @@ prefs-choose-a-repository-to-open-in = Виберіть сховище, яке �
 prefs-choose-the-folder-of-an-existing = Виберіть теку існуючого сховища Git.
 prefs-could-not-open-a-new-window = Не вдалося відкрити нове вікно: { $error }
 
-prefs-could-not-remove-credentials-for-integration =
-    { $count ->
-        [one] Не вдалося вилучити улікові дані для інтеграції { $count }. Спробуйте ще раз.
-        [few] Не вдалося вилучити улікові дані для { $count } інтеграцій. Спробуйте ще раз.
-        [many] Не вдалося вилучити улікові дані для { $count } інтеграцій. Спробуйте ще раз.
-       *[other] Не вдалося вилучити улікові дані для { $count } інтеграцій. Спробуйте ще раз.
-    }
 
-prefs-signed-out-of-every-integration = Вийшли з кожної інтеграції
 prefs-filter-notifications = Сповіщення фільтра
 prefs-notification-options = Параметри сповіщення
 prefs-mark-all-as-read = Позначити всі як прочитані
@@ -427,7 +419,6 @@ prefs-edit-profile = Змінити профіль
 prefs-switch-to-this-profile = Перемкнути на цей профіль
 prefs-delete-profile = Вилучити профіль
 prefs-current-profile-identity-global-git-config = Поточний профіль (глобальні налаштування Git)
-prefs-connect-your-services-to-see-pull = Підключіть ваші сервіси, щоб бачити запити на злиття та проблеми у лівій панелі, Launchpad, клонуйте репозиторії, створюйте запити на злиття, додавайте SSH-ключі та дозволяйте Git надсилати та отримувати через HTTPS з тим самим входом. Токени зберігаються у сховищі облікових даних системи.
 prefs-hosting-services-heading = Служби хостингу
 prefs-issue-trackers-heading = ТРАКЕРИ ПРОБЛЕМ
 prefs-is-not-connected = { $service } не з' єднано
@@ -440,7 +431,6 @@ prefs-connect-2 = З' єднати { $service }
 prefs-waiting-for-the-browser = Очікування браузера…
 prefs-use-github-cli-sign-in = Використовувати реєстрацію GitHub CLI
 prefs-personal-access-token = Токен особистого доступу
-prefs-replace-token = Замінити токен
 prefs-paste-token = Вставити токен
 prefs-save-token = Зберегти токен
 prefs-token-saved = Токен збережено

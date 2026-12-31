@@ -46,15 +46,7 @@ prefs-choose-a-repository-to-open-in = Wybierz repozytorium, aby otworzyć w now
 prefs-choose-the-folder-of-an-existing = Wybierz folder istniejącego repozytorium Git.
 prefs-could-not-open-a-new-window = Nie można otworzyć nowego okna: { $error }
 
-prefs-could-not-remove-credentials-for-integration =
-    { $count ->
-        [one] Nie można usunąć poświadczeń dla { $count } integracji. Spróbuj ponownie.
-        [few] Nie można usunąć poświadczeń dla { $count } integracji. Spróbuj ponownie.
-        [many] Nie można usunąć poświadczeń dla { $count } integracji. Spróbuj ponownie.
-       *[other] Nie można usunąć poświadczeń dla { $count } integracji. Spróbuj ponownie.
-    }
 
-prefs-signed-out-of-every-integration = Wylogowano z każdej integracji
 prefs-filter-notifications = Filtr powiadomień
 prefs-notification-options = Opcje powiadomień
 prefs-mark-all-as-read = Oznacz wszystko jako przeczytane
@@ -427,7 +419,6 @@ prefs-edit-profile = Edytuj profil użytkownika
 prefs-switch-to-this-profile = Przełącz się na ten profil
 prefs-delete-profile = Usuń profil użytkownika
 prefs-current-profile-identity-global-git-config = Bieżąca tożsamość profilu (globalna konfiguracja Git)
-prefs-connect-your-services-to-see-pull = Podłącz swoje usługi, aby zobaczyć prośby o scalenie i problemy w panelu po lewej oraz Launchpad, klonuj swoje repozytorium, tworz prośby o scalenie, dodawaj klucze SSH i pozwól Gitowi wysłać i pobrać przez HTTPS z tym samym logowaniem. Tokeny są przechowywane w magazynie poświadczeń systemu.
 prefs-hosting-services-heading = Usługi hostingowe
 prefs-issue-trackers-heading = ŚLEDNIKI PROBLEMÓW
 prefs-is-not-connected = { $service } nie jest połączony
@@ -440,7 +431,6 @@ prefs-connect-2 = Połącz { $service }
 prefs-waiting-for-the-browser = Czekanie na przeglądarkę…
 prefs-use-github-cli-sign-in = Użyj logowania GitHub CLI
 prefs-personal-access-token = Token dostępu osobistego
-prefs-replace-token = Zmień token
 prefs-paste-token = wklej token
 prefs-save-token = Zapisz token
 prefs-token-saved = Token zapisany

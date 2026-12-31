@@ -362,6 +362,41 @@ mod tests {
     }
 
     #[test]
+    fn cancelling_unrelated_tab_cleanup_leaves_all_drafts_and_tabs_in_place() {
+        let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut app = App::new(&cc, Default::default(), crate::settings::Store::in_memory());
+        let clean = app.repo_tab_id("clean");
+        let dirty = app.repo_tab_id("dirty");
+        for id in [clean, dirty] {
+            app.repo_mut(id).unwrap().view = Some(gitcraft_core::session::RepoView {
+                path: String::new(), name: String::new(), data: Default::default(),
+                graph: Default::default(), history_cursor: None, undo: Default::default(),
+            });
+        }
+        app.repo_mut(clean).unwrap().loading = false;
+        let repo = app.repo_mut(dirty).unwrap();
+        repo.loading = false;
+        repo.diff_ui = editing("notes");
+        // The tab opened after a prompt was not part of the original request.
+        let restored = app.repo_tab_id("unloaded");
+        app.repo_mut(restored).unwrap().loading = false;
+        app.repo_mut(clean).unwrap().pr_ui.busy = true;
+        app.repo_mut(dirty).unwrap().conflict_ui.ai_busy = true;
+        app.close_unrelated(vec!["other".into()]);
+        assert!(app.dialog.is_none());
+        app.repo_mut(clean).unwrap().pr_ui.busy = false;
+        app.repo_mut(dirty).unwrap().conflict_ui.ai_busy = false;
+        app.close_unrelated_candidates(vec!["other".into()], Some(vec![restored]));
+        assert!(app.repo(restored).is_some());
+        assert!(app.dialog.is_none());
+        assert!(app.repo(clean).is_some());
+        app.close_unrelated(vec!["other".into()]);
+        assert!(app.dialog.take().is_some());
+        assert!(app.repo(clean).is_some());
+        assert_eq!(app.repo(dirty).unwrap().diff_ui.draft.as_deref(), Some("edited"));
+    }
+
+    #[test]
     fn a_previous_file_save_cannot_release_the_successor_or_offer_conversion() {
         let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
         let mut app = App::new(&cc, Default::default(), crate::settings::Store::in_memory());

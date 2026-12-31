@@ -39,8 +39,6 @@ prefs-ssh-key-created-and-its-public = SSH 密钥已创建，公钥已复制
 prefs-choose-a-repository-to-open-in = 选择要在新窗口中打开的仓库
 prefs-choose-the-folder-of-an-existing = 请选择现有 Git 仓库的文件夹。
 prefs-could-not-open-a-new-window = 无法打开新窗口：{ $error }
-prefs-could-not-remove-credentials-for-integration = 无法移除 { $count } 个集成的凭据。请重试。
-prefs-signed-out-of-every-integration = 已退出所有集成
 prefs-filter-notifications = 筛选通知
 prefs-notification-options = 通知选项
 prefs-mark-all-as-read = 全部标记为已读
@@ -407,7 +405,6 @@ prefs-edit-profile = 编辑个人资料
 prefs-switch-to-this-profile = 切换到此个人资料
 prefs-delete-profile = 删除个人资料
 prefs-current-profile-identity-global-git-config = 当前个人资料身份（全局 Git 配置）
-prefs-connect-your-services-to-see-pull = 连接你的服务后，即可在左侧面板和 Launchpad 中查看拉取请求和议题、克隆仓库、创建拉取请求、添加 SSH 密钥，并让 Git 使用同一登录通过 HTTPS 推送和拉取。令牌保存在系统凭据存储中。
 # A list heading, in capitals where the language uses them.
 prefs-hosting-services-heading = 托管服务
 # A list heading, in capitals where the language uses them.
@@ -422,7 +419,6 @@ prefs-connect-2 = 连接 { $service }
 prefs-waiting-for-the-browser = 正在等待浏览器…
 prefs-use-github-cli-sign-in = 使用 GitHub CLI 登录
 prefs-personal-access-token = 个人访问令牌
-prefs-replace-token = 替换令牌
 prefs-paste-token = 粘贴令牌
 prefs-save-token = 保存令牌
 prefs-token-saved = 令牌已保存

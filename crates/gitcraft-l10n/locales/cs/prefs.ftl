@@ -45,14 +45,7 @@ prefs-choose-a-repository-to-open-in = Vyberte repozitář, který se má otevř
 prefs-choose-the-folder-of-an-existing = Vyberte složku existujícího úložiště Git.
 prefs-could-not-open-a-new-window = Nelze otevřít nové okno: { $error }
 
-prefs-could-not-remove-credentials-for-integration =
-    { $count ->
-        [one] Nelze odebrat přihlašovací údaje pro { $count } integraci. Zkuste to znovu.
-        [few] Nelze odebrat přihlašovací údaje pro { $count } integrace. Zkuste to znovu.
-       *[other] Nelze odebrat přihlašovací údaje pro { $count } integrací. Zkuste to znovu.
-    }
 
-prefs-signed-out-of-every-integration = Odpojen na všechny integrace
 prefs-filter-notifications = Filtrovat oznámení
 prefs-notification-options = Možnosti oznámení
 prefs-mark-all-as-read = Označit vše jako přečtené
@@ -424,7 +417,6 @@ prefs-edit-profile = Upravit profil
 prefs-switch-to-this-profile = Přepnout na tento profil
 prefs-delete-profile = Vymazat profil
 prefs-current-profile-identity-global-git-config = Aktuální identita profilu (globální konfigurace Git)
-prefs-connect-your-services-to-see-pull = Připojte své služby pro zobrazení žádostí o sloučení a problémů v levém panelu a Launchpadu, klonujte své repozitáře, vytvářejte žádosti o sloučení, přidávejte SSH klíče a nechte Git odepisovat a stáhnout přes HTTPS s tímto samým přihlašováním. Tokeny jsou uloženy ve úložišti ověření systému.
 prefs-hosting-services-heading = Služby hostingu
 prefs-issue-trackers-heading = Sledovače problémů
 prefs-is-not-connected = { $service } není připojen
@@ -437,7 +429,6 @@ prefs-connect-2 = Připojit { $service }
 prefs-waiting-for-the-browser = Čekání na prohlížeč…
 prefs-use-github-cli-sign-in = Použít přihlášení GitHub CLI
 prefs-personal-access-token = Osobní přístupový token
-prefs-replace-token = Nahradit token
 prefs-paste-token = vložit token
 prefs-save-token = Uložit token
 prefs-token-saved = Token uloženo

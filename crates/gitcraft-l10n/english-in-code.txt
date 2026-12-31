@@ -141,8 +141,9 @@ gitcraft-core/src/hosting.rs: Jira Cloud
 gitcraft-core/src/hosting.rs: Jira Data Center
 gitcraft-core/src/hosting.rs: OAuth oauth_consumer_key=\"{key}\", oauth_token=\"
 gitcraft-core/src/hosting.rs: token {token}
-gitcraft-core/src/hosting.rs: protocol=https\nhost={host}\n\n
-gitcraft-core/src/hosting.rs: protocol=https\nhost={host}\nusername={username}\n
+gitcraft-core/src/hosting.rs: username={username}\n
+gitcraft-core/src/hosting.rs: protocol=https\nhost={host}\n{user}\n
+gitcraft-core/src/hosting.rs: protocol=https\nhost={host}\nusername={user}\npassword={password}\n\n
 
 # Service queries, title prefixes the services recognize, product names, and the commit message of a shared patch.
 gitcraft-core/src/hosting_api.rs: Select [System.Id] From WorkItems Where {scope} An

@@ -36,7 +36,7 @@ fn with<T>(context: Context, f: impl FnOnce() -> T) -> T {
 }
 pub fn inherit<T>(f: impl FnOnce() -> T) -> impl FnOnce() -> T {
     let context = CONTEXT.with(|c| c.borrow().clone());
-    move || match context { Some(context) => with(context, f), None => f() }
+    crate::hosting::inherit(move || match context { Some(context) => with(context, f), None => f() })
 }
 pub fn context() -> Option<Context> { CONTEXT.with(|c| c.borrow().clone()) }
 pub async fn wait_http<T>(operation: impl Future<Output = Result<T, String>>, context: Option<Context>, timeout: Duration) -> Result<T, String> {

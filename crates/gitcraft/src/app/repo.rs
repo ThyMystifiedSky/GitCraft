@@ -556,7 +556,10 @@ pub struct RepoTab {
     /// The read each `Loading` entry of `range_files` waits for; only that read's answer is installed.
     pub range_requests: HashMap<(String, String), u64>,
     /// Actions waiting to run, oldest first; one runs at a time.
-    queue: VecDeque<(Action, bool, Option<u64>)>,
+    queue: VecDeque<(Action, bool, Option<u64>, gitcraft_core::hosting::Config)>,
+    // A commit's optional push belongs to the same account, even if the profile
+    // changes before the commit result reaches the window.
+    running_hosting: Option<gitcraft_core::hosting::Config>,
     pub running: Option<String>,
     /// A change the watcher saw while an action ran (true: a full read).
     action_change: Option<bool>,
@@ -583,6 +586,11 @@ pub struct RepoTab {
 }
 
 impl RepoTab {
+    pub(super) fn has_pending_action(&self) -> bool {
+        self.running.is_some() || !self.queue.is_empty() || self.conflict_ui.ai_busy || self.pr_ui.busy
+    }
+
+
     #[cfg(test)]
     pub(super) fn only_queued_action(mut self) -> Action {
         assert_eq!(self.queue.len(), 1);
@@ -625,6 +633,7 @@ impl RepoTab {
             range_files: HashMap::new(),
             range_requests: HashMap::new(),
             queue: VecDeque::new(),
+            running_hosting: None,
             running: None,
             action_change: None,
             reveal_checkout: false,
@@ -647,7 +656,7 @@ impl RepoTab {
         if busy && matches!(&action, Action::Fetch | Action::FetchRemote { .. } | Action::FetchHistory { .. } | Action::Pull { .. } | Action::StashAndPull { .. }) {
             return false;
         }
-        self.queue.push_back((action, quiet, dialog_token));
+        self.queue.push_back((action, quiet, dialog_token, gitcraft_core::hosting::config()));
         true
     }
 
@@ -910,8 +919,9 @@ impl App {
     pub(crate) fn spawn(&self, job: impl FnOnce() -> Msg + Send + 'static) {
         let inbox = self.inbox.clone();
         let ctx = self.ctx.clone();
+        let hosting = self.synced_hosting.clone();
         gitcraft_core::runtime().spawn_blocking(move || {
-            let msg = job();
+            let msg = gitcraft_core::hosting::with_config(hosting, job);
             inbox.post(msg);
             ctx.request_repaint();
         });
@@ -1312,7 +1322,7 @@ impl App {
         };
         dialog.error = None;
         dialog.busy = Some(tr!("repo-working").into());
-        repo.queue.push_back((action, false, Some(token)));
+        repo.queue.push_back((action, false, Some(token), self.synced_hosting.clone()));
         if repo.running.is_none() {
             self.next_action(tab);
         }
@@ -1386,7 +1396,8 @@ impl App {
     fn next_action(&mut self, tab: u64) {
         let engine = self.engine.clone();
         let Some(r) = self.repo_mut(tab) else { return };
-        let Some((action, quiet, dialog_token)) = r.queue.pop_front() else {
+        let Some((action, quiet, dialog_token, hosting)) = r.queue.pop_front() else {
+            r.running_hosting = None;
             r.running = None;
             r.spinning = None;
             return self.update_busy();
@@ -1407,6 +1418,7 @@ impl App {
             Action::Reviewed { action, .. } => *action,
             action => action,
         };
+        r.running_hosting = Some(hosting.clone());
         r.running = Some(busy_label(&action).to_owned());
         r.spinning = spin_for(&action);
         r.action_change = Some(false);
@@ -1423,7 +1435,7 @@ impl App {
         self.update_busy();
         let credentials = engine.jobs.tab_job(std::path::Path::new(&path));
         self.spawn(move || {
-            let result = credentials.run(|| engine.perform_for_desktop(&path, sent));
+            let result = gitcraft_core::hosting::with_config(hosting, || credentials.run(|| engine.perform_for_desktop(&path, sent)));
             Msg::Acted { tab, path, action: Box::new(action), quiet, dialog_token, result }
         });
     }
@@ -1480,7 +1492,8 @@ impl App {
     pub(crate) fn acted(&mut self, tab: u64, action: Action, quiet: bool, dialog_token: Option<u64>, result: ActionResult, prompt_handled: bool) {
         let notify = self.settings.flag("notifySuccess", true);
         let dialog_handled = dialog_token.is_some_and(|token| self.finish_ref_dialog(token, &result));
-        let handled = prompt_handled || self.after_action(tab, &action, &result, quiet) || dialog_handled;
+        let origin = self.repo(tab).and_then(|r| r.running_hosting.clone()).unwrap_or_else(|| self.synced_hosting.clone());
+        let handled = prompt_handled || gitcraft_core::hosting::with_config(origin, || self.after_action(tab, &action, &result, quiet)) || dialog_handled;
         // A checkout that stashed or discarded local changes always says so (and where they went).
         let stashed = matches!(action, Action::Checkout { .. } | Action::CheckoutRemote { .. } | Action::Merge { .. } | Action::MergeSquash { .. } | Action::Rebase { .. }) && (gitcraft_l10n::mentions!(&result.message, "core-git-your-local-changes-are-saved-in", name)
             || gitcraft_l10n::mentions!(&result.message, "core-git-discarded-changes-a-backup-is-available")
@@ -1600,7 +1613,8 @@ impl App {
                 if sent.push
                     && let Some(r) = self.repo_mut(tab)
                 {
-                    r.queue.push_front((Action::Push { force: false, lease: None, review: None }, false, None));
+                    let hosting = r.running_hosting.take().unwrap_or_else(gitcraft_core::hosting::config);
+                    r.queue.push_front((Action::Push { force: false, lease: None, review: None }, false, None, hosting));
                 }
             }
             return false;
@@ -1993,7 +2007,7 @@ fn headless_stash_and_pull_is_offered_when_untracked_files_block_a_pull() {
         let mut dialog = app.dialog.take().expect("stash confirmation");
         let confirm = dialog.choices.pop().expect("Stash and Pull");
         (confirm.then)(&mut app, &dialog.values);
-        let (action, _, _) = app.repo_mut(7).unwrap().queue.pop_back().expect("queued pull");
+        let (action, _, _, _) = app.repo_mut(7).unwrap().queue.pop_back().expect("queued pull");
         assert!(matches!(&action, Action::StashAndPull { mode, initialize_submodules: initialize, review: Some(selected) }
             if selected == &review && mode == "ffonly" && *initialize == initialize_submodules));
         assert!(!app.after_action(7, &action, &blocked, false));
@@ -2011,7 +2025,7 @@ fn headless_squash_preference_applies_to_targeted_merges() {
     repo.running = Some("test".into());
     app.repos.insert(7, repo);
     app.act_quiet(7, Action::Merge { branch: "refs/heads/ff".into(), into: Some("dev".into()), changes: gitcraft_core::actions::CheckoutChanges::Ask }, false);
-    let (action, _, _) = app.repos.get(&7).unwrap().queue.back().expect("queued action");
+    let (action, _, _, _) = app.repos.get(&7).unwrap().queue.back().expect("queued action");
     assert!(matches!(action, Action::MergeSquash { branch, into: Some(into), changes: gitcraft_core::actions::CheckoutChanges::Ask } if branch == "refs/heads/ff" && into == "dev"));
 }
 
@@ -2088,10 +2102,10 @@ fn headless_rejected_push_confirmation_submits_the_review_and_preserves_other_di
     // Keep the action in the queue so the test can inspect what the button submits.
     app.repo_mut(tab).unwrap().running = Some("Test".into());
     (fetch.then)(&mut app, &dialog.values);
-    let (action, _, _) = app.repo_mut(tab).unwrap().queue.pop_front().unwrap();
+    let (action, _, _, _) = app.repo_mut(tab).unwrap().queue.pop_front().unwrap();
     assert!(matches!(action, Action::FetchRemote { remote } if remote == "origin"));
     (choice.then)(&mut app, &dialog.values);
-    let (action, _, _) = app.repo_mut(tab).unwrap().queue.pop_front().unwrap();
+    let (action, _, _, _) = app.repo_mut(tab).unwrap().queue.pop_front().unwrap();
     assert!(matches!(action, Action::Push { force: true, review: Some(actual), .. } if actual == review));
 
     // A rejected push from a branch's menu forces that branch without checking it out.
@@ -2104,7 +2118,7 @@ fn headless_rejected_push_confirmation_submits_the_review_and_preserves_other_di
     assert_eq!(choice.label, "Force Push");
     app.repo_mut(tab).unwrap().running = Some("Test".into());
     (choice.then)(&mut app, &dialog.values);
-    let (action, _, _) = app.repo_mut(tab).unwrap().queue.pop_front().unwrap();
+    let (action, _, _, _) = app.repo_mut(tab).unwrap().queue.pop_front().unwrap();
     assert!(matches!(action, Action::ForcePushBranch { review: actual } if actual == review));
 }
 

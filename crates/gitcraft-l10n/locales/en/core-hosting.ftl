@@ -206,3 +206,5 @@ core-hosting-the-remote-url-changed-review-it = The remote URL changed. Review i
 core-hosting-the-branch-was-pushed-but-its = The branch was pushed, but its upstream could not be saved: { $message }
 core-hosting-the-hosted-repository-was-created-at = The hosted repository was created at { $url }, but setup did not finish. { $error }
 core-hosting-the-local-repository-was-created-publishing = The local repository was created. Publishing did not finish. { $error }
+core-hosting-account-error = Account { $account } ? { $error }
+core-hosting-unknown-account = Could not verify the selected account. Reconnect it in Integrations.

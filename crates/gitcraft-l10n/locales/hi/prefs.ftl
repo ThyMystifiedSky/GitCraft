@@ -44,13 +44,7 @@ prefs-choose-a-repository-to-open-in = नए विंडो में खो�
 prefs-choose-the-folder-of-an-existing = मौजूदा Git भंडार का फ़ोल्डर चुनें.
 prefs-could-not-open-a-new-window = नया विंडो नहीं खोल सका: { $error }
 
-prefs-could-not-remove-credentials-for-integration =
-    { $count ->
-        [one] एकीकरण { $count } के लिए प्रमाणपत्र हटा नहीं सका. फिर कोशिश करें.
-       *[other] { $count } एकीकरण के लिए प्रमाणपत्र हटा नहीं सका. फिर कोशिश करें.
-    }
 
-prefs-signed-out-of-every-integration = हर एकीकरण से बाहर हस्ताक्षरित
 prefs-filter-notifications = फ़िल्टर अधिसूचनाएँ
 prefs-notification-options = अधिसूचना विकल्प
 prefs-mark-all-as-read = सभी को पढ़ा चिह्नित करें
@@ -421,7 +415,6 @@ prefs-edit-profile = प्रोफ़ाइल संपादित करे
 prefs-switch-to-this-profile = इस प्रोफ़ाइल पर स्विच करें
 prefs-delete-profile = प्रोफ़ाइल मिटाएँ
 prefs-current-profile-identity-global-git-config = वर्तमान प्रोफ़ाइल पहचान (वैश्विक Git कॉन्फ़िग)
-prefs-connect-your-services-to-see-pull = बाएं पैनल में पुल अनुरोध और इश्यू देखने के लिए अपनी सेवाओं को कनेक्ट करें और Launchpad में अपने रिपॉज़िटरी क्लोन करें, पुल अनुरोध बनाएं, SSH कुंजी जोड़ें, और समान साइन-इन के साथ Git को HTTPS पर पुश और पुल करने दें। टोकन सिस्टम के क्रेडेंशियल स्टोर में रखे जाते हैं।
 prefs-hosting-services-heading = होस्टिंग सेवाएँ
 prefs-issue-trackers-heading = समस्या ट्रैकर
 prefs-is-not-connected = { $service } कनेक्टेड नहीं है
@@ -434,7 +427,6 @@ prefs-connect-2 = कनेक्ट { $service }
 prefs-waiting-for-the-browser = ब्राउज़र के लिए प्रतीक्षारत…
 prefs-use-github-cli-sign-in = GitHub CLI लॉगइन का प्रयोग करें
 prefs-personal-access-token = व्यक्तिगत एक्सेस टोकन
-prefs-replace-token = टोकन बदलें
 prefs-paste-token = चिपकाएँ टोकन
 prefs-save-token = टोकन सहेजें
 prefs-token-saved = टोकन सहेजा गया

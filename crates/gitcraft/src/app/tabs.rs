@@ -640,6 +640,18 @@ impl App {
                     ui.close();
                 }
             }
+            let hosting = self.hosting_config();
+            for service in gitcraft_core::hosting::SERVICES {
+                let legacy = match &self.prefs_data.statuses {
+                    Some(super::repo::Loaded::Ready(list)) => list.iter().find(|s| s.id == service).and_then(|s| s.account.as_deref()),
+                    _ => None,
+                };
+                let account = hosting.accounts.get(service).map(|a| a.name.as_str()).or(legacy);
+                if let Some(account) = account.filter(|name| !name.is_empty()) {
+                    let label = tr!("prefs-profile-connection", service = gitcraft_core::hosting::label(service), account = account);
+                    ui.add(egui::Label::new(egui::RichText::new(label).size(super::theme::text::SMALL).color(c.fg2)).truncate());
+                }
+            }
             ui.add_space(2.0);
             ui.separator();
             ui.add_space(2.0);

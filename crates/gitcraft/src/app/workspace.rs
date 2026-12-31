@@ -179,7 +179,9 @@ impl App {
             return true;
         }
         let record = &mut list[index];
+        let close = record.get("closeUnrelated").cloned();
         *record = workspace::record(id, &name, &repos);
+        if let Some(close) = close { record["closeUnrelated"] = close; }
         if let Some(color) = color {
             record["color"] = color;
         }
@@ -327,7 +329,7 @@ impl App {
             let workspace = workspace.to_owned();
             let inbox = self.inbox.clone();
             let ctx = self.ctx.clone();
-            std::thread::spawn(move || {
+            std::thread::spawn(gitcraft_core::hosting::inherit(move || {
                 let (connected, result) = match gitcraft_core::hosting::has_connection(&id) {
                     Ok(true) => (true, gitcraft_core::hosting_api::repositories(&id)),
                     Ok(false) => (false, Ok(Vec::new())),
@@ -357,7 +359,7 @@ impl App {
                     }
                 })));
                 ctx.request_repaint();
-            });
+            }));
         }
         self.show_hosted_picker_dialog();
     }
@@ -685,6 +687,9 @@ impl App {
             self.pick_folder(tr!("repo-choose-where-to-clone-the-missing"), Pick::WorkspaceClone(id.to_owned(), None));
         }
         if open_all {
+            if record["closeUnrelated"] == true {
+                self.close_unrelated(repos.iter().map(|repo| repo.path.clone()).collect());
+            }
             for path in &visible_paths {
                 self.open_repo_checked(path);
             }
@@ -1519,15 +1524,16 @@ mod tests {
     }
 
     #[test]
-    fn editing_repositories_keeps_the_workspace_colour() {
+    fn editing_repositories_keeps_the_workspace_colour_and_close_preference() {
         let ctx = eframe::CreationContext::_new_kittest(egui::Context::default());
         let mut app = App::new(&ctx, StartOptions::default(), crate::settings::Store::in_memory());
-        app.settings.set("workspaces", serde_json::json!([{"id": "a", "name": "Alpha", "color": 4, "repos": [
+        app.settings.set("workspaces", serde_json::json!([{"id": "a", "name": "Alpha", "color": 4, "closeUnrelated": true, "repos": [
             {"remote": "https://example.test/team/api.git", "name": "api"},
         ]}]));
         app.workspace_remove("a", "https://example.test/team/api");
         let workspaces: Vec<serde_json::Value> = app.settings.get("workspaces").unwrap();
         assert_eq!(workspaces[0]["color"], 4);
+        assert_eq!(workspaces[0]["closeUnrelated"], true);
         assert!(workspace::repos(&workspaces[0]).is_empty());
     }
 

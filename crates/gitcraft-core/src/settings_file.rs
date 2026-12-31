@@ -348,6 +348,7 @@ pub struct Changes {
     pub ai_base: Option<Value>,
     /// Snapshot before the first unsaved profile edit in this window.
     pub profiles_base: Option<Vec<Value>>,
+    pub accounts_base: Option<Vec<Value>>,
     pub preference_profile: Option<String>,
     /// Per (profile, repository, row). None clears an override.
     pub sidebar: std::collections::BTreeMap<(String, String, String), Option<bool>>,
@@ -518,6 +519,18 @@ impl Changes {
         }
         let root = doc.as_object_mut().expect("just made an object");
         for (key, value) in &self.sections {
+            // Accounts have immutable slot IDs. Replay only this window's
+            // additions and removals, preserving concurrent edits under the lock.
+            if let ("hostingAccounts", Some(base), Some(edited)) = (key.as_str(), &self.accounts_base, value.as_ref().and_then(Value::as_array)) {
+                let mut saved = root.get(key).and_then(Value::as_array).cloned().unwrap_or_default();
+                let has = |list: &[Value], item: &Value| list.iter().any(|a| a["key"] == item["key"]);
+                saved.retain(|a| !has(base, a) || has(edited, a));
+                for a in edited {
+                    if !has(base, a) && !has(&saved, a) { saved.push(a.clone()); }
+                }
+                root.insert(key.clone(), Value::Array(saved));
+                continue;
+            }
             if let ("profiles", Some(base), Some(edited)) = (key.as_str(), &self.profiles_base, value.as_ref().and_then(Value::as_array)) {
                 merge_profiles(root, base, edited);
                 continue;
@@ -639,6 +652,16 @@ pub fn save_queued_within(path: &Path, changes: &Changes, wait: Option<Duration>
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn concurrent_accounts_merge_by_slot_without_reviving_deleted_entries() {
+        use serde_json::json;
+        let mut doc = json!({"hostingAccounts":[{"key":"remove"},{"key":"other"}]});
+        let mut changes = super::Changes { accounts_base: Some(vec![json!({"key":"remove"}),json!({"key":"deleted"})]), ..Default::default() };
+        changes.sections.insert("hostingAccounts".into(), Some(json!([{"key":"deleted"},{"key":"new"}])));
+        changes.apply(&mut doc).unwrap();
+        assert_eq!(doc["hostingAccounts"], json!([{"key":"other"},{"key":"new"}]));
+    }
+
     use super::*;
 
     #[test]

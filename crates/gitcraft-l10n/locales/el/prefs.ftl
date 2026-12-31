@@ -44,13 +44,7 @@ prefs-choose-a-repository-to-open-in = Επιλέξτε ένα αποθετήρ�
 prefs-choose-the-folder-of-an-existing = Επιλέξτε το φάκελο ενός υπάρχοντος Git αποθετηρίου.
 prefs-could-not-open-a-new-window = Δεν ήταν δυνατό το άνοιγμα νέου παραθύρου: { $error }
 
-prefs-could-not-remove-credentials-for-integration =
-    { $count ->
-        [one] Δεν ήταν δυνατή η κατάργηση των διαπιστευτηρίων για { $count } ενοποίηση. Δοκιμάστε ξανά.
-       *[other] Δεν ήταν δυνατή η κατάργηση των διαπιστευτηρίων για { $count } ενοποιήσεις. Δοκιμάστε ξανά.
-    }
 
-prefs-signed-out-of-every-integration = Αποσυνδεδεμένο από κάθε ενσωμάτωση
 prefs-filter-notifications = Φιλτράρετε τις ειδοποιήσεις
 prefs-notification-options = Επιλογές ειδοποίησης
 prefs-mark-all-as-read = Σημείωση όλων ως αναγνωσμένων
@@ -421,7 +415,6 @@ prefs-edit-profile = Επεξεργασία προφίλ
 prefs-switch-to-this-profile = Μεταβείτε σε αυτό το προφίλ
 prefs-delete-profile = Διαγραφή προφίλ
 prefs-current-profile-identity-global-git-config = Ταυτότητα τρέχοντος προφίλ (καθολικές ρυθμίσεις Git)
-prefs-connect-your-services-to-see-pull = Συνδέστε τις υπηρεσίες σας για να δείτε αιτήματα συγχώνευσης και ζητήματα στο αριστερό πάνελ και το Launchpad, να κλωνοποιήσετε τα αποθετήρια σας, να δημιουργήσετε αιτήματα συγχώνευσης, να προσθέσετε SSH κλειδιά και να αφήσετε το Git να κάνει push και pull μέσω HTTPS με την ίδια σύνδεση. Τα tokens διατηρούνται στο αποθηκευτήριο πιστοποιητικών του συστήματος.
 prefs-hosting-services-heading = Υπηρεσίες φιλοξενίας ιστοσελίδων
 prefs-issue-trackers-heading = ΑΙΤΉΜΑΤΑ ΣΥΓΧΏΝΕΥΣΗΣ
 prefs-is-not-connected = Το { $service } δεν είναι συνδεδεμένο
@@ -434,7 +427,6 @@ prefs-connect-2 = Συνδεση { $service }
 prefs-waiting-for-the-browser = Περιμένοντας το πρόγραμμα περιήγησης…
 prefs-use-github-cli-sign-in = Χρήση GitHub CLI sign-in
 prefs-personal-access-token = Προσωπικό διακριτικό πρόσβασης
-prefs-replace-token = Αντικατάσταση διακριτικού
 prefs-paste-token = επικόλληση token
 prefs-save-token = Αποθήκευση Token
 prefs-token-saved = Το διακριτικό αποθηκεύτηκε

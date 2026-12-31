@@ -296,7 +296,9 @@ impl Jobs {
         let mut cmd = git::git_command_with_scope(dir, args, credential_scope);
         if let Some(program) = self.desktop_askpass.get() {
             let origins = client_prompt(&mut cmd, credential_scope, program);
-            self.tab_credentials(&mut cmd, dir, &origins);
+            if !crate::hosting::config().use_git_config {
+                self.tab_credentials(&mut cmd, dir, &origins);
+            }
         }
         cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         let started = Instant::now();
@@ -373,6 +375,15 @@ impl Jobs {
         }
         if !sequence {
             if let Some(l) = &listener { l(id, "", None); }
+        }
+        if !ok && !cancelled && !crate::hosting::config().use_git_config
+            && ["403", "401", "authentication failed", "permission denied", "repository not found"].iter()
+                .any(|needle| stderr.to_ascii_lowercase().contains(needle))
+        {
+            let origins = client_origins(Some(dir), credential_scope);
+            if !origins.contains(' ') {
+                stderr = crate::hosting::account_error(&origins, &stderr);
+            }
         }
         GitOut { ok, stdout, stderr }
     }

@@ -1034,7 +1034,7 @@ impl App {
             return;
         }
         h.merged = Some(Loaded::Loading);
-        self.spawn(move || {
+        self.spawn_hosted_read(move || {
             let r = gitcraft_core::session::remote_of(&path, &gitlab).and_then(|remote| gitcraft_core::hosting::pull_requests_page(&remote, None, gitcraft_core::hosting::PullFilter::Merged));
             super::Msg::Apply(Box::new(move |app: &mut App| {
                 app.hosted_mut(tab).merged = Some(match r {
@@ -1205,6 +1205,7 @@ impl App {
 
     /// A service was connected or disconnected: read the hosted lists again.
     pub(crate) fn hosting_changed(&mut self) {
+        self.hosting_generation = self.hosting_generation.wrapping_add(1);
         self.hosted.clear();
         self.hosted_cache.clear();
         self.hosted_picker = None;
@@ -1231,6 +1232,17 @@ impl App {
         }
     }
 
+    /// Results for a previous account must not repopulate the cleared tab caches.
+    fn spawn_hosted_read(&self, read: impl FnOnce() -> super::Msg + Send + 'static) {
+        let generation = self.hosting_generation;
+        self.spawn(move || match read() {
+            super::Msg::Apply(apply) => super::Msg::Apply(Box::new(move |app| {
+                if app.hosting_generation == generation { apply(app); }
+            })),
+            other => other,
+        });
+    }
+
     fn want_remote(&mut self, tab: u64) {
         let Some(path) = self.repo(tab).map(|r| r.path.clone()) else { return };
         let gitlab = self.gitlab();
@@ -1239,7 +1251,7 @@ impl App {
             return;
         }
         h.remote = Some(Loaded::Loading);
-        self.spawn(move || {
+        self.spawn_hosted_read(move || {
             let r = gitcraft_core::session::remote_of(&path, &gitlab).ok().and_then(|r| serde_json::to_value(r).ok());
             super::Msg::Apply(Box::new(move |app: &mut App| app.hosted_mut(tab).remote = Some(Loaded::Ready(r))))
         });
@@ -1570,7 +1582,7 @@ impl App {
             return;
         }
         h.pr.entry(number).or_insert(Loaded::Loading);
-        self.spawn(move || {
+        self.spawn_hosted_read(move || {
             let r = gitcraft_core::session::remote_of(&path, &gitlab).and_then(|remote| gitcraft_core::hosting::pull_request_details(&remote, number)).map(|d| serde_json::to_value(d).unwrap_or_default());
             super::Msg::Apply(Box::new(move |app: &mut App| {
                 app.hosted_mut(tab).pr.insert(number, match r {
@@ -1591,7 +1603,7 @@ impl App {
         list.loading = true;
         list.started = true;
         let cursor = if more { list.cursor.clone() } else { None };
-        self.spawn(move || {
+        self.spawn_hosted_read(move || {
             let r = gitcraft_core::session::remote_of(&path, &gitlab).and_then(|remote| gitcraft_core::pagination::one_page(cursor, || if issue { gitcraft_core::hosting::issue_comments(&remote, number) } else { gitcraft_core::hosting::comments(&remote, number) }));
             super::Msg::Apply(Box::new(move |app: &mut App| {
                 let list = app.hosted_mut(tab).comments.entry(key).or_default();
@@ -1692,7 +1704,7 @@ impl App {
             return;
         }
         h.checks.insert(key.clone(), Loaded::Loading);
-        self.spawn(move || {
+        self.spawn_hosted_read(move || {
             let r = (|| {
                 let remote = match remote_name {
                     Some(name) => {
@@ -2138,7 +2150,7 @@ impl App {
         }
         h.review.insert(number, Loaded::Loading);
         h.review_key.insert(number, key.clone());
-        self.spawn(move || {
+        self.spawn_hosted_read(move || {
             let r = gitcraft_core::session::remote_of(&path, &gitlab).and_then(|remote| {
                 if !key.accepts(&remote, number) {
                     return Err(tr!("hosting-the-repository-s-destination-remote-changed").into());
@@ -2592,7 +2604,7 @@ impl App {
         self.launchpad.checking_connections = true;
         let generation = self.launchpad_generation;
         self.spawn(move || {
-            let handles: Vec<_> = super::prefs_ui::SERVICES.iter().map(|s| std::thread::spawn(move || hosting::status(s.id))).collect();
+            let handles: Vec<_> = super::prefs_ui::SERVICES.iter().map(|s| std::thread::spawn(gitcraft_core::hosting::inherit(move || hosting::status(s.id)))).collect();
             let list: Vec<_> = handles.into_iter().filter_map(|h| h.join().ok()).collect();
             super::Msg::Apply(Box::new(move |app: &mut App| {
                 if app.launchpad_generation != generation { return }

@@ -46,15 +46,7 @@ prefs-choose-a-repository-to-open-in = اختر مستودع لفتحه في ن�
 prefs-choose-the-folder-of-an-existing = اختار مجلد مستودع Git موجود.
 prefs-could-not-open-a-new-window = لم يكن بالإمكان فتح نافذة جديدة: { $error }
 
-prefs-could-not-remove-credentials-for-integration =
-    { $count ->
-        [one] لم يكن بالإمكان إزالة بيانات الاعتماد لـ { $count } تكامل. حاول مرة أخرى.
-        [few] لم يكن من الممكن إزالة بيانات الاعتماد لـ { $count } إدماج. حاول مرة أخرى.
-        [many] لم يكن من الممكن إزالة بيانات الاعتماد لـ { $count } عملية إدماج. حاول مرة أخرى.
-       *[other] لم يكن من الممكن إزالة بيانات الاعتماد لـ { $count } عملية إدماج. حاول مرة أخرى.
-    }
 
-prefs-signed-out-of-every-integration = تسجيل الخروج من كل تكامل
 prefs-filter-notifications = تصفية الإشعارات
 prefs-notification-options = خيارات الإخطار
 prefs-mark-all-as-read = علامة جميع الرسائل على أنها مقروءة
@@ -427,7 +419,6 @@ prefs-edit-profile = تحرير الملف الشخصي
 prefs-switch-to-this-profile = التبديل إلى هذا الملف الشخصي
 prefs-delete-profile = حذف الملف الشخصي
 prefs-current-profile-identity-global-git-config = الهوية الحالية للملف الشخصي (تعيينات Git العالمية)
-prefs-connect-your-services-to-see-pull = يربط خدماتك لرؤية طلبات السحب والقضايا في اللوح الأيسر و Launchpad، استنساخ مستودعاتك، إنشاء طلبات السحابة، إضافة مفاتيح SSH، ودع Git دفع وسحب على HTTPS مع نفس الدخول. الرموز محفوظة في مخزن وثائق النظام.
 prefs-hosting-services-heading = خدمات الاستضافة
 prefs-issue-trackers-heading = أجهزة تتبع المسائل
 prefs-is-not-connected = { $service } غير متصل
@@ -440,7 +431,6 @@ prefs-connect-2 = Connect { $service } أجهزة اتصال
 prefs-waiting-for-the-browser = انتظار المتصفح…
 prefs-use-github-cli-sign-in = استخدام GitHub CLI للدخول
 prefs-personal-access-token = رمز الوصول الشخصي
-prefs-replace-token = استبدال الرمز
 prefs-paste-token = لصق الرمز
 prefs-save-token = حفظ الرمز
 prefs-token-saved = تم حفظ الرمز

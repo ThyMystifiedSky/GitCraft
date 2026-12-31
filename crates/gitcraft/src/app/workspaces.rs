@@ -21,6 +21,7 @@ pub(super) struct PageUi {
 }
 
 pub(super) struct Creating {
+    close_unrelated: bool,
     name: String,
     candidates: Vec<String>,
     selected: HashSet<String>,
@@ -33,6 +34,8 @@ pub(super) struct Editing {
     original_name: String,
     color: usize,
     original_color: usize,
+    close_unrelated: bool,
+    original_close: bool,
 }
 
 impl Editing {
@@ -54,6 +57,8 @@ impl Editing {
             name,
             color,
             original_color: color,
+            close_unrelated: record["closeUnrelated"] == true,
+            original_close: record["closeUnrelated"] == true,
         })
     }
 }
@@ -151,7 +156,7 @@ impl App {
     }
 
     /// Change a workspace's edited name and/or colour, keeping its repositories.
-    pub(super) fn update_workspace_details(&mut self, id: &str, name: Option<&str>, color: Option<usize>) -> bool {
+    pub(super) fn update_workspace_details(&mut self, id: &str, name: Option<&str>, color: Option<usize>, close: Option<bool>) -> bool {
         let name = match name {
             Some(name) => {
                 let name = name.trim();
@@ -164,6 +169,7 @@ impl App {
         };
         let mut list: Vec<serde_json::Value> = self.settings.get("workspaces").unwrap_or_default();
         if let Some(record) = list.iter_mut().find(|record| record["id"].as_str() == Some(id)) {
+            if let Some(close) = close { record["closeUnrelated"] = serde_json::json!(close); }
             if let Some(name) = name {
                 record["name"] = serde_json::json!(name);
             }
@@ -190,17 +196,19 @@ impl App {
         }
         let name_change = (name != form.original_name).then_some(name);
         let color_change = (form.color != form.original_color).then_some(form.color);
-        if name_change.is_some() || color_change.is_some() {
+        let close_change = (form.close_unrelated != form.original_close).then_some(form.close_unrelated);
+        if name_change.is_some() || color_change.is_some() || close_change.is_some() {
             let current = self.workspace_record(&form.id)
                 .and_then(|record| Editing::from_record(&record, form.profile.clone()));
             if current.is_none_or(|now| {
                 (name_change.is_some() && now.original_name != form.original_name)
+                    || (close_change.is_some() && now.original_close != form.original_close)
                     || (color_change.is_some() && now.original_color != form.original_color)
             }) {
                 self.toast(false, tr!("workspaces-concurrent-edit"));
                 return;
             }
-            if !self.update_workspace_details(&form.id, name_change, color_change) {
+            if !self.update_workspace_details(&form.id, name_change, color_change, close_change) {
                 return;
             }
             self.toast(true, tr!("workspaces-updated-the-workspace", name = name));
@@ -215,7 +223,7 @@ impl App {
                 candidates.push(recent);
             }
         }
-        Creating { name: String::new(), candidates, selected: HashSet::new() }
+        Creating { close_unrelated: false, name: String::new(), candidates, selected: HashSet::new() }
     }
 
     /// Confirm the write before reporting success. If another window changed
@@ -247,7 +255,7 @@ impl App {
     }
 
     /// Create a workspace from a name and local folders, returning its id.
-    pub(super) fn create_workspace(&mut self, name: &str, paths: Vec<String>) -> Option<String> {
+    pub(super) fn create_workspace(&mut self, name: &str, paths: Vec<String>, close: bool) -> Option<String> {
         let name = name.trim();
         if name.is_empty() {
             return None;
@@ -266,6 +274,7 @@ impl App {
         }).map(|path| workspace::entry(&path)).collect();
         let mut record = workspace::record(&id, name, &repos);
         record["color"] = serde_json::json!(color);
+        record["closeUnrelated"] = serde_json::json!(close);
         list.push(record);
         self.commit_workspace_record(&id, list).then_some(id)
     }
@@ -402,7 +411,7 @@ impl App {
             && let Some(form) = state.creating.take() {
                 let name = form.name.trim().to_owned();
                 let paths = form.candidates.iter().filter(|path| form.selected.contains(*path)).cloned().collect();
-                if let Some(id) = self.create_workspace(&name, paths) {
+                if let Some(id) = self.create_workspace(&name, paths, form.close_unrelated) {
                     self.select_workspace(&id);
                     state.selected = Some(id.clone());
                     self.toast(true, tr!("workspaces-created-the-workspace", name = name));
@@ -572,6 +581,8 @@ impl App {
                 ui.add_space(crate::app::theme::space::SM);
                 widgets::field(ui, &mut form.name, tr!("workspaces-workspace-name"), ui.available_width().min(380.0), crate::app::theme::size::CONTROL, crate::app::theme::text::BODY);
                 ui.add_space(crate::app::theme::space::SM);
+                widgets::checkbox(ui, &mut form.close_unrelated, tr!("workspaces-close-unrelated"), text::BODY);
+                ui.add_space(crate::app::theme::space::SM);
                 ui.label(RichText::new(tr!("repo-workspace-colour")).size(text::CAPTION).color(c.fg2));
                 ui.add_space(crate::app::theme::space::XS);
                 ui.horizontal(|ui| {
@@ -583,7 +594,7 @@ impl App {
                     }
                 });
                 ui.add_space(crate::app::theme::space::SM);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.allocate_ui_with_layout(vec2(ui.available_width(), crate::app::theme::size::CONTROL), Layout::right_to_left(egui::Align::Center), |ui| {
                     if widgets::button(ui, Kind::Primary, None, tr!("workspaces-save-changes"), crate::app::theme::size::CONTROL, !form.name.trim().is_empty()).clicked() {
                         actions.save_edit = true;
                     }
@@ -602,6 +613,8 @@ impl App {
                 ui.label(RichText::new(tr!("workspaces-new-workspace")).font(crate::app::fonts::semibold(text::TITLE)).color(c.fg));
                 ui.add_space(crate::app::theme::space::SM);
                 widgets::field(ui, &mut form.name, tr!("workspaces-workspace-name"), ui.available_width().min(380.0), crate::app::theme::size::CONTROL, crate::app::theme::text::BODY);
+                ui.add_space(crate::app::theme::space::SM);
+                widgets::checkbox(ui, &mut form.close_unrelated, tr!("workspaces-close-unrelated"), text::BODY);
                 ui.add_space(crate::app::theme::space::SM);
                 if form.candidates.is_empty() {
                     widgets::note(ui, tr!("workspaces-open-or-clone-some-repositories-first"));
@@ -635,7 +648,7 @@ impl App {
                     });
                 }
                 ui.add_space(crate::app::theme::space::SM);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.allocate_ui_with_layout(vec2(ui.available_width(), crate::app::theme::size::CONTROL), Layout::right_to_left(egui::Align::Center), |ui| {
                     if widgets::button(ui, Kind::Primary, None, tr!("workspaces-create-workspace"), crate::app::theme::size::CONTROL, !form.name.trim().is_empty()).clicked() {
                         actions.create = true;
                     }
@@ -662,7 +675,7 @@ mod tests {
         let ctx = eframe::CreationContext::_new_kittest(egui::Context::default());
         let mut app = App::new(&ctx, StartOptions::default(), crate::settings::Store::in_memory());
         let path = dir.to_string_lossy().into_owned();
-        let id = app.create_workspace("Alpha", vec![path.clone(), path]).unwrap();
+        let id = app.create_workspace("Alpha", vec![path.clone(), path], false).unwrap();
         let workspaces: Vec<serde_json::Value> = app.settings.get("workspaces").unwrap();
         let record = workspaces.iter().find(|record| record["id"].as_str() == Some(id.as_str())).unwrap();
         assert_eq!(record["name"], "Alpha");
@@ -803,14 +816,14 @@ mod tests {
             {"id": "a", "name": "Alpha", "repos": ["/alpha"], "color": 0},
             {"id": "b", "name": "Beta", "repos": ["/beta"], "color": 1},
         ]));
-        app.update_workspace_details("a", Some("  Renamed  "), Some(6));
+        app.update_workspace_details("a", Some("  Renamed  "), Some(6), None);
         let workspaces: Vec<serde_json::Value> = app.settings.get("workspaces").unwrap();
         assert_eq!(workspaces[0]["name"], "Renamed");
         assert_eq!(color_of(&workspaces[0]), super::super::widgets::lane_color(6));
         assert_eq!(workspace::paths(&workspaces[0]), ["/alpha"]);
         assert_eq!(workspaces[1]["name"], "Beta");
         // An empty name is refused and leaves the workspace as it was.
-        app.update_workspace_details("a", Some("   "), Some(2));
+        app.update_workspace_details("a", Some("   "), Some(2), None);
         let workspaces: Vec<serde_json::Value> = app.settings.get("workspaces").unwrap();
         assert_eq!(workspaces[0]["name"], "Renamed");
         assert_eq!(color_of(&workspaces[0]), super::super::widgets::lane_color(6));

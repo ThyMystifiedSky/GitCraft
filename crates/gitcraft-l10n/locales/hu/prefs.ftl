@@ -44,13 +44,7 @@ prefs-choose-a-repository-to-open-in = Válassz egy tárolót, hogy új ablakban
 prefs-choose-the-folder-of-an-existing = Válassza ki egy meglévő Git-tároló mappáját.
 prefs-could-not-open-a-new-window = Nem sikerült új ablakot nyitni: { $error }
 
-prefs-could-not-remove-credentials-for-integration =
-    { $count ->
-        [one] Nem sikerült eltávolítani a hitelesítő adatokat { $count } integrációhoz. Próbálkozzon újra.
-       *[other] Nem sikerült eltávolítani a hitelesítő adatokat { $count } integrációhoz. Próbálkozzon újra.
-    }
 
-prefs-signed-out-of-every-integration = Kijelentkezve minden integrációból.
 prefs-filter-notifications = Szűrje az értesítéseket
 prefs-notification-options = Értesítési beállítások módosítása
 prefs-mark-all-as-read = Az összes megjelölése olvasottként
@@ -421,7 +415,6 @@ prefs-edit-profile = Profil szerkesztése »
 prefs-switch-to-this-profile = Váltás erre a profilra
 prefs-delete-profile = Profil törlése »
 prefs-current-profile-identity-global-git-config = Aktuális profil identitás (globális Git konfiguráció)
-prefs-connect-your-services-to-see-pull = Csatlakoztassa szolgáltatásait, hogy a bal oldali panelen és a Launchpad felületén láthassa a beolvasztási kérelmeket és a hibajegyeket. Így tárolókat klónozhat, beolvasztási kérelmeket hozhat létre, SSH-kulcsokat adhat hozzá, és a Git ugyanazzal a bejelentkezéssel küldhet és fogadhat módosításokat HTTPS-en. A tokeneket a rendszer hitelesítőadat-tárolója őrzi.
 prefs-hosting-services-heading = Tárhely szolgáltatások
 prefs-issue-trackers-heading = ISSU TRACKEREK
 prefs-is-not-connected = { $service } nincs csatlakoztatva
@@ -434,7 +427,6 @@ prefs-connect-2 = Connect { $service } kapcsoló
 prefs-waiting-for-the-browser = Várakozás a böngészőre…
 prefs-use-github-cli-sign-in = Használja a GitHub CLI bejelentkezést
 prefs-personal-access-token = Személyes hozzáférési token
-prefs-replace-token = Token cseréje
 prefs-paste-token = Token másolása
 prefs-save-token = Token mentése
 prefs-token-saved = A token elmentve

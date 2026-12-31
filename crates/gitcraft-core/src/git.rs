@@ -355,6 +355,7 @@ pub fn redact_diagnostic(text: &str) -> String {
             let end=value[start..].find('\n').map(|offset|start+offset).unwrap_or(value.len());value.replace_range(start..end," [redacted]");cursor=start+" [redacted]".len();
         }
     }
+    crate::hosting::redact_operation_tokens(&mut value);
     if let Ok(tokens)=HOST_TOKENS.read() {
         for (_,_,token) in tokens.iter().filter(|(_,_,token)|!token.is_empty()) {value=value.replace(token,"[redacted]");}
     }
@@ -687,7 +688,9 @@ pub(crate) fn git_command_with_scope(dir: &Path, args: &[&str], credential_scope
     let mut command = git_cmd(dir);
     command.args(args);
     if uses_network_credentials(credential_scope) {
-        let tokens = HOST_TOKENS.read().unwrap_or_else(|error| error.into_inner());
+        let tokens = crate::hosting::operation_tokens().unwrap_or_else(|| {
+            HOST_TOKENS.read().unwrap_or_else(|error| error.into_inner()).clone()
+        });
         command.envs(credential_env(&tokens));
     }
     command

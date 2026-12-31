@@ -84,7 +84,12 @@ impl App {
         gitcraft_core::hosting::set_config(hosting);
         gitcraft_core::ai::set_config(self.ai_config());
         if hosting_changed {
+            self.engine.jobs.forget_tab_credentials();
             self.hosting_changed();
+            self.spawn(|| {
+                gitcraft_core::hosting::sync_git_credentials();
+                super::Msg::Apply(Box::new(|_| {}))
+            });
         }
         // The dialogs' hosted lists keep the lifetime Preferences names, and the on-disk copy of
         // them follows its switch at once: turning it on reads the file, turning it off removes it.
@@ -104,7 +109,40 @@ impl App {
         if integrations.get("gitlabHost").and_then(|v| v.as_str()).is_none_or(str::is_empty) {
             integrations["gitlabHost"] = serde_json::Value::String(s.string("gitlabHost", ""));
         }
-        serde_json::from_value(integrations).unwrap_or_default()
+        let mut config: gitcraft_core::hosting::Config = serde_json::from_value(integrations).unwrap_or_default();
+        config.use_git_config = s.flag("useGitCredentials", false);
+        let accounts = self.saved_accounts();
+        for (service, key) in self.account_choices() {
+            // A missing, removed or differently hosted account is disconnected.
+            // Only profiles without an explicit choice inherit the legacy entry.
+            let endpoint = gitcraft_core::hosting::account_endpoint(&service, &config);
+            let account = accounts.iter().find(|a| a.key == key && a.service == service && a.endpoint == endpoint);
+            config.accounts.insert(service, account.cloned().unwrap_or_default());
+        }
+        config
+    }
+
+    pub(super) fn saved_accounts(&self) -> Vec<gitcraft_core::hosting::AccountRef> {
+        self.settings.get_root("hostingAccounts").unwrap_or_default()
+    }
+
+    pub(super) fn account_choices(&self) -> HashMap<String, String> {
+        // Only absent choices inherit legacy credentials. A damaged entry
+        // must never switch this service or its siblings to another identity.
+        let Some(value) = self.settings.value("hostingSelections") else { return HashMap::new() };
+        let Some(choices) = value.as_object() else {
+            return gitcraft_core::hosting::SERVICES.into_iter().map(|id| (id.into(), "none".into())).collect();
+        };
+        choices.iter().map(|(id, key)| (id.clone(), key.as_str().unwrap_or("none").to_owned())).collect()
+    }
+
+    pub(super) fn choose_account(&mut self, service: &str, key: &str) {
+        let mut choices = self.account_choices();
+        if key == "legacy" { choices.remove(service); }
+        else { choices.insert(service.to_owned(), key.to_owned()); }
+        self.settings.set("hostingSelections", choices);
+        self.sync_backend();
+        self.refresh_init_connection(service);
     }
 
     pub(crate) fn set_theme(&mut self, id: &str) {
@@ -167,6 +205,7 @@ impl App {
         let fields = vec![
             Field::new("icon", tr!("prefs-profile-icon"), FieldKind::Select(icons)),
             Field::new("name", tr!("prefs-profile-name-2"), FieldKind::Text),
+            Field::new("closeUnrelated", tr!("prefs-close-unrelated"), FieldKind::Check),
         ];
         self.dialog = Some(Dialog::form(tr!("prefs-edit-profile-2"), fields, tr!("prefs-save"), move |app, values| {
             let mut profiles = app.profiles();
@@ -176,10 +215,13 @@ impl App {
             let Some(profile) = profiles.iter_mut().find(|profile| profile["id"] == id) else {
                 return app.toast(false, tr!("prefs-this-profile-is-no-longer-available"));
             };
+            profile["closeUnrelated"] = serde_json::json!(values.flag("closeUnrelated"));
             profile["name"] = serde_json::json!(values.text("name").trim());
             profile["icon"] = serde_json::json!(values.text("icon").parse::<u32>().unwrap_or(0));
             app.settings.set_root("profiles", profiles);
         })
+        .width(584.0)
+        .flag_value("closeUnrelated", profile["closeUnrelated"] == true)
         .text_value("name", profile["name"].as_str().unwrap_or(tr!("prefs-profile")))
         .text_value("icon", &profile["icon"].as_u64().unwrap_or(0).to_string())
         .checked(|v| v.text("name").trim().is_empty().then(String::new)));
@@ -232,6 +274,10 @@ impl App {
         if let Err(e) = self.settings.commit_profile_switch(profiles, target["id"].clone(), next, keep, install, rollback) {
             return self.toast(false, tr!("prefs-could-not-switch-profile", error = e));
         }
+        if let Some(prefs) = self.prefs.as_mut() {
+            prefs.buffers.retain(|key, _| !key.starts_with("token:") && !key.starts_with("login:"));
+        }
+        self.workspaces_page.creating = None;
         self.workspaces_page.editing = None;
         self.sync_backend();
         self.launchpad.reset_view();
@@ -245,6 +291,11 @@ impl App {
         self.invalidate_commit_identities();
         self.reload_all();
         self.toast(true, tr!("prefs-switched-to-profile", name = target["name"].as_str().unwrap_or("")));
+        if target["closeUnrelated"] == true {
+            let mut paths: Vec<String> = self.settings.get("favorites").unwrap_or_default();
+            paths.extend(self.workspace_memberships().into_iter().map(|(path, _, _)| path));
+            self.close_unrelated(paths);
+        }
     }
 
     pub(crate) fn remove_profile(&mut self, index: usize) {
@@ -271,6 +322,7 @@ impl App {
             Field::new("signCommits", tr!("prefs-sign-commits-by-default"), FieldKind::Check),
             Field::new("signTags", tr!("prefs-sign-tags-by-default"), FieldKind::Check),
             Field::new("copy", tr!("prefs-copy-settings-from-current-profile"), FieldKind::Check),
+            Field::new("closeUnrelated", tr!("prefs-close-unrelated"), FieldKind::Check),
         ];
         let d = Dialog::form(tr!("prefs-add-profile"), fields, tr!("prefs-add-profile"), |app, v| {
             let mut profiles = app.profiles();
@@ -279,7 +331,7 @@ impl App {
             let settings = if v.flag("copy") { app.settings.settings_value() } else { serde_json::Value::Null };
             let name = if v.text("name").trim().is_empty() { tr!("prefs-profile").to_owned() } else { v.text("name").trim().to_owned() };
             profiles.push(serde_json::json!({"id": id, "name": name, "gitName": v.text("gitName").trim(), "gitEmail": v.text("gitEmail").trim(),
-                "signCommits": v.flag("signCommits"), "signTags": v.flag("signTags"),
+                "closeUnrelated": v.flag("closeUnrelated"), "signCommits": v.flag("signCommits"), "signTags": v.flag("signTags"),
                 // Git's defaults: OpenPGP, with the key chosen from the author email.
                 "signingKey": "", "signingFormat": "", "icon": v.text("icon").parse::<u32>().unwrap_or(0), "settings": settings}));
             app.settings.set_root("profiles", profiles);
@@ -393,7 +445,7 @@ impl App {
                         None
                     }
                 }).collect();
-                if let Some(id) = app.create_workspace(data.0.trim(), repos) {
+                if let Some(id) = app.create_workspace(data.0.trim(), repos, false) {
                     app.select_workspace(&id);
                 }
             }));
@@ -463,18 +515,11 @@ impl App {
     }
 
     pub(crate) fn sign_out_all(&mut self) {
-        self.spawn(move || {
-            let failed = gitcraft_core::hosting::SERVICES.iter().filter(|id| gitcraft_core::hosting::save_secret_manually(&gitcraft_core::hosting::secret_name(id), "").is_err()).count();
-            gitcraft_core::hosting::sync_git_credentials();
-            super::Msg::Apply(Box::new(move |app: &mut App| {
-                app.hosting_changed();
-                if failed > 0 {
-                    app.toast(false, tr!("prefs-could-not-remove-credentials-for-integration", count = failed));
-                } else {
-                    app.toast(true, tr!("prefs-signed-out-of-every-integration"));
-                }
-            }))
-        });
+        // Detach only this profile. Deleting a shared key is a separate, confirmed action.
+        let choices: HashMap<_, _> = gitcraft_core::hosting::SERVICES.into_iter().map(|id| (id, "none")).collect();
+        self.settings.set("hostingSelections", choices);
+        self.sync_backend();
+        self.toast(true, tr!("prefs-profile-signed-out"));
     }
 
     /// Whether the bell lists the update: while it downloads and once it is ready to install.
@@ -687,6 +732,73 @@ mod tests {
     use super::*;
     use crate::app::{Notice, StartOptions};
 
+    fn unrelated_tabs_are_opt_in_and_busy_repositories_stay_open() {
+        use crate::app::{Tab, TabKind, repo::RepoTab};
+        let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut app = App::new(&cc, StartOptions::default(), crate::settings::Store::in_memory());
+        app.tabs.clear();
+        for (id, path) in [(21, "work"), (22, "personal"), (23, "busy"), (24, "project")] {
+            app.tabs.push(Tab { id, title: path.into(), kind: TabKind::Repo(path.into()) });
+        }
+        app.tabs.push(Tab { id: 25, title: "linked".into(), kind: TabKind::Repo("linked".into()) });
+        let mut linked = RepoTab::new("linked");
+        linked.view = Some(gitcraft_core::session::RepoView {
+            path: "linked".into(), name: "linked".into(),
+            data: gitcraft_core::git::RepoData {
+                worktrees: vec![gitcraft_core::git::Worktree {
+                    path: "personal".into(), head: String::new(), branch: String::new(),
+                    detached: false, locked: false, prunable: false,
+                }], ..Default::default()
+            },
+            graph: Default::default(), history_cursor: None, undo: Default::default(),
+        });
+        app.repos.insert(25, linked);
+        let mut busy = RepoTab::new("busy");
+        busy.running = Some("fetch".into());
+        app.repos.insert(23, busy);
+        app.active = 21;
+        app.settings.set("keepGitconfigUpdated", false);
+        app.settings.set_root("profiles", serde_json::json!([
+            {"id":"default"}, {"id":"empty","closeUnrelated":true,"settings":{"keepGitconfigUpdated":false}},
+            {"id":"off","settings":{"keepGitconfigUpdated":false,"favorites":["personal"]}},
+            {"id":"on","closeUnrelated":true,"settings":{"keepGitconfigUpdated":false,"favorites":["personal"],
+              "workspaces":[{"id":"w","repos":[{"path":"project"}]}]}}
+        ]));
+        app.switch_profile(1);
+        app.switch_profile(2);
+        assert_eq!(app.tabs.len(), 5);
+        app.switch_profile(3);
+        assert_eq!(app.tabs.iter().map(|t| t.id).collect::<Vec<_>>(), [22, 23, 24, 25]);
+        assert_eq!(app.active, 22);
+        assert_eq!(app.closed.last().unwrap().id, 21);
+    }
+
+    #[test]
+    fn profile_accounts_are_host_bound_and_disconnect_is_local() {
+        let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut app = App::new(&cc, StartOptions::default(), crate::settings::Store::in_memory());
+        assert!(app.hosting_config().accounts.is_empty());
+        assert!(!app.hosting_config().use_git_config);
+        app.settings.set("useGitCredentials", true);
+        app.settings.set_root("hostingAccounts", serde_json::json!([
+            {"key":"a1","name":"demo","endpoint":"one.example","service":"gitlab-self"}
+        ]));
+        app.settings.set("integrations", serde_json::json!({"gitlabHost":"one.example"}));
+        app.settings.set("hostingSelections", false);
+        assert_eq!(app.account_choices()["github"], "none");
+        app.settings.set("hostingSelections", serde_json::json!({"github":null,"gitlab-self":"a1"}));
+        assert_eq!(app.account_choices()["github"], "none");
+        assert_eq!(app.hosting_config().accounts["gitlab-self"].name, "demo");
+        app.choose_account("gitlab-self", "a1");
+        assert_eq!(app.hosting_config().accounts["gitlab-self"].name, "demo");
+        app.settings.set("integrations", serde_json::json!({"gitlabHost":"other.example"}));
+        assert!(app.hosting_config().accounts["gitlab-self"].key.is_empty());
+        app.sign_out_all();
+        assert!(app.hosting_config().accounts.values().all(|a| a.key.is_empty()));
+        assert_eq!(app.saved_accounts().len(), 1);
+        assert_eq!(app.account_choices()["gitlab-self"], "none");
+    }
+
     #[test]
     fn editing_the_default_profile_keeps_current_preferences() {
         let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
@@ -735,6 +847,7 @@ mod tests {
         let root = std::path::PathBuf::from(root);
         assert!(root.file_name().unwrap().to_string_lossy().starts_with("gitcraft-profile-signing-"));
         assert_eq!(std::env::var_os("GIT_CONFIG_GLOBAL").as_deref(), Some(root.join("global.gitconfig").as_os_str()));
+        unrelated_tabs_are_opt_in_and_busy_repositories_stay_open();
         let settings = gitcraft_core::paths::config_dir().join("settings.json");
         assert!(settings.starts_with(&root));
         let git = || {
