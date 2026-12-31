@@ -438,13 +438,23 @@ mod registration_tests {
         // Such as a database volume that a container created for another user.
         let locked = root.join("volumes/pgdata"); std::fs::create_dir_all(&locked).unwrap();
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
-        // Root reads every folder, so there is nothing to test.
-        if std::fs::read_dir(&locked).is_ok() { return; }
-        let full = Arc::new(AtomicUsize::new(0)); let count = full.clone();
-        let watch = start(&root, move |all| { if all { count.fetch_add(1, Ordering::SeqCst); } }, |_| {});
-        let plan = crate::watch_plan::WatchPlan::read(&root);
-        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
-        let (watch, plan) = (watch.unwrap(), plan.unwrap());
+        struct Restore<'a>(&'a std::path::Path);
+        impl Drop for Restore<'_> {
+            fn drop(&mut self) {
+                let _ = std::fs::set_permissions(self.0, std::fs::Permissions::from_mode(0o700));
+            }
+        }
+        // Keep the volume unreadable through the external commit. Restoring permissions
+        // earlier can itself trigger the refresh this test is intended to detect.
+        let _restore = Restore(&locked);
+        match std::fs::read_dir(&locked) {
+            Ok(_) => return, // A privileged test runner can read the directory.
+            Err(error) => assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied),
+        }
+        let full = Arc::new(AtomicUsize::new(0));
+        let count = full.clone();
+        let watch = start(&root, move |all| { if all { count.fetch_add(1, Ordering::SeqCst); } }, |_| {}).unwrap();
+        let plan = crate::watch_plan::WatchPlan::read(&root).unwrap();
         // The system refuses to watch it too, which would turn every watch into slow polling.
         assert!(!plan.registrations.contains(&locked));
         assert!(plan.registrations.contains(&root.join("volumes")));
