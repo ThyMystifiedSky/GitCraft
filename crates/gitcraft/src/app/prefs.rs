@@ -127,7 +127,13 @@ impl App {
     }
 
     pub(super) fn account_choices(&self) -> HashMap<String, String> {
-        self.settings.get("hostingSelections").unwrap_or_default()
+        // Only absent choices inherit legacy credentials. A damaged entry
+        // must never switch this service or its siblings to another identity.
+        let Some(value) = self.settings.value("hostingSelections") else { return HashMap::new() };
+        let Some(choices) = value.as_object() else {
+            return gitcraft_core::hosting::SERVICES.into_iter().map(|id| (id.into(), "none".into())).collect();
+        };
+        choices.iter().map(|(id, key)| (id.clone(), key.as_str().unwrap_or("none").to_owned())).collect()
     }
 
     pub(super) fn choose_account(&mut self, service: &str, key: &str) {
@@ -778,6 +784,11 @@ mod tests {
             {"key":"a1","name":"demo","endpoint":"one.example","service":"gitlab-self"}
         ]));
         app.settings.set("integrations", serde_json::json!({"gitlabHost":"one.example"}));
+        app.settings.set("hostingSelections", false);
+        assert_eq!(app.account_choices()["github"], "none");
+        app.settings.set("hostingSelections", serde_json::json!({"github":null,"gitlab-self":"a1"}));
+        assert_eq!(app.account_choices()["github"], "none");
+        assert_eq!(app.hosting_config().accounts["gitlab-self"].name, "demo");
         app.choose_account("gitlab-self", "a1");
         assert_eq!(app.hosting_config().accounts["gitlab-self"].name, "demo");
         app.settings.set("integrations", serde_json::json!({"gitlabHost":"other.example"}));
