@@ -261,6 +261,10 @@ pub struct Config {
 impl Config {
     fn login(&self, id: &str) -> &str {
         if let Some(saved) = self.accounts.get(id).filter(|a| !a.key.is_empty()) {
+            // These services return the verified Git login from /user.
+            if saved.login.is_empty() && matches!(id, "gitea" | "forgejo" | "codeberg") {
+                return &saved.name;
+            }
             return &saved.login;
         }
         match id {
@@ -810,14 +814,30 @@ pub(crate) fn redact_operation_tokens(value: &mut String) {
 
 pub fn account_error(url: &str, message: &str) -> String {
     let c = config();
-    let host = url::Url::parse(url).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or_default();
-    for (id, account) in &c.accounts {
-        let domain = host_of_config(id, &c);
-        if !account.name.is_empty() && !domain.is_empty() && (host == domain || host.ends_with(&format!(".{domain}"))) {
-            return tr!("core-hosting-account-error", account = &account.name, error = message);
+    let Ok(target) = url::Url::parse(url) else { return message.to_owned() };
+    let mut matches = c.accounts.iter().filter_map(|(id, account)| {
+        if account.name.is_empty() { return None; }
+        let base = configured_https(&account_endpoint(id, &c))?;
+        let api = match id.as_str() {
+            "github" => "api.github.com",
+            "azure" => "app.vssps.visualstudio.com",
+            "bitbucket" => "api.bitbucket.org",
+            "trello" => "api.trello.com",
+            _ => "",
+        };
+        if base.origin() != target.origin() && (api.is_empty() || target.host_str() != Some(api)) { return None; }
+        let path = base.path().trim_end_matches('/');
+        // A Git error may provide only the origin. Keep all possible matches
+        // then, so a shared origin never gets an arbitrary account label.
+        if target.path() != "/" && target.path() != path && !target.path().strip_prefix(path).is_some_and(|rest| rest.starts_with('/')) {
+            return None;
         }
+        Some(&account.name)
+    });
+    match (matches.next(), matches.next()) {
+        (Some(name), None) => tr!("core-hosting-account-error", account = name, error = message),
+        _ => message.to_owned(),
     }
-    message.to_owned()
 }
 
 // The stable provider ID is checked on every refresh. Display names, email
@@ -1274,6 +1294,19 @@ pub fn branch_for_issue(number: u64, title: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shared_origins_do_not_mislabel_accounts_and_forge_logins_default_to_verified_names() {
+        let mut c = Config { gitlab_host: "git.example.test".into(), forgejo_host: "https://git.example.test/forge".into(), ..Default::default() };
+        for id in ["forgejo", "gitlab-self"] {
+            c.accounts.insert(id.into(), AccountRef { key: "aa".into(), name: id.into(), ..Default::default() });
+        }
+        assert_eq!(c.login("forgejo"), "forgejo");
+        with_config(c, || {
+            assert_eq!(account_error("https://git.example.test", "403"), "403");
+            assert!(account_error("https://git.example.test/api/v4/user", "401").contains("gitlab-self"));
+        });
+    }
 
     #[test]
     fn saved_login_follows_the_token_and_endpoints_preserve_path_case() {

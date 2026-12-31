@@ -380,6 +380,12 @@ mod tests {
         // The tab opened after a prompt was not part of the original request.
         let restored = app.repo_tab_id("unloaded");
         app.repo_mut(restored).unwrap().loading = false;
+        app.repo_mut(clean).unwrap().pr_ui.busy = true;
+        app.repo_mut(dirty).unwrap().conflict_ui.ai_busy = true;
+        app.close_unrelated(vec!["other".into()]);
+        assert!(app.dialog.is_none());
+        app.repo_mut(clean).unwrap().pr_ui.busy = false;
+        app.repo_mut(dirty).unwrap().conflict_ui.ai_busy = false;
         app.close_unrelated_candidates(vec!["other".into()], Some(vec![restored]));
         assert!(app.repo(restored).is_some());
         assert!(app.dialog.is_none());

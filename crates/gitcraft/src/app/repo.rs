@@ -587,7 +587,7 @@ pub struct RepoTab {
 
 impl RepoTab {
     pub(super) fn has_pending_action(&self) -> bool {
-        self.running.is_some() || !self.queue.is_empty()
+        self.running.is_some() || !self.queue.is_empty() || self.conflict_ui.ai_busy || self.pr_ui.busy
     }
 
 
