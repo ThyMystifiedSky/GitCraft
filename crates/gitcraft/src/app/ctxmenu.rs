@@ -92,7 +92,7 @@ pub fn check_column<'a>(on: bool) -> egui::Atom<'a> {
 fn icon_column<'a>(icon: Option<Icon>, danger: bool, checked: bool) -> egui::Atom<'a> {
     egui::Atom::paint(egui::Vec2::splat(CHECK_COLUMN), move |ui, args| {
         if let Some(icon) = icon {
-            let ink = if danger { REMOVED } else { p().fg2 };
+            let ink = if danger { p().legible(REMOVED) } else { p().fg2 };
             icons::paint(ui, args.rect, icon, super::theme::size::ICON, ink);
         } else if checked {
             icons::paint(ui, args.rect, Icon::Check, super::theme::size::ICON, ACCENT);
@@ -144,7 +144,7 @@ pub fn show(ui: &mut egui::Ui, entries: Vec<Entry>, later: &mut Vec<Later>) {
             }
             Entry::Item { label, enabled, danger, checked, shortcut, icon, run } => {
                 let text = egui::RichText::new(&label).size(text::BODY);
-                let text = if danger { text.color(REMOVED) } else { text };
+                let text = if danger { text.color(p().legible(REMOVED)) } else { text };
                 let button = if column {
                     let lead = if icons { icon_column(icon, danger, checked == Some(true)) } else { check_column(checked == Some(true)) };
                     egui::Button::new((lead, text))

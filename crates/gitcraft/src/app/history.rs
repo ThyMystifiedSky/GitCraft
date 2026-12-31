@@ -40,16 +40,18 @@ impl Default for HistoryUi {
 /// "3d", "2w": the first unit that fits, coloured red, orange or green by age.
 pub fn time_since(unix: i64, now: i64) -> (String, Color32) {
     use gitcraft_core::metrics as m;
-    let red = REMOVED;
-    let orange = MODIFIED;
+    let c = p();
+    let red = c.legible(REMOVED);
+    let orange = c.legible(MODIFIED);
+    let green = c.legible(GOOD);
     let secs = now - unix;
-    let units: [(u32, &str, Color32); 6] = [(m::TIME_YEAR_SECS, "year", red), (m::TIME_MONTH_SECS, "month", red), (m::TIME_WEEK_SECS, "week", red), (m::TIME_DAY_SECS, "day", orange), (m::TIME_HOUR_SECS, "hour", GOOD), (m::TIME_MINUTE_SECS, "minute", GOOD)];
+    let units: [(u32, &str, Color32); 6] = [(m::TIME_YEAR_SECS, "year", red), (m::TIME_MONTH_SECS, "month", red), (m::TIME_WEEK_SECS, "week", red), (m::TIME_DAY_SECS, "day", orange), (m::TIME_HOUR_SECS, "hour", green), (m::TIME_MINUTE_SECS, "minute", green)];
     for (len, unit, color) in units {
         if secs >= len as i64 {
             return (tr!("app-age-short", unit = unit, count = secs / len as i64), color);
         }
     }
-    if secs > 0 { (tr!("app-age-short", unit = "second", count = secs), GOOD) } else { ("--".into(), p().fg3) }
+    if secs > 0 { (tr!("app-age-short", unit = "second", count = secs), green) } else { ("--".into(), p().fg3) }
 }
 
 impl App {
@@ -147,7 +149,7 @@ impl App {
             if let Some(e) = &h.error
                 && h.entries.is_empty()
             {
-                note(ui, &tr!("repo-could-not-load-file-history", error = e), REMOVED);
+                note(ui, &tr!("repo-could-not-load-file-history", error = e), c.legible(REMOVED));
                 // The first page failed: read it again (later pages have their own retry).
                 if h.cursor.is_none() && !h.loading {
                     ui.horizontal(|ui| {
@@ -264,7 +266,7 @@ impl App {
                             dui.label(egui::RichText::new(tr!("repo-loading-blame")).size(text::BODY).color(c.fg3));
                         }
                         Some(Loaded::Failed(e)) => {
-                            dui.label(egui::RichText::new(e).size(text::BODY).color(REMOVED));
+                            dui.label(egui::RichText::new(e).size(text::BODY).color(c.legible(REMOVED)));
                         }
                         Some(Loaded::Ready(lines)) => {
                             if let Some(BlameAction::Origin(sha)) = blame_view(&mut dui, lines, &mut h.hover, self.settings.flag("wordWrap", false), tab, later) {

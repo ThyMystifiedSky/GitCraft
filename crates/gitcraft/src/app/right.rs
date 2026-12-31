@@ -878,7 +878,7 @@ impl App {
                             ui.label(egui::RichText::new(title).size(text::SMALL).color(c.white(0.9)));
                             if !conflicted.is_empty() {
                                 let t = tr!("panels-file-conflicts-were-found", count = conflicted.len());
-                                ui.label(egui::RichText::new(t).size(text::CAPTION).color(REMOVED));
+                                ui.label(egui::RichText::new(t).size(text::CAPTION).color(c.legible(REMOVED)));
                             }
                         });
                     }
@@ -1159,7 +1159,7 @@ impl App {
                                 if sresp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter) && i.modifiers.command) {
                                     commit_now = Some(ui.input(|i| i.modifiers.shift));
                                 }
-                                ui.add_sized([40.0, 30.0], egui::Label::new(egui::RichText::new(left.to_string()).size(text::TITLE).color(if left < 0 { REMOVED } else { c.white(0.6) })));
+                                ui.add_sized([40.0, 30.0], egui::Label::new(egui::RichText::new(left.to_string()).size(text::TITLE).color(if left < 0 { c.legible(REMOVED) } else { c.white(0.6) })));
                                 if ai_on {
                                     let ai = Self::ai_button(ui, tr!("panels-generate-a-commit-message-with-ai"));
                                     if ai.clicked() {
@@ -1181,7 +1181,7 @@ impl App {
                             }
                         });
                         if let Some(error) = wu.commit_ai_error.as_ref() {
-                            ui.add(egui::Label::new(egui::RichText::new(tr!("panels-could-not-generate-a-commit-message", error = error)).size(text::ROW).color(REMOVED)).wrap());
+                            ui.add(egui::Label::new(egui::RichText::new(tr!("panels-could-not-generate-a-commit-message", error = error)).size(text::ROW).color(c.legible(REMOVED))).wrap());
                             let mut dismiss = false;
                             ui.horizontal_wrapped(|ui| {
                                 if widgets::button(ui, Kind::Default, Some(Icon::Copy), tr!("panels-copy-error"), crate::app::theme::size::CONTROL_SM, true).clicked() {
@@ -1661,7 +1661,7 @@ impl App {
                 };
                 if let Some(label) = label {
                     egui::Frame::new().fill(c.white(0.08)).corner_radius(CornerRadius::same(crate::app::theme::radius::SM)).inner_margin(egui::Margin::symmetric(6, 2)).show(ui, |ui| {
-                        ui.label(egui::RichText::new(label).size(text::CAPTION).color(if code == "G" { GOOD } else { super::theme::WARN }));
+                        ui.label(egui::RichText::new(label).size(text::CAPTION).color(if code == "G" { c.legible(GOOD) } else { c.legible(super::theme::WARN) }));
                     });
                 }
             }
@@ -1801,16 +1801,16 @@ impl App {
             ui.spacing_mut().item_spacing.x = 4.0;
             if counts.0 > 0 {
                 let (r, _) = ui.allocate_exact_size(Vec2::splat(12.0), Sense::hover());
-                icons::paint(ui, r, Icon::Pencil, 11.0, MODIFIED);
-                ui.label(egui::RichText::new(tr!("panels-modified-count", count = counts.0)).size(text::SMALL).color(MODIFIED));
+                icons::paint(ui, r, Icon::Pencil, 11.0, c.legible(MODIFIED));
+                ui.label(egui::RichText::new(tr!("panels-modified-count", count = counts.0)).size(text::SMALL).color(c.legible(MODIFIED)));
                 ui.add_space(crate::app::theme::space::SM);
             }
             if counts.1 > 0 {
-                ui.label(egui::RichText::new(tr!("panels-added-count", count = counts.1)).size(text::SMALL).color(GOOD));
+                ui.label(egui::RichText::new(tr!("panels-added-count", count = counts.1)).size(text::SMALL).color(c.legible(GOOD)));
                 ui.add_space(crate::app::theme::space::SM);
             }
             if counts.2 > 0 {
-                ui.label(egui::RichText::new(tr!("panels-deleted-count", count = counts.2)).size(text::SMALL).color(REMOVED));
+                ui.label(egui::RichText::new(tr!("panels-deleted-count", count = counts.2)).size(text::SMALL).color(c.legible(REMOVED)));
             }
         });
         if stash.is_none() {
@@ -1838,7 +1838,7 @@ impl App {
             ui.spacing_mut().item_spacing = Vec2::ZERO;
             match (&files, failure) {
                 (None, Some(e)) => {
-                    ui.label(egui::RichText::new(e).size(text::SMALL).color(REMOVED));
+                    ui.label(egui::RichText::new(e).size(text::SMALL).color(c.legible(REMOVED)));
                 }
                 (None, _) => {
                     ui.horizontal(|ui| {
@@ -1992,7 +1992,7 @@ impl App {
             ui.spacing_mut().item_spacing = Vec2::ZERO;
             match (&files, r.range_files.get(&key)) {
                 (None, Some(Loaded::Failed(e))) => {
-                    ui.label(egui::RichText::new(e).size(text::SMALL).color(REMOVED));
+                    ui.label(egui::RichText::new(e).size(text::SMALL).color(c.legible(REMOVED)));
                 }
                 (None, _) => {
                     ui.label(egui::RichText::new(tr!("panels-loading-files-2")).size(text::SMALL).color(c.fg3));

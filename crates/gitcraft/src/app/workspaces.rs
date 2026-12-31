@@ -487,8 +487,8 @@ impl App {
                 let name_galley = widgets::fit(ui, name, super::fonts::semibold(text::ROW), c.fg, room);
                 ui.painter().galley(pos2(rect.left() + 34.0, rect.center().y - 8.0 - name_galley.size().y / 2.0), name_galley, c.fg);
                 let detail = if missing > 0 { tr!("workspaces-repository-count-missing", count = repos.len(), missing = missing) } else { tr!("workspaces-repository-count", count = repos.len()) };
-                let detail_galley = widgets::fit(ui, &detail, FontId::proportional(text::CAPTION), if missing > 0 { WARN } else { c.fg3 }, room);
-                ui.painter().galley(pos2(rect.left() + 34.0, rect.center().y + 8.0 - detail_galley.size().y / 2.0), detail_galley, if missing > 0 { WARN } else { c.fg3 });
+                let detail_galley = widgets::fit(ui, &detail, FontId::proportional(text::CAPTION), if missing > 0 { c.legible(WARN) } else { c.fg3 }, room);
+                ui.painter().galley(pos2(rect.left() + 34.0, rect.center().y + 8.0 - detail_galley.size().y / 2.0), detail_galley, if missing > 0 { c.legible(WARN) } else { c.fg3 });
                 // Always there for the keyboard; drawn while the row is hovered or selected.
                 {
                     let shown = hovered || selected;
