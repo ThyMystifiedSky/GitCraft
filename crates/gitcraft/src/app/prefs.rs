@@ -167,6 +167,7 @@ impl App {
         let fields = vec![
             Field::new("icon", tr!("prefs-profile-icon"), FieldKind::Select(icons)),
             Field::new("name", tr!("prefs-profile-name-2"), FieldKind::Text),
+            Field::new("closeUnrelated", tr!("prefs-close-unrelated"), FieldKind::Check),
         ];
         self.dialog = Some(Dialog::form(tr!("prefs-edit-profile-2"), fields, tr!("prefs-save"), move |app, values| {
             let mut profiles = app.profiles();
@@ -176,10 +177,13 @@ impl App {
             let Some(profile) = profiles.iter_mut().find(|profile| profile["id"] == id) else {
                 return app.toast(false, tr!("prefs-this-profile-is-no-longer-available"));
             };
+            profile["closeUnrelated"] = serde_json::json!(values.flag("closeUnrelated"));
             profile["name"] = serde_json::json!(values.text("name").trim());
             profile["icon"] = serde_json::json!(values.text("icon").parse::<u32>().unwrap_or(0));
             app.settings.set_root("profiles", profiles);
         })
+        .width(584.0)
+        .flag_value("closeUnrelated", profile["closeUnrelated"] == true)
         .text_value("name", profile["name"].as_str().unwrap_or(tr!("prefs-profile")))
         .text_value("icon", &profile["icon"].as_u64().unwrap_or(0).to_string())
         .checked(|v| v.text("name").trim().is_empty().then(String::new)));
@@ -232,6 +236,7 @@ impl App {
         if let Err(e) = self.settings.commit_profile_switch(profiles, target["id"].clone(), next, keep, install, rollback) {
             return self.toast(false, tr!("prefs-could-not-switch-profile", error = e));
         }
+        self.workspaces_page.creating = None;
         self.workspaces_page.editing = None;
         self.sync_backend();
         self.launchpad.reset_view();
@@ -245,6 +250,11 @@ impl App {
         self.invalidate_commit_identities();
         self.reload_all();
         self.toast(true, tr!("prefs-switched-to-profile", name = target["name"].as_str().unwrap_or("")));
+        if target["closeUnrelated"] == true {
+            let mut paths: Vec<String> = self.settings.get("favorites").unwrap_or_default();
+            paths.extend(self.workspace_memberships().into_iter().map(|(path, _, _)| path));
+            self.close_unrelated(paths);
+        }
     }
 
     pub(crate) fn remove_profile(&mut self, index: usize) {
@@ -271,6 +281,7 @@ impl App {
             Field::new("signCommits", tr!("prefs-sign-commits-by-default"), FieldKind::Check),
             Field::new("signTags", tr!("prefs-sign-tags-by-default"), FieldKind::Check),
             Field::new("copy", tr!("prefs-copy-settings-from-current-profile"), FieldKind::Check),
+            Field::new("closeUnrelated", tr!("prefs-close-unrelated"), FieldKind::Check),
         ];
         let d = Dialog::form(tr!("prefs-add-profile"), fields, tr!("prefs-add-profile"), |app, v| {
             let mut profiles = app.profiles();
@@ -279,7 +290,7 @@ impl App {
             let settings = if v.flag("copy") { app.settings.settings_value() } else { serde_json::Value::Null };
             let name = if v.text("name").trim().is_empty() { tr!("prefs-profile").to_owned() } else { v.text("name").trim().to_owned() };
             profiles.push(serde_json::json!({"id": id, "name": name, "gitName": v.text("gitName").trim(), "gitEmail": v.text("gitEmail").trim(),
-                "signCommits": v.flag("signCommits"), "signTags": v.flag("signTags"),
+                "closeUnrelated": v.flag("closeUnrelated"), "signCommits": v.flag("signCommits"), "signTags": v.flag("signTags"),
                 // Git's defaults: OpenPGP, with the key chosen from the author email.
                 "signingKey": "", "signingFormat": "", "icon": v.text("icon").parse::<u32>().unwrap_or(0), "settings": settings}));
             app.settings.set_root("profiles", profiles);
@@ -393,7 +404,7 @@ impl App {
                         None
                     }
                 }).collect();
-                if let Some(id) = app.create_workspace(data.0.trim(), repos) {
+                if let Some(id) = app.create_workspace(data.0.trim(), repos, false) {
                     app.select_workspace(&id);
                 }
             }));
@@ -687,6 +698,34 @@ mod tests {
     use super::*;
     use crate::app::{Notice, StartOptions};
 
+    fn unrelated_tabs_are_opt_in_and_busy_repositories_stay_open() {
+        use crate::app::{Tab, TabKind, repo::RepoTab};
+        let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
+        let mut app = App::new(&cc, StartOptions::default(), crate::settings::Store::in_memory());
+        app.tabs.clear();
+        for (id, path) in [(21, "work"), (22, "personal"), (23, "busy"), (24, "project")] {
+            app.tabs.push(Tab { id, title: path.into(), kind: TabKind::Repo(path.into()) });
+        }
+        let mut busy = RepoTab::new("busy");
+        busy.running = Some("fetch".into());
+        app.repos.insert(23, busy);
+        app.active = 21;
+        app.settings.set("keepGitconfigUpdated", false);
+        app.settings.set_root("profiles", serde_json::json!([
+            {"id":"default"}, {"id":"empty","closeUnrelated":true,"settings":{"keepGitconfigUpdated":false}},
+            {"id":"off","settings":{"keepGitconfigUpdated":false,"favorites":["personal"]}},
+            {"id":"on","closeUnrelated":true,"settings":{"keepGitconfigUpdated":false,"favorites":["personal"],
+              "workspaces":[{"id":"w","repos":[{"path":"project"}]}]}}
+        ]));
+        app.switch_profile(1);
+        app.switch_profile(2);
+        assert_eq!(app.tabs.len(), 4);
+        app.switch_profile(3);
+        assert_eq!(app.tabs.iter().map(|t| t.id).collect::<Vec<_>>(), [22, 23, 24]);
+        assert_eq!(app.active, 22);
+        assert_eq!(app.closed.last().unwrap().id, 21);
+    }
+
     #[test]
     fn editing_the_default_profile_keeps_current_preferences() {
         let cc = eframe::CreationContext::_new_kittest(egui::Context::default());
@@ -735,6 +774,7 @@ mod tests {
         let root = std::path::PathBuf::from(root);
         assert!(root.file_name().unwrap().to_string_lossy().starts_with("gitcraft-profile-signing-"));
         assert_eq!(std::env::var_os("GIT_CONFIG_GLOBAL").as_deref(), Some(root.join("global.gitconfig").as_os_str()));
+        unrelated_tabs_are_opt_in_and_busy_repositories_stay_open();
         let settings = gitcraft_core::paths::config_dir().join("settings.json");
         assert!(settings.starts_with(&root));
         let git = || {

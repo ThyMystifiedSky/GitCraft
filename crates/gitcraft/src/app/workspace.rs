@@ -179,7 +179,9 @@ impl App {
             return true;
         }
         let record = &mut list[index];
+        let close = record.get("closeUnrelated").cloned();
         *record = workspace::record(id, &name, &repos);
+        if let Some(close) = close { record["closeUnrelated"] = close; }
         if let Some(color) = color {
             record["color"] = color;
         }
@@ -685,6 +687,9 @@ impl App {
             self.pick_folder(tr!("repo-choose-where-to-clone-the-missing"), Pick::WorkspaceClone(id.to_owned(), None));
         }
         if open_all {
+            if record["closeUnrelated"] == true {
+                self.close_unrelated(visible_paths.clone());
+            }
             for path in &visible_paths {
                 self.open_repo_checked(path);
             }

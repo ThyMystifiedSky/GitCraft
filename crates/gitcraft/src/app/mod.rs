@@ -985,6 +985,44 @@ impl App {
         }
     }
 
+    /// Use the loaded worktree list so switching does not start a Git process per tab.
+    fn related_tab(&self, tab: &Tab, paths: &[String]) -> bool {
+        let matches = |path: &str| paths.iter().any(|member| same_folder(member, path));
+        tab.path().is_some_and(matches) || self.repo(tab.id).and_then(|r| r.view.as_ref())
+            .is_some_and(|v| v.data.worktrees.iter().any(|tree| matches(&tree.path)))
+    }
+
+    pub(super) fn close_unrelated(&mut self, mut paths: Vec<String>) {
+        paths.retain(|p| !p.trim().is_empty());
+        if paths.is_empty() { return; }
+        let candidates = self.tabs.iter().filter_map(|tab| {
+            let path = tab.path()?;
+            if self.related_tab(tab, &paths) || self.repo_pull_busy(path)
+                || self.repo(tab.id).is_some_and(|r| r.running.is_some() || r.view.is_none() && r.loading)
+                || self.term_panels.get(&tab.id).is_some_and(|panel| !panel.sessions.is_empty())
+            {
+                return None;
+            }
+            Some(tab.id)
+        }).collect::<Vec<_>>();
+        if candidates.is_empty() { return; }
+        // Recheck after the unsaved-text prompt, including jobs started while saving.
+        let retry = paths.clone();
+        let profile = self.settings.profile_id();
+        if self.ask_unsaved(candidates.clone(), true, Box::new(move |app| {
+            if app.settings.profile_id() == profile { app.close_unrelated(retry); }
+        })) { return; }
+        let lost_focus = candidates.contains(&self.active);
+        let count = candidates.len();
+        for id in candidates { self.close_tab_now(id); }
+        if lost_focus {
+            let next = self.tabs.iter().find(|tab| self.related_tab(tab, &paths))
+                .or_else(|| self.tabs.iter().find(|tab| tab.kind == TabKind::Start));
+            if let Some(id) = next.map(|t| t.id) { self.activate(id); } else { self.new_tab(); }
+        }
+        self.toast(true, tr!("workspaces-closed-unrelated", count = count));
+    }
+
     fn close_tab_now(&mut self, id: u64) {
         let Some(at) = self.tabs.iter().position(|t| t.id == id) else { return };
         let tab = self.tabs.remove(at);

@@ -728,3 +728,4 @@ prefs-hosting-cache-on-disk-help = Also saves the lists in GitCraft's data folde
 prefs-clear-hosting-cache = Clear cached data
 prefs-clear-hosting-cache-help = Forgets every remembered repository and destination list now, in memory and on disk.
 prefs-cleared-hosting-cache = Remembered repository and destination lists were cleared.
+prefs-close-unrelated = Close unrelated tabs when switching to this profile

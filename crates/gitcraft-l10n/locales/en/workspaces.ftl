@@ -291,3 +291,9 @@ workspaces-select-all = Select all
 workspaces-create-workspace = Create workspace
 
 workspaces-sparse-cone-directories = Enter one folder per line. Cone mode also keeps files in the repository root and in each folder’s parent directories.
+workspaces-close-unrelated = Close unrelated tabs when opening this workspace
+workspaces-closed-unrelated =
+    { $count ->
+        [one] Closed one unrelated tab. Use Reopen Closed Tab to restore it.
+       *[other] Closed { $count } unrelated tabs. Use Reopen Closed Tab to restore them.
+    }
