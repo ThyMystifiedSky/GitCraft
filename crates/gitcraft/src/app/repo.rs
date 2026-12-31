@@ -1492,7 +1492,8 @@ impl App {
     pub(crate) fn acted(&mut self, tab: u64, action: Action, quiet: bool, dialog_token: Option<u64>, result: ActionResult, prompt_handled: bool) {
         let notify = self.settings.flag("notifySuccess", true);
         let dialog_handled = dialog_token.is_some_and(|token| self.finish_ref_dialog(token, &result));
-        let handled = prompt_handled || self.after_action(tab, &action, &result, quiet) || dialog_handled;
+        let origin = self.repo(tab).and_then(|r| r.running_hosting.clone()).unwrap_or_else(|| self.synced_hosting.clone());
+        let handled = prompt_handled || gitcraft_core::hosting::with_config(origin, || self.after_action(tab, &action, &result, quiet)) || dialog_handled;
         // A checkout that stashed or discarded local changes always says so (and where they went).
         let stashed = matches!(action, Action::Checkout { .. } | Action::CheckoutRemote { .. } | Action::Merge { .. } | Action::MergeSquash { .. } | Action::Rebase { .. }) && (gitcraft_l10n::mentions!(&result.message, "core-git-your-local-changes-are-saved-in", name)
             || gitcraft_l10n::mentions!(&result.message, "core-git-discarded-changes-a-backup-is-available")

@@ -1205,6 +1205,7 @@ impl App {
 
     /// A service was connected or disconnected: read the hosted lists again.
     pub(crate) fn hosting_changed(&mut self) {
+        self.hosting_generation = self.hosting_generation.wrapping_add(1);
         self.hosted.clear();
         self.hosted_cache.clear();
         self.hosted_picker = None;
@@ -1233,10 +1234,10 @@ impl App {
 
     /// Results for a previous account must not repopulate the cleared tab caches.
     fn spawn_hosted_read(&self, read: impl FnOnce() -> super::Msg + Send + 'static) {
-        let snapshot = self.synced_hosting.clone();
+        let generation = self.hosting_generation;
         self.spawn(move || match read() {
             super::Msg::Apply(apply) => super::Msg::Apply(Box::new(move |app| {
-                if app.synced_hosting == snapshot { apply(app); }
+                if app.hosting_generation == generation { apply(app); }
             })),
             other => other,
         });

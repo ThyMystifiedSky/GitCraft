@@ -318,6 +318,7 @@ pub struct App {
     /// The preferences revision the backend last heard about.
     pub(crate) synced: u64,
     /// The hosting settings used by the current session caches.
+    hosting_generation: u64,
     synced_hosting: gitcraft_core::hosting::Config,
     pub(crate) prefs: Option<prefs_ui::PrefsUi>,
     pub(crate) prefs_data: prefs_ui::PrefsData,
@@ -497,6 +498,7 @@ impl App {
             recompose_pending: None,
             pr_stack: None,
             synced: 0,
+            hosting_generation: 0,
             synced_hosting: Default::default(),
             prefs: None,
             prefs_data: Default::default(),
@@ -994,11 +996,16 @@ impl App {
 
     pub(super) fn close_unrelated(&mut self, mut paths: Vec<String>) {
         paths.retain(|p| !p.trim().is_empty());
+        self.close_unrelated_candidates(paths, None);
+    }
+
+    fn close_unrelated_candidates(&mut self, paths: Vec<String>, original: Option<Vec<u64>>) {
         if paths.is_empty() { return; }
         let candidates = self.tabs.iter().filter_map(|tab| {
             let path = tab.path()?;
-            if self.related_tab(tab, &paths) || self.repo_pull_busy(path)
-                || self.repo(tab.id).is_some_and(|r| r.has_pending_action() || r.view.is_none() && r.loading)
+            if original.as_ref().is_some_and(|ids| !ids.contains(&tab.id))
+                || self.related_tab(tab, &paths) || self.repo_pull_busy(path)
+                || self.repo(tab.id).is_some_and(|r| r.has_pending_action() || r.view.is_none())
                 || self.term_panels.get(&tab.id).is_some_and(|panel| !panel.sessions.is_empty())
             {
                 return None;
@@ -1008,9 +1015,10 @@ impl App {
         if candidates.is_empty() { return; }
         // Recheck after the unsaved-text prompt, including jobs started while saving.
         let retry = paths.clone();
+        let original = candidates.clone();
         let profile = self.settings.profile_id();
         if self.ask_unsaved(candidates.clone(), true, Box::new(move |app| {
-            if app.settings.profile_id() == profile { app.close_unrelated(retry); }
+            if app.settings.profile_id() == profile { app.close_unrelated_candidates(retry, Some(original)); }
         })) { return; }
         let lost_focus = candidates.contains(&self.active);
         let count = candidates.len();

@@ -1863,7 +1863,7 @@ impl App {
         self.show_dialog(super::dialogs::Dialog::confirm_with(tr!("prefs-remove-account"), tr!("prefs-remove-account-warning"),
             tr!("prefs-remove"), true, move |app, _| {
                 if app.settings.profile_id() != owner || app.hosting_config() != config { return; }
-                app.prefs_task("token", move || gitcraft_core::hosting::remove_account(id), move |app, ()| {
+                app.prefs_task("token", move || gitcraft_core::hosting::with_config(config, || gitcraft_core::hosting::remove_account(id)), move |app, ()| {
                     let mut saved = app.saved_accounts();
                     saved.retain(|a| a.service != id || a.key != key);
                     app.settings.set_root("hostingAccounts", saved);
@@ -1888,10 +1888,12 @@ impl App {
         let owner = self.settings.profile_id();
         let before = self.hosting_config();
         let key = format!("{:x}{:08x}{:016x}", chrono::Utc::now().timestamp_micros(), std::process::id(), super::unique_id());
-        self.prefs_task(method, move || {
+        let mut target = before.clone();
+        target.accounts.remove(id);
+        self.prefs_task(method, move || gitcraft_core::hosting::with_config(target, || {
             let token = if method == "gh" { Some(gitcraft_core::hosting::gh_cli_token()?) } else { token };
             gitcraft_core::hosting::connect(id, key, token, username.trim())
-        }, move |app, account| {
+        }), move |app, account| {
             let mut saved = app.saved_accounts();
             saved.push(account.clone());
             app.settings.set_root("hostingAccounts", saved);

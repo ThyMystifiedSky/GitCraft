@@ -688,7 +688,7 @@ impl App {
         }
         if open_all {
             if record["closeUnrelated"] == true {
-                self.close_unrelated(visible_paths.clone());
+                self.close_unrelated(repos.iter().map(|repo| repo.path.clone()).collect());
             }
             for path in &visible_paths {
                 self.open_repo_checked(path);

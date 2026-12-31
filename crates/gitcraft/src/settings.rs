@@ -148,6 +148,9 @@ impl Store {
         let Ok(value) = serde_json::to_value(value) else { return };
         let root = object(&mut self.doc);
         if root.get(key) != Some(&value) {
+            if key == "hostingAccounts" && self.changes.accounts_base.is_none() {
+                self.changes.accounts_base = Some(root.get(key).and_then(Value::as_array).cloned().unwrap_or_default());
+            }
             if key == "profiles" && self.changes.profiles_base.is_none() {
                 self.changes.profiles_base = Some(root.get(key).and_then(Value::as_array).cloned().unwrap_or_default());
             }

@@ -224,6 +224,9 @@ pub struct AccountRef {
     pub name: String,
     pub service: String,
     pub endpoint: String,
+    /// Public username, email or app identifier paired with this token.
+    #[serde(default)]
+    pub login: String,
 }
 
 /// Hosts, user names and organisations for the services (not secret).
@@ -253,6 +256,24 @@ pub struct Config {
     pub jira_server_host: String,
     /// Trello API key (the token is the secret).
     pub trello_key: String,
+}
+
+impl Config {
+    fn login(&self, id: &str) -> &str {
+        if let Some(saved) = self.accounts.get(id).filter(|a| !a.key.is_empty()) {
+            return &saved.login;
+        }
+        match id {
+            "bitbucket" => &self.bitbucket_user,
+            "bitbucket-server" => &self.bitbucket_server_user,
+            "gitea" => &self.gitea_user,
+            "forgejo" => &self.forgejo_user,
+            "codeberg" => &self.codeberg_user,
+            "jira" => &self.jira_email,
+            "trello" => &self.trello_key,
+            _ => "",
+        }.trim()
+    }
 }
 
 static CONFIG: RwLock<Option<Config>> = RwLock::new(None);
@@ -380,9 +401,13 @@ pub fn configured_origin_matches(id: &str, origin: &str) -> bool {
 
 pub fn account_endpoint(id: &str, c: &Config) -> String {
     match id {
-        "forgejo" => c.forgejo_host.trim().trim_end_matches('/').to_owned(),
-        "azure-server" => c.azure_server_collection.trim().trim_end_matches('/').to_owned(),
-        _ => host_of_config(id, c),
+        "forgejo" => forgejo_base_url(&c.forgejo_host).unwrap_or_default(),
+        "azure-server" => configured_https(&c.azure_server_collection)
+            .map(|url| url.as_str().trim_end_matches('/').to_owned()).unwrap_or_default(),
+        _ => {
+            let host = host_of_config(id, c);
+            if host.contains('/') { host } else { host.to_ascii_lowercase() }
+        }
     }
 }
 
@@ -427,13 +452,13 @@ fn token_auth(id: &str, token: String) -> Result<Auth, String> {
         "github" | "github-enterprise" | "bitbucket-server" | "jira-server" => Auth::Bearer(token),
         "gitea" | "forgejo" | "codeberg" => Auth::Header("Authorization", format!("token {token}")),
         "gitlab" | "gitlab-self" => Auth::Header("PRIVATE-TOKEN", token),
-        "bitbucket" if c.bitbucket_user.trim().is_empty() => Auth::Bearer(token),
-        "bitbucket" => Auth::Basic(c.bitbucket_user.trim().to_string(), token),
+        "bitbucket" if c.login(id).is_empty() => Auth::Bearer(token),
+        "bitbucket" => Auth::Basic(c.login(id).to_string(), token),
         // A personal access token, or (after a browser sign-in through Git Credential Manager) an OAuth JWT.
         "azure" if token.starts_with("eyJ") => Auth::Bearer(token),
         "azure" | "azure-server" => Auth::Basic(String::new(), token),
-        "jira" => Auth::Basic(c.jira_email.trim().to_string(), token),
-        "trello" => Auth::Trello(c.trello_key.trim().to_string(), token),
+        "jira" => Auth::Basic(c.login(id).to_string(), token),
+        "trello" => Auth::Trello(c.login(id).to_string(), token),
         _ => return Err(tr!("core-hosting-unknown-integration").into()),
     })
 }
@@ -562,7 +587,7 @@ fn http_page_request(method: &str, url: &str, auth: &Auth, body: Option<Value>, 
                 }
                 // Authentication responses can echo the token or just part of it.
                 if status == 401 {
-                    return Err(format!("401: {}", tr!("core-hosting-the-service-did-not-accept-the")));
+                    return Err(format!("401: {}", account_error(url, tr!("core-hosting-the-service-did-not-accept-the"))));
                 }
                 let header = |name: &str| response.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_owned);
                 let link = header("Link"); let next_page = header("X-Next-Page"); let continuation = header("X-MS-ContinuationToken");
@@ -592,7 +617,7 @@ fn http_page_request(method: &str, url: &str, auth: &Auth, body: Option<Value>, 
                     // Redact before truncating, which could leave a partial token in the message.
                     let message = redact_http_error(message.to_owned(), auth);
                     let message = message.chars().take(300).collect::<String>();
-                    let message = if matches!(status, 401 | 403 | 404) {
+                    let message = if matches!(status, 403 | 404) {
                         account_error(url, &message)
                     } else { message };
                     return Err(format!("{status}: {message}{hint}"));
@@ -848,7 +873,7 @@ pub fn connect(id: &str, key: String, token: Option<String>, username: &str) -> 
     if token.is_empty() || name.trim().is_empty() || name.contains(&token) || name.chars().any(char::is_control) {
         return Err(tr!("core-hosting-unknown-account").into());
     }
-    let account = AccountRef { key, name, service: id.into(), endpoint: account_endpoint(id, &config()) };
+    let account = AccountRef { key, name, service: id.into(), login: config().login(id).to_owned(), endpoint: account_endpoint(id, &config()) };
     let mut c = config();
     c.accounts.insert(id.into(), account.clone());
     with_config(c, || {
@@ -945,13 +970,13 @@ fn git_tokens() -> (Vec<(String, String, String)>, bool) {
         let user = match id {
             "github" | "github-enterprise" => "x-access-token".to_string(),
             "gitlab" | "gitlab-self" => "oauth2".to_string(),
-            "bitbucket" if c.bitbucket_user.trim().is_empty() => "x-token-auth".to_string(),
-            "bitbucket" if c.bitbucket_user.contains('@') => "x-bitbucket-api-token-auth".to_string(),
-            "bitbucket" => c.bitbucket_user.trim().to_string(),
-            "bitbucket-server" => c.bitbucket_server_user.trim().to_string(),
-            "gitea" => c.gitea_user.trim().to_owned(),
-            "forgejo" => c.forgejo_user.trim().to_owned(),
-            "codeberg" => c.codeberg_user.trim().to_owned(),
+            "bitbucket" if c.login(id).is_empty() => "x-token-auth".to_string(),
+            "bitbucket" if c.login(id).contains('@') => "x-bitbucket-api-token-auth".to_string(),
+            "bitbucket" => c.login(id).to_string(),
+            "bitbucket-server" => c.login(id).to_string(),
+            "gitea" => c.login(id).to_owned(),
+            "forgejo" => c.login(id).to_owned(),
+            "codeberg" => c.login(id).to_owned(),
             _ => "gitcraft".to_string(),
         };
         let scoped_base = match id {
@@ -1251,12 +1276,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn saved_login_follows_the_token_and_endpoints_preserve_path_case() {
+        let mut c = Config { jira_email: "second@example.test".into(), forgejo_host: "https://Git.Example.test/Proxy/".into(), ..Default::default() };
+        assert_eq!(account_endpoint("forgejo", &c), "https://git.example.test/Proxy");
+        c.accounts.insert("jira".into(), AccountRef { key: "aa".into(), login: "first@example.test".into(), ..Default::default() });
+        with_config(c, || assert!(matches!(token_auth("jira", "fixture".into()).unwrap(), Auth::Basic(user, _) if user == "first@example.test")));
+    }
+
+    #[test]
     fn account_snapshots_keep_git_and_api_credentials_together() {
         fn snapshot(key: &str, name: &str) -> Config {
             let mut c = Config::default();
             for id in SERVICES { c.accounts.insert(id.into(), AccountRef::default()); }
             c.accounts.insert("github".into(), AccountRef {
-                key: key.into(), name: name.into(), service: "github".into(), endpoint: "github.com".into(),
+                key: key.into(), name: name.into(), service: "github".into(), endpoint: "github.com".into(), login: String::new(),
             });
             c
         }
