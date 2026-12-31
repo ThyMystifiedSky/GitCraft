@@ -227,7 +227,7 @@ impl App {
                     ui.label(tr!("workspaces-linked-worktrees-grouped", count = count));
                 }
                 if scan.unreadable > 0 {
-                    ui.colored_label(WARN, tr!("workspaces-folders-could-not-be-read", count = scan.unreadable));
+                    ui.colored_label(p().legible(WARN), tr!("workspaces-folders-could-not-be-read", count = scan.unreadable));
                 }
             });
             widgets::field(ui, &mut query, tr!("workspaces-filter-discovered-repositories"), ui.available_width().min(380.0), crate::app::theme::size::CONTROL_SM, crate::app::theme::text::SMALL);
@@ -337,7 +337,7 @@ impl App {
             let warning = (remote_count > 0).then(|| {
                 ui.painter().layout(
                     tr!("workspaces-remote-branches-will-be-deleted", count = remote_count),
-                    FontId::proportional(text::SMALL), REMOVED, ui.available_width(),
+                    FontId::proportional(text::SMALL), c.legible(REMOVED), ui.available_width(),
                 )
             });
             let footer_height = 44.0 + warning.as_ref().map_or(0.0, |g| g.size().y + 6.0);
@@ -383,7 +383,7 @@ impl App {
                 // An age that isn't a number of days, or that overflows, deletes nothing until it is fixed.
                 let min_age = days.trim().parse::<i64>().ok().and_then(|d| d.checked_mul(86400)).filter(|d| *d >= 0);
                 if min_age.is_none() {
-                    ui.label(egui::RichText::new(tr!("workspaces-enter-the-age-in-whole-days")).size(text::SMALL).color(REMOVED));
+                    ui.label(egui::RichText::new(tr!("workspaces-enter-the-age-in-whole-days")).size(text::SMALL).color(c.legible(REMOVED)));
                 }
                 let age_valid = min_age.is_some();
                 let min_age = min_age.unwrap_or(i64::MAX);
@@ -428,7 +428,7 @@ impl App {
                     ui.set_min_width(ui.available_width());
                     ui.spacing_mut().item_spacing = Vec2::ZERO;
                     if let Some(Err(error)) = &review {
-                        ui.add(egui::Label::new(egui::RichText::new(error).size(text::SMALL).color(REMOVED)).wrap());
+                        ui.add(egui::Label::new(egui::RichText::new(error).size(text::SMALL).color(c.legible(REMOVED))).wrap());
                     } else if review.is_none() {
                         ui.label(egui::RichText::new(tr!("workspaces-loading")).size(text::SMALL).color(c.fg3));
                     } else if shown.is_empty() {
@@ -447,7 +447,7 @@ impl App {
                             let g = widgets::fit(ui, &b.name, FontId::proportional(text::ROW), c.white(0.9), w.max(60.0));
                             let (r, _) = ui.allocate_exact_size(vec2(w.max(60.0), 20.0), Sense::hover());
                             ui.painter().galley(pos2(r.left(), r.center().y - g.size().y / 2.0), g, c.white(0.9));
-                            let state = if b.merged { (tr!("workspaces-merged-state"), GOOD) } else if b.patch_equivalent { (tr!("workspaces-equivalent-patch"), c.fg3) } else { (tr!("workspaces-not-merged-2"), c.fg3) };
+                            let state = if b.merged { (tr!("workspaces-merged-state"), c.legible(GOOD)) } else if b.patch_equivalent { (tr!("workspaces-equivalent-patch"), c.fg3) } else { (tr!("workspaces-not-merged-2"), c.fg3) };
                             ui.label(egui::RichText::new(state.0).size(text::CAPTION).color(state.1));
                             ui.add_sized([80.0, 20.0], egui::Label::new(egui::RichText::new(widgets::format_date(b.time, &fmt)).size(text::CAPTION).color(c.fg3)));
                             let upstream = if b.upstream_gone { tr!("workspaces-upstream-branch-gone", upstream = if b.upstream.is_empty() { tr!("workspaces-upstream") } else { &b.upstream }) } else if b.upstream.is_empty() { tr!("workspaces-none").into() } else { b.upstream.clone() };
@@ -680,7 +680,7 @@ impl App {
                         let star = Rect::from_min_size(pos2(row.left() + 20.0, row.center().y - 7.0), Vec2::splat(14.0));
                         let fav_label = if fav { tr!("workspaces-remove-repository-from-favorites") } else { tr!("workspaces-add-repository-to-favorites") };
                         let sresp = widgets::clickable(ui, star, ui.scope_id().with(("fav", title, path)), egui::Role::Button, fav_label, CornerRadius::same(crate::app::theme::radius::SM)).tip(fav_label);
-                        icons::paint(ui, star, Icon::Star, 14.0, if fav { crate::app::theme::WARN } else if sresp.hovered() { c.white(1.0) } else { c.fg3 });
+                        icons::paint(ui, star, Icon::Star, 14.0, if fav { c.legible(crate::app::theme::WARN) } else if sresp.hovered() { c.white(1.0) } else { c.fg3 });
                         if sresp.clicked() {
                             toggle_fav = Some(path.clone());
                         }
@@ -755,16 +755,16 @@ impl App {
                         match sum {
                             Some(s) if !s.exists => {
                                 let error = s.unavailable.as_deref().unwrap_or(tr!("workspaces-the-repository-is-unavailable"));
-                                let message = widgets::fit(ui, error, FontId::proportional(text::CAPTION), REMOVED, (x - branch_left).max(0.0));
+                                let message = widgets::fit(ui, error, FontId::proportional(text::CAPTION), c.legible(REMOVED), (x - branch_left).max(0.0));
                                 let problem = Rect::from_min_size(pos2(x - message.size().x, status_y - message.size().y / 2.0), message.size());
-                                branch_painter.galley(problem.min, message, REMOVED);
+                                branch_painter.galley(problem.min, message, c.legible(REMOVED));
                                 ui.interact(problem, ui.scope_id().with(("open_problem", title, path)), Sense::hover()).tip(error);
                             }
                             Some(s) => {
                                 let changes = if s.conflicted { tr!("workspaces-conflicts").into() } else if s.changes > 0 {
                                     tr!("workspaces-change-count", count = s.changes)
                                 } else { tr!("workspaces-clean").into() };
-                                let r = branch_painter.text(pos2(x, status_y), egui::Align2::RIGHT_CENTER, changes, FontId::proportional(text::CAPTION), if s.changes > 0 { WARN } else { c.fg3 });
+                                let r = branch_painter.text(pos2(x, status_y), egui::Align2::RIGHT_CENTER, changes, FontId::proportional(text::CAPTION), if s.changes > 0 { c.legible(WARN) } else { c.fg3 });
                                 x = r.left() - 8.0;
                                 if s.ahead > 0 || s.behind > 0 {
                                     let r = branch_painter.text(pos2(x, status_y), egui::Align2::RIGHT_CENTER, format!("↑{} ↓{}", s.ahead, s.behind), FontId::proportional(text::CAPTION), c.fg2);
@@ -993,14 +993,14 @@ impl App {
                 .auto_shrink([false, false]).show(ui, |ui| {
                 for (index, entry) in visible.into_iter().enumerate() {
                     let title = format!("{}  {}", entry.time, entry.command);
-                    let color = if entry.ok { c.fg } else { REMOVED };
+                    let color = if entry.ok { c.fg } else { c.legible(REMOVED) };
                     if ui.push_id(index, |ui| {
                         ui.horizontal_wrapped(|ui| {
                             if let Some(ms) = entry.duration_ms {
                                 let duration = if ms < 1_000 { format!("{ms} ms") } else { format!("{:.1} s", ms as f64 / 1_000.0) };
                                 let slow = ms >= 2_000;
                                 ui.label(egui::RichText::new(duration).monospace().size(text::CODE)
-                                    .color(if slow { WARN } else { c.fg2 }))
+                                    .color(if slow { c.legible(WARN) } else { c.fg2 }))
                                     .tip(if slow { tr!("workspaces-command-took-at-least-2-seconds") } else { tr!("workspaces-command-duration") });
                             }
                             ui.add(egui::Label::new(egui::RichText::new(title).font(crate::app::fonts::semibold(text::ROW)).color(color)).wrap());

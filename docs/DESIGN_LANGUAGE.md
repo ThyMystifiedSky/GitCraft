@@ -46,7 +46,7 @@ An installed VS Code colour theme can replace the palette and the selection colo
 | `SCRIM` | The dimmed window behind a dialog or the command palette. |
 | `CLOSE_HOVER` | The red of the custom title bar's close button under the pointer, as on Windows. |
 
-Status colours work as a tint (`gamma_multiply(0.15–0.3)`) with an edge or text in the full colour, not as large solid areas.
+Status colours work as a tint (`gamma_multiply(0.15–0.3)`) with an edge in the full colour, not as large solid areas. Paint text and icons in a status colour with `c.legible(colour)`: it is the full colour in dark themes and a darker one of the same hue in light themes, where the full colour is too pale to read.
 
 Contrast targets:
 - Text must reach 4.5:1 against its background.

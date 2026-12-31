@@ -326,9 +326,9 @@ pub(crate) fn format_file_size(bytes: u64) -> String {
 fn lfs_file_details(ui: &mut Ui, tab: u64, target: &DiffTarget, file: &FileVersions, lfs: &gitcraft_core::files::LfsFilePreview, busy: bool, later: &mut Vec<Later>) {
     let c = p();
     let (status, ink) = match lfs.cached {
-        Some(true) => (tr!("diff-cached-locally"), GOOD),
-        Some(false) => (tr!("diff-download-required"), super::theme::WARN),
-        None => (tr!("diff-git-lfs-status-unavailable"), super::theme::WARN),
+        Some(true) => (tr!("diff-cached-locally"), c.legible(GOOD)),
+        Some(false) => (tr!("diff-download-required"), c.legible(super::theme::WARN)),
+        None => (tr!("diff-git-lfs-status-unavailable"), c.legible(super::theme::WARN)),
     };
     ui.add_space(crate::app::theme::space::SM);
     egui::Frame::new().fill(c.panel).corner_radius(CornerRadius::same(crate::app::theme::radius::LG)).inner_margin(egui::Margin::same(11))
@@ -975,7 +975,7 @@ impl App {
         if v.is_some_and(|v| v.decoding_loss) {
             let (bar, _) = ui.allocate_exact_size(vec2(w, crate::app::theme::size::BAR), Sense::hover());
             ui.painter().rect_filled(bar, CornerRadius::ZERO, super::theme::WARN.gamma_multiply(0.1));
-            ui.painter().text(pos2(bar.left() + 12.0, bar.center().y), Align2::LEFT_CENTER, tr!("diff-some-bytes-could-not-be-decoded"), FontId::proportional(text::SMALL), super::theme::WARN);
+            ui.painter().text(pos2(bar.left() + 12.0, bar.center().y), Align2::LEFT_CENTER, tr!("diff-some-bytes-could-not-be-decoded"), FontId::proportional(text::SMALL), c.legible(super::theme::WARN));
         }
         // Lines removed and added: from the hunks, or from the whole-file comparison in the
         // Inline and Split views.
@@ -1012,8 +1012,8 @@ impl App {
                 bar_ui.label(egui::RichText::new(encoding).size(text::CAPTION).color(c.fg3));
             }
             if let Some((removed, added)) = counts.filter(|_| r.diff_ui.view == DiffPane::Diff && spare_metadata) {
-                bar_ui.label(egui::RichText::new(format!("−{removed}")).size(text::CAPTION).color(REMOVED));
-                bar_ui.label(egui::RichText::new(format!("+{added}")).size(text::CAPTION).color(GOOD));
+                bar_ui.label(egui::RichText::new(format!("−{removed}")).size(text::CAPTION).color(c.legible(REMOVED)));
+                bar_ui.label(egui::RichText::new(format!("+{added}")).size(text::CAPTION).color(c.legible(GOOD)));
             }
         });
         if closed {
@@ -1322,7 +1322,7 @@ impl App {
         if r.diff_ui.editing && !r.diff_ui.saving && let Some(token)=r.diff_ui.token.as_deref()
             && r.diff_ui.disk_watch.changed(ui.ctx(), &r.path, &target.file,token) {
             ui.horizontal_wrapped(|ui|{
-                ui.colored_label(REMOVED,tr!("diff-external-update"));
+                ui.colored_label(c.legible(REMOVED), tr!("diff-external-update"));
                 if let Some(draft)=&r.diff_ui.draft && widgets::small(ui, widgets::Kind::Default, tr!("diff-copy-unsaved")).clicked() {
                     ui.ctx().copy_text(draft.clone());
                 }
@@ -1337,7 +1337,7 @@ impl App {
             ui.add_space(crate::app::theme::space::LG);
             ui.horizontal(|ui| {
                 ui.add_space(crate::app::theme::space::LG);
-                ui.add(egui::Label::new(egui::RichText::new(text).size(text::BODY).color(if error { REMOVED } else { c.fg3 })).wrap());
+                ui.add(egui::Label::new(egui::RichText::new(text).size(text::BODY).color(if error { c.legible(REMOVED) } else { c.fg3 })).wrap());
             });
         };
         let Some(v) = v else {

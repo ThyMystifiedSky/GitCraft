@@ -859,10 +859,10 @@ fn row(ui: &mut Ui, label: &str, help: &str, warning: Option<&str>, error: Optio
                 tiny(ui, help, c.fg3);
             }
             if let Some(t) = warning {
-                tiny(ui, t, WARN);
+                tiny(ui, t, c.legible(WARN));
             }
             if let Some(t) = error {
-                tiny(ui, t, REMOVED);
+                tiny(ui, t, c.legible(REMOVED));
             }
         });
     };
@@ -1673,8 +1673,8 @@ impl App {
                     widgets::focus_ring(ui, &resp, r.shrink(2.0), CornerRadius::same(radius::SM));
                     let st = statuses.iter().find(|x| x.id == s.id);
                     let (icon, color) = match st {
-                        Some(x) if x.connected && x.error.is_some() => (Icon::TriangleAlert, WARN),
-                        Some(x) if x.connected => (Icon::CheckCircle2, GOOD),
+                        Some(x) if x.connected && x.error.is_some() => (Icon::TriangleAlert, c.legible(WARN)),
+                        Some(x) if x.connected => (Icon::CheckCircle2, c.legible(GOOD)),
                         _ => (Icon::CircleDashed, c.fg3),
                     };
                     icons::paint(ui, Rect::from_min_size(pos2(r.left() + 12.0, r.center().y - 6.5), Vec2::splat(13.0)), icon, 13.0, color);
@@ -1706,7 +1706,7 @@ impl App {
                             (tr!("prefs-checking").to_owned(), c.fg3)
                         } else {
                             match &st {
-                                Some(x) if x.connected => (x.account.as_ref().map_or_else(|| tr!("prefs-connected").to_owned(), |account| tr!("prefs-connected-as", account = account)), GOOD),
+                                Some(x) if x.connected => (x.account.as_ref().map_or_else(|| tr!("prefs-connected").to_owned(), |account| tr!("prefs-connected-as", account = account)), c.legible(GOOD)),
                                 _ => (tr!("prefs-is-not-connected", service = svc.label), c.fg3),
                             }
                         };
@@ -1714,7 +1714,7 @@ impl App {
                     });
                 });
                 if let Some(error) = connection_error {
-                    ui.label(egui::RichText::new(error).size(text::SMALL).color(WARN));
+                    ui.label(egui::RichText::new(error).size(text::SMALL).color(c.legible(WARN)));
                 }
                 ui.add_space(crate::app::theme::space::MD);
                 for (k, label, placeholder, help) in svc.fields {
@@ -2406,7 +2406,7 @@ impl App {
                 tr!("prefs-makes-gitcraft-codexs-notify-program-so")
             };
             row(ui, &tr!("prefs-agent-status", agent = label), help, None, None, false, |ui| {
-                ui.label(egui::RichText::new(if installed { tr!("prefs-reporting-to-gitcraft") } else { tr!("prefs-not-set-up") }).size(text::SMALL).color(if installed { GOOD } else { c.fg3 }));
+                ui.label(egui::RichText::new(if installed { tr!("prefs-reporting-to-gitcraft") } else { tr!("prefs-not-set-up") }).size(text::SMALL).color(if installed { c.legible(GOOD) } else { c.fg3 }));
                 if pbutton(ui, if installed { tr!("prefs-remove") } else { tr!("prefs-set-up") }, Kind::Default, true) {
                     let result = match (agent, installed) {
                         ("claude", false) => gitcraft_core::agent_status::install_claude(None),
@@ -2434,7 +2434,7 @@ impl App {
                 note(ui, tr!("prefs-gitflow-keeps-feature-release-and-hotfix"));
                 let cfg = pui.gitflow.get_or_insert_with(|| gitcraft_core::manage::gitflow_config(Path::new(&dir))).clone();
                 row(ui, tr!("prefs-status"), "", None, None, false, |ui| {
-                    ui.label(egui::RichText::new(if cfg.initialized { tr!("prefs-initialized") } else { tr!("prefs-not-initialized") }).size(text::BODY).color(if cfg.initialized { GOOD } else { c.fg3 }));
+                    ui.label(egui::RichText::new(if cfg.initialized { tr!("prefs-initialized") } else { tr!("prefs-not-initialized") }).size(text::BODY).color(if cfg.initialized { c.legible(GOOD) } else { c.fg3 }));
                 });
                 if cfg.initialized {
                     for (l, v) in [(tr!("prefs-production-branch"), &cfg.master), (tr!("prefs-development-branch"), &cfg.develop), (tr!("prefs-feature-prefix"), &cfg.feature), (tr!("prefs-release-prefix"), &cfg.release), (tr!("prefs-hotfix-prefix"), &cfg.hotfix), (tr!("prefs-version-tag-prefix"), &cfg.versiontag)] {
@@ -2465,7 +2465,7 @@ impl App {
                 }
                 row(ui, tr!("prefs-git-lfs"), &info.version, None, None, false, |ui| {
                     if info.enabled {
-                        ui.label(egui::RichText::new(tr!("prefs-initialized-for-this-repository")).size(text::BODY).color(GOOD));
+                        ui.label(egui::RichText::new(tr!("prefs-initialized-for-this-repository")).size(text::BODY).color(c.legible(GOOD)));
                     } else if pbutton(ui, tr!("prefs-initialize-lfs"), Kind::Primary, true) {
                         self.act(tab, Action::LfsInstall);
                     }
@@ -2587,7 +2587,7 @@ impl App {
                 let info = pui.sparse.get_or_insert_with(|| gitcraft_core::manage::sparse_info(Path::new(&dir))).clone();
                 row(ui, tr!("prefs-status"), "", None, None, false, |ui| {
                     if info.enabled {
-                        ui.label(egui::RichText::new(tr!("prefs-on", patterns = info.patterns.join(", "))).size(text::BODY).color(GOOD));
+                        ui.label(egui::RichText::new(tr!("prefs-on", patterns = info.patterns.join(", "))).size(text::BODY).color(c.legible(GOOD)));
                     } else {
                         ui.label(egui::RichText::new(tr!("prefs-off")).size(text::BODY).color(c.fg3));
                     }
@@ -2718,7 +2718,7 @@ fn theme_preview(ui: &mut Ui, preview: &mut Option<super::theme::Theme>) {
             ui.add_space(crate::app::theme::space::XS);
             ui.horizontal_wrapped(|ui| {
                 let (warning, _) = ui.allocate_exact_size(Vec2::splat(15.0), Sense::hover());
-                icons::paint(ui, warning, Icon::AlertTriangle, 15.0, WARN);
+                icons::paint(ui, warning, Icon::AlertTriangle, 15.0, c.legible(WARN));
                 ui.label(egui::RichText::new(tr!("prefs-conflicts-need-attention")).color(c.fg).size(text::SMALL));
                 egui::Frame::new().stroke(Stroke::new(1.0, REMOVED)).corner_radius(CornerRadius::same(crate::app::theme::radius::SM))
                     .inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {

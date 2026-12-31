@@ -735,7 +735,7 @@ impl App {
                                 }
                             }
                             Err(error) => {
-                                ui.add(egui::Label::new(egui::RichText::new(error).color(super::theme::WARN)).wrap());
+                                ui.add(egui::Label::new(egui::RichText::new(error).color(c.legible(super::theme::WARN))).wrap());
                             }
                         }
                         ui.add_space(crate::app::theme::space::SM);
@@ -754,7 +754,7 @@ impl App {
                             ui.label(tr!("commands-tracks"));
                             ui.label(upstream);
                             if *gone {
-                                ui.colored_label(super::theme::WARN, tr!("commands-missing-locally"));
+                                ui.colored_label(c.legible(super::theme::WARN), tr!("commands-missing-locally"));
                             }
                         });
                     }

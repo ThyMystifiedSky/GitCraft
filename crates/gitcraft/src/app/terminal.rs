@@ -428,7 +428,7 @@ impl App {
             .show(&mut tabs, |ui| {
                 ui.horizontal(|ui| {
                     for (i, s) in panel.sessions.iter().enumerate() {
-                        let g = ui.painter().layout_no_wrap(s.title.clone(), FontId::proportional(text::SMALL), c.fg);
+                        let g = ui.painter().layout_no_wrap(s.title.clone(), FontId::proportional(text::SMALL), Color32::PLACEHOLDER);
                         let w = (g.size().x + 32.0).min(tabs_rect.width().max(1.0));
                         let (tr, resp) = ui.allocate_exact_size(vec2(w, bar.height()), Sense::click());
                         let on = selected == i;
@@ -440,11 +440,13 @@ impl App {
                         super::widgets::focus_ring(ui, &resp, tr.shrink(2.0), CornerRadius::same(crate::app::theme::radius::SM));
                         let label_bounds = Rect::from_min_max(tr.min, pos2((tr.right() - 20.0).max(tr.left()), tr.bottom()));
                         let label = ui.painter().with_clip_rect(label_bounds);
-                        label.galley(pos2(tr.left() + 10.0, tr.center().y - g.size().y / 2.0), g, if on || resp.hovered() { c.white(1.0) } else { c.fg2 });
+                        label.galley(pos2(tr.left() + 10.0, tr.center().y - g.size().y / 2.0), g, if on { FG } else if resp.hovered() { c.white(1.0) } else { c.fg2 });
                         let xr = Rect::from_min_size(pos2(tr.right() - 20.0, tr.center().y - 7.0), Vec2::splat(14.0));
                         let xresp = super::widgets::clickable(ui, xr, ui.scope_id().with(("term_close", i)), egui::Role::Button, &tr!("app-close-2", title = s.title), CornerRadius::same(crate::app::theme::radius::SM));
                         if resp.hovered() || on || xresp.hovered() {
-                            icons::paint(ui, xr, Icon::X, 12.0, if xresp.hovered() { c.white(1.0) } else { c.fg3 });
+                            // The active tab is as black as the screen under it, in every theme.
+                            let (lit, quiet) = if on { (FG, FG.gamma_multiply(0.6)) } else { (c.white(1.0), c.fg3) };
+                            icons::paint(ui, xr, Icon::X, 12.0, if xresp.hovered() { lit } else { quiet });
                         }
                         ui.painter().line_segment([tr.right_top(), tr.right_bottom()], Stroke::new(1.0, c.black(0.3)));
                         if xresp.clicked() {
@@ -778,12 +780,20 @@ impl App {
                 }
             }
         }
+        // Notes sit over the output, on a backing of their own: a program may have left light cells there.
+        let note = |at: egui::Pos2, align: Align2, message: &str, ink: Color32| {
+            let g = painter.layout_no_wrap(message.to_owned(), FontId::proportional(text::SMALL), ink);
+            let rect = align.anchor_size(at, g.size());
+            painter.rect_filled(rect.expand(4.0), CornerRadius::ZERO, BG);
+            painter.galley(rect.min, g, ink);
+        };
+        let bottom = pos2(screen.left() + 4.0, screen.bottom() - 4.0);
         if let Some(e) = &s.error {
-            painter.text(screen.left_top() + vec2(4.0, 4.0), Align2::LEFT_TOP, tr!("agents-the-terminal-could-not-start", error = e), FontId::proportional(text::SMALL), super::widgets::REMOVED);
+            note(screen.left_top() + vec2(4.0, 4.0), Align2::LEFT_TOP, &tr!("agents-the-terminal-could-not-start", error = e), super::widgets::REMOVED);
         } else if s.exited {
-            painter.text(pos2(screen.left() + 4.0, screen.bottom() - 4.0), Align2::LEFT_BOTTOM, tr!("agents-the-shell-has-exited-open-a"), FontId::proportional(text::SMALL), c.fg3);
+            note(bottom, Align2::LEFT_BOTTOM, tr!("agents-the-shell-has-exited-open-a"), FG.gamma_multiply(0.6));
         } else if let Some(e) = &s.input_error {
-            painter.text(pos2(screen.left() + 4.0, screen.bottom() - 4.0), Align2::LEFT_BOTTOM, tr!("agents-input-not-sent", error = e), FontId::proportional(text::SMALL), super::widgets::REMOVED);
+            note(bottom, Align2::LEFT_BOTTOM, &tr!("agents-input-not-sent", error = e), super::widgets::REMOVED);
         }
         // Ctrl+click opens a link.
         if resp.clicked() && ui.input(|i| i.modifiers.command)

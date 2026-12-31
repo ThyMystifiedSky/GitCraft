@@ -852,7 +852,7 @@ impl App {
         }
         let mut x = rect.left() + child_indent(indent);
         let icon = if is_head { Icon::Check } else if r.kind == RefKind::Local { Icon::Laptop } else { Icon::Cloud };
-        icons::paint(ui, Rect::from_min_size(pos2(x, rect.center().y - 6.5), Vec2::splat(13.0)), icon, 13.0, if is_head { GOOD } else { c.fg.gamma_multiply(0.6) });
+        icons::paint(ui, Rect::from_min_size(pos2(x, rect.center().y - 6.5), Vec2::splat(13.0)), icon, 13.0, if is_head { c.legible(GOOD) } else { c.fg.gamma_multiply(0.6) });
         x += 20.0;
         let mut badges: Vec<String> = Vec::new();
         if solo.contains(&r.full) {
@@ -877,7 +877,7 @@ impl App {
         if let Some(gone) = gone {
             if compact {
                 let br = Rect::from_center_size(pos2(x + gone_w / 2.0, rect.center().y), vec2(gone_w, 15.0));
-                icons::paint(ui, br, Icon::TriangleAlert, 14.0, WARN);
+                icons::paint(ui, br, Icon::TriangleAlert, 14.0, c.legible(WARN));
             } else {
                 widgets::paint_badge(ui.painter(), pos2(x, rect.center().y), gone, widgets::Tone::Warn);
             }
@@ -891,7 +891,7 @@ impl App {
         let eye = Rect::from_min_size(pos2(rect.right() - 46.0, rect.center().y - 8.0), Vec2::splat(16.0));
         let eye_resp = widgets::clickable(ui, eye, ui.scope_id().with(("eye", &r.full)), egui::Role::Button, if is_hidden { tr!("panels-show-in-the-graph") } else { tr!("panels-hide-in-the-graph") }, CornerRadius::same(super::theme::radius::SM));
         if is_hidden || resp.hovered() || eye_resp.hovered() {
-            icons::paint(ui, eye, if is_hidden { Icon::EyeOff } else { Icon::Eye }, 13.0, if is_hidden { WARN } else if eye_resp.hovered() { c.white(1.0) } else { c.fg2 });
+            icons::paint(ui, eye, if is_hidden { Icon::EyeOff } else { Icon::Eye }, 13.0, if is_hidden { c.legible(WARN) } else if eye_resp.hovered() { c.white(1.0) } else { c.fg2 });
         }
         if eye_resp.tip(if is_hidden { tr!("panels-show-in-the-graph") } else { tr!("panels-hide-in-the-graph") }).clicked() {
             let full = r.full.clone();
@@ -1273,7 +1273,7 @@ fn selectable_row(ui: &mut Ui, indent: usize, icon: Icon, label: &str, note: Opt
     widgets::sidebar_row_bg(ui, rect, selected, resp.hovered());
     widgets::focus_ring(ui, &resp, rect.shrink2(vec2(6.0, 3.0)), CornerRadius::same(super::theme::radius::SM));
     let mut x = rect.left() + child_indent(indent);
-    icons::paint(ui, Rect::from_min_size(pos2(x, rect.center().y - 6.5), Vec2::splat(13.0)), icon, 13.0, icon_color.unwrap_or(c.fg.gamma_multiply(0.6)));
+    icons::paint(ui, Rect::from_min_size(pos2(x, rect.center().y - 6.5), Vec2::splat(13.0)), icon, 13.0, icon_color.map(|color| c.legible(color)).unwrap_or(c.fg.gamma_multiply(0.6)));
     x += 20.0;
     // Keep the right end free for the row's actions button.
     let right = rect.right() - ROW_PAD - ctxmenu::ROW_ACTIONS_W;

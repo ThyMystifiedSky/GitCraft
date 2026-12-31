@@ -1656,8 +1656,8 @@ impl App {
                     ui.horizontal(|ui| {
                         let state = s(check, "state");
                         let color = match state.as_str() {
-                            "passed" => GOOD,
-                            "failed" => BAD,
+                            "passed" => c.legible(GOOD),
+                            "failed" => c.legible(BAD),
                             _ => c.fg3,
                         };
                         ui.label(egui::RichText::new(&state).size(text::SMALL).color(color));
@@ -1739,7 +1739,7 @@ impl App {
         }).unwrap_or_default();
         let w = ui.available_width();
         let title = format!("#{number} {}", pr.as_ref().map(|p| s(p, "title")).unwrap_or_default());
-        let close = widgets::pane_header(ui, ui.scope_id().with("pr_header"), widgets::PaneHeader::new(widgets::HeaderTitle::Text(&title)).mark(widgets::HeaderMark::Icon(Icon::GitPullRequest, GOOD)).close(Icon::X, tr!("hosting-close-esc")).escape(widgets::EscapeClose::UNLESS_TYPING), |ui| {
+        let close = widgets::pane_header(ui, ui.scope_id().with("pr_header"), widgets::PaneHeader::new(widgets::HeaderTitle::Text(&title)).mark(widgets::HeaderMark::Icon(Icon::GitPullRequest, c.legible(GOOD))).close(Icon::X, tr!("hosting-close-esc")).escape(widgets::EscapeClose::UNLESS_TYPING), |ui| {
             if let Some(prv) = &pr
                 && widgets::icon_button(ui, Icon::ExternalLink, 14.0, tr!("hosting-open-in-browser")).clicked()
             {
@@ -1855,7 +1855,7 @@ impl App {
                     widgets::text_area(ui, &mut pu.squash, tr!("hosting-leave-blank-to-use-the-server"), ui.available_width(), 2, false);
                 }
                 if merged_source.is_some() {
-                    ui.label(egui::RichText::new(tr!("hosting-merged-2")).size(text::SMALL).color(GOOD));
+                    ui.label(egui::RichText::new(tr!("hosting-merged-2")).size(text::SMALL).color(c.legible(GOOD)));
                 } else if merge_status.is_some() || selected.is_empty() {
                     ui.label(egui::RichText::new(merge_status.clone().unwrap_or_else(|| tr!("hosting-the-hosting-service-did-not-provide").into())).size(text::SMALL).color(c.fg2));
                 }
@@ -1921,7 +1921,7 @@ impl App {
             ui.add_space(crate::app::theme::space::SM);
         }
         if let Some(e) = &list.error {
-            ui.label(egui::RichText::new(e).size(text::SMALL).color(REMOVED));
+            ui.label(egui::RichText::new(e).size(text::SMALL).color(c.legible(REMOVED)));
         }
         if list.cursor.is_some() && widgets::button(ui, widgets::Kind::Default, None, tr!("hosting-load-more-comments"), crate::app::theme::size::CONTROL_SM, true).clicked() {
             later.push(Box::new(move |app| app.want_comments(tab, key, true, issue, number)));
@@ -1960,11 +1960,11 @@ impl App {
                 ui.label(egui::RichText::new(tr!("hosting-loading-review")).size(text::SMALL).color(c.fg2));
             }
             Loaded::Failed(e) => {
-                ui.label(egui::RichText::new(e).size(text::SMALL).color(REMOVED));
+                ui.label(egui::RichText::new(e).size(text::SMALL).color(c.legible(REMOVED)));
             }
             Loaded::Ready(d) => {
                 if let Some((ok, text)) = &pu.review_note {
-                    ui.label(egui::RichText::new(text).size(text::SMALL).color(if *ok { GOOD } else { REMOVED }));
+                    ui.label(egui::RichText::new(text).size(text::SMALL).color(if *ok { c.legible(GOOD) } else { c.legible(REMOVED) }));
                 }
                 let reviewers: Vec<String> = d["reviewers"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect()).unwrap_or_default();
                 ui.label(egui::RichText::new(if reviewers.is_empty() { tr!("hosting-no-reviewers-requested-2").to_owned() } else { tr!("hosting-requested-reviewers", reviewers = reviewers.join(", ")) }).size(text::SMALL).color(c.fg2));
@@ -2031,7 +2031,7 @@ impl App {
                         let reviewed = pu.progress.reviewed.contains(path);
                         let mark = egui::Atom::paint(Vec2::splat(crate::app::theme::size::CHECK), move |ui, args| {
                             if reviewed {
-                                crate::app::icons::paint(ui, args.rect, Icon::CheckCircle2, crate::app::theme::size::ICON, crate::app::theme::GOOD);
+                                crate::app::icons::paint(ui, args.rect, Icon::CheckCircle2, crate::app::theme::size::ICON, c.legible(crate::app::theme::GOOD));
                             }
                         });
                         let row = ui.add(egui::Button::selectable(pu.review_file == path, (mark, path)));
@@ -2077,8 +2077,8 @@ impl App {
                     for (i, line) in lines.iter().take(MAX).enumerate() {
                         let picked = pu.review_line.as_ref() == Some(line);
                         let color = match line.text.chars().next() {
-                            Some('+') => GOOD,
-                            Some('-') => REMOVED,
+                            Some('+') => c.legible(GOOD),
+                            Some('-') => c.legible(REMOVED),
                             _ => c.fg,
                         };
                         // A table-like list: full-width square rows that light up for the pointer,
@@ -2362,7 +2362,7 @@ impl App {
             let key = s(i, "key");
             format!("{} {}", if key.is_empty() { format!("#{}", i["number"].as_u64().unwrap_or(0)) } else { key }, s(i, "title"))
         }).unwrap_or_else(|| tr!("hosting-issue").into());
-        let close = widgets::pane_header(ui, ui.scope_id().with("issue_header"), widgets::PaneHeader::new(widgets::HeaderTitle::Text(&label)).mark(widgets::HeaderMark::Icon(Icon::CircleDot, GOOD)).close(Icon::X, tr!("hosting-close-esc")).escape(widgets::EscapeClose::UNLESS_TYPING), |ui| {
+        let close = widgets::pane_header(ui, ui.scope_id().with("issue_header"), widgets::PaneHeader::new(widgets::HeaderTitle::Text(&label)).mark(widgets::HeaderMark::Icon(Icon::CircleDot, c.legible(GOOD))).close(Icon::X, tr!("hosting-close-esc")).escape(widgets::EscapeClose::UNLESS_TYPING), |ui| {
             if let Some(i) = &issue
                 && widgets::icon_button(ui, Icon::ExternalLink, 14.0, tr!("hosting-open-in-browser")).clicked()
             {
@@ -2968,11 +2968,11 @@ impl App {
                     if let Some(Loaded::Ready(result)) = &self.launchpad.workspace_remotes
                         && !self.launchpad.workspace.is_empty() && !result.errors.is_empty()
                     {
-                        ui.label(egui::RichText::new(tr!("hosting-some-workspace-repositories-could-not-be")).size(text::SMALL).color(super::theme::WARN))
+                        ui.label(egui::RichText::new(tr!("hosting-some-workspace-repositories-could-not-be")).size(text::SMALL).color(c.legible(super::theme::WARN)))
                             .tip(result.errors.join("\n"));
                     } else if !self.launchpad.workspace.is_empty() && workspace.is_none() {
                         if let Some(Loaded::Failed(error)) = &self.launchpad.workspace_remotes {
-                            ui.label(egui::RichText::new(tr!("hosting-could-not-read-this-workspace-refresh")).size(text::SMALL).color(super::theme::WARN)).tip(error);
+                            ui.label(egui::RichText::new(tr!("hosting-could-not-read-this-workspace-refresh")).size(text::SMALL).color(c.legible(super::theme::WARN))).tip(error);
                         } else {
                             ui.label(egui::RichText::new(tr!("hosting-matching-workspace-repositories")).size(text::SMALL).color(c.fg3));
                         }
@@ -3002,7 +3002,7 @@ impl App {
                                 ui.set_min_width(ui.available_width());
                                 ui.horizontal_wrapped(|ui| {
                                     ui.label(egui::RichText::new(hosting::label(service)).font(crate::app::fonts::semibold(text::BODY)));
-                                    ui.label(egui::RichText::new(problem.heading()).size(text::SMALL).color(super::theme::WARN));
+                                    ui.label(egui::RichText::new(problem.heading()).size(text::SMALL).color(c.legible(super::theme::WARN)));
                                 });
                                 ui.add(egui::Label::new(egui::RichText::new(&problem.error).size(text::SMALL).color(c.fg2)).wrap());
                                 ui.horizontal_wrapped(|ui| {
@@ -3058,8 +3058,8 @@ impl App {
                                 }
                                 ui.painter().line_segment([r.left_bottom(), r.right_bottom()], Stroke::new(1.0, c.white(0.05)));
                                 let tone = match launchpad_attention(row) {
-                                    "checks_blocked" | "changes_requested" | "merge_blocked" => BAD,
-                                    "ready" => GOOD,
+                                    "checks_blocked" | "changes_requested" | "merge_blocked" => c.legible(BAD),
+                                    "ready" => c.legible(GOOD),
                                     "review_needed" => c.link,
                                     _ => c.fg3,
                                 };
@@ -3103,7 +3103,7 @@ impl App {
                                 let mut opened_check = false;
                                 if !issue {
                                     // A badge in the checks' status colour; it opens the checks when they have a page.
-                                    let caption = widgets::fit(ui, checks, super::fonts::semibold(text::MICRO), check_tone,
+                                    let caption = widgets::fit(ui, checks, super::fonts::semibold(text::MICRO), c.legible(check_tone),
                                         (age_x - left - 20.0).clamp(0.0, 116.0));
                                     let size = vec2(caption.size().x + 2.0 * crate::app::theme::space::CHIP.x, 16.0);
                                     let badge = Rect::from_min_size(pos2(age_x - 10.0 - size.x, meta_y - size.y / 2.0), size);
@@ -3121,7 +3121,7 @@ impl App {
                                         if badge_resp.hovered() && check_url.is_some() {
                                             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                                         }
-                                        ui.painter().galley(badge.center() - caption.size() / 2.0, caption, check_tone);
+                                        ui.painter().galley(badge.center() - caption.size() / 2.0, caption, c.legible(check_tone));
                                         let badge_resp = badge_resp.tip(if check_url.is_some() { tr!("hosting-open-check-details", checks = checks) } else { checks.to_owned() });
                                         if let Some(url) = check_url.filter(|_| badge_resp.clicked()) {
                                             *open = Some(LaunchpadOpen::Browser(url.to_owned()));
