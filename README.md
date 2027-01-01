@@ -40,7 +40,9 @@ Install [Git 2.38 or newer](https://git-scm.com/downloads), then **[download Git
 | macOS | The universal `.dmg` works on Apple silicon and Intel Macs. |
 | Linux | Choose an AppImage, `.deb`, or `.rpm` for x64 or ARM64. |
 
-GitCraft is a native desktop app built in Rust. It uses your installed Git. If it can't find Git, check that `git --version` works in a terminal. You can explore a local repository without signing in to a hosting service or setting up AI.
+GitCraft is a native desktop app built in Rust. It uses your installed Git. If Git cannot start, **Get Git** opens the official installation instructions for your platform. Install Git and choose **Check again**. If the running app still cannot find it, choose a detected installation on Windows or **Browse** to the Git executable, then check again. You can explore a local repository without signing in to a hosting service or setting up AI.
+
+On Windows, **Preferences ? Integrations ? GitHub** uses Git Credential Manager (included in Git for Windows). If it shows a device code, enter that code at [github.com/login/device](https://github.com/login/device). Only enter a code from a sign-in you started. Check the username in GitCraft with **Test Connection**. To use GCM's browser callback instead, launch GitCraft with `GCM_GITHUB_AUTHMODES=browser`.
 
 ### Try the sample project
 

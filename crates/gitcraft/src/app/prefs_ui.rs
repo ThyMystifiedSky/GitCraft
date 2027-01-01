@@ -1773,14 +1773,42 @@ impl App {
                     });
                 }
                 if svc.browser || svc.gh {
-                    row(ui, tr!("prefs-connect"), if svc.browser { tr!("prefs-opens-your-browser-to-sign-in") } else { "" }, None, None, false, |ui| {
+                    let device = cfg!(windows) && svc.id == "github" && std::env::var_os("GCM_GITHUB_AUTHMODES").is_none();
+                    let help = if device { tr!("prefs-github-device-help") } else if svc.browser { tr!("prefs-opens-your-browser-to-sign-in") } else { "" };
+                    row(ui, tr!("prefs-connect"), help, None, None, false, |ui| {
                         let id = svc.id;
                         let label = svc.label;
-                        if svc.browser && pbutton(ui, &if self.prefs_data.busy.iter().any(|b| b == "browser") { tr!("prefs-waiting-for-the-browser").to_owned() } else { tr!("prefs-connect-2", service = label) }, Kind::Primary, !busy && ready) {
+                        let connect = if self.prefs_data.busy.iter().any(|b| b == "browser") {
+                            if device { tr!("prefs-github-waiting") } else { tr!("prefs-waiting-for-the-browser") }.to_owned()
+                        } else {
+                            tr!("prefs-connect-2", service = label)
+                        };
+                        if svc.browser && pbutton(ui, &connect, Kind::Primary, !busy && ready) {
                             self.sign_in(id, "browser", label, pui.buffers.remove(&login_key).unwrap_or_default());
                         }
                         if svc.gh && pbutton(ui, tr!("prefs-use-github-cli-sign-in"), Kind::Default, !busy) {
                             self.sign_in(id, "gh", label, String::new());
+                        }
+                    });
+                }
+                if svc.id == "github" && connected {
+                    row(ui, tr!("prefs-github-verification"), tr!("prefs-github-verification-help"), None, None, false, |ui| {
+                        let checking = self.prefs_data.busy.iter().any(|b| b == "verify-github");
+                        let label = if checking { tr!("prefs-checking") } else { tr!("prefs-test-connection") };
+                        if pbutton(ui, label, Kind::Default, !busy && !loading) {
+                            let request = self.prefs_data.statuses_request;
+                            self.prefs_task("verify-github", || Ok(gitcraft_core::hosting::status("github")), move |app, status| {
+                                if request != app.prefs_data.statuses_request { return; }
+                                if let Some(Loaded::Ready(list)) = &mut app.prefs_data.statuses
+                                    && let Some(old) = list.iter_mut().find(|s| s.id == "github")
+                                {
+                                    *old = status;
+                                    if let (Some(name), None) = (&old.account, &old.error) {
+                                        let message = tr!("prefs-connected-as", account = name);
+                                        app.toast(true, message);
+                                    }
+                                }
+                            });
                         }
                     });
                 }

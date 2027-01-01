@@ -782,14 +782,38 @@ pub fn status(id: &str) -> ServiceStatus {
 }
 
 fn gcm(host: &str, operation: &str, input: String, interactive: bool) -> crate::git::GitOut {
+    let command = credential_command(host, operation, interactive, std::env::var_os("GCM_GITHUB_AUTHMODES").is_some());
+    let timeout = Duration::from_secs(if interactive { 180 } else { 15 });
+    crate::read_jobs::run_bounded(command, Some(input.into_bytes()), timeout, tr!("core-hosting-git-credential-manager-timed-out"))
+}
+
+fn credential_command(host: &str, operation: &str, interactive: bool, custom_modes: bool) -> std::process::Command {
     let mut command = std::process::Command::new(crate::prefs::git_program());
     crate::git::english_diagnostics(&mut command);
     command.args(["-c", &format!("credential.https://{host}.helper="), "-c", &format!("credential.https://{host}.helper=manager"), "credential", operation]);
     command.env_remove("GIT_CONFIG_COUNT");
     if !interactive { command.env("GIT_TERMINAL_PROMPT", "0").env("GCM_INTERACTIVE", "never"); }
+    // GCM owns the code and the sign-in window. Avoid a short-lived loopback
+    // callback on Windows without changing Git's settings or silent refreshes.
+    if cfg!(windows) && interactive && operation == "fill" && host == "github.com" && !custom_modes {
+        command.env("GCM_GITHUB_AUTHMODES", "device");
+    }
     no_window(&mut command);
-    let timeout = Duration::from_secs(if interactive { 180 } else { 15 });
-    crate::read_jobs::run_bounded(command, Some(input.into_bytes()), timeout, tr!("core-hosting-git-credential-manager-timed-out"))
+    command
+}
+
+#[test]
+fn github_device_mode_is_local_to_interactive_windows_sign_in() {
+    let mode = |host, op, interactive, custom| {
+        credential_command(host, op, interactive, custom).get_envs()
+            .find(|(key, _)| *key == "GCM_GITHUB_AUTHMODES")
+            .and_then(|(_, value)| value.map(std::ffi::OsStr::to_owned))
+    };
+    assert_eq!(mode("github.com", "fill", true, false), cfg!(windows).then(|| "device".into()));
+    assert_eq!(mode("github.com", "fill", true, true), None);
+    assert_eq!(mode("github.com", "fill", false, false), None);
+    assert_eq!(mode("github.com", "approve", true, false), None);
+    assert_eq!(mode("gitlab.com", "fill", true, false), None);
 }
 
 fn credential_field<'a>(output: &'a str, field: &str) -> &'a str {
@@ -879,6 +903,8 @@ pub fn connect(id: &str, key: String, token: Option<String>, username: &str) -> 
         if !output.ok || password.is_empty() {
             return Err(if output.stderr.contains("not a git command") {
                 tr!("core-hosting-git-credential-manager-is-unavailable-install").into()
+            } else if id == "github" && cfg!(windows) {
+                tr!("core-hosting-github-sign-in-incomplete").into()
             } else { tr!("core-hosting-the-sign-in-was-cancelled").into() });
         }
         let (identity, name) = managed_identity(id, password)?;

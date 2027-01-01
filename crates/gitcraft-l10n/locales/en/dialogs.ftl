@@ -246,3 +246,12 @@ dialogs-license-mpl-2-0 = Mozilla Public License 2.0
 dialogs-license-osl-3-0 = Open Software License 3.0
 dialogs-license-ofl-1-1 = SIL Open Font License 1.1
 dialogs-license-unlicense = The Unlicense
+
+dialogs-git-setup = Set up Git
+dialogs-git-instructions = Get Git from git-scm.com or choose an existing installation. After installing, select Check again to refresh the list.
+dialogs-git-download = Get Git
+dialogs-git-check = Check again
+dialogs-git-later = Later
+dialogs-git-ready = Git is ready. You can retry your Git operation.
+dialogs-git-unavailable = Git could not start. GitCraft needs Git 2.38 or newer to work with repositories.
+dialogs-git-detected = Choose a detected installation below and select Check again, or use Get Git to download a newer version from git-scm.com.

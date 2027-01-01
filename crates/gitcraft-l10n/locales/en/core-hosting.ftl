@@ -208,3 +208,5 @@ core-hosting-the-hosted-repository-was-created-at = The hosted repository was cr
 core-hosting-the-local-repository-was-created-publishing = The local repository was created. Publishing did not finish. { $error }
 core-hosting-account-error = Account { $account } ? { $error }
 core-hosting-unknown-account = Could not verify the selected account. Reconnect it in Integrations.
+
+core-hosting-github-sign-in-incomplete = GitHub sign-in did not finish. Check that Git for Windows includes Git Credential Manager, then retry or use GitHub CLI sign-in.
