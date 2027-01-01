@@ -689,9 +689,15 @@ impl App {
     }
 
     pub(crate) fn open_history_at(&mut self, tab: u64, file: &str, mode: HistoryMode, start: Option<String>) {
+        use gitcraft_core::telemetry::Event;
         if let Some(r) = self.repo_mut(tab) {
+            let event = match mode {
+                HistoryMode::History => Event::FileHistoryOpened,
+                HistoryMode::Blame => Event::BlameOpened,
+            };
             r.ui.history = Some(HistoryTarget { file: file.to_owned(), mode, sha: start.clone(), start });
             r.ui.diff = None;
+            self.telemetry.record(event);
         }
     }
 

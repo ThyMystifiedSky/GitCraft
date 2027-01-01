@@ -287,6 +287,7 @@ impl App {
         }
         self.workspaces_page.selected = Some(id.to_owned());
         self.settings.set("activeWorkspace", id);
+        self.telemetry.record(gitcraft_core::telemetry::Event::WorkspaceOpened);
     }
 
     /// The selected workspace's repositories, drawn in the Workspaces tab. Returns whether

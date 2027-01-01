@@ -44,6 +44,7 @@ mod terminal;
 mod textdiff;
 pub mod theme;
 mod toolbar;
+mod usage;
 mod weblinks;
 mod widgets;
 mod workspace;
@@ -231,6 +232,9 @@ pub struct StartOptions {
 
 pub struct App {
     pub(crate) settings: Store,
+    pub(super) telemetry: gitcraft_core::telemetry::Telemetry,
+    /// Closing the prompt defers it until the next launch, without saving a choice.
+    telemetry_prompt_shown: bool,
     /// `--language`: the interface language for this run, whatever Preferences says.
     language_override: Option<gitcraft_l10n::Language>,
     pub(crate) tabs: Vec<Tab>,
@@ -434,7 +438,11 @@ impl App {
         fonts::install(&cc.egui_ctx, language.code());
         let engine = opts.engine.clone().unwrap_or_default();
         let ctx = cc.egui_ctx.clone();
+        let bench = bench::Bench::from_env();
+        let settings_path = if opts.screenshot.is_none() && bench.is_none() { settings.path() } else { None };
         let mut app = App {
+            telemetry: gitcraft_core::telemetry::Telemetry::open(settings_path, !opts.new_window),
+            telemetry_prompt_shown: false,
             settings,
             language_override: opts.language,
             tabs: Vec::new(),
@@ -471,7 +479,7 @@ impl App {
             leaving: None,
             close_pending: false,
             discarding: false,
-            bench: bench::Bench::from_env(),
+            bench,
             notices: Vec::new(),
             left_peek: false,
             focus_left_filter: std::cell::Cell::new(false),
@@ -1278,6 +1286,7 @@ impl eframe::App for App {
         }
         self.frames += 1;
         theme::follow_system(&ctx);
+        self.telemetry.refresh();
         // UI Customization > Display author initials … instead of avatars.
         avatars::enable(!self.settings.flag("authorInitials", false));
         self.follow_language(&ctx);
@@ -1307,6 +1316,7 @@ impl eframe::App for App {
         self.window_focus(&ctx);
         self.auto_fetch(&ctx);
         self.schedule_updates(&ctx);
+        self.offer_telemetry();
         ctx.data_mut(|d| d.insert_temp(egui::Id::NULL.with("dialog_open"), self.dialog.is_some()));
         if self.shortcuts.is_none() {
             self.dispatch_keys(&ctx);

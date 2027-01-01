@@ -276,7 +276,11 @@ impl App {
         record["color"] = serde_json::json!(color);
         record["closeUnrelated"] = serde_json::json!(close);
         list.push(record);
-        self.commit_workspace_record(&id, list).then_some(id)
+        if !self.commit_workspace_record(&id, list) {
+            return None;
+        }
+        self.telemetry.record(gitcraft_core::telemetry::Event::WorkspaceCreated);
+        Some(id)
     }
 
     fn delete_workspace(&mut self, id: &str) -> bool {

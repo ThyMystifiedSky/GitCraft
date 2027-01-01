@@ -147,7 +147,7 @@ impl App {
         self.ai_label = Some(label.to_owned());
         let config = self.ai_config();
         let read = id.clone();
-        self.spawn(move || {
+        self.spawn_measured(self.telemetry.ticket(), move || {
             let result = gitcraft_core::read_jobs::scope_for(Some(read), std::time::Duration::from_secs(300), || ai::with_config(config, job));
             super::Msg::Ai { id, commit_tab, result: Box::new(result) }
         });

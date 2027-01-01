@@ -300,6 +300,7 @@ impl App {
         );
         match result {
             Ok(id) => {
+                self.telemetry.record(gitcraft_core::telemetry::Event::TerminalOpened);
                 s.id = Some(id);
                 if let Some(cmd) = s.run.take()
                     && let Err(e) = self.terminals.write("main", id, &format!("{cmd}\r"))

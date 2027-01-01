@@ -1251,9 +1251,17 @@ impl App {
             return;
         }
         h.remote = Some(Loaded::Loading);
+        let ticket = self.telemetry.ticket();
         self.spawn_hosted_read(move || {
-            let r = gitcraft_core::session::remote_of(&path, &gitlab).ok().and_then(|r| serde_json::to_value(r).ok());
-            super::Msg::Apply(Box::new(move |app: &mut App| app.hosted_mut(tab).remote = Some(Loaded::Ready(r))))
+            let remote = gitcraft_core::session::remote_of(&path, &gitlab).ok();
+            let provider = ticket.and_then(|_| remote.as_ref().map(super::usage::provider));
+            let r = remote.and_then(|r| serde_json::to_value(r).ok());
+            super::Msg::Apply(Box::new(move |app: &mut App| {
+                if let Some(event) = provider {
+                    app.telemetry.finish(ticket, event, None);
+                }
+                app.hosted_mut(tab).remote = Some(Loaded::Ready(r));
+            }))
         });
     }
 
@@ -1545,6 +1553,7 @@ impl App {
             r.ui.issue = None;
             r.ui.diff = None;
             r.ui.history = None;
+            self.telemetry.record(gitcraft_core::telemetry::Event::PullRequestOpened);
         }
     }
 
@@ -1554,6 +1563,7 @@ impl App {
             r.ui.pr = None;
             r.ui.diff = None;
             r.ui.history = None;
+            self.telemetry.record(gitcraft_core::telemetry::Event::IssueOpened);
         }
     }
 

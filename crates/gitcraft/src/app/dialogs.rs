@@ -4,6 +4,7 @@
 //! values entered. Folder fields browse with the system's folder picker (craft-dialogs).
 
 mod clone_picker;
+mod privacy;
 pub(super) mod hosted_cache;
 pub(super) mod hosted_disk;
 mod sources;
@@ -110,6 +111,8 @@ const PICKER_BODY_HEIGHT: f32 = 580.0;
 
 #[allow(clippy::type_complexity)]
 pub enum Body {
+    /// Installation-wide consent. No choice is stored until the user confirms.
+    Telemetry,
     /// Text and buttons.
     Text(String),
     /// Fields in a column (labels above) or a grid (labels on the left, as in Clone and Init).
@@ -612,7 +615,7 @@ impl App {
         }
         self.busy = Some(tr!("dialogs-cloning").into());
         let engine = self.engine.clone();
-        self.spawn(move || super::Msg::Cloned { token, dir: dir.clone(), result: gitcraft_core::session::clone_repo(&engine, &url, &dir, Some(options)) });
+        self.spawn_measured(self.telemetry.ticket(), move || super::Msg::Cloned { token, dir: dir.clone(), result: gitcraft_core::session::clone_repo(&engine, &url, &dir, Some(options)) });
     }
 
     /// A clone finished. Only the Clone dialog that started it (`token`) closes or shows the
@@ -695,7 +698,7 @@ impl App {
                 d.busy = Some(tr!("dialogs-creating").into());
                 d.error = None;
                 let token = d.token;
-                app.spawn(move || {
+                app.spawn_measured(app.telemetry.ticket(), move || {
                     let result = match request {
                         Some(request) => publishing::initialize(&engine, dir.trim(), options, request),
                         None => gitcraft_core::session::init_repo(&engine, &dir, &name, Some(options)),
@@ -1295,7 +1298,9 @@ impl App {
                                         if status.is_some() { return; }
                                     }
                                 }
-                                if let Body::Custom(draw) = &mut dialog.body {
+                                if matches!(dialog.body, Body::Telemetry) {
+                                    self.draw_telemetry_prompt(ui, &mut dialog);
+                                } else if let Body::Custom(draw) = &mut dialog.body {
                                     if draw(self, ui) {
                                         close = true;
                                     }
@@ -1551,7 +1556,7 @@ fn body(ui: &mut Ui, dialog: &mut Dialog, browse: &mut Option<(String, String)>,
         return;
     }
     match &dialog.body {
-        Body::Pick { .. } | Body::Custom(_) => {}
+        Body::Pick { .. } | Body::Custom(_) | Body::Telemetry => {}
         Body::Mono(text) => {
             let mut t = text.clone();
             ui.add(egui::TextEdit::multiline(&mut t).font(FontId::monospace(text::CODE)).frame(egui::Frame::NONE).desired_width(f32::INFINITY));
