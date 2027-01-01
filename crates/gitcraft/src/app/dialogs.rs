@@ -4,6 +4,7 @@
 //! values entered. Folder fields browse with the system's folder picker (craft-dialogs).
 
 mod clone_picker;
+mod git_setup;
 pub(super) mod hosted_cache;
 pub(super) mod hosted_disk;
 mod sources;
@@ -392,6 +393,7 @@ pub enum Then {
 
 /// What a system file dialog was opened for.
 pub enum Pick {
+    GitExecutable(u64),
     ScanRepositoryFolder,
     ImportEditorWorkspace,
     /// Fill this field of the open dialog.
@@ -482,6 +484,7 @@ impl App {
 
     fn picked(&mut self, then: Pick, path: String) {
         match then {
+            Pick::GitExecutable(token) => self.select_git_executable(token, path),
             Pick::ScanRepositoryFolder => self.scan_repository_folder(path),
             Pick::ImportEditorWorkspace => self.preview_editor_workspace(path),
             // Only into the dialog that asked; one opened since gets nothing.

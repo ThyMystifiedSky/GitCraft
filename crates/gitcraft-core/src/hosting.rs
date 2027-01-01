@@ -782,14 +782,79 @@ pub fn status(id: &str) -> ServiceStatus {
 }
 
 fn gcm(host: &str, operation: &str, input: String, interactive: bool) -> crate::git::GitOut {
+    let mut command = credential_command(host, operation, interactive);
+    if cfg!(windows) && interactive && operation == "fill" && host == "github.com" {
+        let gui = std::env::var("GCM_GUI_PROMPT").ok();
+        let modes = std::env::var_os("GCM_GITHUB_AUTHMODES").is_some();
+        // There is no interactive console. Keep GCM's own browser and GUI available.
+        command.env("GIT_TERMINAL_PROMPT", "0");
+        if !modes && github_prompt_settings(command.get_program())
+            .is_some_and(|settings| use_github_device(gui.as_deref(), &settings))
+        {
+            command.env("GCM_GITHUB_AUTHMODES", "device");
+        }
+    }
+    let timeout = Duration::from_secs(if interactive { 180 } else { 15 });
+    crate::read_jobs::run_bounded(command, Some(input.into_bytes()), timeout, tr!("core-hosting-git-credential-manager-timed-out"))
+}
+
+fn credential_command(host: &str, operation: &str, interactive: bool) -> std::process::Command {
     let mut command = std::process::Command::new(crate::prefs::git_program());
     crate::git::english_diagnostics(&mut command);
     command.args(["-c", &format!("credential.https://{host}.helper="), "-c", &format!("credential.https://{host}.helper=manager"), "credential", operation]);
     command.env_remove("GIT_CONFIG_COUNT");
     if !interactive { command.env("GIT_TERMINAL_PROMPT", "0").env("GCM_INTERACTIVE", "never"); }
     no_window(&mut command);
-    let timeout = Duration::from_secs(if interactive { 180 } else { 15 });
-    crate::read_jobs::run_bounded(command, Some(input.into_bytes()), timeout, tr!("core-hosting-git-credential-manager-timed-out"))
+    command
+}
+
+// GCM also accepts scheme-less scopes which Git's --get-urlmatch misses.
+// Query only these two settings. The temporary marker makes an empty result
+// successful so probe failures always leave the choice to GCM.
+fn github_prompt_settings(program: &std::ffi::OsStr) -> Option<String> {
+    let mut probe = std::process::Command::new(program);
+    probe.env_remove("GIT_CONFIG_COUNT");
+    probe.args(["-c", "gitcraft.probe=true", "config", "--null", "--get-regexp",
+        r"^(gitcraft\.probe|credential(\.(https://)?github\.com/?)?\.(githubauthmodes|guiprompt))$"]);
+    no_window(&mut probe);
+    let out = crate::read_jobs::run_bounded(probe, None, Duration::from_secs(5), tr!("core-hosting-git-credential-manager-timed-out"));
+    out.ok.then_some(out.stdout)
+}
+
+fn use_github_device(gui: Option<&str>, settings: &str) -> bool {
+    let mut prompts = [None; 3];
+    for record in settings.split_terminator('\0') {
+        let (key, value) = record.split_once('\n').unwrap_or((record, ""));
+        if key.ends_with(".githubauthmodes") {
+            return false;
+        }
+        if key.ends_with(".guiprompt") {
+            let scope = if key.starts_with("credential.https://") { 0 }
+                else if key.starts_with("credential.github.com") { 1 } else { 2 };
+            prompts[scope] = Some(value);
+        }
+    }
+    let enabled = gui.or_else(|| prompts.into_iter().flatten().next());
+    !enabled.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "false" | "no" | "off"))
+}
+
+#[test]
+fn github_device_mode_respects_prompt_and_mode_overrides() {
+    assert!(use_github_device(None, "gitcraft.probe\ntrue\0"));
+    assert!(use_github_device(Some(""), ""));
+    assert!(!use_github_device(Some("0"), ""));
+    assert!(!use_github_device(None, "credential.guiprompt\nfalse\0"));
+    assert!(use_github_device(Some("yes"), "credential.guiprompt\nfalse\0"));
+    let scoped = "credential.https://github.com.guiprompt\noff\0credential.github.com.guiprompt\ntrue\0";
+    assert!(!use_github_device(None, scoped));
+    for scope in ["", "github.com.", "https://github.com."] {
+        let mode = format!("credential.{scope}githubauthmodes\nbrowser\0");
+        assert!(!use_github_device(None, &mode));
+        assert!(!use_github_device(Some("0"), &mode));
+    }
+    let refresh = credential_command("github.com", "fill", false);
+    assert!(refresh.get_envs().any(|(key, value)| key == "GCM_INTERACTIVE" && value == Some("never".as_ref())));
+    assert!(!refresh.get_envs().any(|(key, _)| key == "GCM_GITHUB_AUTHMODES"));
 }
 
 fn credential_field<'a>(output: &'a str, field: &str) -> &'a str {
@@ -879,6 +944,8 @@ pub fn connect(id: &str, key: String, token: Option<String>, username: &str) -> 
         if !output.ok || password.is_empty() {
             return Err(if output.stderr.contains("not a git command") {
                 tr!("core-hosting-git-credential-manager-is-unavailable-install").into()
+            } else if id == "github" && cfg!(windows) {
+                tr!("core-hosting-github-sign-in-incomplete").into()
             } else { tr!("core-hosting-the-sign-in-was-cancelled").into() });
         }
         let (identity, name) = managed_identity(id, password)?;

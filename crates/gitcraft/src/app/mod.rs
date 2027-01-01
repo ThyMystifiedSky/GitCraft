@@ -359,6 +359,7 @@ pub struct App {
     primary: Option<Box<crate::instance::Primary>>,
     /// Clone links waiting for the dialog in front to close.
     pending_clones: Vec<String>,
+    pending_git_setup: Option<(String, String, Box<dialogs::Dialog>)>,
     pub(crate) update: crate::app::updater::UpdateState,
     fetching: bool,
     fetch_warned: std::collections::HashSet<String>,
@@ -526,6 +527,7 @@ impl App {
             pr_waiting: None,
             primary: None,
             pending_clones: Vec::new(),
+            pending_git_setup: None,
             update: Default::default(),
             fetching: false,
             fetch_warned: Default::default(),
@@ -580,16 +582,7 @@ impl App {
             app.new_tab();
         }
         if app.screenshot.is_none() {
-            let git = app.settings.string("gitPath", "");
-            app.spawn(move || {
-                let r = gitcraft_core::git::check_version(&git);
-                gitcraft_core::hosting::sync_git_credentials();
-                Msg::Apply(Box::new(move |app: &mut App| {
-                    if let Err(e) = r {
-                        app.toast(false, e);
-                    }
-                }))
-            });
+            app.check_git_setup(None);
         }
         app
     }
@@ -1302,6 +1295,7 @@ impl eframe::App for App {
             self.pending_clones.remove(0);
             self.clone_dialog(&url);
         }
+        self.resume_git_setup();
         self.sync_backend();
         self.pump_terminals();
         self.window_focus(&ctx);
