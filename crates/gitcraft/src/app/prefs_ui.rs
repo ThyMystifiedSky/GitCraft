@@ -518,6 +518,17 @@ impl App {
         });
     }
 
+    pub(super) fn invalidate_git_preferences(&mut self) {
+        self.prefs_data.config.clear();
+        self.prefs_data.account = None;
+        self.prefs_data.invalidate_statuses();
+        if let Some(prefs) = self.prefs.as_mut() {
+            prefs.versions = None;
+            #[cfg(windows)]
+            { prefs.git_installations = None; }
+        }
+    }
+
     fn want_account(&mut self) {
         let p = &mut self.prefs_data;
         if p.account.is_some() {
@@ -1791,7 +1802,7 @@ impl App {
                         }
                     });
                 }
-                if svc.id == "github" && connected {
+                if svc.id == "github" && (connected || connection_error.is_some()) {
                     row(ui, tr!("prefs-github-verification"), tr!("prefs-github-verification-help"), None, None, false, |ui| {
                         let checking = self.prefs_data.busy.iter().any(|b| b == "verify-github");
                         let label = if checking { tr!("prefs-checking") } else { tr!("prefs-test-connection") };

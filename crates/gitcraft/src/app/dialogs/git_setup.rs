@@ -43,10 +43,9 @@ impl App {
                         if program != saved {
                             app.settings.set("gitPath", program);
                             app.sync_backend();
-                            app.prefs_data.config.clear();
-                            app.prefs_data.account = None;
-                            app.prefs_data.invalidate_statuses();
                         }
+                        // An installer may repair Git in place without changing its path.
+                        app.invalidate_git_preferences();
                         app.toast(true, tr!("dialogs-git-ready"));
                     }
                     Ok(()) => {}
@@ -203,4 +202,13 @@ fn headless_git_setup_retries_without_saving_a_broken_executable() {
         app.settings.string("gitPath", "missing").is_empty()
     });
     assert!(app.dialog.is_none());
+
+    // Repairing Git on PATH must also discard cached failures.
+    use crate::app::repo::Loaded;
+    app.prefs_data.account = Some(Loaded::Failed("missing".into()));
+    app.prefs = Some(Default::default());
+    app.prefs.as_mut().unwrap().versions = Some(Loaded::Failed("missing".into()));
+    app.check_git_setup(Some(String::new()));
+    wait(&mut app, |app| app.prefs_data.account.is_none());
+    assert!(app.prefs.as_ref().unwrap().versions.is_none());
 }

@@ -818,7 +818,7 @@ fn configure_github_prompt(command: &mut std::process::Command, gui: Option<&str
     // GitCraft has no interactive terminal. GCM may still show its own GUI.
     command.env("GIT_TERMINAL_PROMPT", "0");
     let enabled = gui.map(str::to_owned).or_else(|| lookup("credential.guiPrompt"));
-    if enabled.is_some_and(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on")) {
+    if enabled.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "false" | "no" | "off")) {
         command.env("GCM_INTERACTIVE", "never");
     } else if !custom_modes && lookup("credential.gitHubAuthModes").is_none() {
         // GCM owns the code and dialog. Avoid a short-lived loopback callback.
@@ -835,6 +835,10 @@ fn github_device_mode_respects_prompt_and_mode_overrides() {
     configure_github_prompt(&mut silent, Some("0"), false, |_| None);
     assert_eq!(setting(&silent, "GCM_INTERACTIVE"), Some("never".into()));
     assert_eq!(setting(&silent, "GCM_GITHUB_AUTHMODES"), None);
+    let mut empty = credential_command("github.com", "fill", true);
+    configure_github_prompt(&mut empty, Some(""), false, |_| None);
+    assert_eq!(setting(&empty, "GCM_INTERACTIVE"), None);
+    assert_eq!(setting(&empty, "GCM_GITHUB_AUTHMODES"), Some("device".into()));
     let mut explicit = credential_command("github.com", "fill", true);
     configure_github_prompt(&mut explicit, Some("true"), true, |_| None);
     assert_eq!(setting(&explicit, "GCM_GITHUB_AUTHMODES"), None);
