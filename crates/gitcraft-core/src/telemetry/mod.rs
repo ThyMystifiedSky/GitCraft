@@ -132,10 +132,18 @@ struct Session {
 
 impl Session {
     fn send(&self, event: Event, duration: Option<Duration>) {
+        if self.queue.is_closed() {
+            return;
+        }
         let Ok(mut seen) = self.seen.try_lock() else {
             return;
         };
-        if seen.len() >= BUDGET || !seen.insert(event) {
+        // Long, active sessions must still be eligible for duration reporting.
+        let limit = match event {
+            Event::AppSessionEnded | Event::AppShutdown => BUDGET,
+            _ => BUDGET - 2,
+        };
+        if seen.len() >= limit || !seen.insert(event) {
             return;
         }
         let _ = self.queue.try_send(Sample {
@@ -190,16 +198,33 @@ impl Telemetry {
         self.provider.is_some()
     }
     pub fn dashboard(&self) -> Option<&'static str> {
-        self.provider?.dashboard
+        let link = self.provider?.dashboard?;
+        let url = url::Url::parse(link).ok()?;
+        (url.scheme() == "https"
+            && url.host().is_some()
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.query().is_none())
+        .then_some(link)
+    }
+
+    fn choice(&self) -> Choice {
+        // An unconfigured preview never issued an ID. Only a new, explicit
+        // confirmation in a configured build may enroll such an installation.
+        // Keep the original state intact for compare-and-swap on save.
+        match self.saved.choice {
+            Choice::Enabled if self.available() && self.saved.id.is_none() => Choice::Pending,
+            choice => choice,
+        }
     }
     pub fn pending(&self) -> bool {
         self.primary && self.undecided()
     }
     pub fn undecided(&self) -> bool {
-        self.dir.is_some() && !self.managed && self.saved.choice == Choice::Pending
+        self.dir.is_some() && !self.managed && self.choice() == Choice::Pending
     }
     pub fn enabled(&self) -> bool {
-        self.saved.choice == Choice::Enabled
+        self.choice() == Choice::Enabled
     }
     pub fn managed(&self) -> bool {
         self.managed
@@ -265,9 +290,12 @@ impl Telemetry {
         if current != self.saved {
             self.stop();
             self.saved = current;
-            if !self.blocked {
-                self.start(false);
-            }
+        }
+        // A competing primary or a draining worker can release the lock
+        // without changing the preference. Never restart a stopped sender
+        // (e.g. after a 429) while its session still exists.
+        if self.session.is_none() {
+            self.start(false);
         }
     }
 
@@ -284,12 +312,8 @@ impl Telemetry {
         };
         let first = self.saved.version.is_none();
         let changed = self.saved.version.as_deref() != Some(VERSION);
-        if changed || self.saved.id.is_none() {
+        if changed {
             let mut next = self.saved.clone();
-            if next.id.is_none() {
-                let Some(id) = state::random_id() else { return };
-                next.id = Some(id);
-            }
             next.version = Some(VERSION.into());
             let Ok(committed) = self.saved.replace(&dir, &next) else {
                 return;
@@ -332,7 +356,10 @@ impl Telemetry {
     }
 
     pub fn ticket(&self) -> Option<u64> {
-        self.session.as_ref().map(|_| self.generation)
+        self.session
+            .as_ref()
+            .filter(|s| !s.queue.is_closed())
+            .map(|_| self.generation)
     }
 
     /// Capture a ticket at dispatch. Completion from before consent or an

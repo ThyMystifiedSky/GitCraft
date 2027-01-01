@@ -14,7 +14,7 @@ Administrators can set `GITCRAFT_TELEMETRY_DISABLED=1` **before starting GitCraf
 
 ## Identity and local storage
 
-The app keeps `telemetry.json` beside `settings.json`, outside profiles, ordinary settings imports, exports and cloud sync. Do not copy it between computers. It holds disclosure revision 1, the choice, an optional installation ID and the last participating app version. Missing or unreadable data means no permission. New disclosures invalidate earlier opt-ins. Explicit refusals stay in effect. A change to the hosting or data policy requires review and a new disclosure revision before activation.
+The app keeps `telemetry.json` beside `settings.json`, outside profiles, ordinary settings imports, exports and cloud sync. Do not copy it between computers. It holds disclosure revision 1, the choice, an optional installation ID and the last participating app version. Missing or unreadable data means no permission. New disclosures invalidate earlier opt-ins. Explicit refusals stay in effect. An enabled preview choice without an ID cannot start collection. A configured build asks again before it creates an ID or starts its sender. A change to the hosting or data policy requires review and a new disclosure revision before activation.
 
 With collection configured and confirmed, the OS random source generates 128 bits encoded as 32 hexadecimal characters. The ID is pseudonymous. It links visits across sessions and supports retention estimates. It has no relationship to Git accounts, device attributes, IP addresses, Git configuration, usernames or hardware IDs. Reset installation ID in Privacy to start over when collection is available. Resetting or re-enabling after a refusal gives a fresh ID and session. It cannot unlink previously delivered records. Resetting, copying or reinstalling can affect installation estimates.
 
@@ -43,11 +43,11 @@ The event enum and private serializer accept no arbitrary property map. Payloads
 
 ## Delivery and volume
 
-Only a participating primary window can start a session. A nonblocking file lock prevents simultaneous standalone sessions. Other windows reload decisions during normal UI updates. The sender verifies the saved decision and identity before each attempt. A ticket ties measured jobs to the session that started them. Activity while off is never backfilled.
+Only a participating primary window can start a session. A nonblocking file lock prevents simultaneous standalone sessions. Other windows reload decisions during normal UI updates. A standalone primary can take over after the previous sender exits without counting another launch. The sender verifies the saved decision and identity before each attempt. A ticket ties measured jobs to the session that started them. Activity while off is never backfilled.
 
 The worker uses GitCraft's Tokio runtime and a separate reqwest client with system proxy support, no redirects, a two-second connection timeout and a five-second request timeout. Its queue holds 32 events in memory. It drops excess work and never waits for delivery on exit. Relay batches contain up to eight events or two seconds of arrivals. Direct OpenPanel requests carry one event each. Timeouts, connection failures and server errors get at most three attempts with two and four seconds of backoff. Rate limits, authentication failures and exhausted retries stop delivery for the session. A lost response can cause duplicate delivery. There is no offline spool or heartbeat.
 
-The limit is 24 distinct events per session. At 2.5 million events per month that allows roughly 104,000 fully populated sessions before retries. Batching reduces requests, not billable events. Check the actual allowance before launch. Lower the cap, sample whole sessions or remove lower-value events as adoption grows. Enforce a hard project budget at the relay.
+The limit is 24 distinct events per session, including two slots reserved for session end and shutdown. At 2.5 million events per month that allows roughly 104,000 fully populated sessions before retries. Batching reduces requests, not billable events. Check the actual allowance before launch. Lower the cap, sample whole sessions or remove lower-value events as adoption grows. Enforce a hard project budget at the relay.
 
 ## Hosting and privacy review
 
@@ -63,5 +63,5 @@ Plan to publish daily, weekly and monthly active installation estimates, first p
 
 1. Confirm program status, hosting, terms and event limits. Resolve the privacy review above and approve a relay or explicitly publishable desktop ingestion client.
 2. Set the reviewed build-time provider in `crates/gitcraft-core/src/telemetry/mod.rs`. The endpoint is the complete relay URL with no client ID, or the complete /track URL with a verified public client ID. Never ship server secrets or spoof Origin. Set the build channel. Keep test traffic isolated and unconfigured builds disabled.
-3. Approve the actual aggregation and suppression rules, then add the reviewed public dashboard URL. Update the disclosure, bump its revision and test migration before enabling delivery.
+3. Approve the actual aggregation and suppression rules, then add the reviewed public HTTPS dashboard URL without credentials or query parameters. Update the disclosure, bump its revision and test migration before enabling delivery.
 4. Run `cargo test --locked -p gitcraft-core telemetry` for isolated tests, then validate against a separate staging project. Verify opt-out, captured fields and provider-side metadata before maintainer approval. To roll back, restore the absent provider and disable ingestion at the relay.

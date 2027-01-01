@@ -81,11 +81,19 @@ impl State {
             .open_file(FILE, false, false)
             .ok()?;
         #[cfg(not(target_os = "linux"))]
-        let file = File::open(dir.join(FILE)).ok()?;
-        if !file.metadata().ok()?.is_file() || file.metadata().ok()?.len() > 1024 {
+        let file = {
+            let path = dir.join(FILE);
+            if !path.symlink_metadata().ok()?.is_file() {
+                return None;
+            }
+            File::open(path).ok()?
+        };
+        let metadata = file.metadata().ok()?;
+        if !metadata.is_file() || metadata.len() > 1024 {
             return None;
         }
-        let value: Self = serde_json::from_reader(io::Read::take(file, 1025)).ok()?;
+        let value: Self =
+            serde_json::from_reader(io::BufReader::new(io::Read::take(file, 1025))).ok()?;
         if value
             .id
             .as_ref()

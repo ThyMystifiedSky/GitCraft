@@ -60,6 +60,101 @@ fn upgrades_preserve_settings_and_missing_or_invalid_is_pending() {
 }
 
 #[test]
+fn audit_preview_opt_in_cannot_authorize_future_collection() {
+    let (root, path) = fixture();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let provider = Some(local(&listener));
+    let mut preview = Telemetry::init(path.clone(), true, false, None);
+    assert!(preview.choose(true));
+    let mut live = Telemetry::init(path.clone(), true, false, provider);
+    assert!(live.pending() && !live.enabled() && live.ticket().is_none());
+    assert!(State::read(root.path()).id.is_none());
+    assert!(live.choose(true) && live.ticket().is_some());
+    assert!(live.choose(false));
+    let live = Telemetry::init(path, true, false, provider);
+    assert!(!live.pending() && !live.enabled() && live.ticket().is_none());
+}
+
+#[test]
+fn heavy_feature_use_leaves_room_for_both_closing_events() {
+    let (_root, path) = fixture();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut t = Telemetry::init(path, true, false, Some(local(&listener)));
+    assert!(t.choose(true));
+    use Event::*;
+    for event in [
+        RepositoryOpened,
+        RepositoryCloned,
+        RepositoryInitialized,
+        WorkspaceCreated,
+        WorkspaceOpened,
+        CommitCreated,
+        BranchCreated,
+        BranchDeleted,
+        BranchCheckedOut,
+        RemoteFetched,
+        RemotePulled,
+        RemotePushed,
+        MergeCompleted,
+        RebaseCompleted,
+        StashCreated,
+        StashApplied,
+        DiffViewed,
+        FileHistoryOpened,
+        TagCreated,
+        TerminalOpened,
+        WorktreeCreated,
+        WorktreeRemoved,
+        AppSessionEnded,
+        AppShutdown,
+    ] {
+        t.record(event);
+    }
+    let session = t.session.as_ref().unwrap();
+    let seen = session.seen.lock().unwrap().clone();
+    assert_eq!(seen.len(), BUDGET);
+    assert!(seen.contains(&AppSessionEnded) && seen.contains(&AppShutdown));
+    t.stop();
+}
+
+#[test]
+fn audit_standalone_can_take_over_without_replaying_a_launch() {
+    let (_root, path) = fixture();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let provider = Some(local(&listener));
+    let mut owner = Telemetry::init(path.clone(), true, false, provider);
+    assert!(owner.choose(true));
+    let mut other = Telemetry::init(path, true, false, provider);
+    assert!(other.ticket().is_none());
+    owner.stop();
+    other.checked -= Duration::from_secs(2);
+    other.refresh();
+    let session = other.session.as_ref().expect("ownership should transfer");
+    assert!(!session.seen.lock().unwrap().contains(&Event::AppLaunched));
+    other.stop();
+}
+
+#[test]
+fn audit_unsafe_dashboard_is_never_exposed() {
+    let (_root, path) = fixture();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    for dashboard in [
+        "file:///tmp/data",
+        "javascript:void(0)",
+        "https://user:pass@example.invalid",
+        "http://example.invalid",
+    ] {
+        let provider = Provider {
+            dashboard: Some(dashboard),
+            ..local(&listener)
+        };
+        assert!(Telemetry::init(path.clone(), true, false, Some(provider))
+            .dashboard()
+            .is_none());
+    }
+}
+
+#[test]
 fn invalid_endpoints_and_managed_or_secondary_processes_cannot_start() {
     let (_root, path) = fixture();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -157,6 +252,7 @@ fn public_client_uses_one_envelope_and_stops_on_rate_limit() {
             .unwrap()
     });
     assert!(listener.accept().is_err());
+    assert!(t.ticket().is_none());
 }
 
 #[test]
