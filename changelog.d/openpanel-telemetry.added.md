@@ -1,0 +1,1 @@
+GitCraft asks whether to share optional usage statistics and lets you change your choice in Preferences → Privacy. This preview saves the choice locally and sends no telemetry while hosting is pending.

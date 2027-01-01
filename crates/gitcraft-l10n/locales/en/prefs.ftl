@@ -8,6 +8,24 @@
 
 prefs-read = Read
 prefs-unread = Unread
+prefs-privacy = Privacy
+prefs-privacy-tasks = Telemetry, usage statistics, OpenPanel, analytics, installation ID and public dashboard
+prefs-share-usage-statistics = Share usage statistics
+prefs-privacy-help = Share optional usage, performance and reliability statistics for this installation. Turning this off clears unsent events. It does not delete data already received.
+prefs-privacy-managed = Telemetry is disabled by the GITCRAFT_TELEMETRY_DISABLED environment policy. Your saved choice is unchanged.
+prefs-privacy-undecided = You haven’t made a choice yet. Check the box to share statistics or choose “Don’t share” to keep telemetry off and stop the launch prompt.
+prefs-privacy-decline = Don’t share
+prefs-privacy-pending = This build only saves your choice. It sends no telemetry while OpenPanel hosting is pending.
+prefs-privacy-scope = Statistics cover the app version, OS family, processor architecture, hosting service category, features, results, rough timings and a random installation ID. They exclude code, repository names, paths, commit messages, credentials and account details.
+prefs-privacy-data = What would be shared
+prefs-privacy-installation = A random ID lets us count participating installations across sessions. It is independent of your device details and Git accounts.
+prefs-privacy-reset = Reset installation ID
+prefs-privacy-reset-done = GitCraft reset the telemetry installation ID.
+prefs-privacy-save-failed = GitCraft could not save your telemetry change. Check that the preferences folder is writable and try again.
+prefs-telemetry-documentation = Read the telemetry guide (English)
+prefs-privacy-dashboard = Public statistics
+prefs-privacy-view-dashboard = View public dashboard
+prefs-privacy-no-dashboard = We plan to publish aggregate statistics for participating installations. The dashboard is not available yet.
 prefs-you-have-no-notifications = You have no notifications
 prefs-you-have-no-read-notifications = You have no read notifications
 prefs-you-have-no-unread-notifications = You have no unread notifications

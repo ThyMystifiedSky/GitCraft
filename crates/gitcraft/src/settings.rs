@@ -89,6 +89,10 @@ impl Store {
         Store { save_disabled: None, path: None, doc: Value::Object(Map::new()), due: None, retry: None, revision: 1, warning: None, shares_tabs: true, changes: Changes::default(), seen: None, checked: None, reloaded: false, reload_pending: false }
     }
 
+    pub(crate) fn path(&self) -> Option<PathBuf> {
+        self.path.clone()
+    }
+
     fn settings(&self) -> Option<&Map<String, Value>> {
         self.doc.get("settings")?.as_object()
     }

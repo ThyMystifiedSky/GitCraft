@@ -48,6 +48,7 @@ mod migration;
 pub mod shell;
 mod stash_log;
 pub mod terminal;
+pub mod telemetry;
 pub mod toml_compare;
 pub mod updates;
 pub mod watch_plan;

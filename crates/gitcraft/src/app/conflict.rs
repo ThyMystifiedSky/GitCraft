@@ -308,6 +308,7 @@ impl App {
         let request = super::unique_id();
         r.conflict_ui.request = request;
         let (path, file) = (r.path.clone(), file.to_owned());
+        self.telemetry.record(gitcraft_core::telemetry::Event::ConflictEditorOpened);
         self.spawn(move || Msg::ConflictInfo { tab, info: Box::new(gitcraft_core::rewrite::conflict_info(std::path::Path::new(&path), &file)), file, request });
     }
 

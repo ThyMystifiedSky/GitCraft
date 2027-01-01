@@ -511,6 +511,15 @@ fn merge_parent_switch_preserves_the_open_file() {
     assert_eq!(ui.diff.as_ref().unwrap().parent.as_deref(), Some("first"));
 }
 
+struct QueuedAction {
+    action: Action,
+    quiet: bool,
+    dialog_token: Option<u64>,
+    hosting: gitcraft_core::hosting::Config,
+    // Capture when requested, even if another operation is still running.
+    ticket: Option<u64>,
+}
+
 pub struct RepoTab {
     pub path: String,
     pub view: Option<RepoView>,
@@ -556,7 +565,7 @@ pub struct RepoTab {
     /// The read each `Loading` entry of `range_files` waits for; only that read's answer is installed.
     pub range_requests: HashMap<(String, String), u64>,
     /// Actions waiting to run, oldest first; one runs at a time.
-    queue: VecDeque<(Action, bool, Option<u64>, gitcraft_core::hosting::Config)>,
+    queue: VecDeque<QueuedAction>,
     // A commit's optional push belongs to the same account, even if the profile
     // changes before the commit result reaches the window.
     running_hosting: Option<gitcraft_core::hosting::Config>,
@@ -594,7 +603,7 @@ impl RepoTab {
     #[cfg(test)]
     pub(super) fn only_queued_action(mut self) -> Action {
         assert_eq!(self.queue.len(), 1);
-        self.queue.pop_front().unwrap().0
+        self.queue.pop_front().unwrap().action
     }
 
     pub fn new(path: &str) -> RepoTab {
@@ -652,11 +661,11 @@ impl RepoTab {
         }
     }
 
-    fn queue_action(&mut self, action: Action, quiet: bool, busy: bool, dialog_token: Option<u64>) -> bool {
+    fn queue_action(&mut self, action: Action, quiet: bool, busy: bool, ticket: Option<u64>) -> bool {
         if busy && matches!(&action, Action::Fetch | Action::FetchRemote { .. } | Action::FetchHistory { .. } | Action::Pull { .. } | Action::StashAndPull { .. }) {
             return false;
         }
-        self.queue.push_back((action, quiet, dialog_token, gitcraft_core::hosting::config()));
+        self.queue.push_back(QueuedAction { action, quiet, dialog_token: None, hosting: gitcraft_core::hosting::config(), ticket });
         true
     }
 
@@ -966,11 +975,14 @@ impl App {
             gitcraft_core::read_jobs::cancel(&page);
         }
         r.page_loading = false;
+        // Only the initial tab read, never watcher refreshes or later pages.
+        let opening = r.view.is_none() && r.error.is_none();
+        let ticket = if opening { self.telemetry.ticket() } else { None };
         super::bench::mark("repo-read");
         if let Some(early) = take_prefetch(&path, &view, max) {
-            return self.spawn(move || Msg::Repo { tab, generation, result: Box::new(early.recv().unwrap_or_else(|_| Err(tr!("repo-the-repository-read-stopped-unexpectedly").into()))) });
+            return self.spawn_measured(ticket, move || Msg::Repo { tab, generation, result: Box::new(early.recv().unwrap_or_else(|_| Err(tr!("repo-the-repository-read-stopped-unexpectedly").into()))) });
         }
-        self.spawn(move || Msg::Repo { tab, generation, result: Box::new(gitcraft_core::read_jobs::scope(Some(id), || session::open_repo(&engine, &path, Some(max), Some(view)))) });
+        self.spawn_measured(ticket, move || Msg::Repo { tab, generation, result: Box::new(gitcraft_core::read_jobs::scope(Some(id), || session::open_repo(&engine, &path, Some(max), Some(view)))) });
     }
 
     pub(crate) fn repo_loaded(&mut self, tab: u64, generation: u64, result: Result<RepoView, String>) {
@@ -1299,8 +1311,9 @@ impl App {
             *strip_comments = self.settings.flag("stripComments", false);
         }
         let busy = self.repo(tab).is_some_and(|r| self.repo_pull_busy(&r.path));
+        let ticket = if quiet { None } else { self.telemetry.ticket() };
         let Some(r) = self.repo_mut(tab) else { return };
-        if !r.queue_action(action, quiet, busy, None) {
+        if !r.queue_action(action, quiet, busy, ticket) {
             return;
         }
         if r.running.is_none() {
@@ -1322,7 +1335,9 @@ impl App {
         };
         dialog.error = None;
         dialog.busy = Some(tr!("repo-working").into());
-        repo.queue.push_back((action, false, Some(token), self.synced_hosting.clone()));
+        repo.queue.push_back(QueuedAction {
+            action, quiet: false, dialog_token: Some(token), hosting: self.synced_hosting.clone(), ticket: self.telemetry.ticket(),
+        });
         if repo.running.is_none() {
             self.next_action(tab);
         }
@@ -1396,7 +1411,7 @@ impl App {
     fn next_action(&mut self, tab: u64) {
         let engine = self.engine.clone();
         let Some(r) = self.repo_mut(tab) else { return };
-        let Some((action, quiet, dialog_token, hosting)) = r.queue.pop_front() else {
+        let Some(QueuedAction { action, quiet, dialog_token, hosting, ticket }) = r.queue.pop_front() else {
             r.running_hosting = None;
             r.running = None;
             r.spinning = None;
@@ -1434,7 +1449,8 @@ impl App {
         self.busy_repos.push(path.clone());
         self.update_busy();
         let credentials = engine.jobs.tab_job(std::path::Path::new(&path));
-        self.spawn(move || {
+        self.record_start(ticket, &action);
+        self.spawn_measured(ticket, move || {
             let result = gitcraft_core::hosting::with_config(hosting, || credentials.run(|| engine.perform_for_desktop(&path, sent)));
             Msg::Acted { tab, path, action: Box::new(action), quiet, dialog_token, result }
         });
@@ -1614,7 +1630,11 @@ impl App {
                     && let Some(r) = self.repo_mut(tab)
                 {
                     let hosting = r.running_hosting.take().unwrap_or_else(gitcraft_core::hosting::config);
-                    r.queue.push_front((Action::Push { force: false, lease: None, review: None }, false, None, hosting));
+                    // Automatic follow-up, not a separately requested push.
+                    r.queue.push_front(QueuedAction {
+                        action: Action::Push { force: false, lease: None, review: None },
+                        quiet: false, dialog_token: None, hosting, ticket: None,
+                    });
                 }
             }
             return false;
@@ -2007,7 +2027,7 @@ fn headless_stash_and_pull_is_offered_when_untracked_files_block_a_pull() {
         let mut dialog = app.dialog.take().expect("stash confirmation");
         let confirm = dialog.choices.pop().expect("Stash and Pull");
         (confirm.then)(&mut app, &dialog.values);
-        let (action, _, _, _) = app.repo_mut(7).unwrap().queue.pop_back().expect("queued pull");
+        let action = app.repo_mut(7).unwrap().queue.pop_back().expect("queued pull").action;
         assert!(matches!(&action, Action::StashAndPull { mode, initialize_submodules: initialize, review: Some(selected) }
             if selected == &review && mode == "ffonly" && *initialize == initialize_submodules));
         assert!(!app.after_action(7, &action, &blocked, false));
@@ -2025,7 +2045,7 @@ fn headless_squash_preference_applies_to_targeted_merges() {
     repo.running = Some("test".into());
     app.repos.insert(7, repo);
     app.act_quiet(7, Action::Merge { branch: "refs/heads/ff".into(), into: Some("dev".into()), changes: gitcraft_core::actions::CheckoutChanges::Ask }, false);
-    let (action, _, _, _) = app.repos.get(&7).unwrap().queue.back().expect("queued action");
+    let action = &app.repos.get(&7).unwrap().queue.back().expect("queued action").action;
     assert!(matches!(action, Action::MergeSquash { branch, into: Some(into), changes: gitcraft_core::actions::CheckoutChanges::Ask } if branch == "refs/heads/ff" && into == "dev"));
 }
 
@@ -2102,10 +2122,10 @@ fn headless_rejected_push_confirmation_submits_the_review_and_preserves_other_di
     // Keep the action in the queue so the test can inspect what the button submits.
     app.repo_mut(tab).unwrap().running = Some("Test".into());
     (fetch.then)(&mut app, &dialog.values);
-    let (action, _, _, _) = app.repo_mut(tab).unwrap().queue.pop_front().unwrap();
+    let action = app.repo_mut(tab).unwrap().queue.pop_front().unwrap().action;
     assert!(matches!(action, Action::FetchRemote { remote } if remote == "origin"));
     (choice.then)(&mut app, &dialog.values);
-    let (action, _, _, _) = app.repo_mut(tab).unwrap().queue.pop_front().unwrap();
+    let action = app.repo_mut(tab).unwrap().queue.pop_front().unwrap().action;
     assert!(matches!(action, Action::Push { force: true, review: Some(actual), .. } if actual == review));
 
     // A rejected push from a branch's menu forces that branch without checking it out.
@@ -2118,7 +2138,7 @@ fn headless_rejected_push_confirmation_submits_the_review_and_preserves_other_di
     assert_eq!(choice.label, "Force Push");
     app.repo_mut(tab).unwrap().running = Some("Test".into());
     (choice.then)(&mut app, &dialog.values);
-    let (action, _, _, _) = app.repo_mut(tab).unwrap().queue.pop_front().unwrap();
+    let action = app.repo_mut(tab).unwrap().queue.pop_front().unwrap().action;
     assert!(matches!(action, Action::ForcePushBranch { review: actual } if actual == review));
 }
 

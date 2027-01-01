@@ -96,8 +96,9 @@ struct PrefSection {
     tasks: &'static str,
 }
 
-const GENERAL_SECTIONS: [PrefSection; 14] = [
+const GENERAL_SECTIONS: [PrefSection; 15] = [
     PrefSection { id: "general", label: msg!("prefs-general"), icon: Icon::Cog, tasks: msg!("prefs-auto-fetch-interval-prune-deleted-branches") },
+    PrefSection { id: "privacy", label: msg!("prefs-privacy"), icon: Icon::Lock, tasks: msg!("prefs-privacy-tasks") },
     PrefSection { id: "profiles", label: msg!("prefs-profiles"), icon: Icon::Users, tasks: msg!("prefs-profile-preferences-git-author-name-and") },
     PrefSection { id: "ssh", label: "SSH", icon: Icon::ShieldCheck, tasks: msg!("prefs-ssh-agent-ssh-keys-authentication-private") },
     PrefSection { id: "integrations", label: msg!("prefs-integrations"), icon: Icon::Plug, tasks: msg!("prefs-connect-a-hosting-account-github-gitlab") },
@@ -1079,10 +1080,70 @@ impl App {
         });
     }
 
+    fn privacy_section(&mut self, ui: &mut Ui) {
+        h(ui, tr!("prefs-privacy"));
+        let managed = self.telemetry.managed();
+        let mut share = !managed && self.telemetry.enabled();
+        let undecided = !managed && self.telemetry.undecided();
+        let help = if managed {
+            tr!("prefs-privacy-managed")
+        } else if undecided {
+            tr!("prefs-privacy-undecided")
+        } else {
+            tr!("prefs-privacy-help")
+        };
+        row(ui, tr!("prefs-share-usage-statistics"), help, None, None, true, |ui| {
+            let response = control_line(ui, |ui| ui.add_enabled_ui(!managed, |ui| {
+                widgets::checkbox(ui, &mut share, "", text::BODY)
+            }).inner);
+            response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, !managed, share, tr!("prefs-share-usage-statistics")));
+            if response.changed() {
+                self.choose_telemetry(share);
+            }
+            if undecided && pbutton(ui, tr!("prefs-privacy-decline"), Kind::Default, true) {
+                self.choose_telemetry(false);
+            }
+        });
+        if !self.telemetry.available() {
+            widgets::callout(None).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.add(egui::Label::new(egui::RichText::new(tr!("prefs-privacy-pending")).size(text::BODY).color(p().fg2)).wrap());
+            });
+        }
+        sub(ui, tr!("prefs-privacy-data"));
+        note(ui, tr!("prefs-privacy-scope"));
+        note(ui, tr!("prefs-privacy-installation"));
+        if share && self.telemetry.available()
+            && pbutton(ui, tr!("prefs-privacy-reset"), Kind::Default, true)
+        {
+            if self.telemetry.reset_id() {
+                self.toast(true, tr!("prefs-privacy-reset-done"));
+            } else {
+                self.toast(false, tr!("prefs-privacy-save-failed"));
+            }
+        }
+        if widgets::link(ui, tr!("prefs-telemetry-documentation"), text::BODY).clicked() {
+            use super::dialogs::{Body, Dialog};
+            self.show_dialog(Dialog::new(tr!("prefs-telemetry-documentation"), Body::Custom(Box::new(|app, ui| {
+                app.telemetry_documentation(ui);
+                false
+            }))).width(740.0).cancel_label(tr!("dialogs-close")));
+        }
+        sub(ui, tr!("prefs-privacy-dashboard"));
+        if let Some(url) = self.telemetry.dashboard() {
+            if widgets::link(ui, tr!("prefs-privacy-view-dashboard"), text::BODY).clicked() {
+                self.open_url(url);
+            }
+        } else {
+            note(ui, tr!("prefs-privacy-no-dashboard"));
+        }
+    }
+
     fn general_section(&mut self, ui: &mut Ui, pui: &mut PrefsUi, section: &str) {
         let s = |k: &str| Target::Setting(k.into());
         let c = p();
         match section {
+            "privacy" => self.privacy_section(ui),
             "general" => {
                 h(ui, tr!("prefs-general"));
                 self.want_config("global", None, &["core.autocrlf", "core.longpaths"]);
@@ -1132,9 +1193,11 @@ impl App {
                     });
                 });
                 self.credential_cleanup(ui, pui);
-                row(ui, tr!("prefs-usage-data-and-bug-reports"), tr!("prefs-gitcraft-doesnt-send-usage-data-or"), None, None, false, |ui| {
-                    ui.label(egui::RichText::new(tr!("prefs-nothing-is-sent")).size(text::SMALL).color(c.fg3));
-                });
+                if !self.telemetry.available() {
+                    row(ui, tr!("prefs-usage-data-and-bug-reports"), tr!("prefs-gitcraft-doesnt-send-usage-data-or"), None, None, false, |ui| {
+                        ui.label(egui::RichText::new(tr!("prefs-nothing-is-sent")).size(text::SMALL).color(c.fg3));
+                    });
+                }
             }
             "profiles" => self.profiles_section(ui, pui),
             "ssh" => {
@@ -2815,6 +2878,40 @@ use chrono::TimeZone;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn telemetry_can_be_declined_in_preferences_after_a_dismissal() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings = crate::settings::Store::open_at(dir.path().join("settings.json"));
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = App::new(&cc, super::super::StartOptions::default(), settings);
+        if app.telemetry.managed() { return; }
+        app.offer_telemetry();
+        assert!(app.dialog.take().is_some());
+        assert!(app.telemetry.undecided() && !app.telemetry.enabled());
+        app.open_prefs(Some("privacy"));
+        let render = |app: &mut App, events| {
+            let mut output = ctx.run_ui(egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1000.0, 700.0))), events,
+                ..Default::default()
+            }, |_| app.draw_prefs(&ctx));
+            output.textures_delta.clear();
+            output.shapes
+        };
+        render(&mut app, vec![]);
+        let shapes = render(&mut app, vec![]);
+        let pos = shapes.iter().find_map(|shape| match &shape.shape {
+            egui::Shape::Text(text) if text.galley.text() == tr!("prefs-privacy-decline") => Some(text.visual_bounding_rect().center()),
+            _ => None,
+        }).expect("a pending choice has a direct decline action");
+        let click = |pressed| egui::Event::PointerButton {
+            pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE,
+        };
+        render(&mut app, vec![egui::Event::PointerMoved(pos), click(true)]);
+        render(&mut app, vec![click(false)]);
+        assert!(!app.telemetry.undecided() && !app.telemetry.enabled());
+    }
 
     #[test]
     fn headless_preference_search_opens_the_section_and_saves_pending_edits() {

@@ -104,6 +104,14 @@ Select Forgejo when cloning or initializing a repository. GitCraft also recogniz
 
 GitCraft is available in English, Spanish, French, Simplified Chinese, and Traditional Chinese. See [preferences and application files](docs/STORAGE.md) for storage locations and Linux XDG settings.
 
+## Transparent telemetry
+
+GitCraft is preparing optional usage, performance and reliability statistics with
+[OpenPanel](https://openpanel.dev/). This work-in-progress build saves your
+choice locally and **sends no telemetry**. Hosting and the public dashboard are
+pending. We plan to publish aggregate statistics about participating installations.
+See the [telemetry guide](TELEMETRY.md) for the exact events, controls and limitations.
+
 ## Contributing
 
 **A good first contribution can start with the sample project.** Try the walkthrough and tell us where you got stuck, improve a translation, or reproduce a bug on your platform.

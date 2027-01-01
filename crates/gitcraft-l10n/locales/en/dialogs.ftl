@@ -8,6 +8,12 @@
 
 dialogs-cancel = Cancel
 dialogs-close = Close
+dialogs-help-improve-gitcraft = Help improve GitCraft
+dialogs-telemetry-purpose = GitCraft is free and open source. Optional statistics help us identify useful features, find slow operations and prioritize improvements. We plan to publish only aggregate statistics.
+dialogs-telemetry-change = You can change this choice at any time in Preferences → Privacy.
+dialogs-hide-telemetry-details = Hide telemetry details
+dialogs-save-choice = Save choice
+dialogs-ask-next-time = Ask next time
 dialogs-the-file-dialog-couldnt-be-shown = The file dialog couldn't be shown. { $reason }
 dialogs-is-not-a-git-repository = { $path } is not a Git repository
 dialogs-open-a-git-repository = Open a Git repository

@@ -325,12 +325,16 @@ impl App {
             return;
         }
         self.sample_loading = true;
-        self.spawn(|| {
+        let ticket = self.telemetry.ticket();
+        self.spawn(move || {
             let result = gitcraft_core::sample::ensure_sample();
             Msg::Apply(Box::new(move |app| {
                 app.sample_loading = false;
                 match result {
-                    Ok(path) => app.open_repo(&path.to_string_lossy()),
+                    Ok(path) => {
+                        app.telemetry.finish(ticket, gitcraft_core::telemetry::Event::SampleRepositoryOpened, None);
+                        app.open_repo(&path.to_string_lossy());
+                    }
                     Err(e) => app.toast(false, e),
                 }
             }))

@@ -506,6 +506,7 @@ impl App {
         self.diff_reads += 1;
         let generation = self.diff_reads;
         self.diffs.insert((tab, key.clone()), DiffCache { generation, versions: Some(Loaded::Loading), ..Default::default() });
+        self.telemetry.record(gitcraft_core::telemetry::Event::DiffViewed);
         self.spawn(move || {
             let dir = std::path::Path::new(&path);
             let versions = gitcraft_core::files::versions_with_limit(dir, &target.source, &target.file, target.parent.as_deref(), target.untracked, allow_large);
