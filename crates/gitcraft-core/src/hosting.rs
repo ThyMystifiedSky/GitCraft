@@ -782,38 +782,75 @@ pub fn status(id: &str) -> ServiceStatus {
 }
 
 fn gcm(host: &str, operation: &str, input: String, interactive: bool) -> crate::git::GitOut {
-    let command = credential_command(host, operation, interactive, std::env::var_os("GCM_GITHUB_AUTHMODES").is_some());
+    let mut command = credential_command(host, operation, interactive);
+    if cfg!(windows) && interactive && operation == "fill" && host == "github.com" {
+        let gui = std::env::var("GCM_GUI_PROMPT").ok();
+        let modes = std::env::var_os("GCM_GITHUB_AUTHMODES").is_some();
+        let program = command.get_program().to_owned();
+        configure_github_prompt(&mut command, gui.as_deref(), modes, |key| github_setting(&program, key));
+    }
     let timeout = Duration::from_secs(if interactive { 180 } else { 15 });
     crate::read_jobs::run_bounded(command, Some(input.into_bytes()), timeout, tr!("core-hosting-git-credential-manager-timed-out"))
 }
 
-fn credential_command(host: &str, operation: &str, interactive: bool, custom_modes: bool) -> std::process::Command {
+fn credential_command(host: &str, operation: &str, interactive: bool) -> std::process::Command {
     let mut command = std::process::Command::new(crate::prefs::git_program());
     crate::git::english_diagnostics(&mut command);
     command.args(["-c", &format!("credential.https://{host}.helper="), "-c", &format!("credential.https://{host}.helper=manager"), "credential", operation]);
     command.env_remove("GIT_CONFIG_COUNT");
     if !interactive { command.env("GIT_TERMINAL_PROMPT", "0").env("GCM_INTERACTIVE", "never"); }
-    // GCM owns the code and the sign-in window. Avoid a short-lived loopback
-    // callback on Windows without changing Git's settings or silent refreshes.
-    if cfg!(windows) && interactive && operation == "fill" && host == "github.com" && !custom_modes {
-        command.env("GCM_GITHUB_AUTHMODES", "device");
-    }
     no_window(&mut command);
     command
 }
 
+// Match the credential helper's Git program and config scope. Never read the
+// whole credential section, which may contain secrets. An unset key exits 1.
+fn github_setting(program: &std::ffi::OsStr, key: &str) -> Option<String> {
+    let mut probe = std::process::Command::new(program);
+    probe.env_remove("GIT_CONFIG_COUNT");
+    probe.args(["config", "--get-urlmatch", key, "https://github.com"]);
+    no_window(&mut probe);
+    let out = crate::read_jobs::run_bounded(probe, None, Duration::from_secs(5), tr!("core-hosting-git-credential-manager-timed-out"));
+    (out.ok || !out.stderr.is_empty()).then(|| out.stdout.trim().to_owned())
+}
+
+fn configure_github_prompt(command: &mut std::process::Command, gui: Option<&str>, custom_modes: bool, lookup: impl Fn(&str) -> Option<String>) {
+    // GitCraft has no interactive terminal. GCM may still show its own GUI.
+    command.env("GIT_TERMINAL_PROMPT", "0");
+    let enabled = gui.map(str::to_owned).or_else(|| lookup("credential.guiPrompt"));
+    if enabled.is_some_and(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on")) {
+        command.env("GCM_INTERACTIVE", "never");
+    } else if !custom_modes && lookup("credential.gitHubAuthModes").is_none() {
+        // GCM owns the code and dialog. Avoid a short-lived loopback callback.
+        command.env("GCM_GITHUB_AUTHMODES", "device");
+    }
+}
+
 #[test]
-fn github_device_mode_is_local_to_interactive_windows_sign_in() {
-    let mode = |host, op, interactive, custom| {
-        credential_command(host, op, interactive, custom).get_envs()
-            .find(|(key, _)| *key == "GCM_GITHUB_AUTHMODES")
-            .and_then(|(_, value)| value.map(std::ffi::OsStr::to_owned))
+fn github_device_mode_respects_prompt_and_mode_overrides() {
+    let setting = |command: &std::process::Command, key: &str| {
+        command.get_envs().find(|(k, _)| *k == key).and_then(|(_, v)| v.map(std::ffi::OsStr::to_owned))
     };
-    assert_eq!(mode("github.com", "fill", true, false), cfg!(windows).then(|| "device".into()));
-    assert_eq!(mode("github.com", "fill", true, true), None);
-    assert_eq!(mode("github.com", "fill", false, false), None);
-    assert_eq!(mode("github.com", "approve", true, false), None);
-    assert_eq!(mode("gitlab.com", "fill", true, false), None);
+    let mut silent = credential_command("github.com", "fill", true);
+    configure_github_prompt(&mut silent, Some("0"), false, |_| None);
+    assert_eq!(setting(&silent, "GCM_INTERACTIVE"), Some("never".into()));
+    assert_eq!(setting(&silent, "GCM_GITHUB_AUTHMODES"), None);
+    let mut explicit = credential_command("github.com", "fill", true);
+    configure_github_prompt(&mut explicit, Some("true"), true, |_| None);
+    assert_eq!(setting(&explicit, "GCM_GITHUB_AUTHMODES"), None);
+    assert_eq!(setting(&explicit, "GIT_TERMINAL_PROMPT"), Some("0".into()));
+    let mut default = credential_command("github.com", "fill", true);
+    configure_github_prompt(&mut default, None, false, |_| None);
+    assert_eq!(setting(&default, "GCM_GITHUB_AUTHMODES"), Some("device".into()));
+    let mut browser = credential_command("github.com", "fill", true);
+    configure_github_prompt(&mut browser, None, false, |key| (key == "credential.gitHubAuthModes").then(|| "browser".into()));
+    assert_eq!(setting(&browser, "GCM_GITHUB_AUTHMODES"), None);
+    let mut disabled = credential_command("github.com", "fill", true);
+    configure_github_prompt(&mut disabled, None, false, |key| (key == "credential.guiPrompt").then(|| "false".into()));
+    assert_eq!(setting(&disabled, "GCM_INTERACTIVE"), Some("never".into()));
+    let refresh = credential_command("github.com", "fill", false);
+    assert_eq!(setting(&refresh, "GCM_INTERACTIVE"), Some("never".into()));
+    assert_eq!(setting(&refresh, "GCM_GITHUB_AUTHMODES"), None);
 }
 
 fn credential_field<'a>(output: &'a str, field: &str) -> &'a str {

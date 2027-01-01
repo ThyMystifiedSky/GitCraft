@@ -736,7 +736,7 @@ prefs-remove-account-warning = Remove this credential from the system store? Eve
 prefs-account-saved-only = Account saved. Select it in Integrations to use it in this profile.
 prefs-integrations-by-profile = Choose an account for each service in this profile. Connect another account to add it to the list. Tokens stay in your system credential store.
 
-prefs-github-device-help = If Git Credential Manager shows a code, enter it at github.com/login/device. Only use a code from your own sign-in window. Return here to verify your account.
+prefs-github-device-help = Follow Git Credential Manager to sign in. If it shows a code, enter it at github.com/login/device. Only use a code from your own sign-in window.
 prefs-github-waiting = Waiting for GitHub…
 prefs-github-verification = GitHub account
 prefs-github-verification-help = Refresh connection status to check the signed-in username. Repository permissions may vary.

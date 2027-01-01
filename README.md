@@ -42,7 +42,7 @@ Install [Git 2.38 or newer](https://git-scm.com/downloads), then **[download Git
 
 GitCraft is a native desktop app built in Rust. It uses your installed Git. If Git cannot start, **Get Git** opens the official installation instructions for your platform. Install Git and choose **Check again**. If the running app still cannot find it, choose a detected installation on Windows or **Browse** to the Git executable, then check again. You can explore a local repository without signing in to a hosting service or setting up AI.
 
-On Windows, **Preferences > Integrations > GitHub** uses Git Credential Manager (included in Git for Windows). If it shows a device code, enter that code at [github.com/login/device](https://github.com/login/device). Only enter a code from a sign-in you started. Check the username in GitCraft with **Test Connection**. To use GCM's browser callback instead, launch GitCraft with `GCM_GITHUB_AUTHMODES=browser`.
+On Windows, **Preferences > Integrations > GitHub** uses Git Credential Manager (included in Git for Windows). If it shows a device code, enter that code at [github.com/login/device](https://github.com/login/device). Only enter a code from a sign-in you started. Check the username in GitCraft with **Test Connection**. GitCraft respects your configured GitHub sign-in modes. To request the browser callback, launch GitCraft with `GCM_GITHUB_AUTHMODES=browser`.
 
 ### Try the sample project
 

@@ -1773,13 +1773,13 @@ impl App {
                     });
                 }
                 if svc.browser || svc.gh {
-                    let device = cfg!(windows) && svc.id == "github" && std::env::var_os("GCM_GITHUB_AUTHMODES").is_none();
-                    let help = if device { tr!("prefs-github-device-help") } else if svc.browser { tr!("prefs-opens-your-browser-to-sign-in") } else { "" };
+                    let windows_github = cfg!(windows) && svc.id == "github";
+                    let help = if windows_github { tr!("prefs-github-device-help") } else if svc.browser { tr!("prefs-opens-your-browser-to-sign-in") } else { "" };
                     row(ui, tr!("prefs-connect"), help, None, None, false, |ui| {
                         let id = svc.id;
                         let label = svc.label;
                         let connect = if self.prefs_data.busy.iter().any(|b| b == "browser") {
-                            if device { tr!("prefs-github-waiting") } else { tr!("prefs-waiting-for-the-browser") }.to_owned()
+                            if windows_github { tr!("prefs-github-waiting") } else { tr!("prefs-waiting-for-the-browser") }.to_owned()
                         } else {
                             tr!("prefs-connect-2", service = label)
                         };
