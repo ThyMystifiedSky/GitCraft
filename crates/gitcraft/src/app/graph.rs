@@ -1161,6 +1161,9 @@ impl App {
         // row it belongs to and when the pointer was last on it.
         let stack_id = ui.scope_id().with(("ref_stack", tab));
         let mut stack: Option<(usize, f64)> = ui.data(|d| d.get_temp(stack_id)).flatten();
+        // Only the row that had the stack when this frame began draws it. The pointer can move to another
+        // row during the frame, and two stacks would share their ids, which egui flags in red.
+        let stack_row = stack.map(|(row, _)| row);
         let selected_idx = match r.ui.selection() {
             Selection::Wip => wip.then_some(0),
             Selection::Commit(sha) => r.index.get(&sha).map(|i| i + off),
@@ -1372,6 +1375,8 @@ impl App {
                             later.push(Box::new(move |app| app.branch_dragged(tab, &source, target)));
                         }
                         end_x = label_rect.right();
+                        // A lone label with a cut name opens in place over itself, showing the whole name.
+                        let cut = more == 0 && ref_width(ui, first, remote, v, first_pr) > label_rect.width() + 0.5;
                         if lresp.hovered() || lresp.dnd_hover_payload::<BranchDrag>().is_some_and(|source| source.accepts(tab, first)) {
                             new_hover_ref = Some((i, first.kind == RefKind::Tag));
                             stack = Some((i, clock));
@@ -1391,7 +1396,7 @@ impl App {
                                 painter.rect_stroke(label_rect, CornerRadius::same(crate::app::theme::radius::SM), Stroke::new(1.0, ACCENT), StrokeKind::Inside);
                             }
                             lresp.tip(tr!("graph-search-branches-and-tags-on-this"))
-                        } else if more > 0 {
+                        } else if more > 0 || (cut && lresp.hovered()) {
                             // Hovering the label opens the stack of this commit's branches and tags, and each of its
                             // rows has its own tooltip. A tooltip here would cover that stack.
                             lresp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), describe_ref(first, v)));
@@ -1463,20 +1468,20 @@ impl App {
                                 end_x = pill.right();
                             }
                         }
-                        if more > 0 && !picker_open && stack.is_some_and(|(row, _)| row == i) {
+                        if (more > 0 || cut) && !picker_open && stack_row == Some(i) {
                             let shown = groups.len().min(m::REF_ZONE_MAX_REFS as usize);
                             let widest = groups.iter().take(shown).map(|(g, rem)| ref_width(ui, g, *rem, v, open_pr(g, *rem))).fold(0.0_f32, f32::max);
                             let screen = ui.ctx().content_rect();
-                            let w = (widest + 16.0).max(end_x - label_rect.left()).min(320.0).min(screen.width() - 16.0);
+                            let w = if cut { widest } else { (widest + 16.0).max(end_x - label_rect.left()) }.min(screen.width() - 16.0);
                             let desired = shown as f32 * INNER;
                             let dragging = egui::DragAndDrop::has_payload_of_type::<BranchDrag>(ui.ctx());
                             // Keep the overflow button reachable while hovering the main label.
                             // During a drag use the original anchor so stationary drops still work.
-                            let bottom_anchor = if dragging { label_rect.top() } else { label_rect.bottom() };
+                            let bottom_anchor = if dragging || cut { label_rect.top() } else { label_rect.bottom() };
                             let top_anchor = if dragging { label_rect.bottom() } else { label_rect.top() };
                             let below = screen.bottom() - bottom_anchor - 8.0;
                             let above = top_anchor - screen.top() - 8.0;
-                            let upwards = desired > below && above > below;
+                            let upwards = !cut && desired > below && above > below;
                             let h = desired.min(if upwards { above } else { below }).max(INNER);
                             let top = if upwards { top_anchor - h } else { bottom_anchor };
                             let left = label_rect.left().min(screen.right() - w - 8.0).max(screen.left() + 8.0);
@@ -1505,11 +1510,11 @@ impl App {
                                             ui.painter().rect_filled(row, CornerRadius::ZERO, c.white(0.1));
                                             stack_tag = Some(g.kind == RefKind::Tag);
                                         }
-                                        let chevron = if k == 0 { 14.0 } else { 0.0 };
+                                        let chevron = if k == 0 && more > 0 { 14.0 } else { 0.0 };
                                         let painter = ui.painter().clone();
                                         let g_pr = open_pr(g, *rem);
                                         let (lr, _) = ref_label(ui, &painter, pos2(row.left(), row.center().y), w - chevron, g, *rem, g_pr, v, Color32::TRANSPARENT, 1.0, ui.scope_id().with(("stack_label", &g.full)), Sense::hover());
-                                        if k == 0 {
+                                        if chevron > 0.0 {
                                             icons::paint(ui, Rect::from_min_size(pos2(lr.right(), row.center().y - 5.5), Vec2::splat(11.0)), Icon::ChevronDown, 11.0, c.fg.gamma_multiply(0.6));
                                         }
                                         if rresp.clicked() {
@@ -1823,6 +1828,9 @@ impl App {
             } else {
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(130));
             }
+        }
+        if stack.map(|(row, _)| row) != stack_row {
+            ui.ctx().request_repaint();
         }
         ui.data_mut(|d| d.insert_temp(stack_id, stack));
         // Apply what was clicked or typed.
