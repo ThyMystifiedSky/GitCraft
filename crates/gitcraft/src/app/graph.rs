@@ -1402,7 +1402,8 @@ impl App {
                             lresp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), describe_ref(first, v)));
                             lresp
                         } else {
-                            lresp.tip(describe_ref(first, v) + &r2.as_ref().map(|r| format!("\n{}", describe_ref(r, v))).unwrap_or_default() + &fetch_note(first, v, &r.fetch_history) + &pr_note(first_pr))
+                            // A cut name is spelled out here too: keyboard focus shows this tooltip without opening the label.
+                            lresp.tip(label_tip(first, r2.as_ref(), first_pr, v, &r.fetch_history, cut))
                         };
                         ctxmenu::attach(&lresp, later, || {
                             let mut items = self.branch_menu(tab, v, &f2);
@@ -1525,7 +1526,7 @@ impl App {
                                             later.push(Box::new(move |app| app.checkout_ref(tab, &target)));
                                         }
                                         let (g2, r2) = ((*g).clone(), rem.cloned());
-                                        let rresp = rresp.tip(describe_ref(g, v) + &r2.as_ref().map(|r| format!("\n{}", describe_ref(r, v))).unwrap_or_default() + &fetch_note(g, v, &r.fetch_history) + &pr_note(g_pr));
+                                        let rresp = rresp.tip(label_tip(g, r2.as_ref(), g_pr, v, &r.fetch_history, false));
                                         ctxmenu::attach(&rresp, later, || {
                                             let mut items = self.branch_menu(tab, v, &g2);
                                             if let Some(rem) = &r2 {
@@ -2051,14 +2052,33 @@ fn pr_note(pr: Option<u64>) -> String {
     pr.map(|number| tr!("graph-pull-request", number = number)).unwrap_or_default()
 }
 
-/// "v0.1.3 (Tag)", "main (Current Branch)".
-fn describe_ref(r: &GitRef, v: &RepoView) -> String {
-    let kind = match r.kind {
+fn ref_kind(r: &GitRef, v: &RepoView) -> &'static str {
+    match r.kind {
         RefKind::Tag => tr!("graph-tag"),
         RefKind::Remote => tr!("graph-remote-branch-2"),
         RefKind::Local if Some(&r.name) == v.data.head_branch.as_ref() => tr!("graph-current-branch"),
         RefKind::Local => tr!("graph-local-branch"),
-    };
+    }
+}
+
+/// The tooltip of a graph label. The label shows the name, so this only says what it cannot: the kind,
+/// the tracking state, a fetch that failed and the open pull request.
+fn label_tip(r: &GitRef, remote: Option<&GitRef>, pr: Option<u64>, v: &RepoView, history: &super::repo::FetchHistory, with_name: bool) -> String {
+    let mut lines = vec![if with_name { describe_ref(r, v) } else if r.kind == RefKind::Local { format!("{}\n{}", ref_kind(r, v), tracking_description(r)) } else { ref_kind(r, v).to_owned() }];
+    // A paired remote branch that is not the upstream is named nowhere else.
+    lines.extend(remote.filter(|remote| remote.name != r.upstream).map(|remote| tr!("graph-remote-branch", name = remote.name)));
+    if r.kind != RefKind::Tag {
+        let name = if r.kind == RefKind::Local { &r.upstream } else { &r.name };
+        if let Some((remote, _)) = ctxmenu::split_remote(v, name) {
+            lines.extend(history.failures(Some(&remote)));
+        }
+    }
+    lines.join("\n") + &pr_note(pr)
+}
+
+/// "v0.1.3 (Tag)", "main (Current Branch)".
+fn describe_ref(r: &GitRef, v: &RepoView) -> String {
+    let kind = ref_kind(r, v);
     let label = format!("{} ({kind})", r.name);
     if r.kind == RefKind::Local { format!("{label}\n{}", tracking_description(r)) } else { label }
 }

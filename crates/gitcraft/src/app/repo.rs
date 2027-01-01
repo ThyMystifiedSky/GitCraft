@@ -112,6 +112,14 @@ impl FetchHistory {
         (self.recent_success, self.recent_failed)
     }
 
+    /// The fetches that failed and have not succeeded since, one line each.
+    pub(super) fn failures(&self, remote: Option<&str>) -> Vec<String> {
+        let origin = remote.and_then(|remote| self.remotes.get(remote).map(|attempt| (tr!("repo-fetch", remote = remote), attempt)));
+        origin.into_iter().chain([(tr!("repo-fetch-all").to_owned(), &self.all)])
+            .filter_map(|(name, attempt)| attempt.failed.as_ref().map(|time| tr!("repo-failed-at", name = name, time = time)))
+            .collect()
+    }
+
     pub(super) fn describe(&self, remote: Option<&str>) -> String {
         let mut lines = Vec::new();
         let mut describe = |name: &str, attempt: &FetchAttempt| {
@@ -145,8 +153,11 @@ fn fetch_freshness_keeps_success_separate_from_a_failed_attempt() {
     assert!(origin.contains("Fetch origin failed") && origin.contains("Fetch origin last succeeded"));
     assert!(origin.contains("Fetch all last succeeded"));
     assert!(!history.describe(Some("upstream")).contains("Fetch origin"));
+    assert_eq!(history.failures(Some("origin")).len(), 1);
+    assert!(history.failures(Some("upstream")).is_empty());
     history.record(Some("origin"), true);
     assert!(!history.describe(Some("origin")).contains("failed"));
+    assert!(history.failures(Some("origin")).is_empty());
 }
 
 /// What the tab shows besides its data.
