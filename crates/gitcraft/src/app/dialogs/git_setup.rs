@@ -56,10 +56,6 @@ impl App {
     }
 
     fn git_setup_dialog(&mut self, error: String, program: String, detected: Vec<String>) {
-        if self.dialog.is_some() {
-            self.toast(false, error);
-            return;
-        }
         let mut options = vec![(String::new(), tr!("prefs-use-git-on-path").to_owned())];
         for path in detected.iter().chain([&program]) {
             if !options.iter().any(|(value, _)| value == path) {
@@ -88,33 +84,47 @@ impl App {
         };
         let browse_error = error.clone();
         let browse_paths = detected.clone();
-        self.show_dialog(
-            Dialog::new(tr!("dialogs-git-setup"), body)
-                .width(560.0)
-                .text_value("git", &program)
-                .cancel_label(tr!("dialogs-git-later"))
-                .choice(
-                    tr!("dialogs-git-download"),
-                    Kind::Default,
-                    move |app, values| {
-                        app.open_url(download_url());
-                        app.git_setup_dialog(error, values.text("git"), detected);
-                    },
-                )
-                .choice(tr!("prefs-browse"), Kind::Default, move |app, values| {
-                    app.git_setup_dialog(browse_error, values.text("git"), browse_paths);
-                    if let Some(dialog) = &app.dialog {
-                        let picker =
-                            craft_dialogs::FileDialog::open().title(tr!("prefs-git-executable-2"));
-                        #[cfg(windows)]
-                        let picker = picker.filter(tr!("prefs-executable"), &["exe"]);
-                        app.pickers.ask(picker, Pick::GitExecutable(dialog.token));
-                    }
-                })
-                .choice(tr!("dialogs-git-check"), Kind::Primary, |app, values| {
-                    app.check_git_setup(Some(values.text("git")));
-                }),
-        );
+        let profile = self.settings.profile_id();
+        let saved = self.settings.string("gitPath", "");
+        let dialog = Dialog::new(tr!("dialogs-git-setup"), body)
+            .width(560.0)
+            .text_value("git", &program)
+            .cancel_label(tr!("dialogs-git-later"))
+            .choice(
+                tr!("dialogs-git-download"),
+                Kind::Default,
+                move |app, values| {
+                    app.open_url(download_url());
+                    app.git_setup_dialog(error, values.text("git"), detected);
+                },
+            )
+            .choice(tr!("prefs-browse"), Kind::Default, move |app, values| {
+                app.git_setup_dialog(browse_error, values.text("git"), browse_paths);
+                if let Some(dialog) = &app.dialog {
+                    let picker =
+                        craft_dialogs::FileDialog::open().title(tr!("prefs-git-executable-2"));
+                    #[cfg(windows)]
+                    let picker = picker.filter(tr!("prefs-executable"), &["exe"]);
+                    app.pickers.ask(picker, Pick::GitExecutable(dialog.token));
+                }
+            })
+            .choice(tr!("dialogs-git-check"), Kind::Primary, |app, values| {
+                app.check_git_setup(Some(values.text("git")));
+            });
+        self.pending_git_setup = Some((profile, saved, Box::new(dialog)));
+        self.resume_git_setup();
+    }
+
+    // A startup clone link or an already open form must keep its input.
+    pub(in crate::app) fn resume_git_setup(&mut self) {
+        if self.dialog.is_none()
+            && self.prefs.is_none()
+            && let Some((profile, saved, dialog)) = self.pending_git_setup.take()
+            && self.settings.profile_id() == profile
+            && self.settings.string("gitPath", "") == saved
+        {
+            self.show_dialog(*dialog);
+        }
     }
 
     pub(super) fn select_git_executable(&mut self, token: u64, path: String) {
@@ -143,7 +153,12 @@ fn headless_git_setup_requires_confirmation_and_ignores_stale_pickers() {
         crate::app::StartOptions::default(),
         crate::settings::Store::in_memory(),
     );
+    app.show_dialog(Dialog::info("Existing", "Keep this dialog"));
+    let existing = app.dialog.as_ref().unwrap().token;
     app.git_setup_dialog("missing".into(), String::new(), vec!["detected".into()]);
+    assert_eq!(app.dialog.take().unwrap().token, existing);
+    app.resume_git_setup();
+    assert!(app.pending_git_setup.is_none());
     let token = app.dialog.as_ref().unwrap().token;
     app.select_git_executable(token + 1, "stale".into());
     assert_eq!(app.dialog.as_ref().unwrap().values.text("git"), "");
