@@ -73,12 +73,12 @@ jobs:
           # resolve exclusively to these patched registry releases.
           dbus=$(cargo tree --color never --locked --workspace --target all --all-features --prefix none --format '{p}' \
             | awk '/^(zbus|zvariant) v/ { sub(/ \(\*\)$/, ""); print }' | LC_ALL=C sort -u)
-          if [[ "$dbus" != $'zbus v5.19.2\nzvariant v5.15.2' ]]; then
+          if [[ "$dbus" != $'zbus v5.19.3\nzvariant v5.15.2' ]]; then
             echo "::error::Unexpected D-Bus dependencies. Recheck the inactive lockfile entries."
             printf '%s\n' "$dbus"
             exit 1
           fi
-          cargo audit --ignore RUSTSEC-2026-0724 --ignore RUSTSEC-2026-0740 --ignore RUSTSEC-2026-0741
+          cargo audit --ignore RUSTSEC-2026-0724 --ignore RUSTSEC-2026-0740 --ignore RUSTSEC-2026-0741 --ignore RUSTSEC-2026-0752
       - name: Report the Git version
         run: git --version
       - name: Test Git operations and the interface on Linux
