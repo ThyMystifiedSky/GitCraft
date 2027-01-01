@@ -150,8 +150,13 @@ mod tests {
                 assert!(dialog.values.flag("share"));
                 (dialog.choices.remove(0).then)(&mut app, &dialog.values);
             } else {
+                assert!(!app.telemetry.undecided() && !app.telemetry.enabled());
                 app.choose_telemetry(true);
             }
+            assert_eq!(app.telemetry.enabled(), enable, "choice was not saved");
+            let saved: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(dir.path().join("telemetry.json")).unwrap()).unwrap();
+            assert_eq!(saved["choice"], if enable { "enabled" } else { "disabled" });
             let restarted = launch();
             assert!(restarted.dialog.is_none());
             assert_eq!(restarted.telemetry.enabled(), enable);

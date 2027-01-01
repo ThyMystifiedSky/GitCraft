@@ -8,6 +8,27 @@ const FILE: &str = "telemetry.json";
 const LOCK: &str = "telemetry.lock";
 const DISCLOSURE: u8 = 1;
 
+/// Release the advisory lock at the end of the transaction even if a
+/// concurrent process launch still holds a duplicate file description.
+pub(super) struct Lock(File);
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn a_duplicate_descriptor_cannot_extend_a_completed_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let lock = State::lock(dir.path(), LOCK).unwrap();
+    let _duplicate = lock.0.try_clone().unwrap();
+    assert!(State::lock(dir.path(), LOCK).is_err());
+    drop(lock);
+    let _next = State::lock(dir.path(), LOCK).unwrap();
+}
+
 #[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(super) enum Choice {
@@ -79,7 +100,7 @@ impl State {
         Some(value)
     }
 
-    pub fn lock(dir: &Path, name: &str) -> io::Result<File> {
+    pub fn lock(dir: &Path, name: &str) -> io::Result<Lock> {
         #[cfg(target_os = "linux")]
         let lock = crate::storage::Directory::create(dir)?.lock_file(name)?;
         #[cfg(not(target_os = "linux"))]
@@ -93,7 +114,7 @@ impl State {
                 .open(dir.join(name))?
         };
         lock.try_lock().map_err(io::Error::from)?;
-        Ok(lock)
+        Ok(Lock(lock))
     }
 
     // Reject stale opt-ins and resets. An explicit opt-out always wins.

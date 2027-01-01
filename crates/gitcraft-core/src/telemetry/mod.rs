@@ -123,7 +123,7 @@ struct Sample {
 }
 
 struct Session {
-    owner: std::fs::File,
+    owner: state::Lock,
     start: Instant,
     seen: Mutex<HashSet<Event>>,
     queue: mpsc::Sender<Sample>,
