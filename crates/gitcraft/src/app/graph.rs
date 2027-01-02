@@ -1487,6 +1487,7 @@ impl App {
                             let top = if upwards { top_anchor - h } else { bottom_anchor };
                             let left = label_rect.left().min(screen.right() - w - 8.0).max(screen.left() + 8.0);
                             let mut stack_tag: Option<bool> = None;
+                            let mut wheel = Vec2::ZERO;
                             egui::Area::new(stack_id.with("area")).order(egui::Order::Foreground).fixed_pos(pos2(left, top)).constrain(false).show(ui.ctx(), |ui| {
                                 let (area, _) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
                                 ui.painter().rect_filled(area, CornerRadius::same(crate::app::theme::radius::LG), fill);
@@ -1526,7 +1527,9 @@ impl App {
                                             later.push(Box::new(move |app| app.checkout_ref(tab, &target)));
                                         }
                                         let (g2, r2) = ((*g).clone(), rem.cloned());
-                                        let rresp = rresp.tip(label_tip(g, r2.as_ref(), g_pr, v, &r.fetch_history, false));
+                                        // A name wider than the window stays cut here, so the tooltip spells it out.
+                                        let cut_in_stack = ref_width(ui, g, *rem, v, g_pr) > w - chevron + 0.5;
+                                        let rresp = rresp.tip(label_tip(g, r2.as_ref(), g_pr, v, &r.fetch_history, cut_in_stack));
                                         ctxmenu::attach(&rresp, later, || {
                                             let mut items = self.branch_menu(tab, v, &g2);
                                             if let Some(rem) = &r2 {
@@ -1540,8 +1543,13 @@ impl App {
                                 if ui.rect_contains_pointer(area) {
                                     new_hover_ref = Some((i, stack_tag.unwrap_or(first.kind == RefKind::Tag)));
                                     stack = Some((i, clock));
+                                    // The stack hides the graph from the wheel: take what its own list left.
+                                    wheel = ui.input_mut(|input| std::mem::take(&mut input.smooth_scroll_delta));
                                 }
                             });
+                            if wheel != Vec2::ZERO {
+                                ui.scroll_with_delta_animation(wheel, egui::style::ScrollAnimation::none());
+                            }
                         }
                     } else if ghost_on && (hovered || sel) {
                         // The branch this commit is on, faint and dashed.
