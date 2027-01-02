@@ -1161,6 +1161,9 @@ impl App {
         // row it belongs to and when the pointer was last on it.
         let stack_id = ui.scope_id().with(("ref_stack", tab));
         let mut stack: Option<(usize, f64)> = ui.data(|d| d.get_temp(stack_id)).flatten();
+        // Only the row that had the stack when this frame began draws it. The pointer can move to another
+        // row during the frame, and two stacks would share their ids, which egui flags in red.
+        let stack_row = stack.map(|(row, _)| row);
         let selected_idx = match r.ui.selection() {
             Selection::Wip => wip.then_some(0),
             Selection::Commit(sha) => r.index.get(&sha).map(|i| i + off),
@@ -1372,6 +1375,8 @@ impl App {
                             later.push(Box::new(move |app| app.branch_dragged(tab, &source, target)));
                         }
                         end_x = label_rect.right();
+                        // A lone label with a cut name opens in place over itself, showing the whole name.
+                        let cut = more == 0 && ref_width(ui, first, remote, v, first_pr) > label_rect.width() + 0.5;
                         if lresp.hovered() || lresp.dnd_hover_payload::<BranchDrag>().is_some_and(|source| source.accepts(tab, first)) {
                             new_hover_ref = Some((i, first.kind == RefKind::Tag));
                             stack = Some((i, clock));
@@ -1391,13 +1396,14 @@ impl App {
                                 painter.rect_stroke(label_rect, CornerRadius::same(crate::app::theme::radius::SM), Stroke::new(1.0, ACCENT), StrokeKind::Inside);
                             }
                             lresp.tip(tr!("graph-search-branches-and-tags-on-this"))
-                        } else if more > 0 {
+                        } else if more > 0 || (cut && lresp.hovered()) {
                             // Hovering the label opens the stack of this commit's branches and tags, and each of its
                             // rows has its own tooltip. A tooltip here would cover that stack.
                             lresp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), describe_ref(first, v)));
                             lresp
                         } else {
-                            lresp.tip(describe_ref(first, v) + &r2.as_ref().map(|r| format!("\n{}", describe_ref(r, v))).unwrap_or_default() + &fetch_note(first, v, &r.fetch_history) + &pr_note(first_pr))
+                            // A cut name is spelled out here too: keyboard focus shows this tooltip without opening the label.
+                            lresp.tip(label_tip(first, r2.as_ref(), first_pr, v, &r.fetch_history, cut))
                         };
                         ctxmenu::attach(&lresp, later, || {
                             let mut items = self.branch_menu(tab, v, &f2);
@@ -1463,24 +1469,25 @@ impl App {
                                 end_x = pill.right();
                             }
                         }
-                        if more > 0 && !picker_open && stack.is_some_and(|(row, _)| row == i) {
+                        if (more > 0 || cut) && !picker_open && stack_row == Some(i) {
                             let shown = groups.len().min(m::REF_ZONE_MAX_REFS as usize);
                             let widest = groups.iter().take(shown).map(|(g, rem)| ref_width(ui, g, *rem, v, open_pr(g, *rem))).fold(0.0_f32, f32::max);
                             let screen = ui.ctx().content_rect();
-                            let w = (widest + 16.0).max(end_x - label_rect.left()).min(320.0).min(screen.width() - 16.0);
+                            let w = if cut { widest } else { (widest + 16.0).max(end_x - label_rect.left()) }.min(screen.width() - 16.0);
                             let desired = shown as f32 * INNER;
                             let dragging = egui::DragAndDrop::has_payload_of_type::<BranchDrag>(ui.ctx());
                             // Keep the overflow button reachable while hovering the main label.
                             // During a drag use the original anchor so stationary drops still work.
-                            let bottom_anchor = if dragging { label_rect.top() } else { label_rect.bottom() };
+                            let bottom_anchor = if dragging || cut { label_rect.top() } else { label_rect.bottom() };
                             let top_anchor = if dragging { label_rect.bottom() } else { label_rect.top() };
                             let below = screen.bottom() - bottom_anchor - 8.0;
                             let above = top_anchor - screen.top() - 8.0;
-                            let upwards = desired > below && above > below;
+                            let upwards = !cut && desired > below && above > below;
                             let h = desired.min(if upwards { above } else { below }).max(INNER);
                             let top = if upwards { top_anchor - h } else { bottom_anchor };
                             let left = label_rect.left().min(screen.right() - w - 8.0).max(screen.left() + 8.0);
                             let mut stack_tag: Option<bool> = None;
+                            let mut wheel = Vec2::ZERO;
                             egui::Area::new(stack_id.with("area")).order(egui::Order::Foreground).fixed_pos(pos2(left, top)).constrain(false).show(ui.ctx(), |ui| {
                                 let (area, _) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
                                 ui.painter().rect_filled(area, CornerRadius::same(crate::app::theme::radius::LG), fill);
@@ -1505,11 +1512,11 @@ impl App {
                                             ui.painter().rect_filled(row, CornerRadius::ZERO, c.white(0.1));
                                             stack_tag = Some(g.kind == RefKind::Tag);
                                         }
-                                        let chevron = if k == 0 { 14.0 } else { 0.0 };
+                                        let chevron = if k == 0 && more > 0 { 14.0 } else { 0.0 };
                                         let painter = ui.painter().clone();
                                         let g_pr = open_pr(g, *rem);
                                         let (lr, _) = ref_label(ui, &painter, pos2(row.left(), row.center().y), w - chevron, g, *rem, g_pr, v, Color32::TRANSPARENT, 1.0, ui.scope_id().with(("stack_label", &g.full)), Sense::hover());
-                                        if k == 0 {
+                                        if chevron > 0.0 {
                                             icons::paint(ui, Rect::from_min_size(pos2(lr.right(), row.center().y - 5.5), Vec2::splat(11.0)), Icon::ChevronDown, 11.0, c.fg.gamma_multiply(0.6));
                                         }
                                         if rresp.clicked() {
@@ -1520,7 +1527,9 @@ impl App {
                                             later.push(Box::new(move |app| app.checkout_ref(tab, &target)));
                                         }
                                         let (g2, r2) = ((*g).clone(), rem.cloned());
-                                        let rresp = rresp.tip(describe_ref(g, v) + &r2.as_ref().map(|r| format!("\n{}", describe_ref(r, v))).unwrap_or_default() + &fetch_note(g, v, &r.fetch_history) + &pr_note(g_pr));
+                                        // A name wider than the window stays cut here, so the tooltip spells it out.
+                                        let cut_in_stack = ref_width(ui, g, *rem, v, g_pr) > w - chevron + 0.5;
+                                        let rresp = rresp.tip(label_tip(g, r2.as_ref(), g_pr, v, &r.fetch_history, cut_in_stack));
                                         ctxmenu::attach(&rresp, later, || {
                                             let mut items = self.branch_menu(tab, v, &g2);
                                             if let Some(rem) = &r2 {
@@ -1534,8 +1543,13 @@ impl App {
                                 if ui.rect_contains_pointer(area) {
                                     new_hover_ref = Some((i, stack_tag.unwrap_or(first.kind == RefKind::Tag)));
                                     stack = Some((i, clock));
+                                    // The stack hides the graph from the wheel: take what its own list left.
+                                    wheel = ui.input_mut(|input| std::mem::take(&mut input.smooth_scroll_delta));
                                 }
                             });
+                            if wheel != Vec2::ZERO {
+                                ui.scroll_with_delta_animation(wheel, egui::style::ScrollAnimation::none());
+                            }
                         }
                     } else if ghost_on && (hovered || sel) {
                         // The branch this commit is on, faint and dashed.
@@ -1824,6 +1838,9 @@ impl App {
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(130));
             }
         }
+        if stack.map(|(row, _)| row) != stack_row {
+            ui.ctx().request_repaint();
+        }
         ui.data_mut(|d| d.insert_temp(stack_id, stack));
         // Apply what was clicked or typed.
         if let Some(text) = wip_draft {
@@ -2043,14 +2060,33 @@ fn pr_note(pr: Option<u64>) -> String {
     pr.map(|number| tr!("graph-pull-request", number = number)).unwrap_or_default()
 }
 
-/// "v0.1.3 (Tag)", "main (Current Branch)".
-fn describe_ref(r: &GitRef, v: &RepoView) -> String {
-    let kind = match r.kind {
+fn ref_kind(r: &GitRef, v: &RepoView) -> &'static str {
+    match r.kind {
         RefKind::Tag => tr!("graph-tag"),
         RefKind::Remote => tr!("graph-remote-branch-2"),
         RefKind::Local if Some(&r.name) == v.data.head_branch.as_ref() => tr!("graph-current-branch"),
         RefKind::Local => tr!("graph-local-branch"),
-    };
+    }
+}
+
+/// The tooltip of a graph label. The label shows the name, so this only says what it cannot: the kind,
+/// the tracking state, a fetch that failed and the open pull request.
+fn label_tip(r: &GitRef, remote: Option<&GitRef>, pr: Option<u64>, v: &RepoView, history: &super::repo::FetchHistory, with_name: bool) -> String {
+    let mut lines = vec![if with_name { describe_ref(r, v) } else if r.kind == RefKind::Local { format!("{}\n{}", ref_kind(r, v), tracking_description(r)) } else { ref_kind(r, v).to_owned() }];
+    // A paired remote branch that is not the upstream is named nowhere else.
+    lines.extend(remote.filter(|remote| remote.name != r.upstream).map(|remote| tr!("graph-remote-branch", name = remote.name)));
+    if r.kind != RefKind::Tag {
+        let name = if r.kind == RefKind::Local { &r.upstream } else { &r.name };
+        if let Some((remote, _)) = ctxmenu::split_remote(v, name) {
+            lines.extend(history.failures(Some(&remote)));
+        }
+    }
+    lines.join("\n") + &pr_note(pr)
+}
+
+/// "v0.1.3 (Tag)", "main (Current Branch)".
+fn describe_ref(r: &GitRef, v: &RepoView) -> String {
+    let kind = ref_kind(r, v);
     let label = format!("{} ({kind})", r.name);
     if r.kind == RefKind::Local { format!("{label}\n{}", tracking_description(r)) } else { label }
 }
